@@ -5,6 +5,7 @@
  */
 import { inflateRawSync } from 'node:zlib';
 import { bjParts } from '../../platform/time.js';
+import { classify } from './classify.js';
 
 export interface ParsedBillRow {
   externalRef: string;
@@ -13,7 +14,10 @@ export interface ParsedBillRow {
   amountCents: number;
   title: string;
   counterparty: string;
+  /** The app's own 交易分类 / 交易类型, kept so categories can be re-derived later. */
+  rawCategory?: string;
   category: string;
+  categoryOrigin?: 'bill' | 'rule';
   account: string;
   note: string;
 }
@@ -520,47 +524,6 @@ function toTime(raw: string, xlsxDate1904?: boolean): number {
   return ts;
 }
 
-const KEYWORDS: Array<[RegExp, string]> = [
-  [/食堂|餐|外卖|美团|饿了么|咖啡|奶茶|面包|小吃|饭|肯德基|麦当劳|瑞幸|星巴克|喜茶/, '餐饮'],
-  [/地铁|公交|滴滴|出行|铁路|12306|打车|单车|航空|机票|加油|交通卡/, '交通'],
-  [/会员|订阅|iCloud|云存储|网盘|音乐|视频VIP|Apple|App Store|Spotify|Netflix/i, '订阅'],
-  [/超市|便利店|日用|生活用品|物业|水费|电费|燃气|话费|充值缴费/, '日用'],
-  [/淘宝|京东|拼多多|天猫|商城|服饰|数码|旗舰店/, '购物'],
-  [/书|课程|学费|教材|打印|考试/, '学习'],
-];
-
-const ALIPAY_CATEGORY: Record<string, string> = {
-  餐饮美食: '餐饮',
-  交通出行: '交通',
-  爱车养车: '交通',
-  日用百货: '日用',
-  充值缴费: '日用',
-  生活服务: '日用',
-  住房物业: '日用',
-  服饰装扮: '购物',
-  数码电器: '购物',
-  家居家装: '购物',
-  母婴亲子: '购物',
-  美容美发: '日用',
-  文化休闲: '娱乐',
-  运动户外: '娱乐',
-  酒店旅游: '娱乐',
-  教育培训: '学习',
-  医疗健康: '医疗',
-};
-
-export function guessCategory(text: string, type: 'expense' | 'income'): string {
-  if (type === 'income') {
-    if (/退款/.test(text)) return '退款';
-    if (/红包/.test(text)) return '红包';
-    if (/工资|薪资|薪酬/.test(text)) return '工资';
-    if (/奖学金|助学金/.test(text)) return '奖学金';
-    if (/生活费/.test(text)) return '生活费';
-    return '其他收入';
-  }
-  return KEYWORDS.find(([re]) => re.test(text))?.[1] ?? '其他';
-}
-
 function cleanRef(raw: string): string {
   return raw.replace(/^'/, '').replace(/\s+/g, '');
 }
@@ -1005,12 +968,10 @@ function parseBillRows(
           ? `${rawRef}#refund:${merchantRef}`
           : `${rawRef}#refund`
         : rawRef;
-    const category =
-      source === 'alipay' && ALIPAY_CATEGORY[rawCategory] && type === 'expense'
-        ? ALIPAY_CATEGORY[rawCategory]!
-        : isIncomeRefund
-          ? '退款'
-          : guessCategory(`${rawCategory} ${counterparty} ${goods}`, type);
+    const title = (validLabel(goods) || validLabel(counterparty) || validLabel(rawCategory) || (type === 'expense' ? '支出' : '收入')).slice(0, 60);
+    const guess = isIncomeRefund
+      ? { category: '退款', origin: 'bill' as const }
+      : classify({ type, source, title, counterparty, rawCategory });
     const rawAccount = cell(c.row, accountCol);
     const account = (rawAccount && rawAccount !== '/' ? rawAccount : source === 'wechatpay' ? '微信支付' : '支付宝').slice(0, 40);
     const row: ParsedBillRow = {
@@ -1018,9 +979,11 @@ function parseBillRows(
       occurredAt,
       type,
       amountCents,
-      title: (validLabel(goods) || validLabel(counterparty) || validLabel(rawCategory) || (type === 'expense' ? '支出' : '收入')).slice(0, 60),
-      counterparty,
-      category,
+      title,
+      counterparty: counterparty === '/' ? '' : counterparty.slice(0, 80),
+      rawCategory: rawCategory === '/' ? '' : rawCategory.slice(0, 40),
+      category: guess.category,
+      categoryOrigin: guess.origin === 'bill' ? 'bill' : 'rule',
       account,
       note: [counterparty, note].filter((x) => x && x !== '/').join(' · ').slice(0, 500),
     };

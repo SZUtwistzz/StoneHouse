@@ -8,10 +8,16 @@ import { newId } from '../../platform/ids.js';
 import { bjParts, dateTimeLabel, toBjIso } from '../../platform/time.js';
 import { IdParams, IsoTime } from '../shared.js';
 import { registerSearchResolver } from '../search/routes.js';
+import { createHash } from 'node:crypto';
 import { BILL_MISMATCH_LABEL, BillParseError, BillSizeError, parseBillBuffer, type BillReconciliation, type OffsetRefund, type ParsedBillRow } from './csv.js';
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, classify, isCategoryOf, matchKey, type CategoryOrigin } from './classify.js';
+import {
+  bjDate, coveringPeriod, dayCount, parsePeriod, periodBuckets, periodDates, periodLabel, periodOf, periodRange, periodShortLabel,
+  shiftDay, shiftPeriod, spanLabel, type Period, type PeriodKind,
+} from './periods.js';
+import { parseQuickEntry } from './quick-parse.js';
 
-export const EXPENSE_CATEGORIES = ['餐饮', '交通', '订阅', '购物', '日用', '学习', '娱乐', '医疗', '其他'] as const;
-export const INCOME_CATEGORIES = ['生活费', '工资', '奖学金', '红包', '退款', '其他收入'] as const;
+export { EXPENSE_CATEGORIES, INCOME_CATEGORIES };
 
 /** 1800 → "18.00" */
 export const yuan = (cents: number) => `${Math.floor(Math.abs(cents) / 100)}.${String(Math.abs(cents) % 100).padStart(2, '0')}`;
@@ -29,6 +35,9 @@ interface TxRow {
   note: string;
   source: 'manual' | 'alipay' | 'wechatpay';
   external_ref: string | null;
+  counterparty: string;
+  raw_category: string;
+  category_origin: CategoryOrigin;
   version: number;
 }
 
@@ -50,6 +59,8 @@ const TxSchema = z.object({
   note: z.string(),
   source: z.enum(['manual', 'alipay', 'wechatpay']),
   sourceLabel: z.string(),
+  counterparty: z.string().describe('交易对方（导入账单）；手动记录为空'),
+  categoryOrigin: z.enum(['rule', 'bill', 'learned', 'user']).describe('user = 本人选定或改过；其余为自动归类'),
   version: z.number().int(),
   href: z.string(),
 });
@@ -72,6 +83,8 @@ function txView(t: TxRow): z.infer<typeof TxSchema> {
     note: t.note,
     source: t.source,
     sourceLabel: SOURCE_LABEL[t.source],
+    counterparty: t.counterparty ?? '',
+    categoryOrigin: t.category_origin ?? 'rule',
     version: t.version,
     href: `/ledger/${t.id}`,
   };
@@ -81,10 +94,7 @@ const Month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 
 /** [start, end) of a Beijing calendar month in epoch ms — the only correct way to bucket by month. */
 export function monthRange(month: string): [number, number] {
-  const [y, m] = month.split('-').map(Number) as [number, number];
-  const start = Date.parse(`${month}-01T00:00:00+08:00`);
-  const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
-  return [start, Date.parse(`${next}-01T00:00:00+08:00`)];
+  return periodRange({ kind: 'month', key: month });
 }
 
 /** "2026-11" shifted by n months. */
@@ -94,22 +104,28 @@ export function shiftMonth(month: string, n: number): string {
   return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`;
 }
 
-/** Every calendar date of a month, "YYYY-MM-DD". */
-function monthDates(month: string): string[] {
-  const [y, m] = month.split('-').map(Number) as [number, number];
-  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  return Array.from({ length: last }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
+/** Every calendar date from `from` to `to`, inclusive. */
+function datesBetween(from: string, to: string): string[] {
+  const out: string[] = [];
+  for (let d = from; d <= to; d = shiftDay(d, 1)) out.push(d);
+  return out;
 }
 
-/** Daily expense with running total for every date of the month (Beijing time). */
-function dailyExpense(rows: TxRow[], month: string) {
+function expenseByDay(rows: TxRow[]): Map<string, number> {
   const byDay = new Map<string, number>();
   for (const t of rows) if (t.type === 'expense') {
     const d = bjParts(t.occurred_at).date;
     byDay.set(d, (byDay.get(d) ?? 0) + t.amount_cents);
   }
+  return byDay;
+}
+
+/** Daily expense with running total for every date of the period (Beijing time). */
+function dailyExpense(rows: TxRow[], p: Period) {
+  const byDay = expenseByDay(rows);
+  const { from, to } = periodDates(p);
   let running = 0;
-  return monthDates(month).map((date) => {
+  return datesBetween(from, to).map((date) => {
     const expenseCents = byDay.get(date) ?? 0;
     running += expenseCents;
     return { date, expenseCents, expenseLabel: yuanLabel(expenseCents), cumulativeCents: running };
@@ -127,18 +143,27 @@ function getTx(ctx: AppContext, ownerId: string, id: string): TxRow {
   return t;
 }
 
-function monthRows(ctx: AppContext, ownerId: string, month: string): TxRow[] {
-  const [a, b] = monthRange(month);
-  return ctx.db.all<TxRow>('SELECT * FROM transactions WHERE owner_id = ? AND occurred_at >= ? AND occurred_at < ? ORDER BY occurred_at DESC', [ownerId, a, b]);
+function rangeRows(ctx: AppContext, ownerId: string, [a, b]: [number, number]): TxRow[] {
+  return ctx.db.all<TxRow>('SELECT * FROM transactions WHERE owner_id = ? AND occurred_at >= ? AND occurred_at < ? ORDER BY occurred_at DESC, id DESC', [ownerId, a, b]);
 }
 
-export function insertTransaction(ctx: AppContext, ownerId: string, t: Omit<TxRow, 'id' | 'owner_id' | 'version'> & { import_id?: string | null }): string {
+function monthRows(ctx: AppContext, ownerId: string, month: string): TxRow[] {
+  return rangeRows(ctx, ownerId, monthRange(month));
+}
+
+const sumExpense = (rows: TxRow[]) => rows.reduce((n, t) => n + (t.type === 'expense' ? t.amount_cents : 0), 0);
+
+type NewTx = Omit<TxRow, 'id' | 'owner_id' | 'version' | 'counterparty' | 'raw_category' | 'category_origin'>
+  & { import_id?: string | null; counterparty?: string; raw_category?: string; category_origin?: CategoryOrigin };
+
+export function insertTransaction(ctx: AppContext, ownerId: string, t: NewTx): string {
   const id = newId('tx');
   const now = Date.now();
+  const origin = t.category_origin ?? (t.source === 'manual' ? 'user' : 'rule');
   ctx.db.run(
-    `INSERT INTO transactions (id, owner_id, type, amount_cents, category, title, occurred_at, account, note, source, external_ref, import_id, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [id, ownerId, t.type, t.amount_cents, t.category, t.title, t.occurred_at, t.account, t.note, t.source, t.external_ref, t.import_id ?? null, now, now],
+    `INSERT INTO transactions (id, owner_id, type, amount_cents, category, title, occurred_at, account, note, source, external_ref, import_id, counterparty, raw_category, category_origin, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, ownerId, t.type, t.amount_cents, t.category, t.title, t.occurred_at, t.account, t.note, t.source, t.external_ref, t.import_id ?? null, t.counterparty ?? '', t.raw_category ?? '', origin, now, now],
   );
   ctx.search.upsert(ownerId, 'transaction', id, t.title, `${t.category} ${t.note} ${t.account}`);
   return id;
@@ -148,6 +173,105 @@ registerSearchResolver('transaction', (ctx, ownerId, id) => {
   const v = txView(getTx(ctx, ownerId, id));
   return { type: 'transaction', id, title: v.title, subtitle: `${v.category} · ${v.timeLabel}`, meta: v.amountYuanLabel, href: v.href };
 });
+
+// ---------------- periods ----------------
+const PeriodQuery = {
+  period: z.enum(['month', 'quarter', 'year']).optional().describe('统计粒度；与 anchor 一起使用。缺省时按 month 参数或本月'),
+  anchor: z.string().optional().describe('month: 2026-11 · quarter: 2026-Q4 · year: 2026；缺省为今天所在周期'),
+  month: Month.optional().describe('旧参数，等同 period=month&anchor=YYYY-MM'),
+};
+
+const PeriodViewSchema = z.object({
+  kind: z.enum(['month', 'quarter', 'year']),
+  key: z.string(),
+  label: z.string().describe('2026 年 11 月 / 2026 年第 4 季度 / 2026 年'),
+  shortLabel: z.string().describe('11 月 / 第 4 季度 / 2026 年'),
+  from: z.string(),
+  to: z.string(),
+  current: z.boolean().describe('今天落在这个周期内'),
+  previous: z.object({ key: z.string(), label: z.string() }),
+  next: z.object({ key: z.string(), label: z.string() }).nullable().describe('下一个周期；在未来时为 null'),
+});
+
+function resolvePeriod(q: { period?: PeriodKind; anchor?: string; month?: string }, today: string): Period {
+  if (q.period) {
+    if (!q.anchor) return periodOf(q.period, today);
+    const p = parsePeriod(q.period, q.anchor);
+    if (!p) throw new AppError(400, 'INVALID_PERIOD', '周期格式不对', { nextAction: { kind: 'fix_input' } });
+    return p;
+  }
+  return { kind: 'month', key: q.month ?? today.slice(0, 7) };
+}
+
+function periodView(p: Period, today: string) {
+  const { from, to } = periodDates(p);
+  const prev = shiftPeriod(p, -1);
+  const next = shiftPeriod(p, 1);
+  return {
+    kind: p.kind, key: p.key, label: periodLabel(p), shortLabel: periodShortLabel(p), from, to,
+    current: from <= today && today <= to,
+    previous: { key: prev.key, label: periodLabel(prev) },
+    next: periodDates(next).from <= today ? { key: next.key, label: periodLabel(next) } : null,
+  };
+}
+
+/** Month-shaped legacy fields for callers that predate periods. */
+const legacyMonth = (p: Period) => (p.kind === 'month' ? p.key : periodDates(p).to.slice(0, 7));
+const legacyMonthLabel = (p: Period) => (p.kind === 'month' ? `${Number(p.key.slice(5))} 月` : periodLabel(p));
+
+// ---------------- category memory ----------------
+function loadLearned(ctx: AppContext, ownerId: string): Map<string, string> {
+  const rows = ctx.db.all<{ match_key: string; type: string; category: string }>('SELECT match_key, type, category FROM ledger_category_rules WHERE owner_id = ?', [ownerId]);
+  return new Map(rows.map((r) => [`${r.type}:${r.match_key}`, r.category]));
+}
+
+function rememberCategory(ctx: AppContext, ownerId: string, t: { type: 'expense' | 'income'; counterparty: string; title: string; category: string }) {
+  const key = matchKey(t.counterparty, t.title);
+  if (!key) return;
+  ctx.db.run(
+    `INSERT INTO ledger_category_rules (owner_id, match_key, type, category, label, hits, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?)
+     ON CONFLICT(owner_id, match_key, type) DO UPDATE SET category = excluded.category, label = excluded.label,
+       hits = CASE WHEN category = excluded.category THEN hits + 1 ELSE 1 END, updated_at = excluded.updated_at`,
+    [ownerId, key, t.type, t.category, (t.counterparty || t.title).slice(0, 60), Date.now()],
+  );
+}
+
+/** Auto-categorised rows of the same merchant whose category differs from `category`. */
+function similarRows(ctx: AppContext, ownerId: string, t: TxRow, category: string): TxRow[] {
+  const key = matchKey(t.counterparty, t.title);
+  return ctx.db.all<TxRow>(
+    `SELECT * FROM transactions WHERE owner_id = ? AND type = ? AND id <> ? AND category <> ? AND category_origin <> 'user' AND (counterparty = ? OR title = ?)`,
+    [ownerId, t.type, t.id, category, t.counterparty, t.title],
+  ).filter((r) => matchKey(r.counterparty, r.title) === key);
+}
+
+function setCategory(ctx: AppContext, ownerId: string, t: TxRow, category: string, origin: CategoryOrigin) {
+  ctx.db.run('UPDATE transactions SET category = ?, category_origin = ?, version = version + 1, updated_at = ? WHERE id = ?', [category, origin, Date.now(), t.id]);
+  ctx.search.upsert(ownerId, 'transaction', t.id, t.title, `${category} ${t.note} ${t.account}`);
+}
+
+interface ReclassifyGroup { key: string; label: string; type: 'expense' | 'income'; from: string; to: string; ids: string[]; cents: number }
+
+/** What the current rules would change among auto-categorised rows. Refunds keep 退款. */
+function reclassifyPlan(ctx: AppContext, ownerId: string): ReclassifyGroup[] {
+  const learned = loadLearned(ctx, ownerId);
+  const rows = ctx.db.all<TxRow>(`SELECT * FROM transactions WHERE owner_id = ? AND category_origin <> 'user' AND NOT (type = 'income' AND category = '退款') ORDER BY occurred_at DESC, id`, [ownerId]);
+  const groups = new Map<string, ReclassifyGroup>();
+  for (const t of rows) {
+    const next = classify({ type: t.type, source: t.source, title: t.title, counterparty: t.counterparty, rawCategory: t.raw_category }, learned);
+    if (next.category === t.category) continue;
+    const mk = matchKey(t.counterparty, t.title);
+    const gk = `${t.type}:${mk}:${t.category}>${next.category}`;
+    const g = groups.get(gk) ?? { key: createHash('sha256').update(gk).digest('base64url').slice(0, 16), label: (t.counterparty || t.title).slice(0, 60), type: t.type, from: t.category, to: next.category, ids: [], cents: 0 };
+    g.ids.push(t.id);
+    g.cents += t.amount_cents;
+    groups.set(gk, g);
+  }
+  return [...groups.values()].sort((a, b) => b.ids.length - a.ids.length || b.cents - a.cents);
+}
+
+const planToken = (plan: ReclassifyGroup[]) =>
+  createHash('sha256').update(JSON.stringify(plan.map((g) => [g.key, g.to, [...g.ids].sort()]))).digest('base64url').slice(0, 24);
 
 const TxInputSchema = z
   .object({
@@ -159,7 +283,7 @@ const TxInputSchema = z
     account: z.string().max(40).default(''),
     note: z.string().max(500).default(''),
   })
-  .refine((v) => (v.type === 'expense' ? (EXPENSE_CATEGORIES as readonly string[]).includes(v.category) : (INCOME_CATEGORIES as readonly string[]).includes(v.category)), {
+  .refine((v) => isCategoryOf(v.type, v.category), {
     message: 'category does not match type',
     path: ['category'],
   });
@@ -259,7 +383,52 @@ const ImportViewSchema = z.object({
   incomeLabel: z.string(),
   reconciliation: BillReconciliationSchema.optional().describe('整份文件的官方汇总与解析结果。缺官方汇总或旧预览缺此字段时，由本人核对后确认。'),
   sample: z.array(z.object({ occurredAt: IsoTime, title: z.string(), category: z.string(), amountLabel: z.string(), duplicate: z.boolean() })),
+  coverage: z.object({
+    from: z.string(), to: z.string(),
+    label: z.string().describe('2026 年 7–9 月 / 2026 年 11 月 3–25 日'),
+    months: z.array(z.object({ month: z.string(), label: z.string(), count: z.number().int(), expenseCents: z.number().int(), expenseLabel: z.string() })),
+  }).nullable().describe('文件里账单的起止日期（北京时间）与按月分布；没有可导入的行时为 null'),
+  suggestedView: z.object({ period: z.enum(['month', 'quarter', 'year']), anchor: z.string(), label: z.string() }).nullable()
+    .describe('能装下整份文件的最小周期，导入后跳到这里'),
 });
+
+function coverageOf(rows: ParsedBillRow[]) {
+  if (!rows.length) return { coverage: null, suggestedView: null };
+  const dates = rows.map((r) => bjDate(r.occurredAt)).sort();
+  const from = dates[0]!;
+  const to = dates.at(-1)!;
+  const byMonth = new Map<string, { count: number; expenseCents: number }>();
+  for (const r of rows) {
+    const m = bjDate(r.occurredAt).slice(0, 7);
+    const v = byMonth.get(m) ?? { count: 0, expenseCents: 0 };
+    v.count++;
+    if (r.type === 'expense') v.expenseCents += r.amountCents;
+    byMonth.set(m, v);
+  }
+  const [fy, fm] = [from.slice(0, 4), Number(from.slice(5, 7))];
+  const [ty, tm] = [to.slice(0, 4), Number(to.slice(5, 7))];
+  const label = from.slice(0, 7) === to.slice(0, 7)
+    ? `${fy} 年 ${fm} 月 ${Number(from.slice(8))}–${Number(to.slice(8))} 日`
+    : fy === ty ? `${fy} 年 ${fm}–${tm} 月` : `${fy} 年 ${fm} 月–${ty} 年 ${tm} 月`;
+  const view = coveringPeriod(from, to);
+  return {
+    coverage: {
+      from, to, label,
+      months: [...byMonth].sort(([a], [b]) => a.localeCompare(b)).map(([month, v]) => ({
+        month, label: `${month.slice(0, 4)} 年 ${Number(month.slice(5))} 月`, count: v.count, expenseCents: v.expenseCents, expenseLabel: yuanLabel(v.expenseCents),
+      })),
+    },
+    suggestedView: { period: view.kind, anchor: view.key, label: periodLabel(view) },
+  };
+}
+
+/** The owner's merchant memory beats whatever the parser guessed, except for refunds. */
+function withMemory(row: ParsedBillRow, learned: ReadonlyMap<string, string>): { category: string; origin: CategoryOrigin } {
+  if (row.type === 'income' && row.category === '退款') return { category: row.category, origin: 'bill' };
+  const hit = learned.get(`${row.type}:${matchKey(row.counterparty === '/' ? '' : row.counterparty, row.title)}`);
+  if (hit && isCategoryOf(row.type, hit)) return { category: hit, origin: 'learned' };
+  return { category: row.category, origin: row.categoryOrigin ?? 'rule' };
+}
 
 interface AppliedImport {
   inserted: number;
@@ -375,7 +544,9 @@ function importView(ctx: AppContext, imp: ImportRow) {
   const freshIncomeCents = fresh.filter((r) => r.type === 'income').reduce((n, r) => n + r.amountCents, 0);
   const expenseCents = applied?.expenseCents ?? freshExpenseCents;
   const incomeCents = applied?.incomeCents ?? freshIncomeCents;
+  const learned = imp.status === 'confirmed' ? new Map<string, string>() : loadLearned(ctx, imp.owner_id);
   return {
+    ...coverageOf(parsed.rows),
     id: imp.id,
     source: imp.source,
     sourceLabel: imp.source === 'alipay' ? '支付宝' : '微信支付',
@@ -393,16 +564,25 @@ function importView(ctx: AppContext, imp: ImportRow) {
     sample: parsed.rows.slice(0, 20).map((r, idx) => ({
       occurredAt: toBjIso(r.occurredAt),
       title: r.title,
-      category: r.category,
+      category: withMemory(r, learned).category,
       amountLabel: `${r.type === 'expense' ? '−' : '+'}${yuan(r.amountCents)}`,
       duplicate: applied?.sampleDuplicates?.[idx] ?? dupIdx.has(idx),
     })),
   };
 }
 
+/** Accounts the owner actually uses, most frequent first. */
+function recentAccounts(ctx: AppContext, ownerId: string): string[] {
+  return ctx.db.all<{ account: string }>(
+    `SELECT account FROM transactions WHERE owner_id = ? AND account <> '' GROUP BY account ORDER BY COUNT(*) DESC, MAX(occurred_at) DESC LIMIT 8`,
+    [ownerId],
+  ).map((r) => r.account);
+}
+
 export function registerLedgerRoutes(app: FastifyInstance, ctx: AppContext): void {
   const r = app.withTypeProvider<ZodTypeProvider>();
-  const currentMonth = () => bjParts(ctx.clock.now()).date.slice(0, 7);
+  const today = () => bjParts(ctx.clock.now()).date;
+  const currentMonth = () => today().slice(0, 7);
 
   r.get('/v1/ledger/categories', {
     schema: { tags: ['ledger'], response: { 200: z.object({ expense: z.array(z.string()), income: z.array(z.string()) }) } },
@@ -412,32 +592,52 @@ export function registerLedgerRoutes(app: FastifyInstance, ctx: AppContext): voi
   r.get('/v1/ledger/transactions', {
     schema: {
       tags: ['ledger'],
-      summary: '账单明细（30）：按北京时间的月份筛选，按日分组',
-      querystring: z.object({ month: Month.optional(), category: z.string().optional(), type: z.enum(['expense', 'income']).optional() }),
+      summary: '账单明细（30）：按北京时间的月 / 季 / 年筛选，按日分组，新的在前；季、年数据较多时用 cursor 分页',
+      querystring: z.object({
+        ...PeriodQuery,
+        category: z.string().optional(),
+        type: z.enum(['expense', 'income']).optional(),
+        cursor: z.string().max(64).optional().describe('上一页返回的 nextCursor'),
+        limit: z.coerce.number().int().min(1).max(1000).default(400),
+      }),
       response: {
         200: z.object({
-          month: z.string(),
+          month: z.string().describe('旧字段：月视图为该月；季、年视图为最后一个月'),
           monthLabel: z.string(),
-          days: z.array(z.object({ date: z.string(), dateLabel: z.string(), expenseCents: z.number().int(), expenseLabel: z.string(), items: z.array(TxSchema) })),
+          period: PeriodViewSchema,
+          days: z.array(z.object({
+            date: z.string(), dateLabel: z.string(),
+            expenseCents: z.number().int().describe('当天符合筛选的全部支出（不受分页影响）'), expenseLabel: z.string(),
+            items: z.array(TxSchema),
+          })),
+          totalCount: z.number().int(),
+          nextCursor: z.string().nullable(),
         }),
         ...errorResponses,
       },
     },
     handler: async (req) => {
-      const month = req.query.month ?? currentMonth();
-      const rows = monthRows(ctx, req.ownerId, month).filter((t) => (!req.query.category || t.category === req.query.category) && (!req.query.type || t.type === req.query.type));
+      const now = today();
+      const p = resolvePeriod(req.query, now);
+      const rows = rangeRows(ctx, req.ownerId, periodRange(p)).filter((t) => (!req.query.category || t.category === req.query.category) && (!req.query.type || t.type === req.query.type));
+      const dayTotals = expenseByDay(rows);
+      const offset = req.query.cursor && /^\d+$/.test(req.query.cursor) ? Number(req.query.cursor) : 0;
+      const page = rows.slice(offset, offset + req.query.limit);
       const days = new Map<string, TxRow[]>();
-      for (const t of rows) {
+      for (const t of page) {
         const d = bjParts(t.occurred_at).date;
         days.set(d, [...(days.get(d) ?? []), t]);
       }
       return {
-        month,
-        monthLabel: `${Number(month.slice(5))} 月`,
+        month: legacyMonth(p),
+        monthLabel: legacyMonthLabel(p),
+        period: periodView(p, now),
         days: [...days].map(([date, items]) => {
-          const exp = items.filter((t) => t.type === 'expense').reduce((n, t) => n + t.amount_cents, 0);
+          const exp = dayTotals.get(date) ?? 0;
           return { date, dateLabel: `${Number(date.slice(5, 7))} 月 ${Number(date.slice(8))} 日`, expenseCents: exp, expenseLabel: yuanLabel(exp), items: items.map(txView) };
         }),
+        totalCount: rows.length,
+        nextCursor: offset + req.query.limit < rows.length ? String(offset + req.query.limit) : null,
       };
     },
   });
@@ -445,24 +645,42 @@ export function registerLedgerRoutes(app: FastifyInstance, ctx: AppContext): voi
   r.get('/v1/ledger/summary', {
     schema: {
       tags: ['ledger'],
-      summary: '财务概览（31）：本月支出与分类。分类之和恒等于总额',
-      querystring: z.object({ month: Month.optional() }),
+      summary: '财务概览（31）：一个周期（月 / 季 / 年）的支出、分类、柱状分桶与同期对比。分类之和恒等于总额',
+      querystring: z.object(PeriodQuery),
       response: {
         200: z.object({
-          month: z.string(),
+          month: z.string().describe('旧字段：月视图为该月；季、年视图为最后一个月'),
           monthLabel: z.string(),
+          period: PeriodViewSchema,
           expense: z.object({ cents: z.number().int(), label: z.string() }),
           income: z.object({ cents: z.number().int(), label: z.string() }),
           categories: z.array(z.object({ category: z.string(), cents: z.number().int(), label: z.string(), ratio: z.number().describe('0..1 for the segmented bar') })),
           transactionCount: z.number().int(),
           note: z.string(),
-          asOf: z.string().describe('Today (Beijing date); days after it in `daily` have not happened yet'),
-          daily: DailySchema.describe('Every date of the month with expense and running total'),
+          asOf: z.string().describe('Today (Beijing date); buckets after it have not happened yet'),
+          bucketUnit: z.enum(['day', 'week', 'month']).describe('月 → 按日；季 → 按周（周一开始，首尾按季度截断）；年 → 按月'),
+          buckets: z.array(z.object({
+            key: z.string(), label: z.string(), short: z.string().describe('坐标轴短标签'), from: z.string(), to: z.string(),
+            expenseCents: z.number().int(), expenseLabel: z.string(),
+            future: z.boolean(), current: z.boolean().describe('包含今天'),
+          })),
+          average: z.object({ cents: z.number().int(), label: z.string(), per: z.string().describe('日 / 周 / 月'), count: z.number().int() })
+            .describe('截至今天（已结束的周期为整期）的每桶平均支出'),
+          comparison: z.object({
+            previous: z.object({ key: z.string(), label: z.string(), shortLabel: z.string().describe('10 月 / 第 3 季度 / 2025 年；跨年时带年份') }),
+            toDate: z.boolean().describe('true = 本期还没结束，两边都只算到第 N 天'),
+            spanLabel: z.string().nullable().describe('本期已过去的区间，如「1–25 日」；整期对比时为 null'),
+            current: MoneySchema,
+            previousSamePoint: MoneySchema.describe('上一周期相同天数内的支出'),
+            previousTotal: MoneySchema.describe('上一周期全部支出'),
+            delta: MoneySchema.describe('current − previousSamePoint；label 带符号'),
+          }),
+          daily: DailySchema.describe('旧字段：周期内每一天的支出与累计'),
           previousMonth: z.object({
             month: z.string(),
             monthLabel: z.string(),
             expense: MoneySchema,
-            delta: MoneySchema.describe('this month − previous month; label is signed (+¥12.00 / −¥3.00 / ¥0.00)'),
+            delta: MoneySchema.describe('旧字段：本期 − 上期全部；新界面请用 comparison'),
             daily: DailySchema,
           }),
         }),
@@ -470,19 +688,42 @@ export function registerLedgerRoutes(app: FastifyInstance, ctx: AppContext): voi
       },
     },
     handler: async (req) => {
-      const month = req.query.month ?? currentMonth();
-      const rows = monthRows(ctx, req.ownerId, month);
-      const prevMonth = shiftMonth(month, -1);
-      const prevRows = monthRows(ctx, req.ownerId, prevMonth);
-      const prevTotal = prevRows.filter((t) => t.type === 'expense').reduce((n, t) => n + t.amount_cents, 0);
+      const now = today();
+      const p = resolvePeriod(req.query, now);
+      const prev = shiftPeriod(p, -1);
+      const rows = rangeRows(ctx, req.ownerId, periodRange(p));
+      const prevRows = rangeRows(ctx, req.ownerId, periodRange(prev));
+      const { from, to } = periodDates(p);
+      const prevDates = periodDates(prev);
       const exp = rows.filter((t) => t.type === 'expense');
-      const total = exp.reduce((n, t) => n + t.amount_cents, 0);
+      const total = sumExpense(rows);
+      const prevTotal = sumExpense(prevRows);
       const byCat = new Map<string, number>();
       for (const t of exp) byCat.set(t.category, (byCat.get(t.category) ?? 0) + t.amount_cents);
       const income = rows.filter((t) => t.type === 'income').reduce((n, t) => n + t.amount_cents, 0);
+
+      // Same-point comparison: an unfinished period is compared with the same number of days of the previous one.
+      const toDate = from <= now && now < to;
+      const through = toDate ? now : to;
+      const elapsed = from > now ? 0 : dayCount(from, through);
+      const prevThrough = elapsed === 0 ? null : (() => { const d = shiftDay(prevDates.from, elapsed - 1); return d > prevDates.to ? prevDates.to : d; })();
+      const byDay = expenseByDay(rows);
+      const prevByDay = expenseByDay(prevRows);
+      const sumDays = (m: Map<string, number>, a: string, b: string | null) => (b === null ? 0 : [...m].reduce((n, [d, c]) => (d >= a && d <= b ? n + c : n), 0));
+      const current = sumDays(byDay, from, elapsed ? through : null);
+      const previousSamePoint = toDate ? sumDays(prevByDay, prevDates.from, prevThrough) : prevTotal;
+
+      const buckets = periodBuckets(p).map((b) => {
+        const cents = sumDays(byDay, b.from, b.to);
+        return { ...b, expenseCents: cents, expenseLabel: yuanLabel(cents), future: b.from > now, current: b.from <= now && now <= b.to };
+      });
+      const past = buckets.filter((b) => !b.future);
+      const avg = past.length ? Math.round(past.reduce((n, b) => n + b.expenseCents, 0) / past.length) : 0;
+      const prevMonthShape = legacyMonth(prev);
       return {
-        month,
-        monthLabel: `${Number(month.slice(5))} 月`,
+        month: legacyMonth(p),
+        monthLabel: legacyMonthLabel(p),
+        period: periodView(p, now),
         expense: { cents: total, label: yuanLabel(total) },
         income: { cents: income, label: yuanLabel(income) },
         categories: [...byCat]
@@ -490,14 +731,26 @@ export function registerLedgerRoutes(app: FastifyInstance, ctx: AppContext): voi
           .map(([category, cents]) => ({ category, cents, label: `${category} ${yuanLabel(cents)}`, ratio: total ? cents / total : 0 })),
         transactionCount: rows.length,
         note: '仅为个人记账汇总，不构成理财建议。',
-        asOf: bjParts(ctx.clock.now()).date,
-        daily: dailyExpense(rows, month),
+        asOf: now,
+        bucketUnit: p.kind === 'month' ? 'day' as const : p.kind === 'quarter' ? 'week' as const : 'month' as const,
+        buckets,
+        average: { cents: avg, label: yuanLabel(avg), per: p.kind === 'month' ? '日' : p.kind === 'quarter' ? '周' : '月', count: past.length },
+        comparison: {
+          previous: { key: prev.key, label: periodLabel(prev), shortLabel: periodShortLabel(prev, p) },
+          toDate,
+          spanLabel: toDate ? spanLabel(p, from, through) : null,
+          current: { cents: current, label: yuanLabel(current) },
+          previousSamePoint: { cents: previousSamePoint, label: yuanLabel(previousSamePoint) },
+          previousTotal: { cents: prevTotal, label: yuanLabel(prevTotal) },
+          delta: { cents: current - previousSamePoint, label: signedYuanLabel(current - previousSamePoint) },
+        },
+        daily: dailyExpense(rows, p),
         previousMonth: {
-          month: prevMonth,
-          monthLabel: `${Number(prevMonth.slice(5))} 月`,
+          month: prevMonthShape,
+          monthLabel: p.kind === 'month' ? `${Number(prev.key.slice(5))} 月` : periodLabel(prev),
           expense: { cents: prevTotal, label: yuanLabel(prevTotal) },
           delta: { cents: total - prevTotal, label: signedYuanLabel(total - prevTotal) },
-          daily: dailyExpense(prevRows, prevMonth),
+          daily: dailyExpense(prevRows, prev),
         },
       };
     },
@@ -581,29 +834,171 @@ export function registerLedgerRoutes(app: FastifyInstance, ctx: AppContext): voi
           const b = req.body;
           const id = insertTransaction(ctx, req.ownerId, {
             type: b.type, amount_cents: b.amountCents, category: b.category, title: b.title, occurred_at: Date.parse(b.occurredAt), account: b.account, note: b.note, source: 'manual', external_ref: null,
+            category_origin: 'user',
           });
+          rememberCategory(ctx, req.ownerId, { type: b.type, counterparty: '', title: b.title, category: b.category });
           ctx.events.record(req.ownerId, 'ledger.created', 'transaction', id);
           return txView(getTx(ctx, req.ownerId, id));
         }),
       ),
   });
 
+  const SimilarSchema = z.object({
+    label: z.string().describe('交易对方或标题'),
+    category: z.string(),
+    count: z.number().int().describe('同一商户、自动归类且分类不同的其他记录数'),
+  }).nullable();
+
   r.put('/v1/ledger/transactions/:id', {
-    schema: { tags: ['ledger'], summary: '编辑账单（33）。If-Match', params: IdParams, body: TxInputSchema, response: { 200: TxSchema, ...errorResponses } },
+    schema: {
+      tags: ['ledger'],
+      summary: '编辑账单（33）。If-Match。改了分类时记住这个商户，并告诉调用方还有几笔同商户记录可以一起改',
+      params: IdParams, body: TxInputSchema,
+      response: { 200: TxSchema.extend({ similar: SimilarSchema }), ...errorResponses },
+    },
     handler: async (req) =>
       ctx.db.tx(() => {
         const cur = getTx(ctx, req.ownerId, req.params.id);
         const expected = ifMatchVersion(req);
         if (expected !== null && expected !== cur.version) throw Errors.versionConflict(txView(cur));
         const b = req.body;
+        const recategorised = b.category !== cur.category || b.type !== cur.type;
         ctx.db.run(
-          `UPDATE transactions SET type = ?, amount_cents = ?, category = ?, title = ?, occurred_at = ?, account = ?, note = ?, version = version + 1, updated_at = ? WHERE id = ?`,
-          [b.type, b.amountCents, b.category, b.title, Date.parse(b.occurredAt), b.account, b.note, Date.now(), cur.id],
+          `UPDATE transactions SET type = ?, amount_cents = ?, category = ?, title = ?, occurred_at = ?, account = ?, note = ?, category_origin = ?, version = version + 1, updated_at = ? WHERE id = ?`,
+          [b.type, b.amountCents, b.category, b.title, Date.parse(b.occurredAt), b.account, b.note, recategorised ? 'user' : cur.category_origin, Date.now(), cur.id],
         );
         ctx.search.upsert(req.ownerId, 'transaction', cur.id, b.title, `${b.category} ${b.note} ${b.account}`);
         ctx.events.record(req.ownerId, 'ledger.updated', 'transaction', cur.id);
-        return txView(getTx(ctx, req.ownerId, cur.id));
+        const next = getTx(ctx, req.ownerId, cur.id);
+        let similar: z.infer<typeof SimilarSchema> = null;
+        if (recategorised) {
+          rememberCategory(ctx, req.ownerId, { type: next.type, counterparty: next.counterparty, title: next.title, category: next.category });
+          const count = similarRows(ctx, req.ownerId, next, next.category).length;
+          if (count) similar = { label: (next.counterparty || next.title).slice(0, 60), category: next.category, count };
+        }
+        return { ...txView(next), similar };
       }),
+  });
+
+  r.post('/v1/ledger/transactions/:id/apply-category', {
+    schema: {
+      tags: ['ledger'],
+      summary: '把这笔账单的分类套用到同一商户的其他自动归类记录（本人改过的不动；金额不变）',
+      params: IdParams,
+      response: { 200: z.object({ updated: z.number().int(), category: z.string() }), ...errorResponses },
+    },
+    handler: async (req) =>
+      ctx.db.tx(() => {
+        const t = getTx(ctx, req.ownerId, req.params.id);
+        const rows = similarRows(ctx, req.ownerId, t, t.category);
+        for (const row of rows) setCategory(ctx, req.ownerId, row, t.category, 'learned');
+        if (rows.length) ctx.events.record(req.ownerId, 'ledger.updated', 'transaction', t.id, { recategorized: rows.length });
+        return { updated: rows.length, category: t.category };
+      }),
+  });
+
+  const ReclassifySchema = z.object({
+    token: z.string().describe('确认时原样带回；规则或账单变了会失效'),
+    count: z.number().int(),
+    groups: z.array(z.object({
+      key: z.string(), label: z.string(), type: z.enum(['expense', 'income']),
+      from: z.string(), to: z.string(), count: z.number().int(), cents: z.number().int(), amountLabel: z.string(),
+    })),
+  });
+  const reclassifyView = (plan: ReclassifyGroup[]) => ({
+    token: planToken(plan),
+    count: plan.reduce((n, g) => n + g.ids.length, 0),
+    groups: plan.map((g) => ({ key: g.key, label: g.label, type: g.type, from: g.from, to: g.to, count: g.ids.length, cents: g.cents, amountLabel: yuanLabel(g.cents) })),
+  });
+
+  r.get('/v1/ledger/reclassify', {
+    schema: {
+      tags: ['ledger'],
+      summary: '预览：按当前分类规则与商户记忆，哪些自动归类的历史账单会换分类（本人改过的与退款不动）',
+      response: { 200: ReclassifySchema, ...errorResponses },
+    },
+    handler: async (req) => reclassifyView(reclassifyPlan(ctx, req.ownerId)),
+  });
+
+  r.post('/v1/ledger/reclassify', {
+    schema: {
+      tags: ['ledger'],
+      summary: '确认重新归类。只改分类，不改金额、时间与来源单号',
+      body: z.object({ token: z.string().min(1).max(64), exclude: z.array(z.string().max(32)).max(500).default([]) }),
+      response: { 200: z.object({ updated: z.number().int() }), ...errorResponses },
+    },
+    handler: async (req) =>
+      ctx.db.tx(() => {
+        const plan = reclassifyPlan(ctx, req.ownerId);
+        if (planToken(plan) !== req.body.token) throw Errors.conflict('RECLASSIFY_STALE', '账单刚刚有变化，请重新查看');
+        const skip = new Set(req.body.exclude);
+        let updated = 0;
+        for (const g of plan) {
+          if (skip.has(g.key)) continue;
+          for (const id of g.ids) {
+            setCategory(ctx, req.ownerId, getTx(ctx, req.ownerId, id), g.to, 'rule');
+            updated++;
+          }
+        }
+        if (updated) ctx.events.record(req.ownerId, 'ledger.reclassified', 'transaction', 'bulk', { updated });
+        return { updated };
+      }),
+  });
+
+  r.post('/v1/ledger/quick-parse', {
+    schema: {
+      tags: ['ledger'],
+      summary: '记一笔的一句话解析（不写入）：「午饭 麦当劳 32 微信」→ 金额、标题、分类、账户、时间',
+      body: z.object({ text: z.string().max(200), type: z.enum(['expense', 'income']).optional().describe('本人已手动选定的收支类型') }),
+      response: {
+        200: z.object({
+          type: z.enum(['expense', 'income']),
+          amountCents: z.number().int().nullable(),
+          title: z.string(),
+          category: z.string(),
+          categoryReason: z.string(),
+          account: z.string(),
+          occurredAt: IsoTime,
+          missing: z.array(z.enum(['amount', 'title'])),
+        }),
+        ...errorResponses,
+      },
+    },
+    handler: async (req) => {
+      const accounts = recentAccounts(ctx, req.ownerId);
+      const parsed = parseQuickEntry(req.body.text, { now: ctx.clock.now(), accounts, type: req.body.type });
+      const c = classify({ type: parsed.type, source: 'manual', title: parsed.title }, loadLearned(ctx, req.ownerId));
+      return { ...parsed, occurredAt: toBjIso(parsed.occurredAt), category: c.category, categoryReason: c.reason };
+    },
+  });
+
+  r.get('/v1/ledger/presets', {
+    schema: {
+      tags: ['ledger'],
+      summary: '记一笔的快捷项：最近常记的几笔（标题、分类、账户、金额）与常用账户',
+      response: {
+        200: z.object({
+          recent: z.array(z.object({ type: z.enum(['expense', 'income']), title: z.string(), category: z.string(), account: z.string(), amountCents: z.number().int(), amountLabel: z.string() })),
+          accounts: z.array(z.string()),
+        }),
+        ...errorResponses,
+      },
+    },
+    handler: async (req) => {
+      const since = ctx.clock.now() - 90 * 86_400_000;
+      const recent = ctx.db.all<{ type: 'expense' | 'income'; title: string; category: string; account: string; amount_cents: number }>(
+        `SELECT type, title, category, account, amount_cents FROM (
+           SELECT type, title, category, account, amount_cents, COUNT(*) OVER (PARTITION BY type, title) AS n,
+                  ROW_NUMBER() OVER (PARTITION BY type, title ORDER BY occurred_at DESC) AS rn, MAX(occurred_at) OVER (PARTITION BY type, title) AS last
+           FROM transactions WHERE owner_id = ? AND source = 'manual' AND occurred_at >= ?)
+         WHERE rn = 1 ORDER BY n DESC, last DESC LIMIT 6`,
+        [req.ownerId, since],
+      );
+      return {
+        recent: recent.map((t) => ({ type: t.type, title: t.title, category: t.category, account: t.account, amountCents: t.amount_cents, amountLabel: yuanLabel(t.amount_cents) })),
+        accounts: recentAccounts(ctx, req.ownerId),
+      };
+    },
   });
 
   r.delete('/v1/ledger/transactions/:id', {
@@ -687,6 +1082,7 @@ export function registerLedgerRoutes(app: FastifyInstance, ctx: AppContext): voi
         let expenseCents = 0;
         let incomeCents = 0;
         const sampleDuplicates: boolean[] = [];
+        const learned = loadLearned(ctx, req.ownerId);
         for (const row of parsed.rows) {
           const duplicate = !!ctx.db.get('SELECT 1 FROM transactions WHERE owner_id = ? AND source = ? AND external_ref = ?', [req.ownerId, imp.source, row.externalRef]);
           if (sampleDuplicates.length < 20) sampleDuplicates.push(duplicate);
@@ -694,9 +1090,11 @@ export function registerLedgerRoutes(app: FastifyInstance, ctx: AppContext): voi
             duplicates++;
             continue;
           }
+          const guess = withMemory(row, learned);
           insertTransaction(ctx, req.ownerId, {
-            type: row.type, amount_cents: row.amountCents, category: row.category, title: row.title, occurred_at: row.occurredAt, account: row.account, note: row.note,
+            type: row.type, amount_cents: row.amountCents, category: guess.category, title: row.title, occurred_at: row.occurredAt, account: row.account, note: row.note,
             source: imp.source, external_ref: row.externalRef, import_id: imp.id,
+            counterparty: row.counterparty === '/' ? '' : row.counterparty, raw_category: row.rawCategory ?? '', category_origin: guess.origin,
           });
           inserted++;
           if (row.type === 'expense') expenseCents += row.amountCents;

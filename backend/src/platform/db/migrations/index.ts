@@ -931,4 +931,38 @@ CREATE TABLE ai_action_audit (
 CREATE INDEX ai_action_audit_owner ON ai_action_audit(owner_id, created_at DESC);
 `,
   },
+  {
+    // 016 (not 015): another branch already ships 015_priority_inbox; the runner applies by id set.
+    id: '016_ledger_category_memory',
+    sql: `
+ALTER TABLE transactions ADD COLUMN counterparty TEXT NOT NULL DEFAULT '';
+ALTER TABLE transactions ADD COLUMN raw_category TEXT NOT NULL DEFAULT '';
+ALTER TABLE transactions ADD COLUMN category_origin TEXT NOT NULL DEFAULT 'rule'
+  CHECK (category_origin IN ('rule','bill','learned','user'));
+
+UPDATE transactions SET category_origin = 'user' WHERE source = 'manual';
+
+UPDATE transactions SET counterparty = COALESCE((
+  SELECT d.value->>'counterparty' FROM ledger_imports i, json_each(i.rows, '$.rows') d
+  WHERE i.id = transactions.import_id AND d.value->>'externalRef' = transactions.external_ref
+  LIMIT 1), '')
+WHERE import_id IS NOT NULL;
+UPDATE transactions SET counterparty = '' WHERE counterparty = '/';
+UPDATE transactions SET counterparty = substr(note, 1, instr(note, ' · ') - 1)
+WHERE source <> 'manual' AND counterparty = '' AND instr(note, ' · ') > 1;
+UPDATE transactions SET counterparty = substr(note, 1, 80)
+WHERE source <> 'manual' AND counterparty = '' AND instr(note, ' · ') = 0 AND note <> '';
+
+CREATE TABLE ledger_category_rules (
+  owner_id   TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+  match_key  TEXT NOT NULL,
+  type       TEXT NOT NULL CHECK (type IN ('expense','income')),
+  category   TEXT NOT NULL,
+  label      TEXT NOT NULL,
+  hits       INTEGER NOT NULL DEFAULT 1,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (owner_id, match_key, type)
+);
+`,
+  },
 ];

@@ -9,7 +9,7 @@ import { getConnectionRow } from '../connections/repo.js';
 import { buildTodaySchedule } from '../today/today.js';
 import { createTask, deleteTask, getTaskRow, listTasks, patchTask, taskFromSource, toTaskView } from '../tasks/service.js';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, insertTransaction, monthRange, yuanLabel } from '../ledger/routes.js';
-import { guessCategory } from '../ledger/csv.js';
+import { classify } from '../ledger/classify.js';
 import { listSubscriptions, subscriptionView } from '../ledger/subscriptions.js';
 import { insertFootprint } from '../life/routes.js';
 import { ensureDefaultCategories, patchItem, toSummary, type ItemRow } from '../collections/service.js';
@@ -581,9 +581,7 @@ function findTxByIdOrQuery(ctx: AppContext, ownerId: string, txId?: string, titl
 function normalizeCategory(type: 'expense' | 'income', requested: unknown, title: string): string {
   const valid: readonly string[] = type === 'expense' ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
   if (typeof requested === 'string' && valid.includes(requested.trim())) return requested.trim();
-  const guessed = guessCategory(title, type);
-  if (valid.includes(guessed)) return guessed;
-  return type === 'expense' ? '其他' : '其他收入';
+  return classify({ type, source: 'manual', title }).category;
 }
 
 export function dryRunWriteTool(ctx: AppContext, ownerId: string, toolName: string, rawArgs: Record<string, unknown>): DryRunResult {

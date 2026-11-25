@@ -9,6 +9,20 @@
     "body": {
       "month": "2026-11",
       "monthLabel": "11 月",
+      "period": {
+        "kind": "month",
+        "key": "2026-11",
+        "label": "2026 年 11 月",
+        "shortLabel": "11 月",
+        "from": "2026-11-01",
+        "to": "2026-11-30",
+        "current": true,
+        "previous": {
+          "key": "2026-10",
+          "label": "2026 年 10 月"
+        },
+        "next": null
+      },
       "days": [
         {
           "date": "2026-11-19",
@@ -17,7 +31,7 @@
           "expenseLabel": "¥22.00",
           "items": [
             {
-              "id": "tx_01m86w236ykmjfnrdncnph1ngd",
+              "id": "tx_01m89b5fckpxbsheq4evme4eb5",
               "type": "expense",
               "typeLabel": "支出",
               "amountCents": 1800,
@@ -32,11 +46,13 @@
               "note": "南区食堂套餐",
               "source": "manual",
               "sourceLabel": "手动记录",
+              "counterparty": "",
+              "categoryOrigin": "user",
               "version": 1,
-              "href": "/ledger/tx_01m86w236ykmjfnrdncnph1ngd"
+              "href": "/ledger/tx_01m89b5fckpxbsheq4evme4eb5"
             },
             {
-              "id": "tx_01m86w236ykmjfnrdncnph1nge",
+              "id": "tx_01m89b5fckpxbsheq4evme4eb6",
               "type": "expense",
               "typeLabel": "支出",
               "amountCents": 400,
@@ -51,8 +67,10 @@
               "note": "深大站往返",
               "source": "manual",
               "sourceLabel": "手动记录",
+              "counterparty": "",
+              "categoryOrigin": "user",
               "version": 1,
-              "href": "/ledger/tx_01m86w236ykmjfnrdncnph1nge"
+              "href": "/ledger/tx_01m89b5fckpxbsheq4evme4eb6"
             }
           ]
         },
@@ -63,7 +81,7 @@
           "expenseLabel": "¥28.00",
           "items": [
             {
-              "id": "tx_01m86w236ykmjfnrdncnph1ngf",
+              "id": "tx_01m89b5fckpxbsheq4evme4eb7",
               "type": "expense",
               "typeLabel": "支出",
               "amountCents": 2800,
@@ -78,8 +96,10 @@
               "note": "快餐与饮品",
               "source": "manual",
               "sourceLabel": "手动记录",
+              "counterparty": "",
+              "categoryOrigin": "user",
               "version": 1,
-              "href": "/ledger/tx_01m86w236ykmjfnrdncnph1ngf"
+              "href": "/ledger/tx_01m89b5fckpxbsheq4evme4eb7"
             }
           ]
         },
@@ -90,7 +110,7 @@
           "expenseLabel": "¥20.00",
           "items": [
             {
-              "id": "tx_01m86w236ykmjfnrdncnph1ngg",
+              "id": "tx_01m89b5fcm2hjpeaq98w3cmb7c",
               "type": "expense",
               "typeLabel": "支出",
               "amountCents": 2000,
@@ -105,8 +125,10 @@
               "note": "公交与地铁月内通勤",
               "source": "manual",
               "sourceLabel": "手动记录",
+              "counterparty": "",
+              "categoryOrigin": "user",
               "version": 1,
-              "href": "/ledger/tx_01m86w236ykmjfnrdncnph1ngg"
+              "href": "/ledger/tx_01m89b5fcm2hjpeaq98w3cmb7c"
             }
           ]
         },
@@ -117,7 +139,7 @@
           "expenseLabel": "¥50.00",
           "items": [
             {
-              "id": "tx_01m86w236ykmjfnrdncnph1ngh",
+              "id": "tx_01m89b5fcm2hjpeaq98w3cmb7d",
               "type": "expense",
               "typeLabel": "支出",
               "amountCents": 5000,
@@ -132,8 +154,10 @@
               "note": "本周校园餐饮汇总",
               "source": "manual",
               "sourceLabel": "手动记录",
+              "counterparty": "",
+              "categoryOrigin": "user",
               "version": 1,
-              "href": "/ledger/tx_01m86w236ykmjfnrdncnph1ngh"
+              "href": "/ledger/tx_01m89b5fcm2hjpeaq98w3cmb7d"
             }
           ]
         },
@@ -144,7 +168,7 @@
           "expenseLabel": "¥22.00",
           "items": [
             {
-              "id": "tx_01m86w236ykmjfnrdncnph1ngk",
+              "id": "tx_01m89b5fcm2hjpeaq98w3cmb7f",
               "type": "expense",
               "typeLabel": "支出",
               "amountCents": 1000,
@@ -159,11 +183,13 @@
               "note": "手工登记的月度订阅支出",
               "source": "manual",
               "sourceLabel": "手动记录",
+              "counterparty": "",
+              "categoryOrigin": "user",
               "version": 1,
-              "href": "/ledger/tx_01m86w236ykmjfnrdncnph1ngk"
+              "href": "/ledger/tx_01m89b5fcm2hjpeaq98w3cmb7f"
             },
             {
-              "id": "tx_01m86w236ykmjfnrdncnph1ngj",
+              "id": "tx_01m89b5fcm2hjpeaq98w3cmb7e",
               "type": "expense",
               "typeLabel": "支出",
               "amountCents": 1200,
@@ -178,12 +204,16 @@
               "note": "手工登记的月度订阅支出",
               "source": "manual",
               "sourceLabel": "手动记录",
+              "counterparty": "",
+              "categoryOrigin": "user",
               "version": 1,
-              "href": "/ledger/tx_01m86w236ykmjfnrdncnph1ngj"
+              "href": "/ledger/tx_01m89b5fcm2hjpeaq98w3cmb7e"
             }
           ]
         }
-      ]
+      ],
+      "totalCount": 7,
+      "nextCursor": null
     }
   }
 }
