@@ -1,0 +1,47 @@
+/* Static inline styles moved out of PageIndexDrawer.tsx (demo / legacy markup).
+   One class per distinct style object; values are unchanged. Prefer tokens and shared classes when editing. */
+
+/* <div> · PageIndexDrawer.tsx:36 */
+.demo-index-1 { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+
+/* <h2> · PageIndexDrawer.tsx:38 */
+.demo-index-2 { margin: 0; font-size: 18px; }
+
+/* <p> · PageIndexDrawer.tsx:39 */
+.demo-index-3 { margin: 4px 0 0; font-size: 12.5px; color: var(--text-secondary); }
+
+/* <div> · PageIndexDrawer.tsx:49 */
+.demo-index-4 { padding: 12px 14px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 10px; }
+
+/* <div> · PageIndexDrawer.tsx:50 */
+.demo-index-5 { font-size: 12.5px; font-weight: 650; color: var(--text-secondary); }
+
+/* <label> · PageIndexDrawer.tsx:54 */
+.demo-index-6 { display: flex; align-items: center; justify-content: space-between; font-size: 13.5px; cursor: pointer; }
+
+/* <span> · PageIndexDrawer.tsx:55 */
+.demo-index-7 { display: inline-flex; align-items: center; gap: 6px; }
+
+/* <div> · PageIndexDrawer.tsx:84 */
+.demo-index-8 { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
+
+/* <div> · PageIndexDrawer.tsx:116 */
+.demo-index-9 { font-size: 13px; font-weight: 650; margin-bottom: 10px; }
+
+/* <div> · PageIndexDrawer.tsx:120 */
+.demo-index-10 { display: flex; flex-direction: column; gap: 16px; }
+
+/* <div> · PageIndexDrawer.tsx:123 */
+.demo-index-11 { font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 6px; }
+
+/* <div> · PageIndexDrawer.tsx:126 */
+.demo-index-12 { display: grid; grid-template-columns: 1fr; gap: 4px; }
+
+/* <button> · PageIndexDrawer.tsx:132 */
+.demo-index-13 { border: 1px solid var(--border); background: var(--bg-main); }
+
+/* <span> · PageIndexDrawer.tsx:141 */
+.demo-index-14 { font-size: 11.5px; font-weight: 650; color: var(--accent-text); background: var(--accent-soft); padding: 1px 6px; border-radius: 6px; }
+
+/* <span> · PageIndexDrawer.tsx:154 */
+.demo-index-15 { font-size: 11.5px; color: var(--text-muted); }

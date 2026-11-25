@@ -1,0 +1,88 @@
+{
+  "note": "原生文章阅读器：正文块 + 段落锚点阅读位置",
+  "request": {
+    "method": "GET",
+    "url": "/v1/collections/col_bpe"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "col_bpe",
+      "title": "从零实现 BPE",
+      "url": "https://example.org/bpe",
+      "canonicalUrl": "https://example.org/bpe",
+      "platform": "web",
+      "sourceName": "技术博客",
+      "format": "blog",
+      "formatLabel": "博客",
+      "categories": [
+        "技术",
+        "AI"
+      ],
+      "savedAt": "2026-11-18T21:30:00+08:00",
+      "savedLabel": "昨天 21:30",
+      "author": "张亦舟",
+      "summary": "从原理出发，一步步实现字节对编码（BPE）算法，包含数据处理、词表构建、合并策略与编码解码，并配有关键步骤的代码示例。",
+      "personalNote": "词表合并的复杂度分析写得很清晰，适合结合 NLP 课程复习。",
+      "description": "",
+      "descriptionHint": null,
+      "durationLabel": null,
+      "readMinutes": 8,
+      "extraction": {
+        "status": "ok",
+        "label": "正文可读",
+        "reason": null,
+        "canRetry": false
+      },
+      "readingProgress": 0.34,
+      "version": 1,
+      "href": "/collection/article/col_bpe",
+      "blocks": [
+        {
+          "type": "heading",
+          "level": 2,
+          "text": "从字符开始"
+        },
+        {
+          "type": "paragraph",
+          "text": "BPE（Byte Pair Encoding）是一种简单而有效的子词分词算法，广泛用于现代大语言模型的词表构建。它从最小的单位——字符或字节开始，通过迭代地合并高频的相邻符号对，逐步得到一个更紧凑、覆盖更丰富的词表。"
+        },
+        {
+          "type": "heading",
+          "level": 2,
+          "text": "第一步是统计相邻符号出现的次数。"
+        },
+        {
+          "type": "paragraph",
+          "text": "我们先在语料中统计每个相邻字符对的频次，找出最常见的那一对。下面以一个最小的示例来说明流程："
+        },
+        {
+          "type": "code",
+          "lang": "python",
+          "text": "from collections import Counter\n\ndef pair_counts(tokens):\n    counts = Counter()\n    for i in range(len(tokens) - 1):\n        counts[(tokens[i], tokens[i + 1])] += 1\n    return counts"
+        },
+        {
+          "type": "heading",
+          "level": 2,
+          "text": "合并最常见的符号对"
+        },
+        {
+          "type": "paragraph",
+          "text": "选择频次最高的相邻符号对，将其合并成一个新的符号，并用该符号替换语料中所有出现的位置。然后重复「统计—合并」的过程，直到达到预设的词表大小。"
+        },
+        {
+          "type": "paragraph",
+          "text": "推理阶段只需按训练时记录的合并顺序依次应用规则，即可将任意未见过的词稳定拆分为已知子词，兼顾词表大小与未登录词鲁棒性。"
+        }
+      ],
+      "readingPosition": {
+        "blockIndex": 2,
+        "blockOffset": 0,
+        "progress": 0.34,
+        "deviceName": "MacBook Air",
+        "updatedAt": "2026-11-18T22:30:00+08:00"
+      },
+      "extractedAt": "2026-11-18T21:30:00+08:00"
+    }
+  }
+}

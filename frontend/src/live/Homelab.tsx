@@ -1,0 +1,263 @@
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { Bell, Cable, LayoutGrid, MessageCircle, Monitor, Network } from 'lucide-react';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useOwnerId, useResource, write, type Get } from './api';
+import { toBeijingParts } from '../utils/dateTime';
+import { ActionLink, ErrorText, Heading, Result, useSubmit } from './LifeUI';
+import { EmptyState, StatTile } from '../components/ui';
+import type React from 'react';
+
+const devices = '/v1/homelab/devices';
+const apps = '/v1/homelab/apps';
+const events = '/v1/homelab/events';
+type EventDetail = Get<'/v1/homelab/events/{id}'>;
+type EventItem = Get<typeof events>['items'][number];
+type Point = { at: string; time: string; value: number; note?: string | null };
+const devicePath = (id: string) => '/devices/' + encodeURIComponent(id);
+const appPath = (id: string) => '/apps?app=' + encodeURIComponent(id);
+
+function Trend({ title, unit, points, upper }: { title: string; unit: string; points: Point[]; upper?: number }) {
+  if (!points.length) return <p className="records-meta">{title}暂无采样</p>;
+  const start = Date.parse(points[0].at);
+  const span = Date.parse(points[points.length - 1].at) - start || 1;
+  const maxVal = Math.max(...points.map(p => p.value), upper ?? 0);
+  const minVal = Math.min(0, ...points.map(p => p.value));
+  const spanY = maxVal - minVal || 1;
+  const x = (at: string) => 6 + 408 * (Date.parse(at) - start) / span;
+  const y = (value: number) => 88 - 80 * (value - minVal) / spanY;
+  const label = (p: Point) => p.time + ' · ' + p.value + (unit ? ' ' + unit : '') + (p.note ? ' · ' + p.note : '');
+  const last = points[points.length - 1];
+  return <figure className="trend"><figcaption>{title} <small className="records-meta">{unit}</small></figcaption>
+    <svg className="trend-chart" viewBox="0 0 420 96" role="img" aria-label={title + '，' + points.map(label).join('；')}>
+      {[8, 48, 88].map(gy => <path key={gy} d={`M6 ${gy}H414`} fill="none" stroke="var(--border-hairline)" />)}
+      <polyline fill="none" stroke="var(--accent)" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" points={points.map(p => x(p.at) + ',' + y(p.value)).join(' ')} />
+      {points.map((p,i) => (p.note || i === points.length - 1) && <circle key={p.at + i} cx={x(p.at)} cy={y(p.value)} r={i === points.length - 1 ? 3.5 : 3} fill="var(--accent)"><title>{label(p)}</title></circle>)}
+      <text x={Math.min(x(last.at), 404)} y={Math.max(y(last.value) - 8, 10)} textAnchor="end" className="trend-label">{last.value}{unit ? ' ' + unit : ''}</text>
+    </svg><div className="records-row records-meta"><span>{points[0].time}</span><span>{points[points.length - 1].time}</span></div>
+    {points.some(p => p.note) && <div className="records-meta">{points.filter(p => p.note).map(p => p.note).join(' · ')}</div>}</figure>;
+}
+
+/** A status dot with its short label (the label stays visible for readers and tests). */
+function Status({ label, good }: { label: string; good: boolean }) {
+  return <span className={'status-dot ' + (good ? 'is-ok' : 'is-warn')}><i aria-hidden="true" />{label}</span>;
+}
+
+/** L-源 detail folded at the bottom of a detail view (§6.3). */
+function SourceDetails({ children }: { children: React.ReactNode }) {
+  return <details className="records-source-details"><summary>来源详情</summary><div className="records-meta">{children}</div></details>;
+}
+
+export function DevicesPage() {
+  const list = useResource<Get<typeof devices>>(devices);
+  return <div className="records"><Heading title="设备概览" icon={Monitor}><ActionLink to="/apps">查看应用</ActionLink><ActionLink to="/messages/alerts">线上告警</ActionLink></Heading>
+    <Result resource={list}>{d => <div className="records-grid">{!d.items.length && <EmptyState title="还没有设备" description="设备上报后会出现在这里。" />}{d.items.map(v => <Link key={v.id} className="ui-surface records-item records-device" to={v.href}>
+      <div className="records-row"><h2>{v.name}</h2><Status good={v.status === 'online'} label={v.statusLabel} /></div><p className="records-meta">{v.kindLabel} · {v.lastUpdatedLabel || '暂无更新'}</p>
+      <dl className="records-device-stats"><div><dt>处理器</dt><dd className="tabular">{v.cpuPercent == null ? '—' : v.cpuPercent + '%'}</dd></div><div><dt>内存</dt><dd className="tabular">{v.memory?.label ?? '—'}</dd></div></dl>
+      {v.pendingEvents > 0 && <p className="records-device-alert">{v.pendingEvents} 条待处理告警</p>}
+    </Link>)}</div>}</Result></div>;
+}
+
+const EVENT_SOURCE_LABEL: Record<string, string> = {
+  demo: '演示事件',
+  generic: '通用事件',
+  alertmanager: 'Alertmanager',
+  uptime_kuma: 'Uptime Kuma',
+  agent: '本机 Agent',
+  sweeper: '离线检测',
+};
+
+function EventLink({ item }: { item: EventItem }) {
+  const location = useLocation();
+  return <Link to={item.href} state={{ returnTo: location.pathname + location.search }} className="records-flat">
+    <div><strong>{item.title}</strong><div className="records-meta">{[item.timeLabel, item.service].filter(Boolean).join(' · ')}</div></div><Status good={item.status === 'recovered'} label={item.statusLabel} /></Link>;
+}
+
+export function DeviceDetailPage() {
+  const { deviceId } = useParams();
+  const result = useResource<Get<'/v1/homelab/devices/{id}'>>(devices + '/' + encodeURIComponent(deviceId ?? ''));
+  return <div className="records"><Result resource={result}>{d => <><Heading title={d.name} icon={Monitor} detail={<><Status good={d.status === 'online'} label={d.statusLabel} />{d.lastUpdatedLabel}</>}><ActionLink to="/devices">设备概览</ActionLink></Heading>
+    <div className="records-stack"><div className="records-grid"><section className="ui-surface"><h2>处理器</h2><strong className="records-value">{d.cpuPercent == null ? '暂无数据' : d.cpuPercent + '%'}</strong><Trend title="近一小时处理器利用率" unit="%" points={d.cpuSeries} upper={100} /></section>
+      <section className="ui-surface"><h2>内存</h2><strong className="records-value">{d.memory?.label ?? '暂无数据'}</strong><Trend title="内存使用量" unit="GB" points={d.memorySeries} upper={d.memory?.totalGb} />{d.disk && <p>磁盘 {d.disk.label} · {d.disk.freeLabel}</p>}</section></div>
+      <div className="two-col records-sections"><section className="records-section"><h2>设备应用</h2>{!d.apps.length && <p>尚无应用记录。</p>}{d.apps.map(a => <Link to={appPath(a.id)} className="records-flat" key={a.id}>{a.name}<Status good={a.status === 'up'} label={a.statusLabel} /></Link>)}<ActionLink to={'/apps?device=' + d.id}>查看此设备的应用</ActionLink></section>
+      <section className="records-section"><h2>最近事件</h2>{!d.recentEvents.length && <p>尚无事件。</p>}{d.recentEvents.map(e => <EventLink key={e.id} item={e} />)}<ActionLink to={'/events?device=' + d.id}>查看设备事件</ActionLink></section></div>
+      {d.sourceNote && <SourceDetails>{d.sourceNote}</SourceDetails>}
+    </div></>}</Result></div>;
+}
+
+function AppDrawer({ id, close }: { id: string; close: () => void }) {
+  const result = useResource<Get<'/v1/homelab/apps/{id}'>>(apps + '/' + encodeURIComponent(id));
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = dialog.current;
+    const trigger = document.activeElement;
+    if (el && typeof el.showModal === 'function') el.showModal();
+    else el?.setAttribute('open', '');
+    return () => { if (el?.open && typeof el.close === 'function') el.close(); if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus(); };
+  }, []);
+  return <dialog ref={dialog} className="records-dialog records" aria-label="应用详情" onCancel={e => { e.preventDefault(); close(); }} onClick={e => {
+    if (e.target === dialog.current) {
+      const rect = dialog.current.getBoundingClientRect();
+      if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) close();
+    }
+  }}><button className="btn" onClick={close}>关闭</button>
+    <Result resource={result}>{a => <div className="records-stack"><div className="records-row"><h2>{a.name}</h2><Status label={a.statusLabel} good={a.status === 'up'} /></div>
+      <p>{a.description}</p><dl className="records-facts"><div><dt>持续运行</dt><dd>{a.uptimeLabel ?? '未知'}</dd></div><div><dt>最近检查</dt><dd>{a.lastCheckLabel || '暂无检查记录'}</dd></div></dl>
+      <Trend title="应用延迟" unit="ms" points={a.latencySeries} />
+      {a.host && <ActionLink to={devicePath(a.host.id)}>查看宿主设备 · {a.host.name}</ActionLink>}
+      <section><h3>关联事件</h3>{a.events.length ? a.events.map(e => <EventLink key={e.id} item={e} />) : <p>暂无关联事件。</p>}</section>
+      <SourceDetails>接入方式 · {a.portLabel || '未知'} · {a.demo ? '演示采集数据' : '采集上报'}</SourceDetails>
+    </div>}</Result></dialog>;
+}
+
+export function AppsPage() {
+  const [params, setParams] = useSearchParams();
+  const host = params.get('device') ?? '';
+  const selected = params.get('app');
+  const list = useResource<Get<typeof apps>>(apps);
+  function choose(key: 'app' | 'device', value: string) {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value); else next.delete(key);
+    setParams(next, { replace: true });
+  }
+  return <div className="records"><Heading title="应用" icon={LayoutGrid} detail="查看服务、宿主设备与最近检查" />
+    <Result resource={list}>{v => {
+      const hosts = new Map(v.items.flatMap(a => a.host ? [[a.host.id,a.host.name] as const] : []));
+      const shown = v.items.filter(a => !host || a.host?.id === host);
+      return <div className="records-stack"><div className="filter-bar">{[['','所有设备'], ...hosts].map(([id,label]) => <button aria-pressed={host === id} key={id} className={'filter-chip ' + (host === id ? 'active-soft' : '')} onClick={() => choose('device', id)}>{label}</button>)}</div>
+        <section className="records-list">{!shown.length && <p>没有符合条件的应用。</p>}{shown.map(a => <button className="records-flat" key={a.id} onClick={() => choose('app', a.id)}>
+          <div><strong>{a.name}</strong><div className="records-meta">{a.host?.name ?? '未关联设备'} · {a.lastCheckLabel ?? '暂无检查记录'}</div></div><Status good={a.status === 'up'} label={a.statusLabel} />
+        </button>)}</section></div>;
+    }}</Result>{selected && <AppDrawer key={selected} id={selected} close={() => choose('app', '')} />}</div>;
+}
+
+export function RoutesPage() {
+  const path = '/v1/homelab/network';
+  const result = useResource<Get<typeof path>>(path);
+  return <div className="records"><Heading title="路由与代理" icon={Network}><ActionLink to="/events">查看事件</ActionLink></Heading>
+    <Result resource={result}>{v => <div className="records-stack">{v.exit && <div className="records-stats">
+      <StatTile label="出口状态" value={v.exit.statusLabel} detail={v.exit.pathName} />
+      <StatTile label="最近延迟" value={v.exit.latencyLabel ?? '暂无采样'} /></div>}
+      {!v.paths.length && <p>尚无通路记录。</p>}<div className="records-grid records-grid--wide">{v.paths.map(p => <section className="ui-surface" key={p.key}><div className="records-row"><h2>{p.name}</h2><Status good={p.status === 'ok'} label={p.statusLabel} /></div>
+        <p className="records-meta">{[p.role, p.latencyLabel ?? '暂无采样', '最近更新 ' + (p.updatedLabel ?? '未知')].filter(Boolean).join(' · ')}</p><Trend title={p.name + '延迟'} unit="ms" points={p.trend} />
+      </section>)}</div></div>}</Result></div>;
+}
+
+export function TailscalePage() {
+  const path = '/v1/homelab/tailnet';
+  const result = useResource<Get<typeof path>>(path);
+  return <div className="records"><Heading title="Tailscale · DERP" icon={Cable} detail="节点与连接方式"><ActionLink to="/routes">路由与代理</ActionLink></Heading>
+    <Result resource={result}>{v => <div className="records-stack"><div className="records-stats">
+      <StatTile label="直连" value={v.counts.direct} /><StatTile label="中继" value={v.counts.relay} /><StatTile label="离线" value={v.counts.offline} detail={'最近更新 ' + (v.updatedLabel ?? '未知')} /></div>
+      {!v.nodes.length && <p>暂无节点。</p>}<div className="records-list">{v.nodes.map(n => <section key={n.key} className="records-node"><div className="records-node-main"><div className="records-row"><h2>{n.name}</h2><Status good={n.connection === 'direct'} label={n.connectionLabel} /></div>
+        <p className="records-meta">{n.pathLabel} · 最近握手 {n.lastHandshakeLabel ?? '未知'} · {n.latencyLabel ?? '暂无延迟采样'}</p></div>{n.device && <ActionLink to={devicePath(n.device.id)}>查看设备</ActionLink>}
+      </section>)}</div></div>}</Result></div>;
+}
+
+function EventRecord({ id, full }: { id: string; full?: boolean }) {
+  const result = useResource<EventDetail>(events + '/' + encodeURIComponent(id));
+  const location = useLocation();
+  const submit = useSubmit();
+  const from = location.state?.returnTo;
+  const back = typeof from === 'string' && /^\/(events|messages\/alerts|devices\/[^/?]+|apps|today|search|inbox)(\?|$)/.test(from) ? from : '/events';
+  return <Result resource={result}>{e => {
+    const state = <Status good={e.status === 'recovered'} label={e.statusLabel} />;
+    const origin = EVENT_SOURCE_LABEL[e.source] ?? e.source;
+    const metaParts = [
+      e.metric,
+      e.durationLabel,
+      `最近记录 ${e.currentLabel ?? '未知'}`,
+      e.peakLabel ? `峰值 ${e.peakLabel}` : null,
+    ].filter(Boolean);
+    return <div className="records-stack">{full ? <Heading title={e.title} icon={Bell} detail={<>{state}{e.service && <span>{e.service}</span>}</>}><ActionLink to={back}>返回{back.startsWith('/messages') ? '线上告警' : back.startsWith('/events') ? '事件与告警' : '来源页'}</ActionLink></Heading>
+      : <header className="records-row"><h2>{e.title}</h2>{state}</header>}
+      <p>{e.summary}</p><div className="records-meta">{metaParts.join(' · ')}</div>
+      {e.trend ? <Trend title={e.trend.title} unit={e.trend.unit} upper={e.trend.yMax} points={e.trend.points} /> : <p className="records-meta">此事件暂无趋势采样</p>}
+      <section><h3>事件时间线</h3><ol className="records-timeline">{e.timeline.map((t,i) => <li key={t.at + i}><strong>{t.label}</strong>{t.detail && <div className="records-meta">{t.detail}</div>}</li>)}</ol></section>
+      <div className="records-actions">
+        {!full && <Link className="btn btn-primary" to={e.href} state={{ returnTo: location.pathname + location.search }}>打开事件详情</Link>}
+        {e.status === 'pending' && <button className="btn" disabled={submit.busy} onClick={() => submit.run(async () => { await write('POST', events + '/' + encodeURIComponent(e.id) + '/resolve', {}); })}>标记已处理</button>}
+        {e.device && <ActionLink to={devicePath(e.device.id)}>查看设备 · {e.device.name}</ActionLink>}
+        {full && e.app && <ActionLink to={appPath(e.app.id)}>查看应用 · {e.app.name}</ActionLink>}
+      </div><ErrorText text={submit.error} />
+      {origin && <SourceDetails>{origin}</SourceDetails>}
+    </div>;
+  }}</Result>;
+}
+
+function AlertTrend({ items, clock, counts }: { items: EventItem[]; clock: string; counts: Get<typeof events>['counts'] }) {
+  const end = Date.parse(clock);
+  const hour = 3_600_000;
+  const from = end - 24 * hour;
+  const bins = Array<number>(24).fill(0);
+  for (const item of items) {
+    const at = Date.parse(item.startedAt);
+    if (at >= from && at <= end) bins[Math.min(23, Math.floor((at - from) / hour))]++;
+  }
+  const peak = Math.max(1, ...bins);
+  const time = (ms: number) => toBeijingParts(new Date(ms).toISOString())?.hhmm ?? '';
+  return <section className="records-alert-trend"><div>
+    <h2>近 24 小时告警趋势</h2>
+    <div className="records-bars" role="img" aria-label={'每小时首次触发事件数，按时间排列：' + bins.join('、')}>
+      {bins.map((n, i) => <div key={i} title={time(from + i * hour) + ' 起首次触发 ' + n + ' 条'} style={{ height: n / peak * 100 + '%' }} />)}
+    </div><div className="records-row records-meta"><small>{time(from)}</small><small>首次触发 · 截至 {time(end)}</small></div>
+  </div><div>待处理<strong className="records-value">{counts.pending}</strong></div>
+  <div>已恢复 / 已处理<strong className="records-value">{counts.recovered}</strong></div></section>;
+}
+
+const filters = { all: '全部事件', pending: '待处理', recovered: '已恢复 / 已处理' } as const;
+const messageFilters = { attention: '需要看', all: '全部', unread: '未读', mentions: '@我', direct: '私聊', group: '群聊' };
+
+function EventWorkspace({ alerts }: { alerts: boolean }) {
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const owner = useOwnerId();
+  const root = useRef<HTMLDivElement>(null);
+  const filter = params.get('status') ?? 'all';
+  const device = params.get('device');
+  const search = new URLSearchParams();
+  if (device) search.set('device', device);
+  const list = useResource<Get<typeof events>>(events + (search.size ? '?' + search : ''));
+  const clock = useResource<Get<'/v1/health'>>(alerts ? null : '/v1/health');
+  const messages = useResource<Get<'/v1/conversations'>>(alerts ? '/v1/conversations' : null);
+  const visible = list.data?.items.filter(e => filter === 'all' || !Object.hasOwn(filters, filter) || e.status === filter) ?? [];
+  const selected = visible.find(e => e.id === params.get('selected')) ?? visible[0];
+  const counts = list.data?.counts;
+  const scrollKey = JSON.stringify(['stone.events.scroll', owner, location.pathname, filter, device]);
+  const ready = !!list.data;
+  useLayoutEffect(() => {
+    const el = alerts ? root.current : root.current?.closest('main');
+    if (!el || !ready) return;
+    el.scrollTop = Number(sessionStorage.getItem(scrollKey)) || 0;
+    const record = () => sessionStorage.setItem(scrollKey, String(el.scrollTop));
+    el.addEventListener('scroll', record, { passive: true });
+    return () => el.removeEventListener('scroll', record);
+  }, [ready, scrollKey, alerts]);
+  function select(id: string) {
+    const next = new URLSearchParams(params);
+    next.set('selected', id);
+    if (window.matchMedia?.('(max-width: 760px)').matches) {
+      navigate('/events/' + encodeURIComponent(id), { state: { returnTo: location.pathname + '?' + next } });
+    } else setParams(next, { replace: true });
+  }
+  return <div ref={root} className={alerts ? "records records-alerts" : "records"}><Heading title={alerts ? '消息' : '事件与告警'} icon={alerts ? MessageCircle : Bell} detail={alerts ? '线上告警' : '设备与服务的状态变化'}>
+    <ActionLink to={alerts ? '/events' : '/messages/alerts'}>{alerts ? '事件与告警' : '消息中的线上告警'}</ActionLink></Heading>
+    <div className="records-stack">{alerts && <nav className="filter-bar" aria-label="消息筛选">{Object.entries(messageFilters).map(([key,label]) => <Link key={key} className="filter-chip" to={'/messages?filter=' + key}>{label} {(key === 'attention' || key === 'mentions' || key === 'unread') && messages.data?.counts[key]}</Link>)}<span className="filter-chip active-soft">线上告警 {counts?.total}</span></nav>}
+      <nav className="filter-bar" aria-label="事件状态">{Object.entries(filters).map(([key,label]) => <button className={'filter-chip ' + (key === filter ? 'active-soft' : '')} key={key} aria-pressed={key === filter} onClick={() => {
+        const next = new URLSearchParams(params); next.set('status', key); next.delete('selected'); setParams(next, { replace: true });
+      }}>{label} {counts?.[key === 'all' ? 'total' : key as 'pending' | 'recovered']}</button>)}</nav>
+      {!alerts && clock.data && list.data && <AlertTrend items={list.data.items} clock={clock.data.now} counts={list.data.counts} />}
+      <Result resource={list}>{() => <div className="two-col"><section className="records-stack" aria-label="事件列表">
+        {visible.length === 0 && <EmptyState title="这里是空的" description="当前筛选没有事件。" />}{visible.map(e => <button key={e.id} className={'records-item records-event' + (selected?.id === e.id ? ' is-selected' : '')} aria-pressed={selected?.id === e.id} onClick={() => select(e.id)}>
+          <div className="records-row"><strong>{e.title}</strong><Status good={e.status === 'recovered'} label={e.statusLabel} /></div><p>{e.summary}</p><div className="records-meta">{[e.timeLabel, e.service].filter(Boolean).join(' · ')}</div><span className="records-event-link">查看事件</span>
+        </button>)}</section>{selected && <aside className="records-selected-event"><EventRecord key={selected.id} id={selected.id} /></aside>}
+      </div>}</Result>
+    </div></div>;
+}
+
+export const EventsPage = () => <EventWorkspace alerts={false} />;
+export const AlertsPage = () => <EventWorkspace alerts />;
+export function EventDetailPage() {
+  const { eventId } = useParams();
+  return <div className="records narrow"><EventRecord key={eventId} id={eventId ?? ''} full /></div>;
+}

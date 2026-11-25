@@ -1,0 +1,37 @@
+{
+  "note": "预填待办：dueSource=model 需本人确认（示例由模拟模型生成）",
+  "request": {
+    "method": "POST",
+    "url": "/v1/ai/task-suggestions",
+    "body": {
+      "source": {
+        "type": "message",
+        "id": "msg_01m86w23hkszx6yqg34f3x1pkj"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "ai_01m86w23kdghjb1rqxe9xb5vs8",
+      "status": "ok",
+      "reason": null,
+      "errorCode": null,
+      "model": "scripted",
+      "latencyMs": 0,
+      "result": {
+        "source": {
+          "type": "message",
+          "id": "msg_01m86w23hkszx6yqg34f3x1pkj",
+          "label": "设计评审 · @你 新版首页稿看一下",
+          "href": "/messages/conv_design?highlightMessage=msg_01m86w23hkszx6yqg34f3x1pkj"
+        },
+        "title": "看新版首页稿",
+        "dueAt": "2026-11-19T17:00:00+08:00",
+        "dueText": "今天下午五点前",
+        "dueSource": "model",
+        "existingTaskId": "tsk_01m86w23hkszx6yqg34f3x1pkw"
+      }
+    }
+  }
+}

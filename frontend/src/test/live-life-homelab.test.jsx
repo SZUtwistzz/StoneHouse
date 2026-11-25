@@ -1,0 +1,392 @@
+import { deflateRawSync } from 'node:zlib';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { makeApp } from '../../../backend/test/helpers';
+import { LiveContext } from '../live/api';
+import { JournalPage, JournalEditPage, LedgerPage, TransactionDetailPage, TransactionEditPage, SubscriptionsPage, RenewalPage, FootprintsPage } from '../live/Life';
+import { AlertsPage, AppsPage, DeviceDetailPage, EventDetailPage, RoutesPage, TailscalePage } from '../live/Homelab';
+
+let server;
+let writes;
+function open(path) {
+  return render(<LiveContext value={{ownerId: 'owner-local', localSimulation: true}}><MemoryRouter initialEntries={[path]}><Routes>
+    <Route path="/journal" element={<JournalPage />} /><Route path="/journal/:entryId/edit" element={<JournalEditPage />} />
+    <Route path="/footprints" element={<FootprintsPage />} /><Route path="/ledger" element={<LedgerPage />} /><Route path="/ledger/:txId/edit" element={<TransactionEditPage />} /><Route path="/ledger/:txId" element={<TransactionDetailPage />} />
+    <Route path="/subscriptions" element={<SubscriptionsPage />} /><Route path="/subscriptions/:subId" element={<RenewalPage />} />
+    <Route path="/tailscale" element={<TailscalePage />} /><Route path="/routes" element={<RoutesPage />} />
+    <Route path="/devices/:deviceId" element={<DeviceDetailPage />} /><Route path="/apps" element={<AppsPage />} />
+    <Route path="/messages/alerts" element={<AlertsPage />} /><Route path="/events/:eventId" element={<EventDetailPage />} />
+  </Routes></MemoryRouter></LiveContext>);
+}
+
+describe('生活、资产与告警的本地接口联调', () => {
+  beforeEach(async () => {
+    sessionStorage.clear();
+    server = await makeApp();
+    writes = [];
+    vi.stubGlobal('fetch', async (url, init = {}) => {
+      if (init.method !== 'GET') writes.push({ path: url, method: init.method, headers: init.headers, body: init.body });
+      const reply = await server.app.inject({ method: init.method, url, headers: init.headers, payload: init.body });
+      return new Response(reply.payload, { status: reply.statusCode, headers: reply.headers });
+    });
+  });
+  afterEach(async () => { cleanup(); vi.unstubAllGlobals(); await server?.close(); });
+
+  it('保留本机日记与另一端版本，刷新后仍可明确选用草稿再完成', async () => {
+    const view = open('/journal');
+    fireEvent.click(await screen.findByRole('link', { name: '写今天的日记' }));
+    const body = await screen.findByLabelText('正文');
+    await server.send('PATCH', '/v1/life/journal/jrn_1119', { body: '另一端的新正文' });
+    fireEvent.change(body, { target: { value: '本机保留的正文' } });
+    expect(await screen.findByText('另一端的新正文')).toBeVisible();
+    expect(body).toHaveValue('本机保留的正文');
+    expect(writes[0].headers['If-Match']).toBe('"1"');
+    view.unmount();
+    open('/journal/jrn_1119/edit');
+    expect(await screen.findByLabelText('正文')).toHaveValue('本机保留的正文');
+    fireEvent.click(await screen.findByRole('button', { name: '保存我的版本' }));
+    fireEvent.click(screen.getByRole('button', { name: '完成' }));
+    expect(await screen.findByRole('heading', { name: '日记', exact: true })).toBeVisible();
+    const saved = (await server.get('/v1/life/journal/jrn_1119')).body;
+    expect(saved).toMatchObject({ status: 'final', body: '本机保留的正文' });
+    expect(sessionStorage.getItem('stone.journal.owner-local.jrn_1119')).toBeNull();
+  });
+
+  it('草稿 A 在途时输入 B，完成需等到 A 的回执后保存 B', async () => {
+    const deliver = globalThis.fetch;
+    let acknowledge;
+    let writesSeen = 0;
+    vi.stubGlobal('fetch', async (url, init) => {
+      const reply = await deliver(url, init);
+      if (init.method === 'PATCH' && ++writesSeen === 1) {
+        await new Promise(resolve => { acknowledge = resolve; });
+      }
+      return reply;
+    });
+    open('/journal/jrn_1119/edit');
+    const field = await screen.findByLabelText('正文');
+    fireEvent.change(field, { target: { value: '第一段' } });
+    await waitFor(() => expect(acknowledge).toBeTypeOf('function'));
+    fireEvent.change(field, { target: { value: '第一段和第二段' } });
+    fireEvent.click(screen.getByRole('button', { name: '完成' }));
+    expect((await server.get('/v1/life/journal/jrn_1119')).body.body).toBe('第一段');
+    acknowledge();
+    expect(await screen.findByRole('heading', { name: '日记', exact: true })).toBeVisible();
+    expect(writes.map(w => w.headers['If-Match'])).toEqual(['"1"', '"2"']);
+    expect((await server.get('/v1/life/journal/jrn_1119')).body).toMatchObject({ body: '第一段和第二段', status: 'final' });
+  });
+
+  it('个人提醒只写入提醒记录，版本使用提醒自己的版本号', async () => {
+    const { body: { items } } = await server.get('/v1/subscriptions');
+    const sub = items[0];
+    await server.send('PUT', '/v1/subscriptions/' + sub.id + '/reminder', { offsetDays: 2 });
+    const before = (await server.get('/v1/ledger/summary')).body;
+    open('/subscriptions');
+    fireEvent.click(await screen.findByRole('link', { name: new RegExp(sub.name + '.*' + '下次续费') }));
+    fireEvent.change(await screen.findByLabelText(/提前提醒的天数/), { target: { value: '7' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存提醒' }));
+    expect(await screen.findByText('已保存 · 提前 7 天提醒')).toBeVisible();
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({ path: '/v1/subscriptions/' + sub.id + '/reminder', method: 'PUT', headers: { 'If-Match': '"2"' }, body: '{"offsetDays":7}' });
+    expect((await server.get('/v1/subscriptions/' + sub.id)).body).toMatchObject({ version: sub.version, nextRenewalDate: sub.nextRenewalDate, reminder: { version: 3, offsetDays: 7 } });
+    expect((await server.get('/v1/ledger/summary')).body).toEqual(before);
+  });
+
+  it('从线上告警切换事件、核对独立趋势、返回筛选并只处理选中事件', async () => {
+    open('/messages/alerts');
+    fireEvent.click(await screen.findByRole('button', { name: /api-gateway 延迟/ }));
+    expect(await screen.findByRole('img', { name: /p99 延迟/ })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /存储空间不足/ }));
+    expect(await screen.findByText('此事件暂无趋势采样')).toBeVisible();
+    expect(screen.queryByRole('img', { name: /p99 延迟/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^待处理 2$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /存储空间不足/ }));
+    fireEvent.click(await screen.findByRole('link', { name: '打开事件详情' }));
+    expect(await screen.findByRole('heading', { name: '存储空间不足' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '标记已处理' }));
+    expect(await screen.findByText(/手动标记已处理/)).toBeVisible();
+    expect(writes.map(w => w.path)).toEqual(['/v1/homelab/events/evt_storage_low/resolve']);
+    expect((await server.get('/v1/homelab/events/evt_sync_lag')).body.status).toBe('pending');
+    fireEvent.click(screen.getByRole('link', { name: '返回线上告警' }));
+    expect(await screen.findByRole('button', { name: '待处理 1' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(screen.getByRole('region', { name: '事件列表' })).queryByText('存储空间不足')).toBeNull();
+  });
+
+  it('从中继节点到设备详情，应用抽屉显示所选宿主，网络只读通路展示各自的采样', async () => {
+    const view = open('/tailscale');
+    const phone = (await screen.findByRole('heading', { name: 'iPhone' })).closest('section');
+    expect(within(phone).getByText('中继')).toBeVisible();
+    fireEvent.click(within(phone).getByRole('link', { name: '查看设备' }));
+    expect(await screen.findByText('3.1 / 8 GB')).toBeVisible();
+    expect(await screen.findByRole('img', { name: /近一小时处理器利用率/ })).toBeVisible();
+    view.unmount();
+    const apps = open('/apps?device=dev_nas');
+    expect(await screen.findByRole('button', { name: /文件服务/ })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /笔记服务/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /文件服务/ }));
+    const drawer = await screen.findByRole('dialog');
+    expect(await within(drawer).findByRole('link', { name: /查看宿主设备 · 存储服务器/ })).toHaveAttribute('href', '/devices/dev_nas');
+    expect(within(drawer).getByRole('link', { name: /存储空间不足/ })).toHaveAttribute('href', '/events/evt_storage_low');
+    apps.unmount();
+    open('/routes');
+    expect(await screen.findByRole('img', { name: /代理服务延迟/ })).toBeVisible();
+    expect(screen.getByRole('img', { name: /主路由延迟/ })).toBeVisible();
+    expect(writes).toHaveLength(0);
+  });
+
+  it('足迹已提交但未收到响应时，重试相同内容复用幂等键', async () => {
+    const deliver = globalThis.fetch;
+    let dropped = false;
+    vi.stubGlobal('fetch', async (url, init) => {
+      const reply = await deliver(url, init);
+      if (!dropped && init.method === 'POST' && url === '/v1/life/footprints') {
+        dropped = true;
+        throw new Error('模拟返回中断');
+      }
+      return reply;
+    });
+    open('/footprints');
+    fireEvent.change(await screen.findByLabelText('地点名称'), { target: { value: '虚构阅览室' } });
+    fireEvent.click(screen.getByRole('button', { name: '添加记录' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('网络中断');
+    fireEvent.click(screen.getByRole('button', { name: '添加记录' }));
+    expect(await screen.findByText('虚构阅览室')).toBeVisible();
+    expect(writes).toHaveLength(2);
+    expect(writes[1].headers['Idempotency-Key']).toEqual(writes[0].headers['Idempotency-Key']);
+    const list = (await server.get('/v1/life/footprints')).body.days.flatMap(d => d.items);
+    expect(list.filter(item => item.place === '虚构阅览室')).toHaveLength(1);
+  });
+
+  it('同一账单文件重新预览时显示零新增，确认前不计入总额', async () => {
+    const rows = [
+      '交易时间,交易类型,交易对方,商品,收/支,金额(元),支付方式,当前状态,交易单号,商户单号,备注',
+      '2026-11-18 12:05:00,商户消费,虚构食堂,午餐,支出,¥15.50,零钱,支付成功,4200001,M1,/'
+    ];
+    const file = new File([rows.join('\n')], '模拟微信账单.csv', { type: 'text/csv' });
+    const view = open('/ledger');
+    const input = await screen.findByLabelText('账单文件');
+    fireEvent.click(screen.getByText('导入账单（CSV / XLSX）'));
+    fireEvent.change(input, { target: { files: [file] } });
+    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    expect(await screen.findByText('预计新增 1 笔 · 重复 0 笔')).toBeVisible();
+    expect((await server.get('/v1/ledger/summary')).body.expense.cents).toBe(14200);
+    fireEvent.click(screen.getByRole('button', { name: '确认导入' }));
+    expect(await screen.findByText('已导入 1 笔 · 重复 0 笔')).toBeVisible();
+    view.unmount();
+    open('/ledger');
+    fireEvent.click(await screen.findByText('导入账单（CSV / XLSX）'));
+    fireEvent.change(screen.getByLabelText('账单文件'), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    expect(await screen.findByText('预计新增 0 笔 · 重复 1 笔')).toBeVisible();
+    expect((await server.get('/v1/ledger/summary')).body.expense.cents).toBe(15750);
+  });
+
+  it('有官方汇总且差一分时，保留明细、禁用确认并可放弃', async () => {
+    const csv = [
+      '支出：1笔 10.01元',
+      '交易时间,交易类型,交易对方,商品,收/支,金额(元),支付方式,当前状态,交易单号',
+      '2026-11-18 10:00:00,商户消费,食堂,午餐,支出,10.00,零钱,支付成功,T100',
+    ].join('\n');
+    open('/ledger');
+    fireEvent.click(await screen.findByText('导入账单（CSV / XLSX）'));
+    fireEvent.change(screen.getByLabelText('账单文件'), { target: { files: [new File([csv], '微信支付.csv')] } });
+    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('¥0.01');
+    expect(screen.getByText(/午餐 · 餐饮/)).toBeVisible();
+    expect(screen.getByRole('button', { name: '确认导入' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '放弃导入' }));
+    expect(await screen.findByText('已放弃 1 笔 · 重复 0 笔')).toBeVisible();
+    expect((await server.get('/v1/ledger/summary?month=2026-11')).body.expense.cents).toBe(14200);
+  });
+
+  it('支付宝账单支持预览收支合计、放弃不入账、确认入账与 ZIP 提示', async () => {
+    const rows = [
+      '支付宝（中国）网络技术有限公司  电子客户回单',
+      '交易时间,交易分类,交易对方,对方账号,商品说明,收/支,金额,收/付款方式,交易状态,交易订单号,商家订单号,备注',
+      '2026-11-18 19:20:05,餐饮美食,某某小馆,m***,晚餐,支出,36.45,余额宝,交易成功,2026111822001488776655443322\t,M1\t,',
+      '2026-11-14 16:40:00,退款,某书店,b***,退款-教材差价,收入,25.00,余额,退款成功,2026111422001488776655443318_R1\t,M2\t,',
+      '2026-11-13 20:00:00,信用借还,花呗,/,花呗主动还款,不计收支,200.00,储蓄卡,还款成功,2026111322001488776655443317\t,/,/',
+    ];
+    const csvFile = new File([rows.join('\r\n')], '支付宝交易明细.csv', { type: 'text/csv' });
+    open('/ledger');
+    fireEvent.click(await screen.findByText('导入账单（CSV / XLSX）'));
+    const input = screen.getByLabelText('账单文件');
+
+    // Selecting a .zip file warns user to unzip first
+    const zipFile = new File(['PK\x03\x04'], 'alipay.zip', { type: 'application/zip' });
+    fireEvent.change(input, { target: { files: [zipFile] } });
+    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('ZIP');
+
+    // Preview Alipay CSV, inspect expense & income totals, then discard without touching ledger
+    fireEvent.change(input, { target: { files: [csvFile] } });
+    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    expect(await screen.findByText('来源：支付宝 · 识别 2 笔')).toBeVisible();
+    expect(screen.getByText('预计新增 2 笔 · 重复 0 笔')).toBeVisible();
+    expect(screen.getByText('预计支出 ¥36.45 · 预计收入 ¥25.00')).toBeVisible();
+    expect(screen.getByText('不计收支（转账、提现等） · 1 笔')).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: '放弃导入' }));
+    expect(await screen.findByText('已放弃 2 笔 · 重复 0 笔')).toBeVisible();
+    expect((await server.get('/v1/ledger/summary?month=2026-11')).body.expense.cents).toBe(14200);
+
+    // Re-preview after discard, confirm, and verify ledger summary updates
+    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    expect(await screen.findByText('预计新增 2 笔 · 重复 0 笔')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '确认导入' }));
+    expect(await screen.findByText('已导入 2 笔 · 重复 0 笔')).toBeVisible();
+    expect(screen.getByText('入账支出 ¥36.45 · 入账收入 ¥25.00')).toBeVisible();
+    const after = (await server.get('/v1/ledger/summary?month=2026-11')).body;
+    expect(after.expense.cents).toBe(14200 + 3645);
+    expect(after.income.cents).toBe(2500);
+
+    // Re-previewing the same file immediately shows 0 new and 2 duplicates
+    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    expect(await screen.findByText('预计新增 0 笔 · 重复 2 笔')).toBeVisible();
+  });
+
+  it('微信支付 XLSX 账单支持直传预览、放弃、确认、重复零新增及旧版 .xls 提示', async () => {
+    function makeSimpleXlsx(rows) {
+      const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const col = (i) => String.fromCharCode(65 + i);
+      const sheetRows = rows
+        .map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => `<c r="${col(ci)}${ri + 1}" t="inlineStr"><is><t>${esc(v)}</t></is></c>`).join('')}</row>`)
+        .join('');
+      const files = [
+        ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>'],
+        ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'],
+        ['xl/worksheets/sheet1.xml', `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetRows}</sheetData></worksheet>`],
+      ];
+      const locals = [];
+      const centrals = [];
+      let offset = 0;
+      for (const [name, content] of files) {
+        const nameBuf = Buffer.from(name, 'utf8');
+        const raw = Buffer.from(content, 'utf8');
+        const comp = deflateRawSync(raw);
+        const lh = Buffer.alloc(30);
+        lh.writeUInt32LE(0x04034b50, 0);
+        lh.writeUInt16LE(20, 4);
+        lh.writeUInt16LE(8, 8);
+        lh.writeUInt32LE(comp.length, 18);
+        lh.writeUInt32LE(raw.length, 22);
+        lh.writeUInt16LE(nameBuf.length, 26);
+        const lb = Buffer.concat([lh, nameBuf, comp]);
+        locals.push(lb);
+        const cd = Buffer.alloc(46);
+        cd.writeUInt32LE(0x02014b50, 0);
+        cd.writeUInt16LE(20, 4);
+        cd.writeUInt16LE(20, 6);
+        cd.writeUInt16LE(8, 10);
+        cd.writeUInt32LE(comp.length, 20);
+        cd.writeUInt32LE(raw.length, 24);
+        cd.writeUInt16LE(nameBuf.length, 28);
+        cd.writeUInt32LE(offset, 42);
+        centrals.push(Buffer.concat([cd, nameBuf]));
+        offset += lb.length;
+      }
+      const cdBuf = Buffer.concat(centrals);
+      const eocd = Buffer.alloc(22);
+      eocd.writeUInt32LE(0x06054b50, 0);
+      eocd.writeUInt16LE(files.length, 8);
+      eocd.writeUInt16LE(files.length, 10);
+      eocd.writeUInt32LE(cdBuf.length, 12);
+      eocd.writeUInt32LE(offset, 16);
+      return Buffer.concat([...locals, cdBuf, eocd]);
+    }
+
+    const xlsxBytes = makeSimpleXlsx([
+      ['微信支付账单明细'],
+      ['交易时间', '交易类型', '交易对方', '商品', '收/支', '金额(元)', '支付方式', '当前状态', '交易单号', '商户单号', '备注'],
+      ['2026-11-18 12:05:00', '商户消费', '南区食堂', '午饭', '支出', '¥16.50', '零钱', '支付成功', '4200002345202611181234567890', 'M1', '/'],
+      ['2026-11-18 12:05:00', '商户消费', '南区食堂', '午饭', '支出', '¥16.50', '零钱', '支付成功', '4200002345202611181234567891', 'M2', '/'],
+      ['2026-11-17 18:00:00', '微信红包', '/', '/', '收入', '¥12.00', '/', '已存入零钱', '1000039901202611171234567892', '/', '/'],
+      ['2026-11-16 09:00:00', '转入零钱通', '零钱通', '/', '/', '¥200.00', '零钱', '支付成功', '4200002345202611161234567893', '/', '/'],
+    ]);
+    const xlsxFile = new File([xlsxBytes], '微信支付账单流水文件.xlsx', {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+
+    open('/ledger');
+    fireEvent.click(await screen.findByText('导入账单（CSV / XLSX）'));
+    const input = screen.getByLabelText('账单文件');
+    expect(input).toHaveAttribute('accept', expect.stringContaining('.xlsx'));
+
+    // Reject legacy .xls with clear guidance
+    const xlsFile = new File([new Uint8Array([0xd0, 0xcf, 0x11, 0xe0])], 'legacy.xls', { type: 'application/vnd.ms-excel' });
+    fireEvent.change(input, { target: { files: [xlsFile] } });
+    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('.xls');
+
+    // Preview WeChat Pay XLSX
+    fireEvent.change(input, { target: { files: [xlsxFile] } });
+    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    expect(await screen.findByText('来源：微信支付 · 识别 3 笔')).toBeVisible();
+    expect(screen.getByText('预计新增 3 笔 · 重复 0 笔')).toBeVisible();
+    expect(screen.getByText('预计支出 ¥33.00 · 预计收入 ¥12.00')).toBeVisible();
+    expect(screen.getByText('不计收支（零钱通、理财等） · 1 笔')).toBeVisible();
+
+    // Discard does not write
+    fireEvent.click(screen.getByRole('button', { name: '放弃导入' }));
+    expect(await screen.findByText('已放弃 3 笔 · 重复 0 笔')).toBeVisible();
+    expect((await server.get('/v1/ledger/summary?month=2026-11')).body.expense.cents).toBe(14200);
+
+    // Re-preview & confirm
+    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    expect(await screen.findByText('预计新增 3 笔 · 重复 0 笔')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '确认导入' }));
+    expect(await screen.findByText('已导入 3 笔 · 重复 0 笔')).toBeVisible();
+    expect(screen.getByText('入账支出 ¥33.00 · 入账收入 ¥12.00')).toBeVisible();
+    const after = (await server.get('/v1/ledger/summary?month=2026-11')).body;
+    expect(after.expense.cents).toBe(14200 + 3300);
+    expect(after.income.cents).toBe(1200);
+
+    // Re-previewing same XLSX shows 0 new, 3 duplicates
+    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    expect(await screen.findByText('预计新增 0 笔 · 重复 3 笔')).toBeVisible();
+  });
+
+  it('账单预览展示官方汇总 0 分核对一致与 1 分差异预警', async () => {
+    const matchedRows = [
+      '支付宝（中国）网络技术有限公司  电子客户回单',
+      '共2笔记录',
+      '已收入：1笔 25.00元',
+      '已支出：1笔 36.45元',
+      '交易时间,交易分类,交易对方,对方账号,商品说明,收/支,金额,收/付款方式,交易状态,交易订单号,商家订单号,备注',
+      '2026-11-18 19:20:05,餐饮美食,某某小馆,m***,晚餐,支出,36.45,余额宝,交易成功,2026111822001488776655449901\t,M1\t,',
+      '2026-11-14 16:40:00,退款,某书店,b***,退款-教材差价,收入,25.00,余额,退款成功,2026111422001488776655449902_R1\t,M2\t,',
+    ];
+    const mismatchRows = matchedRows.map((line) => line.replace('已支出：1笔 36.45元', '已支出：1笔 36.46元'));
+
+    open('/ledger');
+    fireEvent.click(await screen.findByText('导入账单（CSV / XLSX）'));
+    const input = screen.getByLabelText('账单文件');
+
+    fireEvent.change(input, { target: { files: [new File([matchedRows.join('\r\n')], 'alipay-matched.csv', { type: 'text/csv' })] } });
+    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    expect(await screen.findByText(/与官方账单头核对一致（差 ¥0\.00）/)).toBeVisible();
+    expect(screen.getByRole('button', { name: '确认导入' })).toBeEnabled();
+
+    fireEvent.change(input, { target: { files: [new File([mismatchRows.join('\r\n')], 'alipay-mismatch.csv', { type: 'text/csv' })] } });
+    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('与官方账单头存在差异');
+    expect(alert).toHaveTextContent('¥0.01');
+    expect(screen.getByRole('button', { name: '确认导入' })).toBeDisabled();
+  });
+
+  it('从明细编辑月份和时间，原有分类、账户和月度汇总正确回读', async () => {
+    open('/ledger');
+    fireEvent.click(await screen.findByRole('link', { name: /餐饮 · 午餐/ }));
+    fireEvent.click(await screen.findByRole('link', { name: '编辑' }));
+    fireEvent.change(await screen.findByLabelText('日期与时间'), { target: { value: '2026-12-01T00:30' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    expect(await screen.findByText(/12 月 1 日 00:30/)).toBeVisible();
+    fireEvent.click(screen.getByRole('link', { name: '返回账本' }));
+    await waitFor(() => expect(screen.getByLabelText('账单月份')).toHaveValue('2026-12'));
+    expect(await screen.findByText('¥18.00')).toBeVisible();
+    const november = (await server.get('/v1/ledger/summary?month=2026-11')).body;
+    expect(november.expense.cents).toBe(12400);
+  });
+});

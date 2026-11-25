@@ -1,0 +1,59 @@
+{
+  "note": "待处理事件：没有恢复节点，也没有伪造的曲线",
+  "request": {
+    "method": "GET",
+    "url": "/v1/homelab/events/evt_storage_low"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "evt_storage_low",
+      "title": "存储空间不足",
+      "service": "storage",
+      "metric": "剩余容量",
+      "status": "pending",
+      "statusLabel": "待处理",
+      "startedAt": "2026-11-19T10:03:00+08:00",
+      "recoveredAt": null,
+      "timeLabel": "12:28",
+      "durationLabel": null,
+      "summary": "存储服务器剩余 4.8 GB（4%），低于阈值 10%",
+      "peakLabel": "已用 96%",
+      "currentLabel": "剩余 4.8 GB / 120 GB",
+      "device": {
+        "id": "dev_nas",
+        "name": "存储服务器"
+      },
+      "app": {
+        "id": "app_files",
+        "name": "文件服务"
+      },
+      "source": "demo",
+      "href": "/events/evt_storage_low",
+      "timeline": [
+        {
+          "at": "2026-11-19T10:03:00+08:00",
+          "time": "10:03",
+          "kind": "triggered",
+          "label": "10:03 首次触发",
+          "detail": "剩余 8.9 GB（7%），接近阈值"
+        },
+        {
+          "at": "2026-11-19T11:12:00+08:00",
+          "time": "11:12",
+          "kind": "updated",
+          "label": "11:12 状态更新",
+          "detail": "剩余 6.1 GB（5%）"
+        },
+        {
+          "at": "2026-11-19T12:28:00+08:00",
+          "time": "12:28",
+          "kind": "updated",
+          "label": "12:28 状态更新",
+          "detail": "剩余 4.8 GB（4%），低于阈值 10%"
+        }
+      ],
+      "trend": null
+    }
+  }
+}

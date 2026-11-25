@@ -1,0 +1,14 @@
+{
+	servers {
+		protocols h1 h2
+	}
+}
+
+stonehousedesk.cn {
+	header Strict-Transport-Security "max-age=31536000"
+	@compressible path /assets/* /projects/*
+	encode @compressible zstd gzip
+	reverse_proxy 127.0.0.1:5175 {
+		header_up Host stonehousedesk.cn
+	}
+}

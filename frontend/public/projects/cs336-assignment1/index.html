@@ -1,0 +1,1129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CS336 作业一：从零实现 Transformer 语言模型</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,400&family=Noto+Serif+SC:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ivory:#FAF9F5; --paper:#F0EEE6; --paper-2:#E9E6DB; --rule:#DEDAD0;
+  --ink:#1F1E1B; --ink-2:#3D3B36; --muted:#6B6961; --faint:#9A978E;
+  --clay:#C96442; --clay-ink:#A84F31; --clay-soft:#F4E4DB;
+  --blue:#2F4F73; --blue-2:#5B82AD; --blue-3:#9DB8D6;
+  --olive:#6F8455; --fig:#8E5B8A; --kraft:#B08A4E;
+  --serif:"Source Serif 4","Noto Serif SC","Songti SC","STSong",Georgia,serif;
+  --sans:system-ui,-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;
+  --code:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --wrap:1120px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--ivory);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.65;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+a{color:var(--clay-ink);text-decoration-thickness:1px;text-underline-offset:3px}
+a:hover{color:var(--ink)}
+:focus-visible{outline:2px solid var(--clay);outline-offset:2px;border-radius:6px}
+.wrap{max-width:var(--wrap);margin:0 auto;padding:0 28px}
+@media (max-width:640px){.wrap{padding:0 18px}}
+
+/* top bar */
+.topbar{position:sticky;top:0;z-index:20;background:rgba(250,249,245,.88);backdrop-filter:saturate(1.2) blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid transparent;transition:border-color .2s}
+.topbar.scrolled{border-bottom-color:var(--rule)}
+.topbar .wrap{display:flex;align-items:center;gap:24px;height:60px}
+.brand{font-family:var(--serif);font-weight:600;font-size:18px;color:var(--ink);text-decoration:none;white-space:nowrap}
+.brand span{color:var(--muted);font-weight:400}
+.nav{display:flex;gap:4px;margin-left:auto;overflow-x:auto;scrollbar-width:none}
+.nav::-webkit-scrollbar{display:none}
+.nav a{color:var(--ink-2);text-decoration:none;font-size:14.5px;padding:6px 12px;border-radius:999px;white-space:nowrap}
+.nav a:hover{background:var(--paper)}
+.nav a.on{background:var(--paper-2);color:var(--ink)}
+@media (max-width:720px){.topbar .wrap{gap:12px}.brand span{display:none}}
+
+/* hero */
+.hero{padding:72px 0 56px}
+.hero .wrap{display:grid;grid-template-columns:1.05fr 1fr;gap:56px;align-items:center}
+@media (max-width:920px){.hero{padding:40px 0 40px}.hero .wrap{grid-template-columns:1fr;gap:36px}}
+.kicker{font-size:15px;color:var(--muted);margin:0 0 18px}
+h1{font-family:var(--serif);font-weight:500;font-size:clamp(38px,5.2vw,62px);line-height:1.12;letter-spacing:-.01em;margin:0 0 22px}
+.lede{font-size:18px;color:var(--ink-2);max-width:34em;margin:0 0 26px}
+.author{font-size:15px;color:var(--muted);margin:0}
+.author strong{color:var(--ink);font-weight:600}
+
+.convo{background:#fff;border:1px solid var(--rule);border-radius:22px;padding:22px 22px 18px;box-shadow:0 1px 0 rgba(31,30,27,.03),0 18px 40px -28px rgba(70,50,30,.35)}
+.msg-user{margin-left:auto;max-width:88%;background:var(--paper);border-radius:16px;padding:11px 15px;font-family:var(--serif);font-size:16.5px;line-height:1.5}
+.msg-model{display:grid;grid-template-columns:30px 1fr;gap:12px;margin-top:18px}
+.avatar{width:30px;height:30px;border-radius:50%;background:var(--clay);color:#fff;font:600 11px/30px var(--sans);text-align:center;letter-spacing:.02em}
+.gen-text{font-family:var(--serif);font-size:16.5px;line-height:1.62;color:var(--ink);white-space:pre-wrap;min-height:13.5em}
+.gen-text .eos{display:inline-block;font:500 12px/1 var(--sans);color:var(--clay-ink);background:var(--clay-soft);padding:4px 7px;border-radius:6px;vertical-align:2px;white-space:nowrap}
+.caret{display:inline-block;width:.5em;height:1.05em;background:var(--clay);vertical-align:-.15em;margin-left:1px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.convo-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--paper-2);font-size:13px;color:var(--muted)}
+.btn-quiet{font:inherit;font-size:13.5px;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:999px;padding:6px 14px;cursor:pointer;white-space:nowrap}
+.btn-quiet:hover{background:var(--paper-2)}
+
+/* facts */
+.facts{border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.facts dl{display:grid;grid-template-columns:repeat(4,1fr);margin:0}
+.facts div{padding:22px 24px 22px 0}
+.facts div+div{padding-left:24px;border-left:1px solid var(--rule)}
+.facts dt{font-family:var(--serif);font-size:30px;line-height:1.15;font-weight:500}
+.facts dd{margin:6px 0 0;font-size:14px;color:var(--muted)}
+@media (max-width:820px){.facts dl{grid-template-columns:1fr 1fr}.facts div:nth-child(3){padding-left:0;border-left:0}.facts div:nth-child(n+3){border-top:1px solid var(--rule)}}
+
+/* sections */
+section.block{padding:88px 0 8px}
+@media (max-width:640px){section.block{padding-top:60px}}
+h2{font-family:var(--serif);font-weight:500;font-size:clamp(28px,3.4vw,38px);line-height:1.2;margin:0 0 14px}
+h3{font-family:var(--serif);font-weight:600;font-size:20px;line-height:1.35;margin:0 0 8px}
+.intro{max-width:44em;color:var(--ink-2);font-size:17px;margin:0 0 32px}
+.note{font-size:14px;color:var(--muted)}
+
+/* segmented control */
+.seg{display:inline-flex;flex-wrap:wrap;gap:2px;background:var(--paper);border:1px solid var(--rule);border-radius:12px;padding:3px}
+.seg button{font:inherit;font-size:14.5px;color:var(--ink-2);background:transparent;border:0;border-radius:9px;padding:7px 14px;cursor:pointer;white-space:nowrap}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-pressed="true"]{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(31,30,27,.12)}
+.seg.small button{font-size:13.5px;padding:5px 11px}
+.comp-tabs{margin-bottom:28px}
+@media (max-width:640px){.comp-tabs{display:flex;width:100%}.comp-tabs button{flex:1 1 45%}}
+
+/* architecture diagram */
+.arch{background:var(--paper);border-radius:18px;padding:22px 24px;margin-bottom:22px}
+.arch-row{display:grid;grid-template-columns:86px 1fr;gap:14px;align-items:center}
+.arch-row+.arch-row{margin-top:12px}
+.arch-label{font-size:13.5px;color:var(--muted)}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.node{font-size:13.5px;line-height:1.3;padding:7px 11px;border-radius:9px;background:#fff;border:1px solid var(--rule);color:var(--ink-2);white-space:nowrap}
+.node small{color:var(--muted);font-size:12px;margin-left:4px}
+.node.add{border-radius:50%;width:30px;height:30px;padding:0;display:grid;place-items:center;font-size:15px}
+.node.changed{border:1.5px solid var(--clay);color:var(--ink);background:#fff}
+.node.gone{background:transparent;border:1.5px dashed var(--clay);color:var(--faint);text-decoration:line-through;text-decoration-color:var(--clay)}
+.arrow{color:var(--faint);font-size:13px}
+.arch-caption{margin:16px 0 0;font-size:15px;color:var(--ink-2);max-width:60em}
+@media (max-width:640px){.arch{padding:18px 16px}.arch-row{grid-template-columns:1fr;gap:6px}.arrow{display:none}}
+@media (max-width:520px){.tip .t-row+.t-row .t-sub{display:none}.tip{min-width:0}}
+
+.result-line{font-family:var(--serif);font-size:21px;line-height:1.5;margin:0 0 6px;max-width:42em}
+.result-sub{color:var(--ink-2);margin:0 0 22px;max-width:52em}
+
+/* chart */
+.chart-shell{border:1px solid var(--rule);border-radius:18px;background:#fff;padding:16px 18px 10px}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:6px}
+.ctl{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--muted)}
+.check{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;color:var(--ink-2);cursor:pointer}
+.check input{accent-color:var(--clay);width:15px;height:15px}
+.check[hidden]{display:none}
+.chart{position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.chart svg{display:block;width:100%;overflow:visible}
+.chart text{font-family:var(--sans);font-size:11.5px;fill:var(--muted)}
+.chart .grid line{stroke:#EFECE4}
+.chart .axis-title{font-size:12px;fill:var(--faint)}
+.tip{position:absolute;pointer-events:none;background:rgba(31,30,27,.94);color:#F6F4EE;border-radius:10px;padding:9px 11px;font-size:12.5px;line-height:1.45;min-width:190px;max-width:290px;opacity:0;transition:opacity .08s;z-index:3}
+.tip.show{opacity:1}
+.tip .t-head{color:#CFCAC0;margin-bottom:5px}
+.tip .t-row{display:grid;grid-template-columns:10px 1fr auto;gap:7px;align-items:baseline}
+.tip .t-row+.t-row{margin-top:4px}
+.tip .sw{width:10px;height:4px;border-radius:2px;align-self:center;box-shadow:0 0 0 1px rgba(255,255,255,.45)}
+.tip .t-val{font-weight:600}
+.tip .t-sub{grid-column:2 / 4;color:#B9B4AA;font-size:11.5px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 8px;padding:10px 0 6px}
+.legend button{font:inherit;font-size:13.5px;display:inline-flex;align-items:center;gap:8px;background:var(--ivory);border:1px solid var(--rule);border-radius:999px;padding:5px 12px;cursor:pointer;color:var(--ink)}
+.legend button .sw{width:16px;height:3px;border-radius:2px}
+.legend button .lv{color:var(--muted)}
+.legend button[aria-pressed="false"]{opacity:.45}
+.legend button[aria-pressed="false"] .sw{background:var(--faint)!important}
+.fig-links{font-size:13.5px;color:var(--muted);padding:2px 0 6px}
+
+/* table */
+.table-wrap{overflow-x:auto;margin-top:34px;border-top:1px solid var(--ink)}
+table{border-collapse:collapse;width:100%;min-width:760px;font-size:14.5px}
+th,td{text-align:right;padding:11px 12px;border-bottom:1px solid var(--rule);white-space:nowrap}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+th{font-weight:500;color:var(--muted);font-size:13px}
+tr.in-comp td{background:var(--clay-soft)}
+tr.in-comp td:first-child{box-shadow:inset 3px 0 0 var(--clay);padding-left:12px}
+td .sub{color:var(--muted);font-size:12.5px;margin-left:4px}
+.delta-up{color:#9C3E22}
+.delta-down{color:#2F6B4A}
+
+/* history */
+.hist-grid{display:grid;grid-template-columns:1fr 280px;gap:28px;align-items:start}
+@media (max-width:900px){.hist-grid{grid-template-columns:1fr}}
+.statlist{margin:0;border-top:1px solid var(--rule)}
+.statlist div{display:flex;justify-content:space-between;gap:16px;padding:11px 0;border-bottom:1px solid var(--rule);font-size:14.5px}
+.statlist dt{color:var(--muted)}
+.statlist dd{margin:0;text-align:right}
+.side-note{font-size:14px;color:var(--muted);margin-top:14px}
+
+/* tokenizers */
+.tok-grid{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+@media (max-width:860px){.tok-grid{grid-template-columns:1fr}}
+.tok{background:var(--paper);border-radius:18px;padding:24px;min-width:0}
+.tok .big{font-family:var(--serif);font-size:44px;line-height:1;font-weight:500;margin:6px 0 4px}
+.tok .big small{font-size:16px;color:var(--muted);font-family:var(--sans);margin-left:8px}
+.tok .statlist{margin-top:16px;border-top-color:var(--paper-2)}
+.tok .statlist div{border-bottom-color:var(--paper-2)}
+.chips{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.chip{display:flex;justify-content:space-between;gap:12px;align-items:center;background:#fff;border-radius:9px;padding:7px 11px;font-size:13.5px}
+.chip code{min-width:0;font-family:var(--code);font-size:13px;white-space:pre;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.chip code .sp{color:var(--clay);}
+.chip span{color:var(--muted);white-space:nowrap;font-size:12.5px}
+.skipped{margin-top:10px;font-size:13.5px;color:var(--ink-2)}
+.skipped code{display:inline-block;font-family:var(--code);background:#fff;border-radius:5px;padding:1px 6px;margin:0 2px;font-size:12.5px}
+
+/* generations */
+.gen-filter{margin-bottom:24px}
+.gen-list{display:grid;gap:18px}
+.sample{border:1px solid var(--rule);border-radius:18px;background:#fff;padding:20px 22px}
+.sample-meta{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--muted);margin-bottom:12px}
+.sample-meta .src{color:var(--ink);font-weight:500}
+.sample-body{font-family:var(--serif);font-size:16.5px;line-height:1.65;white-space:pre-wrap;max-width:46em;margin:0}
+.sample-body mark{background:var(--clay-soft);color:var(--ink);border-radius:4px;padding:1px 2px}
+.sample-body .eos{display:inline-block;font:500 12px/1 var(--sans);color:var(--clay-ink);background:var(--clay-soft);padding:4px 7px;border-radius:6px;vertical-align:2px}
+.sample.collapsed .sample-body{max-height:9.9em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 60%,transparent)}
+.sample .more{margin-top:10px}
+
+/* implementation */
+.impl-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-top:1px solid var(--ink)}
+.impl-grid > div{padding:20px 22px 22px 0}
+.impl-grid > div + div{padding-left:22px;border-left:1px solid var(--rule)}
+@media (max-width:860px){.impl-grid{grid-template-columns:1fr}.impl-grid > div + div{padding-left:0;border-left:0;border-top:1px solid var(--rule)}}
+.impl-grid ul{list-style:none;margin:10px 0 0;padding:0}
+.impl-grid li{padding:7px 0;font-size:14.5px;line-height:1.45}
+.impl-grid li span{display:block;color:var(--muted);font-size:12.5px;font-family:var(--code);word-break:break-all}
+.code-wrap{display:grid;grid-template-columns:1fr 1.25fr;gap:32px;margin-top:44px;align-items:start}
+@media (max-width:900px){.code-wrap{grid-template-columns:1fr}}
+pre.code{margin:0;background:#2A2925;color:#EDEAE2;border-radius:16px;padding:20px 22px;font:13.5px/1.6 var(--code);overflow-x:auto}
+pre.code .k{color:#E2A27F}
+pre.code .c{color:#9B968B}
+pre.code .f{color:#A9C6E8}
+
+/* gaps */
+.gaps{list-style:none;padding:0;margin:0;max-width:50em}
+.gaps li{padding:14px 0 14px 22px;border-bottom:1px solid var(--rule);position:relative;color:var(--ink-2)}
+.gaps li::before{content:"";position:absolute;left:0;top:24px;width:8px;height:8px;border-radius:50%;border:1.5px solid var(--clay)}
+
+/* tokenizer extras */
+.tok-extra{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:28px}
+@media (max-width:860px){.tok-extra{grid-template-columns:1fr}}
+.tok-extra > div{min-width:0}
+.barrow{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--rule)}
+.barrow .lbl{font-size:14px;color:var(--ink-2)}
+.barrow .val{font-size:14px;font-weight:600}
+.barrow .val small{font-weight:400;color:var(--muted);margin-left:4px}
+.barrow .bar{grid-column:1 / 3;height:8px;border-radius:4px;background:var(--paper-2);overflow:hidden}
+.barrow .bar i{display:block;height:100%;border-radius:4px}
+.mini{width:100%;min-width:0;font-size:13.5px;margin-top:14px}
+.mini th,.mini td{padding:8px 8px}
+.mini-wrap{overflow-x:auto}
+/* compute */
+.legend-static{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--ink-2);margin:0 0 14px}
+.legend-static span{display:inline-flex;align-items:center;gap:6px}
+.legend-static i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.flop-rows{border-top:1px solid var(--ink)}
+.flop-row{display:grid;grid-template-columns:230px 1fr 150px;gap:6px 20px;align-items:center;padding:14px 0;border-bottom:1px solid var(--rule)}
+.flop-row.ours .fr-name{color:var(--clay-ink)}
+.fr-name{font-size:14.5px;font-weight:500;line-height:1.35}
+.fr-name small{display:block;font-weight:400;color:var(--muted);font-size:12.5px;margin-top:2px}
+.fr-num{text-align:right;font-size:14px;line-height:1.4}
+.fr-num small{display:block;color:var(--muted);font-size:12.5px}
+.stack{display:flex;height:22px;border-radius:6px;overflow:hidden;background:var(--paper-2)}
+.stack i{display:block;height:100%;position:relative}
+.stack i + i{box-shadow:inset 1px 0 0 rgba(255,255,255,.7)}
+@media (max-width:760px){.flop-row{grid-template-columns:1fr auto}.flop-row .stack{grid-column:1 / 3;grid-row:2}}
+.formula{font-family:var(--serif);font-size:17px;background:var(--paper);border-radius:12px;padding:12px 16px;margin:0 0 10px;overflow-x:auto;white-space:nowrap}
+.formula span{font-family:var(--sans);font-size:13px;color:var(--muted);margin-right:10px}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:36px;margin-top:48px;align-items:start}
+@media (max-width:900px){.two-col{grid-template-columns:1fr}}
+.two-col > div{min-width:0}
+.mem-row{padding:12px 0;border-bottom:1px solid var(--rule)}
+.mem-row .mh{display:flex;justify-content:space-between;gap:12px;font-size:14px;margin-bottom:8px}
+.mem-row .mh b{font-weight:500}
+.mem-track{position:relative;height:22px;background:var(--paper-2);border-radius:6px}
+.mem-track .stack{background:transparent;height:22px}
+.mem-line{position:absolute;top:-5px;bottom:-5px;border-left:1.5px dashed var(--ink-2)}
+.mem-line span{position:absolute;bottom:-19px;right:4px;font-size:11.5px;color:var(--ink-2);white-space:nowrap}
+.est{display:inline-block;font-size:12px;color:var(--clay-ink);background:var(--clay-soft);border-radius:6px;padding:1px 7px;margin-left:6px;vertical-align:2px;font-family:var(--sans);font-weight:500}
+/* answers */
+.qa{border-top:1px solid var(--ink);max-width:56em}
+.qa details{border-bottom:1px solid var(--rule)}
+.qa summary{cursor:pointer;list-style:none;display:grid;grid-template-columns:1fr auto 18px;gap:12px;padding:16px 0;align-items:baseline}
+.qa summary::-webkit-details-marker{display:none}
+.qa summary b{font-family:var(--serif);font-weight:600;font-size:18px}
+.qa summary small{color:var(--muted);font-size:13px;white-space:nowrap}
+.qa summary::after{content:"+";justify-self:end;color:var(--muted);font-size:18px;line-height:1}
+.qa details[open] summary::after{content:"−"}
+.qa .ans{padding:0 0 18px;color:var(--ink-2)}
+.qa .ans p{margin:0 0 10px}
+.qa details[open] summary b{color:var(--clay-ink)}
+/* timeline + provenance */
+.timeline{list-style:none;margin:14px 0 0;padding:0;border-left:1.5px solid var(--rule)}
+.timeline li{position:relative;padding:0 0 16px 20px;font-size:14.5px}
+.timeline li::before{content:"";position:absolute;left:-5px;top:6px;width:8px;height:8px;border-radius:50%;background:var(--ivory);border:1.5px solid var(--clay)}
+.timeline time{display:block;color:var(--muted);font-size:12.5px}
+.timeline code{font-family:var(--code);font-size:12.5px;color:var(--muted);margin-right:6px}
+pre.log{margin:14px 0 0;background:#2A2925;color:#D9D5CB;border-radius:12px;padding:12px 14px;font:12px/1.55 var(--code);overflow-x:auto;white-space:pre}
+pre.log .gap{color:#8F8A80}
+.prov{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-top:1px solid var(--ink);margin-top:40px}
+.prov > div{padding:18px 20px 18px 0}
+.prov > div + div{padding-left:20px;border-left:1px solid var(--rule)}
+@media (max-width:860px){.prov{grid-template-columns:1fr}.prov > div + div{padding-left:0;border-left:0;border-top:1px solid var(--rule)}}
+.prov p{margin:6px 0 0;font-size:14px;color:var(--ink-2)}
+.prov code{font-family:var(--code);font-size:12.5px;background:var(--paper);border-radius:5px;padding:1px 5px;word-break:break-all}
+
+footer{margin-top:96px;padding:28px 0 44px;border-top:1px solid var(--rule);font-size:13.5px;color:var(--muted)}
+footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px 24px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+
+<header class="topbar" id="topbar">
+  <div class="wrap">
+    <a class="brand" href="#top">CS336 <span>作业一</span></a>
+    <nav class="nav" aria-label="页面目录">
+      <a href="#ablation">架构消融</a>
+      <a href="#history">完整训练</a>
+      <a href="#tokenizer">分词器</a>
+      <a href="#compute">资源估算</a>
+      <a href="#samples">生成样例</a>
+      <a href="#answers">书面题</a>
+      <a href="#impl">实现</a>
+      <a href="#scope">口径</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <p class="kicker">Stanford CS336：Language Modeling from Scratch，作业一</p>
+        <h1>从零写出一个会讲故事的语言模型</h1>
+        <p class="lede">不借助 <code>nn.Linear</code> 与现成优化器，用 PyTorch 手写 byte-level BPE 分词器、Transformer、AdamW 和训练循环；在 TinyStories 与 OpenWebText 上各训练 20,000 步，再用同一套代码完成七组架构消融。</p>
+        <p class="author"><strong>杨斯宇</strong>，深圳大学计算机专业本科三年级</p>
+      </div>
+      <figure class="convo" aria-label="模型生成示例" style="margin:0">
+        <div class="msg-user" id="heroPrompt"></div>
+        <div class="msg-model">
+          <div class="avatar" aria-hidden="true">LM</div>
+          <div class="gen-text" id="heroGen" aria-live="off"></div>
+        </div>
+        <figcaption class="convo-foot">
+          <span id="heroCaption"></span>
+          <button class="btn-quiet" id="heroNext" type="button">换一个开头</button>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <div class="wrap">
+    <div class="facts"><dl id="facts"></dl></div>
+  </div>
+
+  <!-- ABLATION -->
+  <section class="block" id="ablation">
+    <div class="wrap">
+      <h2>七组架构消融</h2>
+      <p class="intro" id="ablIntro"></p>
+
+      <div class="seg comp-tabs" role="group" aria-label="选择对照" id="compTabs"></div>
+
+      <div class="arch" id="arch"></div>
+
+      <p class="result-line" id="compResult"></p>
+      <p class="result-sub" id="compSub"></p>
+
+      <div class="chart-shell">
+        <div class="controls">
+          <div class="ctl"><span>横轴</span>
+            <div class="seg small" role="group" aria-label="横轴" data-ctl="x">
+              <button type="button" data-v="step" aria-pressed="true">训练步数</button>
+              <button type="button" data-v="tokens" aria-pressed="false">处理 token</button>
+              <button type="button" data-v="elapsed" aria-pressed="false">用时</button>
+            </div>
+          </div>
+          <div class="ctl"><span>曲线</span>
+            <div class="seg small" role="group" aria-label="曲线" data-ctl="split">
+              <button type="button" data-v="valid" aria-pressed="true">验证</button>
+              <button type="button" data-v="train" aria-pressed="false">训练</button>
+            </div>
+          </div>
+          <div class="ctl"><span>范围</span>
+            <div class="seg small" role="group" aria-label="范围" data-ctl="range">
+              <button type="button" data-v="all" aria-pressed="true">全程</button>
+              <button type="button" data-v="late" aria-pressed="false">后半程</button>
+            </div>
+          </div>
+          <label class="check" data-smooth hidden><input type="checkbox" checked> 平滑训练曲线（EMA 0.9）</label>
+        </div>
+        <div class="chart" id="ablChart"></div>
+        <div class="legend" id="ablLegend"></div>
+        <div class="fig-links" id="ablFig"></div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <caption class="sr">正式消融全部七组结果</caption>
+          <thead><tr><th>配置</th><th>最大学习率</th><th>最终验证 loss</th><th>相对基线</th><th>最低记录</th><th>参数量</th><th>训练用时</th></tr></thead>
+          <tbody id="ablTable"></tbody>
+        </table>
+      </div>
+      <p class="note" id="ablTableNote" style="margin-top:12px"></p>
+    </div>
+  </section>
+
+  <!-- HISTORY -->
+  <section class="block" id="history">
+    <div class="wrap">
+      <h2>完整训练与短程试跑</h2>
+      <p class="intro">消融之前，模型先在两个语料上各自完整训练了一遍。两份语料的词表和验证采样不同，loss 不能直接比较，因此分开展示。短程试跑是用两个种子各跑 2,000 步的快速对照，预算远小于正式消融，只作背景参考。</p>
+      <div class="seg comp-tabs" role="group" aria-label="选择训练" id="histTabs">
+        <button type="button" data-v="tinystories" aria-pressed="true">TinyStories</button>
+        <button type="button" data-v="openwebtext" aria-pressed="false">OpenWebText</button>
+        <button type="button" data-v="pilot" aria-pressed="false">短程试跑（两个种子）</button>
+      </div>
+      <div class="hist-grid">
+        <div class="chart-shell">
+          <div class="controls">
+            <div class="ctl"><span>横轴</span>
+              <div class="seg small" role="group" aria-label="横轴" data-ctl="x">
+                <button type="button" data-v="step" aria-pressed="true">训练步数</button>
+                <button type="button" data-v="tokens" aria-pressed="false">处理 token</button>
+                <button type="button" data-v="elapsed" aria-pressed="false">用时</button>
+              </div>
+            </div>
+            <div class="ctl"><span>曲线</span>
+              <div class="seg small" role="group" aria-label="曲线" data-ctl="split">
+                <button type="button" data-v="valid" aria-pressed="true">验证</button>
+                <button type="button" data-v="train" aria-pressed="false">训练</button>
+              </div>
+            </div>
+            <div class="ctl"><span>范围</span>
+              <div class="seg small" role="group" aria-label="范围" data-ctl="range">
+                <button type="button" data-v="all" aria-pressed="true">全程</button>
+                <button type="button" data-v="late" aria-pressed="false">后半程</button>
+              </div>
+            </div>
+            <label class="check" data-smooth hidden><input type="checkbox" checked> 平滑训练曲线（EMA 0.9）</label>
+          </div>
+          <div class="chart" id="histChart"></div>
+          <div class="legend" id="histLegend"></div>
+        </div>
+        <aside>
+          <h3 id="histTitle"></h3>
+          <dl class="statlist" id="histStats"></dl>
+          <p class="side-note" id="histNote"></p>
+          <div id="histLog"></div>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- TOKENIZER -->
+  <section class="block" id="tokenizer">
+    <div class="wrap">
+      <h2>两个 byte-level BPE 分词器</h2>
+      <p class="intro">从 256 个字节加上 <code>&lt;|endoftext|&gt;</code> 起步，逐轮合并出现最多的相邻字节对，直到词表填满。下面是两份分词器的规模、最长的几个 token，以及用它们序列化后的训练与验证集。</p>
+      <div class="tok-grid" id="tokGrid"></div>
+      <div class="tok-extra">
+        <div>
+          <h3>压缩率</h3>
+          <p class="note" style="margin:0">每个验证集按 EOS 切成文档，用种子 336 均匀抽十篇，压缩率 = UTF-8 字节数 ÷ token 数。两套分词器在 OpenWebText 上用的是同一批文档。</p>
+          <div id="ratioBars" style="margin-top:6px"></div>
+          <div class="mini-wrap"><table class="mini" id="ratioFull"></table></div>
+        </div>
+        <div>
+          <h3>编码吞吐</h3>
+          <p class="note" style="margin:0" id="tputNote"></p>
+          <div class="mini-wrap"><table class="mini" id="tputTable"></table></div>
+          <p class="note" id="bpeProfile" style="margin-top:16px"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- COMPUTE -->
+  <section class="block" id="compute">
+    <div class="wrap">
+      <h2>参数、算力与显存</h2>
+      <p class="intro">作业 §3.5 和 §4 要求手算模型的参数量、前向 FLOPs 和 AdamW 训练显存。下面把同一套公式套到 GPT-2 四种形状和本项目的模型上。以下全部是解析估算，不是实测：一次乘加记 2 FLOPs，只计 dense 矩阵乘法（含被掩码的注意力），嵌入查表和逐元素运算不计，权重按 FP32。</p>
+      <p class="formula"><span>参数</span>2Vd + L(4d² + 3dF + 2d) + d</p>
+      <p class="formula"><span>前向 FLOPs</span>L(8BTd² + 4BT²d + 6BTdF) + 2BTdV</p>
+      <p class="note" style="margin:0 0 26px">B 批大小，T 序列长度，d 隐藏维度，F 为 SwiGLU 宽度，V 词表，L 层数。输入嵌入与输出层不共享权重。</p>
+      <h3>前向 FLOPs 花在哪里</h3>
+      <div class="legend-static" id="flopLegend"></div>
+      <div class="flop-rows" id="flopRows"></div>
+      <p class="note" id="flopNote" style="margin-top:12px"></p>
+
+      <div class="two-col">
+        <div>
+          <h3>AdamW 训练显存<span class="est">估算</span></h3>
+          <p class="note" style="margin:0 0 10px">参数、梯度、一阶和二阶矩各占 4P 字节，共 16P；激活按每个命名输出存一份，加上交叉熵的中间张量，不做激活重计算。分配器缓存和临时工作区不计入。</p>
+          <div id="memRows"></div>
+          <div class="legend-static" id="memLegend" style="margin-top:12px"></div>
+          <p class="note" id="h100Note"></p>
+        </div>
+        <div>
+          <h3>学习率例题：手写 SGD 十步</h3>
+          <p class="note" style="margin:0 0 10px">同一个 10×10 初始权重、种子 336，损失为权重平方的均值，学习率按 α/√(t+1) 衰减。纵轴为对数刻度。</p>
+          <div class="chart-shell" style="padding:12px 14px 6px">
+            <div class="chart" id="sgdChart"></div>
+            <div class="legend" id="sgdLegend"></div>
+          </div>
+          <p class="note" style="margin-top:10px">α=10 比 α=1 降得快；α=100 第一步把权重翻到另一侧，随后迅速降到接近 0；α=1000 在前十步里一路发散。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SAMPLES -->
+  <section class="block" id="samples">
+    <div class="wrap">
+      <h2>模型写了什么</h2>
+      <p class="intro">七条原始提示词与完整输出，未做挑选或删改。底色部分是提示词。TinyStories 的三条来自这次对 20,000 步检查点的 CPU 推理；OpenWebText 的四条来自此前的检查点审计。</p>
+      <div class="seg comp-tabs gen-filter" role="group" aria-label="筛选语料" id="genTabs">
+        <button type="button" data-v="all" aria-pressed="true">全部</button>
+        <button type="button" data-v="tinystories" aria-pressed="false">TinyStories</button>
+        <button type="button" data-v="openwebtext" aria-pressed="false">OpenWebText</button>
+      </div>
+      <div class="gen-list" id="genList"></div>
+    </div>
+  </section>
+
+  <!-- ANSWERS -->
+  <section class="block" id="answers">
+    <div class="wrap">
+      <h2>书面题</h2>
+      <p class="intro">讲义 v26.0.3 中各道书面题的回答要点。涉及数字的题目在上面对应的小节里已经画成图表，这里只写结论。</p>
+      <div class="qa" id="qaList"></div>
+    </div>
+  </section>
+
+  <!-- IMPLEMENTATION -->
+  <section class="block" id="impl">
+    <div class="wrap">
+      <h2>实现了哪些部分</h2>
+      <p class="intro" id="implIntro"></p>
+      <div class="impl-grid">
+        <div>
+          <h3>分词</h3>
+          <ul>
+            <li>BPE 训练与预分词<span>train_bpe.py</span></li>
+            <li>编码、解码与特殊 token<span>tokenizer.py</span></li>
+            <li>语料批量序列化为 uint16<span>tokenizer_experiments.py</span></li>
+          </ul>
+        </div>
+        <div>
+          <h3>模型</h3>
+          <ul>
+            <li>Linear 与 Embedding<span>linear.py, embedding.py</span></li>
+            <li>RMSNorm<span>rmsnorm.py</span></li>
+            <li>RoPE 旋转位置编码<span>rope.py</span></li>
+            <li>缩放点积与因果多头注意力<span>multihead_self_attention.py</span></li>
+            <li>SwiGLU 与 SiLU 前馈层<span>positionwise_feedforward.py</span></li>
+            <li>Transformer 块与语言模型<span>transformer_lm.py</span></li>
+          </ul>
+        </div>
+        <div>
+          <h3>训练</h3>
+          <ul>
+            <li>交叉熵（数值稳定）<span>cross_entropy.py</span></li>
+            <li>AdamW<span>AdamW.py</span></li>
+            <li>warmup + 余弦学习率<span>learning_rate_schedule.py</span></li>
+            <li>梯度裁剪<span>gradient_clipping.py</span></li>
+            <li>随机窗口数据加载<span>data_loader.py</span></li>
+            <li>检查点保存与续训<span>checkpointing.py</span></li>
+            <li>top-p 采样解码<span>decoding.py</span></li>
+          </ul>
+        </div>
+      </div>
+      <div class="code-wrap">
+        <div>
+          <h3>一个开关，三种归一化方式</h3>
+          <p style="color:var(--ink-2);margin:0 0 12px">消融没有复制出几份模型代码，而是在同一个 Transformer 块里用 <code>norm</code> 参数切换 pre-norm、post-norm 和不归一化；NoPE 把 RoPE 的 θ 设为空，SiLU 变体在共享初始化之后替换前馈层，保证成对的运行从相同的权重出发。</p>
+          <p class="note">摘自 transformer_LM/transformer_block.py</p>
+        </div>
+<pre class="code"><code><span class="k">def</span> <span class="f">forward</span>(self, x):
+    <span class="k">if</span> self.post_norm:
+        hidden = self.norm1(x + self.multihead_layer(x))
+        <span class="k">return</span> self.norm2(hidden + self.SwiGLU(hidden))
+    <span class="c"># pre-norm；norm 为 None 时即“无 RMSNorm”</span>
+    hidden = x + self.multihead_layer(
+        self.norm1(x) <span class="k">if</span> self.norm1 <span class="k">is not</span> None <span class="k">else</span> x)
+    <span class="k">return</span> hidden + self.SwiGLU(
+        self.norm2(hidden) <span class="k">if</span> self.norm2 <span class="k">is not</span> None <span class="k">else</span> hidden)</code></pre>
+      </div>
+      <div style="margin-top:44px;max-width:44em">
+        <h3>开发时间线</h3>
+        <p class="note" style="margin:0">个人仓库里的提交，课程上游的提交不计。</p>
+        <ol class="timeline" id="timeline"></ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCOPE -->
+  <section class="block" id="scope">
+    <div class="wrap">
+      <h2>口径、版本与尚未完成的部分</h2>
+      <p class="intro">页面上的数字全部读自成果包内的结构化文件。下面这些说明决定了它们该怎么读。</p>
+      <ul class="gaps">
+        <li>验证 loss 是每个 token 的平均交叉熵，困惑度按 exp(loss) 计算。“最低记录”只在每 200 步的验证点中取，不代表未记录步骤上的最优值。</li>
+        <li>正式消融的七组共用初始化种子 42 和固定的验证窗口（种子 336），每次验证 20 个 batch。它们是单种子结果，相差很小的配置（如 Post-norm 与基线）需要更多种子才能下结论。</li>
+        <li>完整训练使用当时的随机验证采样，与消融的固定窗口不同，所以 TinyStories 完整训练的 1.4422 与消融基线的 1.4440 不是严格的同口径对照。</li>
+        <li>TinyStories 完整训练在第 15,000 步中断后从检查点续训，曲线中的用时为两段已记录计时之和，不含停机间隔。</li>
+        <li>OpenWebText 分词器的 merges 文件有 31,743 条记录，当前读取器把其中 5 条以 # 开头的有效规则当作注释跳过，这个问题还没修。</li>
+        <li>§7.2 要求的 TinyStories 学习率扫描和 batch size 对照目前没有完整记录。无 RMSNorm 的三个学习率属于 §7.3；batch 1 和 batch 4 的集成检查、batch 8 的短程试跑、OpenWebText 的 200 步试跑各有自己的目的，都不能当作 §7.2 的扫描。</li>
+        <li>排行榜提交暂无记录。参数、FLOPs、显存和 H100 耗时都是按公式估算，分词吞吐是 Ryzen 7 7800X3D 单进程上 1 MiB 片段的实测，825 GB 的耗时由它线性外推。</li>
+        <li id="testGap"></li>
+      </ul>
+      <div class="prov" id="prov"></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>CS336 Assignment 1 成果展示，数据整理于 2026 年 11 月 23 日</span>
+    <span id="footMeta"></span>
+  </div>
+</footer>
+
+<script src="cs336-data.js"></script>
+<script src="cs336-supplement.js"></script>
+<script>
+(function(){
+"use strict";
+const D = window.CS336;
+const S = window.CS336_SUPP || null;
+if (S) for (const [id, patch] of Object.entries(S.patches)) { const r = D.runs.find(x => x.id === id); if (r) Object.assign(r, patch); }
+const RUN = Object.fromEntries(D.runs.map(r => [r.id, r]));
+const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $ = (s, el=document) => el.querySelector(s);
+const $$ = (s, el=document) => Array.from(el.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmtInt = n => n == null ? '—' : Math.round(n).toLocaleString('en-US');
+const f4 = n => n == null ? '—' : n.toFixed(4);
+const ppl = l => Math.exp(l);
+const fmtLR = v => { if (v == null) return '—'; const e = Math.floor(Math.log10(v)); const m = v / Math.pow(10, e); return (Math.abs(m - Math.round(m)) < 1e-6 ? Math.round(m) : m.toFixed(2)) + 'e' + e; };
+const fmtTok = n => n >= 1e9 ? (n/1e9).toFixed(2)+'B' : n >= 1e6 ? (n/1e6).toFixed(n >= 1e8 ? 0 : 1)+'M' : n >= 1e3 ? (n/1e3).toFixed(0)+'K' : String(n);
+const fmtDur = s => { s = Math.round(s); const h = Math.floor(s/3600), m = Math.floor((s%3600)/60), ss = s%60; return h ? `${h} 小时 ${m} 分` : m ? `${m} 分 ${ss} 秒` : `${ss} 秒`; };
+const fmtDurShort = s => s >= 3600 ? (s/3600).toFixed(s >= 36000 ? 0 : 1)+'h' : s >= 60 ? Math.round(s/60)+'m' : Math.round(s)+'s';
+const fmtDelta = d => (d > 0 ? '+' : d < 0 ? '−' : '±') + Math.abs(d).toFixed(4);
+
+/* ---------- top bar ---------- */
+const topbar = $('#topbar');
+const navLinks = $$('.nav a');
+function onScroll(){
+  topbar.classList.toggle('scrolled', scrollY > 8);
+  let cur = null;
+  for (const a of navLinks){ const s = $(a.getAttribute('href')); if (s && s.getBoundingClientRect().top < 140) cur = a; }
+  navLinks.forEach(a => a.classList.toggle('on', a === cur));
+}
+addEventListener('scroll', onScroll, {passive:true}); onScroll();
+
+/* ---------- hero ---------- */
+const tsGens = D.generations.filter(g => g.dataset === 'tinystories');
+let heroIdx = 0, heroTimer = null;
+function renderEOS(t){ return esc(t).replace(/&lt;\|endoftext\|&gt;/g, '<span class="eos">&lt;|endoftext|&gt;</span>'); }
+function playHero(i){
+  const g = tsGens[i]; if (!g) return;
+  clearTimeout(heroTimer);
+  $('#heroPrompt').textContent = g.prompt;
+  $('#heroCaption').textContent = `TinyStories，第 ${fmtInt(g.checkpoint_step)} 步检查点；temperature ${g.temperature}，top-p ${g.top_p}，种子 ${g.seed}`;
+  const cont = g.text.startsWith(g.prompt) ? g.text.slice(g.prompt.length).replace(/^\s+/, '') : g.text;
+  const out = $('#heroGen');
+  if (reduceMotion){ out.innerHTML = renderEOS(cont); return; }
+  const parts = cont.split(/(\s+)/);
+  let k = 0, acc = '';
+  (function step(){
+    acc += parts[k++] || '';
+    if (k < parts.length && parts[k] !== undefined && /^\s+$/.test(parts[k])) acc += parts[k++];
+    out.innerHTML = renderEOS(acc) + (k < parts.length ? '<span class="caret"></span>' : '');
+    if (k < parts.length) heroTimer = setTimeout(step, 38 + Math.random()*40);
+  })();
+}
+$('#heroNext').addEventListener('click', () => { heroIdx = (heroIdx + 1) % tsGens.length; playHero(heroIdx); });
+playHero(0);
+
+/* ---------- facts ---------- */
+const F = D.formal;
+$('#facts').innerHTML = [
+  [`${F.run_count} 组`, `正式消融，每组 ${fmtInt(F.steps_per_run)} 步`],
+  [`${(F.tokens_per_run/1e8).toFixed(2)} 亿`, `每组处理的训练 token`],
+  [`${Math.round(F.wall_clock_seconds/360)/10} 小时`, `两张 RTX 4090 跑完整批消融`],
+  [`${D.tests.tests_passed} 项`, `回归测试通过（PyTorch ${D.tests.pytorch}）`],
+].map(([a,b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+
+/* ---------- chart component ---------- */
+const COL = {clay:'#C96442', blue:'#2F4F73', blue2:'#5B82AD', blue3:'#9DB8D6', olive:'#6F8455', kraft:'#B08A4E', fig:'#8E5B8A'};
+const IDX = {step:0, tokens:1, elapsed:2, loss:3, lr:4};
+function niceTicks(min, max, n){
+  const span = max - min || 1; const raw = span / n; const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1,2,5,10].map(m => m*mag).find(s => span/s <= n) || 10*mag;
+  const t = []; for (let v = Math.ceil(min/step)*step; v <= max + 1e-9; v += step) t.push(+v.toFixed(10));
+  return t;
+}
+function ema(arr, a){ let s = null; return arr.map(v => s = s == null ? v : a*s + (1-a)*v); }
+
+function makeChart(host, legendHost){
+  const tip = document.createElement('div'); tip.className = 'tip'; host.appendChild(tip);
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg'); host.insertBefore(svg, tip);
+  svg.setAttribute('role', 'img');
+  let st = null, geo = null, hidden = new Set(); const uid = Math.random().toString(36).slice(2,8);
+  function xLabel(v, x){ return x === 'step' ? fmtInt(v) : x === 'tokens' ? fmtTok(v) : fmtDurShort(v); }
+  function draw(){
+    if (!st) return;
+    const W = host.clientWidth || 600, H = Math.round(Math.max(260, Math.min(430, W*0.56)));
+    const m = {l:46, r:14, t:14, b:40};
+    const series = st.series.filter(s => !hidden.has(s.id)).map(s => {
+      let pts = s.points;
+      if (st.lateFrom != null) pts = pts.filter(p => p[0] >= st.lateFrom);
+      const ys = pts.map(p => st.logY ? Math.log10(Math.max(p[3], 1e-300)) : p[3]);
+      const sm = (st.split === 'train' && st.smooth) ? ema(s.points.map(p => p[3]), 0.9).slice(s.points.length - pts.length) : null;
+      return {...s, pts, ys, sm};
+    });
+    const xi = IDX[st.x];
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const s of series){ for (let i=0;i<s.pts.length;i++){ const xv = s.pts[i][xi]; x0 = Math.min(x0, xv); x1 = Math.max(x1, xv);
+      const yv = s.sm ? s.sm[i] : s.ys[i]; if (s.sm && st.split==='train') { y0 = Math.min(y0, yv); y1 = Math.max(y1, yv);} else { y0 = Math.min(y0, yv); y1 = Math.max(y1, yv);} } }
+    if (st.split === 'train' && !st.smooth){ /* raw train is noisy; keep full range */ }
+    if (!isFinite(x0)){ svg.innerHTML=''; return; }
+    if (st.lateFrom == null) x0 = Math.min(0, x0);
+    const pad = (y1 - y0) * 0.06 || 0.05; y0 -= pad; y1 += pad;
+    const sx = v => m.l + (v - x0) / (x1 - x0 || 1) * (W - m.l - m.r);
+    const sy = v => m.t + (1 - (v - y0) / (y1 - y0)) * (H - m.t - m.b);
+    geo = {sx, sy, x0, x1, m, W, H, series, xi};
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H);
+    svg.setAttribute('aria-label', st.aria || 'loss 曲线');
+    const xt = niceTicks(x0, x1, W < 500 ? 4 : 6), yt = niceTicks(y0, y1, 5);
+    let h = '<g class="grid">';
+    for (const v of yt) h += `<line x1="${m.l}" x2="${W-m.r}" y1="${sy(v)}" y2="${sy(v)}"/>`;
+    h += '</g>';
+    const yt2 = st.logY ? niceTicks(Math.ceil(y0), Math.floor(y1), 6).filter(v => Number.isInteger(v)) : yt;
+    if (st.logY){ h = h.replace(/<g class="grid">[\s\S]*?<\/g>/, '<g class="grid">' + yt2.map(v => `<line x1="${m.l}" x2="${W-m.r}" y1="${sy(v)}" y2="${sy(v)}"/>`).join('') + '</g>'); }
+    for (const v of yt2) h += `<text x="${m.l-8}" y="${sy(v)+4}" text-anchor="end">${st.logY ? (v === 0 ? '1' : '1e' + v) : v.toFixed(yt.length>1 && (yt[1]-yt[0])<0.1 ? 2 : 1)}</text>`;
+    for (const v of xt) h += `<text x="${sx(v)}" y="${H-m.b+18}" text-anchor="middle">${xLabel(v, st.x)}</text>`;
+    h += `<line x1="${m.l}" x2="${W-m.r}" y1="${H-m.b}" y2="${H-m.b}" stroke="#CFCAC0"/>`;
+    h += `<text class="axis-title" x="${W-m.r}" y="${H-4}" text-anchor="end">${(st.xTitle || {step:'训练步数', tokens:'已处理训练 token', elapsed:'记录用时'}[st.x])}</text>`;
+    h += `<text class="axis-title" x="${m.l}" y="${m.t-2}" text-anchor="start" dy="-2">${st.yTitle || ((st.split==='valid'?'验证':'训练') + ' loss')}</text>`;
+    for (const mk of (st.markers || [])){
+      const xv = mk[st.x]; if (xv == null || xv < x0 || xv > x1) continue;
+      h += `<line x1="${sx(xv)}" x2="${sx(xv)}" y1="${m.t}" y2="${H-m.b}" stroke="#B9B4AA" stroke-dasharray="3 4"/>`;
+      h += `<text x="${sx(xv)+6}" y="${m.t+12}" style="fill:var(--ink-2)">${esc(mk.label)}</text>`;
+    }
+    for (const s of series){
+      const path = (vals) => s.pts.map((p,i) => (i?'L':'M') + sx(p[xi]).toFixed(1) + ' ' + sy(vals[i]).toFixed(1)).join('');
+      const dash = s.dash ? ` stroke-dasharray="${s.dash}"` : '';
+      if (s.sm){
+        h += `<path d="${path(s.ys)}" fill="none" stroke="${s.color}" stroke-opacity=".16" stroke-width="1"/>`;
+        h += `<path d="${path(s.sm)}" fill="none" stroke="${s.color}" stroke-width="${s.width||2}"${dash} stroke-linejoin="round"/>`;
+      } else {
+        h += `<path d="${path(s.ys)}" fill="none" stroke="${s.color}" stroke-width="${st.split==='train'?1.2:(s.width||2)}"${dash} stroke-linejoin="round"/>`;
+      }
+      const lp = s.pts[s.pts.length-1];
+      if (lp && st.split === 'valid') h += `<circle cx="${sx(lp[xi])}" cy="${sy(lp[3])}" r="3.2" fill="${s.color}"/>`;
+    }
+    h = `<defs><clipPath id="clip-${uid}"><rect x="${m.l}" y="${m.t}" width="${W-m.l-m.r}" height="${H-m.t-m.b}"/></clipPath></defs>` + h.replace(/<path /g, `<path clip-path="url(#clip-${uid})" `);
+    h += `<g id="hov"></g><rect x="${m.l}" y="${m.t}" width="${W-m.l-m.r}" height="${H-m.t-m.b}" fill="transparent"/>`;
+    svg.innerHTML = h;
+  }
+  function nearest(pts, xi, xv){
+    let lo = 0, hi = pts.length - 1;
+    while (hi - lo > 1){ const mid = (lo+hi) >> 1; if (pts[mid][xi] < xv) lo = mid; else hi = mid; }
+    return Math.abs(pts[lo][xi]-xv) <= Math.abs(pts[hi][xi]-xv) ? lo : hi;
+  }
+  function hover(ev){
+    if (!geo || !geo.series.length) return;
+    const r = svg.getBoundingClientRect(); const px = (ev.clientX - r.left) * (geo.W / r.width);
+    if (px < geo.m.l - 4 || px > geo.W - geo.m.r + 4){ leave(); return; }
+    const xv = geo.x0 + (px - geo.m.l) / (geo.W - geo.m.l - geo.m.r) * (geo.x1 - geo.x0);
+    const g = svg.querySelector('#hov'); let gh = '', rows = '', refX = null;
+    const hits = geo.series.filter(s => s.pts.length).map(s => { const i = nearest(s.pts, geo.xi, xv); return {s, i, p: s.pts[i]}; });
+    hits.sort((a,b) => (a.s.sm ? a.s.sm[a.i] : a.p[3]) - (b.s.sm ? b.s.sm[b.i] : b.p[3]));
+    for (const {s, i, p} of hits){
+      const yv = s.sm ? s.sm[i] : p[3]; if (refX == null) refX = p[geo.xi];
+      gh += `<circle cx="${geo.sx(p[geo.xi])}" cy="${geo.sy(yv)}" r="4" fill="#fff" stroke="${s.color}" stroke-width="2"/>`;
+      const fl = v => (Math.abs(v) < 1e-3 || Math.abs(v) >= 1e5) ? v.toExponential(3) : f4(v);
+      const val = s.sm ? `${fl(p[3])}<span style="font-weight:400;color:#B9B4AA">（平滑 ${fl(yv)}）</span>` : fl(p[3]);
+      rows += `<div class="t-row"><span class="sw" style="background:${s.color}"></span><span>${esc(s.label)}</span><span class="t-val">${val}</span>
+        <span class="t-sub">${st.subFmt ? st.subFmt(p) : `第 ${fmtInt(p[0])} 步，${fmtTok(p[1])} token，${fmtDur(p[2])}，lr ${p[4].toExponential(2)}${st.split==='valid' ? '，困惑度 '+ppl(p[3]).toFixed(3) : ''}`}</span></div>`;
+    }
+    gh = `<line x1="${geo.sx(refX)}" x2="${geo.sx(refX)}" y1="${geo.m.t}" y2="${geo.H-geo.m.b}" stroke="#1F1E1B" stroke-opacity=".25"/>` + gh;
+    g.innerHTML = gh;
+    tip.innerHTML = `<div class="t-head">${st.tipHead || ((st.split==='valid'?'验证记录':'训练记录') + '，离光标最近的点')}</div>` + rows;
+    tip.classList.add('show');
+    const hw = host.clientWidth, tw = tip.offsetWidth, cx = (geo.sx(refX)) * (r.width/geo.W);
+    let left = cx + 14; if (left + tw > hw) left = cx - tw - 14; if (left < 0) left = Math.max(0, Math.min(hw - tw, cx - tw/2));
+    tip.style.left = left + 'px'; tip.style.top = '8px';
+  }
+  function leave(){ tip.classList.remove('show'); const g = svg.querySelector('#hov'); if (g) g.innerHTML = ''; }
+  svg.addEventListener('pointermove', hover); svg.addEventListener('pointerdown', hover);
+  svg.addEventListener('pointerleave', leave);
+  function legend(){
+    if (!legendHost) return;
+    legendHost.innerHTML = st.series.map(s => `<button type="button" data-id="${s.id}" aria-pressed="${!hidden.has(s.id)}" title="点击显示或隐藏">
+      <span class="sw" style="background:${s.color};${s.dash?'background:repeating-linear-gradient(90deg,'+s.color+' 0 5px,transparent 5px 8px)':''}"></span>${esc(s.label)}${s.note?` <span class="lv">${s.note}</span>`:''}</button>`).join('') + `<span class="note" style="align-self:center;margin-left:4px">${st.legendNote || '数字为最终验证 loss，点击可隐藏曲线'}</span>`;
+    $$('button', legendHost).forEach(b => b.addEventListener('click', () => {
+      const id = b.dataset.id; if (hidden.has(id)) hidden.delete(id); else { if (hidden.size >= st.series.length - 1) return; hidden.add(id); }
+      b.setAttribute('aria-pressed', !hidden.has(id)); draw();
+    }));
+  }
+  let ro = new ResizeObserver(() => draw()); ro.observe(host);
+  return {
+    set(next, resetHidden){ st = next; if (resetHidden) hidden = new Set(next.series.filter(x => x.hidden).map(x => x.id)); legend(); draw(); },
+  };
+}
+
+/* shared control wiring */
+function wireControls(shell, state, onChange){
+  $$('[data-ctl]', shell).forEach(group => {
+    const key = group.dataset.ctl;
+    $$('button', group).forEach(b => b.addEventListener('click', () => {
+      state[key] = b.dataset.v;
+      $$('button', group).forEach(x => x.setAttribute('aria-pressed', x === b));
+      onChange();
+    }));
+  });
+  const sm = $('[data-smooth]', shell), cb = $('input', sm);
+  cb.addEventListener('change', () => { state.smooth = cb.checked; onChange(); });
+  return () => { sm.hidden = state.split !== 'train'; };
+}
+function seriesFor(run, split, extra){ return {id: run.id, points: run[split], ...extra}; }
+
+/* ---------- ablation ---------- */
+const base = RUN[F.baseline_run_id];
+const formal = D.runs.filter(r => r.group === 'formal-ablation');
+$('#ablIntro').textContent = `基线是 4 层、d_model 512、16 头的 pre-norm Transformer，使用 RoPE 和 SwiGLU。每组变体只改一处，在 TinyStories 上以 batch ${F.batch_size}、上下文 ${F.context_length} 训练 ${fmtInt(F.steps_per_run)} 步，共享初始化种子 ${F.initialization_seed} 与同一个验证窗口，每 ${F.eval_every} 步验证一次。`;
+
+const NODE = {
+  norm: ['RMSNorm'], attn: ['多头注意力', 'RoPE'], add: ['+'], ffn: ['SwiGLU', 'd_ff 1344'],
+};
+const BASE_FLOW = [['n','norm'],['a','attn'],['p','add'],['n','norm'],['f','ffn'],['p','add']];
+const COMP = {
+  'no-rmsnorm': {
+    tab: '无 RMSNorm',
+    colors: {'ablation-baseline':COL.clay,'ablation-no-rmsnorm-ref':COL.blue,'ablation-no-rmsnorm-mid':COL.blue2,'ablation-no-rmsnorm-low':COL.blue3},
+    variant: [['gone','RMSNorm'],['','多头注意力','RoPE'],['add','+'],['gone','RMSNorm'],['','SwiGLU','d_ff 1344'],['add','+']],
+    caption: '删除每个块里的两处 RMSNorm 和输出前的最终 RMSNorm，共少 9 × 512 = 4,608 个参数。去掉归一化后训练可能变得不稳，所以额外试了 2e-4 和 1e-4 两个更低的学习率。',
+  },
+  'post-norm': {
+    tab: 'Post-norm',
+    colors: {'ablation-baseline':COL.clay,'ablation-post-norm':COL.blue},
+    variant: [['','多头注意力','RoPE'],['add','+'],['changed','RMSNorm'],['','SwiGLU','d_ff 1344'],['add','+'],['changed','RMSNorm']],
+    caption: '把 RMSNorm 从子层输入挪到残差相加之后，也就是原始 Transformer 论文的做法。参数量不变。',
+  },
+  'nope': {
+    tab: 'NoPE',
+    colors: {'ablation-baseline':COL.clay,'ablation-nope':COL.blue},
+    variant: [['','RMSNorm'],['changed','多头注意力','无位置编码'],['add','+'],['','RMSNorm'],['','SwiGLU','d_ff 1344'],['add','+']],
+    caption: '注意力里不再对 q、k 施加 RoPE，模型只能从因果掩码中间接推断位置。RoPE 没有可学习参数，所以参数量不变。',
+  },
+  'silu': {
+    tab: 'SiLU FFN',
+    colors: {'ablation-baseline':COL.clay,'ablation-silu':COL.blue},
+    variant: [['','RMSNorm'],['','多头注意力','RoPE'],['add','+'],['','RMSNorm'],['changed','SiLU','d_ff 2048'],['add','+']],
+    caption: '把带门控的 SwiGLU（三个矩阵）换成普通的 SiLU 前馈层（两个矩阵），隐层放宽到 4 × d_model = 2,048，让两者参数量大致相当。',
+  },
+};
+function flowHTML(items){
+  return items.map(([cls, a, b], i) => {
+    const isAdd = a === '+';
+    return (i ? '<span class="arrow" aria-hidden="true">→</span>' : '') +
+      `<span class="node ${isAdd?'add':''} ${cls==='add'?'':cls}">${esc(a)}${b && !isAdd ? `<small>${esc(b)}</small>` : ''}</span>`;
+  }).join('');
+}
+const baseFlowItems = [['','RMSNorm'],['','多头注意力','RoPE'],['add','+'],['','RMSNorm'],['','SwiGLU','d_ff 1344'],['add','+']];
+
+const ablState = {x:'step', split:'valid', range:'all', smooth:true, comp:'no-rmsnorm'};
+const ablShell = $('#ablation .chart-shell');
+const ablChart = makeChart($('#ablChart'), $('#ablLegend'));
+const syncAblSmooth = wireControls(ablShell, ablState, () => renderAbl(false));
+
+$('#compTabs').innerHTML = D.comparisons.map((c,i) => `<button type="button" data-v="${c.id}" aria-pressed="${i===0}">${COMP[c.id].tab}</button>`).join('');
+$$('#compTabs button').forEach(b => b.addEventListener('click', () => {
+  ablState.comp = b.dataset.v; $$('#compTabs button').forEach(x => x.setAttribute('aria-pressed', x === b)); renderAbl(true);
+}));
+
+function pilotFinal(variantKey, seed){ const r = RUN[`pilot-${variantKey}-seed${seed}`]; return r ? r.final_validation.loss : null; }
+function pilotAgree(variantKey){
+  const d42 = pilotFinal(variantKey,42) - pilotFinal('baseline',42), d43 = pilotFinal(variantKey,43) - pilotFinal('baseline',43);
+  return {d42, d43, same: Math.sign(d42) === Math.sign(d43)};
+}
+
+function renderAbl(resetHidden){
+  const comp = D.comparisons.find(c => c.id === ablState.comp), C = COMP[comp.id];
+  $('#arch').innerHTML = `
+    <div class="arch-row"><div class="arch-label">基线</div><div class="flow">${flowHTML(baseFlowItems)}</div></div>
+    <div class="arch-row"><div class="arch-label">${esc(C.tab)}</div><div class="flow">${flowHTML(C.variant)}</div></div>
+    <p class="arch-caption">${C.caption}</p>`;
+  const bl = base.final_validation.loss;
+  const others = comp.run_ids.filter(id => id !== base.id).map(id => RUN[id]);
+  let line, sub;
+  if (comp.id === 'no-rmsnorm'){
+    const best = others.slice().sort((a,b) => a.final_validation.loss - b.final_validation.loss)[0];
+    line = `去掉 RMSNorm 后三个学习率都训练完成，最好的是 ${fmtLR(best.max_lr)}，最终 loss ${f4(best.final_validation.loss)}，仍比基线高 ${(best.final_validation.loss - bl).toFixed(4)}。`;
+    sub = others.map(r => `${fmtLR(r.max_lr)}：${f4(r.final_validation.loss)}`).join('；') + `。在这个 4 层小模型上，去掉归一化没有导致训练失败，调低学习率也没有带来好处。`;
+  } else {
+    const r = others[0], d = r.final_validation.loss - bl, pa = pilotAgree(r.variant);
+    const word = d < 0 ? '低' : '高';
+    line = `${C.tab} 的最终验证 loss 为 ${f4(r.final_validation.loss)}，比基线${word} ${Math.abs(d).toFixed(4)}。`;
+    const pilotTxt = `在两个种子的 2,000 步短程试跑里，它相对基线的差值分别为 ${fmtDelta(pa.d42)} 和 ${fmtDelta(pa.d43)}，${pa.same ? '方向与正式结果' + (Math.sign(pa.d42)===Math.sign(d)?'一致':'相反') : '两个种子方向不一致'}。`;
+    if (comp.id === 'post-norm') sub = `差距只有千分之三左右，属于单种子下难以区分的范围。` + pilotTxt + `在这个规模下，两种放置方式的差别可以忽略。`;
+    else if (comp.id === 'nope') sub = `这是四组对照里在相同学习率下涨幅最大的一项。` + pilotTxt + `没有显式位置信息时，模型仍能学到不少东西，但代价明显。`;
+    else sub = `SiLU 版本的参数还多了 ${fmtInt(r.parameters - base.parameters)} 个，loss 却更高，这与门控前馈层通常更好的经验一致。` + pilotTxt;
+  }
+  $('#compResult').textContent = line; $('#compSub').textContent = sub;
+
+  const series = comp.run_ids.map(id => {
+    const r = RUN[id];
+    return seriesFor(r, ablState.split, {label: r.id === base.id ? '基线' : r.label, color: C.colors[id], width: r.id === base.id ? 2.4 : 2,
+      note: f4(r.final_validation.loss)});
+  });
+  ablChart.set({series, split: ablState.split, x: ablState.x, smooth: ablState.smooth, lateFrom: ablState.range === 'late' ? 10000 : null,
+    aria: `${COMP[comp.id].tab} 与基线的${ablState.split==='valid'?'验证':'训练'} loss 曲线`}, resetHidden);
+  syncAblSmooth();
+  $('#ablFig').innerHTML = `用来核对的服务器原始图：<a href="${comp.reference_figures.png.replace('evidence/ablation-server/plots/','figures/')}" target="_blank" rel="noopener">${comp.id}.png</a>`;
+  $$('#ablTable tr').forEach(tr => tr.classList.toggle('in-comp', comp.run_ids.includes(tr.dataset.id)));
+}
+
+$('#ablTable').innerHTML = formal.map(r => {
+  const fv = r.final_validation, bv = r.best_validation, d = fv.loss - base.final_validation.loss;
+  const dcls = r.id === base.id ? '' : d > 0 ? 'delta-up' : 'delta-down';
+  return `<tr data-id="${r.id}"><td>${esc(r.id === base.id ? r.label + '（基线）' : r.label)}</td><td>${fmtLR(r.max_lr)}</td>
+    <td>${f4(fv.loss)}<span class="sub">ppl ${ppl(fv.loss).toFixed(3)}</span></td>
+    <td class="${dcls}">${r.id === base.id ? '—' : fmtDelta(d)}</td>
+    <td>${f4(bv.loss)}<span class="sub">第 ${fmtInt(bv.step)} 步</span></td>
+    <td>${fmtInt(r.parameters)}</td><td>${fmtDur(r.elapsed_seconds)}</td></tr>`;
+}).join('');
+const allAtEnd = formal.every(r => r.best_validation.step === r.final_step);
+$('#ablTableNote').textContent = `${allAtEnd ? '七组的最低验证记录都出现在最后一步，曲线仍在缓慢下降。' : ''}底色行是当前对照涉及的运行。所有运行均为 ${fmtInt(F.steps_per_run)} 步、${fmtInt(F.tokens_per_run)} 个训练 token，参数量含嵌入层与输出层。`;
+renderAbl(true);
+
+/* ---------- history ---------- */
+const histState = {x:'step', split:'valid', range:'all', smooth:true, which:'tinystories'};
+const histShell = $('#history .chart-shell');
+const histChart = makeChart($('#histChart'), $('#histLegend'));
+const syncHistSmooth = wireControls(histShell, histState, () => renderHist(false));
+$$('#histTabs button').forEach(b => b.addEventListener('click', () => {
+  histState.which = b.dataset.v; $$('#histTabs button').forEach(x => x.setAttribute('aria-pressed', x === b)); renderHist(true);
+}));
+const PILOT = [
+  ['baseline','基线',COL.clay], ['post-norm','Post-norm',COL.blue], ['no-rmsnorm','无 RMSNorm (3e-4)',COL.olive],
+  ['no-rmsnorm-low-lr','无 RMSNorm (1e-4)',COL.kraft], ['nope','NoPE',COL.fig], ['silu','SiLU FFN',COL.blue2],
+];
+function stat(k, v){ return `<div><dt>${k}</dt><dd>${v}</dd></div>`; }
+function renderHist(resetHidden){
+  const w = histState.which; let series, markers = [], lateFrom = null, title, stats, note;
+  if (w === 'pilot'){
+    series = [];
+    for (const [k, label, color] of PILOT) for (const seed of [42, 43]){
+      const r = RUN[`pilot-${k}-seed${seed}`]; if (!r) continue;
+      series.push(seriesFor(r, histState.split, {id: r.id, label: `${label}，种子 ${seed}`, color, dash: seed === 43 ? '5 4' : null, width: 1.8, note: f4(r.final_validation.loss)}));
+    }
+    lateFrom = histState.range === 'late' ? 1000 : null;
+    const p = RUN['pilot-baseline-seed42'];
+    title = '短程试跑';
+    stats = stat('每组步数', fmtInt(p.final_step)) + stat('batch size', p.batch_size) + stat('每组训练 token', fmtInt(p.tokens_processed)) +
+      stat('种子', '42（实线），43（虚线）') + stat('每组用时', '约 ' + Math.round(p.elapsed_seconds) + ' 秒');
+    note = '短程试跑用 PyTorch 的快速实现、batch 8，预算约为正式消融的 1/80。它的作用是确认两个种子下各变体相对基线的方向是否一致，数值本身不与正式结果比较。';
+  } else {
+    const r = RUN[w === 'tinystories' ? 'history-tinystories' : 'history-openwebtext'];
+    series = [seriesFor(r, histState.split, {label: w === 'tinystories' ? 'TinyStories' : 'OpenWebText', color: w === 'tinystories' ? COL.clay : COL.blue, width: 2.2, note: f4(r.final_validation.loss)})];
+    if (w === 'openwebtext' && S && S.owtTrial){
+      const tr = S.owtTrial, last = tr.valid[tr.valid.length-1];
+      series.push({id:'owt-trial', points: tr[histState.split], label: '200 步环境试跑', color: COL.kraft, dash: '5 4', width: 1.8, note: f4(last[3]), hidden: true});
+    }
+    lateFrom = histState.range === 'late' ? 10000 : null;
+    if (r.resume_boundary_step){
+      const p = r.valid.find(q => q[0] === r.resume_boundary_step) || r.train.find(q => q[0] === r.resume_boundary_step);
+      markers.push({label: `第 ${fmtInt(r.resume_boundary_step)} 步续训`, step: p[0], tokens: p[1], elapsed: p[2]});
+    }
+    const fv = r.final_validation, bv = r.best_validation, tk = D.tokenizers.find(t => t.dataset === r.dataset);
+    title = w === 'tinystories' ? 'TinyStories 完整训练' : 'OpenWebText 完整训练';
+    stats = stat('最终验证 loss', `${f4(fv.loss)}（第 ${fmtInt(fv.step)} 步）`) + stat('最终困惑度', ppl(fv.loss).toFixed(3)) +
+      stat('最低验证记录', `${f4(bv.loss)}（第 ${fmtInt(bv.step)} 步）`) + stat('词表', fmtInt(tk.vocab_size)) +
+      stat('参数量', r.parameters == null ? '未记录' : fmtInt(r.parameters) + (r.parameter_source ? '<span class="note">（检查点实测）</span>' : '')) + stat('训练 token', fmtInt(r.tokens_processed)) +
+      (r.gpu ? stat('GPU', r.gpu.replace('NVIDIA GeForce ', '')) : '') + stat('记录用时', fmtDur(r.elapsed_seconds));
+    if (w === 'tinystories'){
+      const ck = S ? S.measurements.tinystories_checkpoints : [];
+      note = `训练在第 15,000 步中断后从检查点续训（虚线处），用时为两段已记录计时之和。参数量来自检查点：第 15,000 步和第 20,000 步的权重都能严格加载进当前基线架构，逐张量统计均为 ${fmtInt(ck[1] ? ck[1].parameter_count : r.parameters)} 个。`;
+    } else {
+      const tr = S && S.owtTrial;
+      note = `词表扩大到 32,000，嵌入与输出层随之变大，参数量约为同结构 TinyStories 模型的两倍。同样 2 万步下 loss 明显更高。` +
+        (tr ? `正式训练前另有一次 ${tr.config.num_steps} 步的环境试跑（batch ${tr.config.batch_size}，warmup ${tr.config.warmup_steps} 步，每 ${tr.config.eval_every} 步验证 ${tr.config.eval_batches} 个 batch），最终验证 loss ${f4(tr.valid[tr.valid.length-1][3])}，可在图例中打开。它与正式运行的预算和验证设置都不同。` : '');
+    }
+  }
+  histChart.set({series, split: histState.split, x: histState.x, smooth: histState.smooth, lateFrom, markers, aria: title + ' loss 曲线'}, resetHidden);
+  syncHistSmooth();
+  $('#histTitle').textContent = title; $('#histStats').innerHTML = stats; $('#histNote').textContent = note;
+  const prov = S && S.provenance.historical['history-openwebtext'];
+  $('#histLog').innerHTML = (w === 'openwebtext' && S) ? `<pre class="log">${S.owtLogHead.slice(1,6).map(esc).join('\n')}\n<span class="gap">… 中间 ${fmtInt(S.owtLogLines - 10)} 行 …</span>\n${S.owtLogTail.slice(0,3).map(esc).join('\n')}</pre>
+    <p class="side-note">找回的正式终端日志，共 ${fmtInt(S.owtLogLines)} 行。其中 ${fmtInt(prov.terminal_train_points_matched_to_csv)} 条训练记录和 ${fmtInt(prov.terminal_validation_points_matched_to_csv)} 个验证点已与原始 CSV 逐条核对。</p>` : '';
+}
+renderHist(true);
+
+/* ---------- tokenizers ---------- */
+function showToken(t){ return esc(t).replace(/ /g, '<span class="sp">␣</span>'); }
+$('#tokGrid').innerHTML = D.tokenizers.map(t => {
+  const name = t.dataset === 'tinystories' ? 'TinyStories' : 'OpenWebText';
+  const tr = t.binary_datasets.train, va = t.binary_datasets.valid;
+  const skipped = t.hash_prefixed_records_skipped.length
+    ? `<p class="skipped">读取时被跳过的 ${t.hash_prefixed_records_skipped.length} 条规则：${t.hash_prefixed_records_skipped.map(s => `<code>${esc(s)}</code>`).join('')}</p>` : '';
+  const owtNote = t.dataset === 'openwebtext' ? '<p class="note" style="margin:10px 0 0">网页文本里的乱码和分隔线出现得足够频繁，也被合并成了单个 token。</p>' : '<p class="note" style="margin:10px 0 0">儿童故事语料里最长的 token 都是完整的长单词，带着前导空格。</p>';
+  return `<div class="tok">
+    <h3>${name}</h3>
+    <div class="big">${fmtInt(t.vocab_size)}<small>词表大小</small></div>
+    <dl class="statlist">
+      ${stat('合并规则', t.merge_records_on_disk === t.merge_records_loaded_by_current_reader ? fmtInt(t.merge_records_on_disk) : `${fmtInt(t.merge_records_on_disk)} 条，读取 ${fmtInt(t.merge_records_loaded_by_current_reader)} 条`)}
+      ${stat('EOS', `<code>${esc(t.eos_token)}</code>，id ${t.eos_id}`)}
+      ${stat('训练集 token', fmtInt(tr.token_count) + `<span class="note">（${(tr.bytes/1e9).toFixed(2)} GB）</span>`)}
+      ${stat('验证集 token', fmtInt(va.token_count) + `<span class="note">（${(va.bytes/1e6).toFixed(1)} MB）</span>`)}
+    </dl>
+    ${skipped}
+    <h3 style="margin-top:20px;font-size:16px">最长的 token</h3>
+    <div class="chips">${t.longest_tokens.map(x => `<div class="chip"><code>${showToken(x.text)}</code><span>${x.byte_length} 字节，id ${x.id}</span></div>`).join('')}</div>
+    ${owtNote}
+  </div>`;
+}).join('');
+
+/* ---------- generations ---------- */
+function sampleHTML(g){
+  const isTS = g.dataset === 'tinystories';
+  const meta = [
+    `<span class="src">${isTS ? 'TinyStories' : 'OpenWebText'}，${g.source === 'inference_for_handoff' ? '本次推理' : '既有检查点审计'}</span>`,
+    `temperature ${g.temperature ?? '未记录'}`, `top-p ${g.top_p ?? '未记录'}`, `种子 ${g.seed ?? '未记录'}`,
+    `最多 ${g.max_new_tokens ?? '未记录'} 个新 token`,
+    `实际生成 ${g.generated_token_count ?? '未记录'}`,
+    `遇到 EOS：${g.ended_with_eos == null ? '未记录' : g.ended_with_eos ? '是' : '否'}`,
+  ];
+  const rest = g.text.startsWith(g.prompt) ? g.text.slice(g.prompt.length) : g.text;
+  const head = g.text.startsWith(g.prompt) ? `<mark>${esc(g.prompt)}</mark>` : '';
+  const long = g.text.length > 520;
+  return `<article class="sample ${long ? 'collapsed' : ''}" data-ds="${g.dataset}">
+    <div class="sample-meta">${meta.map(m => `<span>${m}</span>`).join('')}</div>
+    <p class="sample-body">${head}${renderEOS(rest)}</p>
+    ${long ? '<button type="button" class="btn-quiet more" aria-expanded="false">展开全文</button>' : ''}
+  </article>`;
+}
+$('#genList').innerHTML = D.generations.map(sampleHTML).join('');
+$$('#genList .more').forEach(b => b.addEventListener('click', () => {
+  const card = b.closest('.sample'); const open = card.classList.toggle('collapsed');
+  b.textContent = open ? '展开全文' : '收起'; b.setAttribute('aria-expanded', !open);
+}));
+$$('#genTabs button').forEach(b => b.addEventListener('click', () => {
+  $$('#genTabs button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  $$('#genList .sample').forEach(s => s.hidden = b.dataset.v !== 'all' && s.dataset.ds !== b.dataset.v);
+}));
+
+/* ---------- tokenizer extras ---------- */
+if (S){
+  const tk = S.measurements.tokenizer, nm = d => d === 'tinystories' ? 'TinyStories' : 'OpenWebText';
+  const smp = tk.ten_document_samples, mx = Math.max(...smp.map(x => x.bytes_per_token));
+  $('#ratioBars').innerHTML = smp.map(x => `<div class="barrow"><span class="lbl">${nm(x.dataset)} 文档，${nm(x.tokenizer)} 分词器</span>
+    <span class="val">${x.bytes_per_token.toFixed(3)}<small>字节/token</small></span>
+    <span class="bar"><i style="width:${(x.bytes_per_token/mx*100).toFixed(1)}%;background:${x.tokenizer === 'tinystories' ? COL.clay : COL.blue}"></i></span></div>`).join('');
+  $('#ratioFull').innerHTML = `<caption class="sr">全量文件压缩率</caption><thead><tr><th>全量文件</th><th>原文本字节</th><th>token</th><th>字节/token</th></tr></thead><tbody>` +
+    tk.full_file_ratios.map(x => `<tr><td>${nm(x.dataset)} ${x.split === 'train' ? '训练集' : '验证集'}</td><td>${fmtInt(x.raw_utf8_bytes)}</td><td>${fmtInt(x.token_count)}</td><td>${x.bytes_per_token.toFixed(3)}</td></tr>`).join('') + '</tbody>';
+  const ows = smp.find(x => x.dataset === 'openwebtext' && x.tokenizer === 'openwebtext'), ots = smp.find(x => x.dataset === 'openwebtext' && x.tokenizer === 'tinystories');
+  $('#ratioBars').insertAdjacentHTML('afterend', `<p class="note" style="margin:10px 0 0">同样 ${fmtInt(ows.bytes)} 字节的网页文本，TinyStories 的 1 万词表要切成 ${fmtInt(ots.tokens)} 个 token，比 OpenWebText 分词器多 ${Math.round((ots.tokens/ows.tokens - 1)*100)}%。下表用原始文本大小和已序列化的 uint16 数组长度核对全量比值：两套词表的最大 ID 都小于 65,536，每个 token 正好占两个字节。</p>`);
+  const host = S.measurements.host;
+  $('#tputNote').textContent = `取验证集开头约 1 MiB 的文本，在 ${host.cpu} 上单进程预热一次后计时五次，取中位数；文本已在内存中，计时只覆盖 encode。按讲义 825 GB（十进制）的 Pile 线性外推耗时。`;
+  $('#tputTable').innerHTML = `<caption class="sr">编码吞吐</caption><thead><tr><th>片段</th><th>字节/秒</th><th>token/秒</th><th>外推 825 GB</th></tr></thead><tbody>` +
+    tk.encoding_throughput.map(x => `<tr><td>${nm(x.dataset)}</td><td>${fmtInt(x.bytes_per_second)}</td><td>${fmtInt(x.tokens_per_second)}</td><td>${(x.pile_825_decimal_gb_estimate_seconds/86400).toFixed(2)} 天</td></tr>`).join('') + '</tbody>';
+  const bp = S.measurements.bpe_excerpt_profile, mxf = bp.profile_functions_top_self_time.find(f => /builtins\.max/.test(f.function));
+  $('#bpeProfile').innerHTML = `BPE 训练 profile：完整 TinyStories 训练的耗时和峰值内存没有留下可核对的日志，于是对当前训练器补测了一段 ${fmtInt(bp.excerpt_bytes)} 字节的验证集片段，训练到 ${fmtInt(bp.vocab_size)} 词表（${bp.merge_count} 次合并）。不开 profiler 耗时 ${bp.wall_seconds_unprofiled.toFixed(3)} 秒，采样到的最大内存 ${(bp.sampled_unprofiled_rss_peak_bytes/1048576).toFixed(1)} MiB。热点是每轮用 <code>max</code> 挑选频率最高的字节对：${mxf.calls} 次调用连同 key 函数共 ${mxf.cumulative_seconds.toFixed(3)} 秒，占 profile 的 ${(mxf.cumulative_seconds/bp.cprofile_total_seconds*100).toFixed(1)}%。`;
+}
+
+/* ---------- compute ---------- */
+if (S){
+  const RA = S.resources;
+  const PART = [
+    ['qkv_projections','Q、K、V 投影',COL.blue], ['attention_output_projection','注意力输出投影',COL.blue2],
+    ['attention_scores_qk','QKᵀ 分数','#C96442'], ['attention_weighted_values','注意力加权 V','#E3A084'],
+    ['swiglu_projections','SwiGLU 三个投影',COL.olive], ['lm_head','输出层 logits',COL.kraft],
+  ];
+  $('#flopLegend').innerHTML = PART.map(([k,l,c]) => `<span><i style="background:${c}"></i>${l}</span>`).join('');
+  const nameZh = n => n.replace('GPT-2 small-shaped','GPT-2 small 形状').replace('GPT-2 medium-shaped','GPT-2 medium 形状').replace('GPT-2 large-shaped','GPT-2 large 形状')
+    .replace('GPT-2 XL-shaped 16K','GPT-2 XL 形状，16K 上下文').replace('GPT-2 XL-shaped','GPT-2 XL 形状').replace('TinyStories baseline','本项目 TinyStories 模型,').replace('OpenWebText baseline','本项目 OpenWebText 模型,').replace(', ', '，');
+  const fmtFlops = f => f >= 1e12 ? (f/1e12).toFixed(f >= 1e14 ? 1 : 3) + ' TFLOPs' : (f/1e9).toFixed(1) + ' GFLOPs';
+  const fmtP = p => p >= 1e9 ? (p/1e9).toFixed(2) + 'B' : (p/1e6).toFixed(1) + 'M';
+  $('#flopRows').innerHTML = RA.models.map(m => {
+    const ours = !/GPT-2/.test(m.model);
+    const segs = PART.map(([k,l,c]) => { const v = m.forward_flops_share[k]; return `<i style="width:${(v*100).toFixed(2)}%;background:${c}" title="${l}：${(v*100).toFixed(1)}%"></i>`; }).join('');
+    return `<div class="flop-row ${ours ? 'ours' : ''}"><div class="fr-name">${esc(nameZh(m.model))}<small>${m.layers} 层，d ${fmtInt(m.d_model)}，d_ff ${fmtInt(m.d_ff)}，V ${fmtInt(m.vocab)}，T ${fmtInt(m.context)}，B ${m.batch_size}</small></div>
+      <div class="stack" role="img" aria-label="${PART.map(([k,l]) => l + ' ' + (m.forward_flops_share[k]*100).toFixed(1) + '%').join('，')}">${segs}</div>
+      <div class="fr-num">${fmtFlops(m.forward_dense_matmul_flops)}<small>${fmtP(m.parameters)} 参数</small></div></div>`;
+  }).join('');
+  const xl = RA.models.find(m => m.model === 'GPT-2 XL-shaped'), sw = xl.forward_flops_share.swiglu_projections;
+  $('#flopNote').textContent = `1K 上下文下，SwiGLU 投影是最大的一组矩阵乘法；模型越宽越深，块内投影占比越高，固定大小的输出层和 T² 注意力项占比随之下降（XL 中 SwiGLU 占 ${(sw*100).toFixed(1)}%）。XL 的上下文从 1K 拉到 16K，前向计算量变成 ${S.resources.xl_16k_forward_flops_over_1k.toFixed(2)} 倍，QKᵀ 和加权 V 两项成为主要开销。` + (() => { const ts = RA.models.find(m => m.model === 'TinyStories baseline B=1'), ow = RA.models.find(m => m.model === 'OpenWebText baseline B=1'); return `本项目的小模型里输出层占比远高于 GPT-2：TinyStories（1 万词表）为 ${(ts.forward_flops_share.lm_head*100).toFixed(1)}%，OpenWebText 词表扩到 32,000 后升到 ${(ow.forward_flops_share.lm_head*100).toFixed(1)}%，成为最贵的单项。`; })();
+
+  const MEMP = [['fixed_parameter_bytes','参数',COL.blue],['fixed_gradient_bytes','梯度',COL.blue2],['fixed_adamw_m_v_bytes','AdamW 一、二阶矩','#9DB8D6'],['act','激活',COL.clay]];
+  $('#memLegend').innerHTML = MEMP.map(([k,l,c]) => `<span><i style="background:${c}"></i>${l}</span>`).join('');
+  const LIMIT = 80e9;
+  const memCases = RA.adamw_memory_estimates.map(e => {
+    const B = e.model.startsWith('GPT-2') ? e.max_batch_under_80_decimal_gb : 64;
+    return {e, B, act: e.estimated_activation_bytes_per_batch_example * B};
+  });
+  const scale = Math.max(LIMIT, ...memCases.map(c => c.e.estimated_fixed_bytes + c.act)) * 1.05;
+  $('#memRows').innerHTML = memCases.map(({e, B, act}) => {
+    const total = e.estimated_fixed_bytes + act;
+    const segs = MEMP.map(([k,l,c]) => { const v = k === 'act' ? act : e[k]; return `<i style="width:${(v/scale*100).toFixed(2)}%;background:${c}" title="${l}：${(v/1e9).toFixed(2)} GB"></i>`; }).join('');
+    const label = e.model.startsWith('GPT-2') ? `GPT-2 XL 形状，B=${B}（80 GB 内最大）` : `本项目 TinyStories 模型，B=${B}`;
+    return `<div class="mem-row"><div class="mh"><b>${label}</b><span>${(total/1e9).toFixed(2)} GB</span></div>
+      <div class="mem-track"><div class="stack">${segs}</div><div class="mem-line" style="left:${(LIMIT/scale*100).toFixed(2)}%"><span>80 GB</span></div></div>
+      <p class="note" style="margin:6px 0 0">固定 ${(e.estimated_fixed_bytes/1e9).toFixed(3)} GB，每个样本的激活 ${(e.estimated_activation_bytes_per_batch_example/1e9).toFixed(3)} GB</p></div>`;
+  }).join('');
+  const h = RA.h100_estimate, au = RA.adamw_update_flops;
+  $('#h100Note').innerHTML = `AdamW 每个参数每步约 ${au.scalar_ops_per_parameter_approximate} 次标量运算（一阶矩 ${au.m}、二阶矩 ${au.v}、权重衰减 ${au.weight_decay}、自适应更新 ${au.adaptive_update}）。按 H100 TF32 峰值 ${h.theoretical_tf32_tfops_assignment} TFLOP/s、${h.model_flops_utilization_assumed*100}% MFU、反向为前向的 ${h.backward_over_forward_flops} 倍，在 GPT-2 XL 形状上以 batch ${fmtInt(h.batch_size)} 训练 ${fmtInt(h.steps)} 步，理论上需要约 <strong>${fmtInt(h.hours)} 小时</strong><span class="est">估算</span>。`;
+
+  const sgdCols = [COL.blue3, COL.blue, COL.olive, COL.clay];
+  const sgd = makeChart($('#sgdChart'), $('#sgdLegend'));
+  const curves = S.measurements.toy_sgd.curves;
+  sgd.set({
+    split: 'train', x: 'step', logY: true, xTitle: '更新次数', yTitle: 'loss（对数刻度）', tipHead: '离光标最近的一步', legendNote: '数字为十次更新后的 loss',
+    subFmt: p => `已更新 ${p[0]} 次`,
+    series: curves.map((c, i) => ({id: 'sgd' + c.lr, label: `α = ${c.lr}`, color: sgdCols[i], width: 2,
+      note: c.loss_after_10_updates.toExponential(2),
+      points: [...c.losses_before_updates, c.loss_after_10_updates].map((v, k) => [k, k, 0, v, c.lr])})),
+  }, true);
+}
+
+/* ---------- written answers ---------- */
+if (S){
+  const QA = [
+    ['unicode1，讲义 p.3–4','§2 Unicode 字符','<p><code>chr(0)</code> 返回 U+0000，也就是 NUL。<code>repr</code> 会把它显示成转义序列 <code>\'\\x00\'</code>；直接 <code>print</code> 会往输出写入一个 NUL，常见终端里看不到字形。嵌在字符串里的 NUL 仍算一个字符，后面的内容照样保留。</p>'],
+    ['unicode2，p.4–5','§2 Unicode 编码','<p>ASCII 字符在 UTF-8 中只占一个字节，UTF-16 和 UTF-32 的编码单元更宽，所以对以英文为主的网页文本，UTF-8 更紧凑，也兼容 ASCII。逐字节解码是错的：<code>C3 A9</code> 两个字节合起来才是 é，单独解码任何一个都会抛出 UnicodeDecodeError。<code>FF FF</code> 不能解码，因为 0xFF 不会出现在任何合法的 UTF-8 序列中。</p>'],
+    ['train_bpe，p.9–10','§2 BPE 训练实验','<p>TinyStories 最长的 token 是带前导空格的完整单词，比如 " accomplishment"（15 字节）；OpenWebText 最长的是 64 字节的重复 "ÃÂ" 序列，像是网页编码错误留下的乱码。BPE 只看字节对出现的频率，所以这类噪声也会被合并成单个 token。完整训练的耗时和内存没有留下日志，补测的片段 profile 见上方分词器一节，热点是每轮挑选频率最高的字节对。</p>'],
+    ['tokenizer_experiments','§2.7 分词器实验','<p>TinyStories 文档约 4.15 字节/token，OpenWebText 约 4.46。用 TinyStories 的 1 万词表去切 OpenWebText，压缩率降到 3.34，因为网页里的专有名词和符号组合在小词表里没有对应的长 token。编码吞吐约 0.65–0.79 MB/s，切完 825 GB 的 Pile 需要 12–15 天（单进程）。token ID 用 uint16 存储，因为两套词表的 ID 都小于 65,536。</p>'],
+    ['transformer_accounting','§3.5 参数与 FLOPs','<p>GPT-2 XL 形状共 1,640,452,800 个参数，FP32 权重约 6.56 GB。1K 上下文下 SwiGLU 投影是最大的一组矩阵乘法；模型变大时块内投影占比上升，输出层和 T² 注意力项占比下降；上下文拉到 16K 后，前向计算量约为原来的 38 倍，注意力的 T² 项成为主导。分项比例见“参数、算力与显存”一节。</p>'],
+    ['learning_rate_tuning，p.30–31','§4 学习率调参','<p>α=10 比 α=1 收敛得快；α=100 的第一步越过最优点，之后迅速降到接近 0；α=1000 在十步内发散到 10¹⁹ 量级。曲线见“参数、算力与显存”一节。</p>'],
+    ['adamw_accounting，p.32–33','§4 AdamW 资源','<p>参数、梯度和两个动量各占 4P 字节，固定 16P；激活元素数为 B × [L(8Td + 4TF + 2HT²) + Td + 3TV + 5T]。GPT-2 XL 形状固定占 26.25 GB，每个样本的激活约 16.58 GB，80 GB 内最多放下 batch 3。AdamW 每参数每步约 14 次运算；在 H100 上以 50% MFU 训练 40 万步、batch 1,024，约需 4,850 小时。以上都是忽略分配器和临时空间的解析估算。</p>'],
+    ['experiment_7_2','§7.2 TinyStories 训练','<p>基线 batch 64、最大学习率 3e-4，2 万步后验证 loss 1.4422，达到讲义 1.45 的目标。完整的学习率扫描和 batch size 对照没有记录。三条生成样例都在 EOS 处自然停止，故事结构基本连贯，偶有角色和指代混乱。</p>'],
+    ['experiment_7_3','§7.3 架构消融','<p>七组等预算运行全部完成。Post-norm 在这次配对中略低于 pre-norm（−0.0031）；NoPE（+0.0843）和 SiLU（+0.0189）都高于基线；去掉 RMSNorm 后所试最高的学习率 3e-4 最好，仍比基线高 0.0253。详见“七组架构消融”一节。</p>'],
+    ['experiment_7_4','§7.4 OpenWebText','<p>同样的模型在 OpenWebText 上训练 2 万步，最终验证 loss 4.1116。两份语料的词表不同，loss 不能直接比较。网页文本主题杂、噪声多，生成样例局部语法通顺，但会重复，话题也接不上；中文提示没有得到中文回答。</p>'],
+  ];
+  $('#qaList').innerHTML = QA.map(([id, t, a]) => `<details><summary><b>${t}</b><small>${id}</small></summary><div class="ans">${a}</div></details>`).join('');
+
+  const mine = S.gitlog.filter(g => g[1] >= '2026-09-07').reverse();
+  $('#timeline').innerHTML = mine.map(([h, t, msg]) => `<li><time datetime="${t}">${t.slice(0,10)}</time><code>${h.slice(0,7)}</code>${esc(msg)}</li>`).join('');
+
+  const P = S.provenance, ho = P.historical['history-openwebtext'], fa = P.formal_ablation, ck = S.measurements.tinystories_checkpoints;
+  $('#prov').innerHTML = `
+    <div><h3>正式消融</h3><p>部署基础提交 <code>${fa.deployed_base_commit.slice(0,7)}</code>，实际上传的源码包 SHA-256 为 <code>${fa.deployed_source_bundle_sha256.slice(0,16)}…</code>${fa.source_version_contains_working_tree_changes ? '，其中包含尚未提交的工作区改动' : ''}。${fa.formal_endpoints_verified} 个终点检查点都已在服务器上核验。</p></div>
+    <div><h3>OpenWebText 完整训练</h3><p>基础代码对应提交 <code>${ho.verified_deployment_base_commit.slice(0,7)}</code>，训练入口来自部署补丁 ${esc(ho.deployment_patch)}，其哈希与服务器留存文件一致。终端日志记录了 ${esc(ho.gpu_recorded_by_terminal.replace('NVIDIA GeForce ',''))}。运行时没有记录确切的 Git 提交。</p></div>
+    <div><h3>TinyStories 完整训练</h3><p>运行时的 Git 提交没有记录。第 15,000 步和第 20,000 步检查点（各 ${(ck[0].checkpoint_bytes/1e6).toFixed(0)} MB，含 AdamW 状态）都能严格加载进当前基线架构，参数量 ${fmtInt(ck[1].parameter_count)}，FP32 权重 ${fmtInt(ck[1].float32_weight_bytes)} 字节。</p></div>`;
+}
+
+/* ---------- impl / scope / footer ---------- */
+$('#implIntro').textContent = `作业禁止直接使用 torch.nn 中的现成层和 torch.optim 中的优化器，下面这些都是自己写的。课程测试与补充的训练回归测试在 PyTorch ${D.tests.pytorch} 上共 ${D.tests.tests_passed} 项全部通过（分词器测试模块未在本次运行，见下方口径）。`;
+$('#testGap').textContent = `回归测试在 Windows 上运行，${D.tests.excluded_module} 依赖 Unix 的 resource 模块，这次没有运行，因此 36 项通过不包含分词器测试模块。`;
+$('#footMeta').textContent = `消融运行于 ${F.started_utc.slice(0,10)}，PyTorch ${F.pytorch}，基于提交 ${F.base_git_commit.slice(0,7)}`;
+})();
+</script>
+</body>
+</html>

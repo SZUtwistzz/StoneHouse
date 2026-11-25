@@ -1,0 +1,22 @@
+{
+  "note": "受限文章：不调用模型，直接 unavailable（示例由模拟模型生成）",
+  "request": {
+    "method": "POST",
+    "url": "/v1/ai/article-summaries",
+    "body": {
+      "itemId": "col_db_index"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": null,
+      "status": "unavailable",
+      "reason": "正文暂不可读，无法生成摘要；已保留原链接与你的备注",
+      "errorCode": "NO_CONTENT",
+      "model": null,
+      "latencyMs": 0,
+      "result": null
+    }
+  }
+}

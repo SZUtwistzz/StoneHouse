@@ -1,0 +1,11 @@
+# Optional after deploy/check-chat-volume.sh has approved the host's unlocked standalone disk.
+services:
+  workbench:
+    environment:
+      STONE_HOUSE_CHAT_ATTESTATION: "${STONE_HOUSE_CHAT_ATTESTATION:?run deploy/check-chat-volume.sh on this host first}"
+    volumes:
+      - type: bind
+        source: /srv/stone-house-chat/data
+        target: /chat
+        bind:
+          create_host_path: false

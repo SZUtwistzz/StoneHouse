@@ -1,0 +1,30 @@
+{
+  "note": "只读来源发送 → 403 CHANNEL_READ_ONLY，草稿保留",
+  "request": {
+    "method": "POST",
+    "url": "/v1/conversations/conv_design/messages",
+    "body": {
+      "clientMessageId": "cmid-sample-0004",
+      "text": "好的",
+      "draftVersion": 3
+    }
+  },
+  "response": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": "CHANNEL_READ_ONLY",
+        "message": "飞书当前为只读，不能以本人身份回复。草稿已保留",
+        "retryable": false,
+        "nextAction": {
+          "kind": "open_connection",
+          "href": "/connections?focus=conn_feishu"
+        },
+        "requestId": "req_sample_0017",
+        "details": {
+          "connectionId": "conn_feishu"
+        }
+      }
+    }
+  }
+}

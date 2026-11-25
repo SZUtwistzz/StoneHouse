@@ -1,0 +1,6 @@
+FROM selenium/standalone-chromium@sha256:b211549a4c35f11826bc1a7559b9f23ff055198517f8cb7d49ef74df01c5e38d
+COPY szu_changke_login.py szu_changke_service.py /opt/stone-szu/
+COPY changke-supervisor.conf /etc/supervisor/conf.d/stone-changke.conf
+COPY start-changke-browser.sh /opt/stone-szu/start.sh
+ENV PYTHONDONTWRITEBYTECODE=1
+ENTRYPOINT ["/opt/stone-szu/start.sh"]

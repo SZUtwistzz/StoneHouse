@@ -1,0 +1,15 @@
+{
+  "note": "作品集首次为空",
+  "request": {
+    "method": "GET",
+    "url": "/v1/portfolio"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [],
+      "groups": [],
+      "isEmpty": true
+    }
+  }
+}

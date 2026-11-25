@@ -1,0 +1,89 @@
+/* Static inline styles moved out of SearchModal.tsx (demo / legacy markup).
+   One class per distinct style object; values are unchanged. Prefer tokens and shared classes when editing. */
+
+/* <div> · SearchModal.tsx:205 */
+.demo-search-1 { display: flex; flex-direction: column; gap: 14px; height: 100%; }
+
+/* <div> · SearchModal.tsx:207 */
+.demo-search-2 { position: relative; }
+
+/* <input> · SearchModal.tsx:221 */
+.demo-search-3 { padding-left: 38px; padding-right: 36px; height: 42px; font-size: 15px; }
+
+/* <button> · SearchModal.tsx:228 */
+.demo-search-4 { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: var(--bg-selected); border: none; border-radius: 50%; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; color: var(--text-secondary); }
+
+/* <span> · SearchModal.tsx:268 */
+.demo-search-5 { font-size: 12px; opacity: 0.8; }
+
+/* <div> · SearchModal.tsx:279 */
+.demo-search-6 { text-align: center; padding: 44px 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+
+/* <div> · SearchModal.tsx:288 */
+.demo-search-7 { width: 52px; height: 52px; }
+
+/* <h3> · SearchModal.tsx:291 */
+.demo-search-8 { margin: 0; font-size: 19px; }
+
+/* <p> · SearchModal.tsx:292 */
+.demo-search-9 { margin: 0; color: var(--text-secondary); font-size: 14px; max-width: 380px; }
+
+/* <div> · SearchModal.tsx:296 */
+.demo-search-10 { display: flex; gap: 10px; margin-top: 6px; flex-wrap: wrap; justify-content: center; }
+
+/* <div> · SearchModal.tsx:331 */
+.demo-search-11 { display: flex; flex-direction: column; gap: 16px; }
+
+/* <div> · SearchModal.tsx:335 */
+.demo-search-12 { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+
+/* <span> · SearchModal.tsx:346 */
+.demo-search-13 { color: var(--text-muted); }
+
+/* <div> · SearchModal.tsx:350 */
+.demo-search-14 { display: flex; flex-direction: column; gap: 4px; }
+
+/* <div> · SearchModal.tsx:372 */
+.demo-search-15 { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+/* <span> · SearchModal.tsx:374 */
+.demo-search-16 { width: 32px; height: 32px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+
+/* <div> · SearchModal.tsx:388 */
+.demo-search-17 { min-width: 0; }
+
+/* <div> · SearchModal.tsx:389 */
+.demo-search-18 { font-weight: 600; font-size: 14.5px; }
+
+/* <div> · SearchModal.tsx:391 */
+.demo-search-19 { font-size: 12.5px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* <div> · SearchModal.tsx:426 */
+.demo-search-20 { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+
+/* <span> · SearchModal.tsx:428 */
+.demo-search-21 { margin-bottom: 8px; }
+
+/* <h3> · SearchModal.tsx:431 */
+.demo-search-22 { margin: 6px 0 4px; font-size: 19px; }
+
+/* <div> · SearchModal.tsx:432 */
+.demo-search-23 { font-size: 13.5px; color: var(--text-secondary); }
+
+/* <div> · SearchModal.tsx:445 */
+.demo-search-24 { height: 1px; background: var(--border); margin: 14px 0; }
+
+/* <div> · SearchModal.tsx:446 */
+.demo-search-25 { font-size: 13.5px; color: var(--text-secondary); line-height: 1.65; }
+
+/* <div> · SearchModal.tsx:470 */
+.demo-search-26 { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+
+/* <span> · SearchModal.tsx:478 */
+.demo-search-27 { font-weight: 650; font-size: 15px; }
+
+/* <div> · SearchModal.tsx:479 */
+.demo-search-28 { display: flex; align-items: center; gap: 8px; }
+
+/* <div> · SearchModal.tsx:495 */
+.demo-search-29 { padding: 18px; overflow-y: auto; flex: 1; }

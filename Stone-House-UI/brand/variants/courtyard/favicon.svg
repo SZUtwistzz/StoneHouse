@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" role="img" aria-labelledby="title">
+  <title id="title">Stone House · 合院 · 16 px</title>
+  <rect width="16" height="16" rx="3.2" fill="#FAF9F5"/>
+  <path id="north" fill="#1F1E1B"
+    d="M2.48 1.88 H13.52 L11.09 4.40 H4.91 Z"/>
+  <path id="west" fill="#1F1E1B"
+    d="M1.55 2.96 L4.18 5.64 V9.37 L1.55 11.51 Z"/>
+  <path id="east" fill="#1F1E1B"
+    d="M14.45 2.96 L11.82 5.64 V9.37 L14.45 11.51 Z"/>
+  <path id="south-west" fill="#1F1E1B"
+    d="M1.92 12.57 L4.62 10.42 H7.52 V14.02 H1.92 Z"/>
+  <path id="south-east" fill="#1F1E1B"
+    d="M14.08 12.57 L11.38 10.42 H9.89 V14.02 H14.08 Z"/>
+  <path id="court" fill="#D97757"
+    d="M5.41 5.62 H10.59 V9.53 H5.41 Z"/>
+</svg>

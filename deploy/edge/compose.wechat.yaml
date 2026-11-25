@@ -1,0 +1,32 @@
+# Stone House 广州节点 · 微信渠道（叠加在 compose.yaml 之上，默认不启动）
+#
+#   sudo docker compose -f compose.yaml -f compose.wechat.yaml --profile wechat up -d wechat-edge
+#
+# - 微信使用独立的国内节点记录和独立令牌（连接页新建「广州微信节点」，渠道只选 wechat），
+#   与 QQ 接收器互不影响：微信驱动掉线、停服或被风控时，QQ 照常收信。
+# - wechat-state/ 必须属于 UID 1000、权限 0700，放在加密目录里：里面是发件箱（未送达的消息正文）、
+#   已知会话列表和熔断记录。驱动自己的登录态目录在 W2 选定驱动后另行挂载，同样放加密目录。
+# - 协议驱动服务（W2 选定后加入本文件）只监听 127.0.0.1，不对公网开放端口。
+services:
+  wechat-edge:
+    profiles: [wechat]
+    image: node:22-alpine
+    restart: unless-stopped
+    # 与宿主机共用网络，才能用 localhost 访问 SSH 隧道入口和本机驱动端口
+    network_mode: host
+    command: ["node", "/app/wechat-agent.mjs"]
+    env_file: .env.wechat
+    environment:
+      STONEHOUSE_WECHAT_STATE_DIR: /state
+    volumes:
+      - ./wechat-agent.mjs:/app/wechat-agent.mjs:ro
+      - ./wechat-drivers:/app/wechat-drivers:ro
+      - ./wechat-state:/state
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options: { max-size: 5m, max-file: "3" }

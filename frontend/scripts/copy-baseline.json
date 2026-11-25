@@ -1,0 +1,13 @@
+{
+  "total": 22,
+  "updated": "2026-11-23",
+  "files": {
+    "src/live/CollectionPortfolio.tsx": 2,
+    "src/live/Collections.tsx": 1,
+    "src/live/Homelab.tsx": 3,
+    "src/live/WorkbenchMail.tsx": 1,
+    "src/pages/CampusPages.tsx": 11,
+    "src/pages/HomelabPages.tsx": 2,
+    "src/pages/MessagesPage.tsx": 2
+  }
+}

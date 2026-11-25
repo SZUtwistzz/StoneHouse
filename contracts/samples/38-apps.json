@@ -1,0 +1,86 @@
+{
+  "note": "应用",
+  "request": {
+    "method": "GET",
+    "url": "/v1/homelab/apps"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "app_notes",
+          "name": "笔记服务",
+          "host": {
+            "id": "dev_mac",
+            "name": "MacBook Air"
+          },
+          "status": "up",
+          "statusLabel": "运行中",
+          "latencyMs": 42,
+          "lastCheckAt": "2026-11-19T14:30:00+08:00",
+          "lastCheckLabel": "最近检查 14:30",
+          "portLabel": "内网 HTTPS",
+          "uptimeLabel": "14 天 6 小时",
+          "description": "个人 Markdown 知识库与同步节点。",
+          "openEventId": null,
+          "demo": true
+        },
+        {
+          "id": "app_files",
+          "name": "文件服务",
+          "host": {
+            "id": "dev_nas",
+            "name": "存储服务器"
+          },
+          "status": "degraded",
+          "statusLabel": "延迟偏高",
+          "latencyMs": 380,
+          "lastCheckAt": "2026-11-19T14:30:00+08:00",
+          "lastCheckLabel": "最近检查 14:30",
+          "portLabel": "内网 SMB / WebDAV",
+          "uptimeLabel": "32 天 2 小时",
+          "description": "课程资料、实验备份与照片归档。",
+          "openEventId": "evt_storage_low",
+          "demo": true
+        },
+        {
+          "id": "app_media",
+          "name": "媒体库",
+          "host": {
+            "id": "dev_win",
+            "name": "Windows 主机"
+          },
+          "status": "up",
+          "statusLabel": "运行中",
+          "latencyMs": 55,
+          "lastCheckAt": "2026-11-19T14:30:00+08:00",
+          "lastCheckLabel": "最近检查 14:30",
+          "portLabel": "内网流媒体",
+          "uptimeLabel": "9 天 11 小时",
+          "description": "本地视频与播客整理服务。",
+          "openEventId": null,
+          "demo": true
+        },
+        {
+          "id": "app_gateway",
+          "name": "api-gateway",
+          "host": {
+            "id": "dev_win",
+            "name": "Windows 主机"
+          },
+          "status": "up",
+          "statusLabel": "运行中",
+          "latencyMs": 146,
+          "lastCheckAt": "2026-11-19T14:30:00+08:00",
+          "lastCheckLabel": "最近检查 14:30",
+          "portLabel": "反向代理入口",
+          "uptimeLabel": "21 天 4 小时",
+          "description": "聚合内网 API 入口与健康检查。",
+          "openEventId": "evt_api_gateway",
+          "demo": true
+        }
+      ]
+    }
+  }
+}

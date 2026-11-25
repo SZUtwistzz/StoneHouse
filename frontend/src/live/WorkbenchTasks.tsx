@@ -1,0 +1,174 @@
+import { useState, type FormEvent } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, ArrowUpRight, Check, CheckSquare, ChevronRight, Plus, Square, Trash2 } from 'lucide-react';
+import { ApiError, type Get, useResource, write } from './api';
+import { Filter, LoadNotice, PageTitle, type Task, useListLocation, useReturnTo, useWorkbenchAction } from './WorkbenchShared';
+import { toBeijingParts } from '../utils/dateTime';
+import { EmptyState } from '../components/ui';
+import './WorkbenchTasks.extracted.css';
+
+const groups = [['today', '今天'], ['upcoming', '即将到期'], ['someday', '未设截止'], ['completed', '已完成']] as const;
+
+export function LiveTasks() {
+  const list = useListLocation();
+  const tab = groups.find(([key]) => key === list.params.get('filter'))?.[0] ?? 'today';
+  const tasks = useResource<Get<'/v1/tasks'>>('/v1/tasks');
+  const action = useWorkbenchAction();
+  const items = tasks.data?.[tab] ?? [];
+  const selectedId = list.params.get('selected');
+  const selected = selectedId ? items.find(item => item.id === selectedId) : items[0];
+  const toggle = (task: Task) => {
+    const completed = !task.completed;
+    void action.run('complete:' + task.id + ':' + task.version,
+      key => write('PATCH', '/v1/tasks/' + encodeURIComponent(task.id), { completed }, { key, version: task.version }),
+      undefined, cause => { if (cause instanceof ApiError && cause.status === 412) tasks.reload(); });
+  };
+  const blocked = action.busy || Boolean(tasks.error);
+
+  return <div className="wb-page">
+    <div className="page-header"><div className="page-header-left">
+      <PageTitle icon={CheckSquare} title="待办" />
+      <div className="filter-bar">{groups.map(([key, label]) =>
+        <Filter key={key} active={tab === key} onClick={() => list.filter(key)}>{label}</Filter>)}</div>
+    </div><button className="btn btn-primary" onClick={() => list.open('/tasks/new')}><Plus size={16} />新建待办</button></div>
+    <LoadNotice {...tasks} loading={!tasks.data && tasks.loading} />
+    {action.error && <div className="wb-error" role="alert">{action.error}</div>}
+    {tasks.data && items.length === 0 && <EmptyState title="这里是空的" description="当前分组暂无待办。" />}
+    {items.length > 0 && <div className="two-col-divided"><div className="wb-stack">{items.map(task =>
+      <div key={task.id} className={'wb-row' + (task.id === selected?.id ? ' wb-selected' : '')}>
+        <button className="touch-target-btn" role="checkbox" aria-label={'切换完成状态：' + task.title} aria-checked={task.completed} disabled={blocked} onClick={() => toggle(task)}>
+          {task.completed ? <Check size={19} /> : <Square size={19} />}
+        </button>
+        <button className="wb-copy" aria-pressed={task.id === selected?.id} onClick={() => list.select(task.id)}>
+          <strong>{task.title}</strong><span className="wb-meta">{task.due.label ?? '未设截止'}{task.source && ' · ' + task.source.label}</span>
+        </button>
+        <button className="touch-target-btn" aria-label={'编辑待办：' + task.title} onClick={() => list.open(task.href, task.id)}><ChevronRight size={16} /></button>
+      </div>)}</div>{selected ? <section className="wb-detail">
+        <h2>{selected.title}</h2><p className="wb-meta">{selected.due.fullLabel ?? '未设截止'} · {selected.reminderLabel}</p>
+        {selected.source && <button className="btn" onClick={() => list.open(selected.source!.href, selected.id)}>{selected.source.label} <ArrowUpRight size={15} /></button>}
+        {selected.notes && <div className="card-subtle wb-body">{selected.notes}</div>}
+        <div className="wb-actions"><button className="btn btn-primary" onClick={() => list.open(selected.href, selected.id)}>编辑待办</button>
+          <button className="btn" disabled={blocked} onClick={() => toggle(selected)}>{selected.completed ? '撤销完成' : '标记已完成'}</button></div>
+      </section> : <p className="wb-meta">所选待办不在当前分组，请选择一条待办。</p>}</div>}
+  </div>;
+}
+
+export function LiveTaskEditor() {
+  const { taskId } = useParams();
+  const task = useResource<Task>(taskId ? '/v1/tasks/' + encodeURIComponent(taskId) : null);
+  const back = useReturnTo('/tasks');
+  return <div className="wb-form">
+    <button className="link-muted" onClick={back}><ArrowLeft size={15} />返回上页</button>
+    {taskId && <LoadNotice {...task} loading={!task.data && task.loading} />}
+    {(!taskId || task.data?.id === taskId) && <TaskForm key={taskId ?? 'new'} existing={taskId ? task.data : null} unavailable={Boolean(taskId && task.error)} />}
+  </div>;
+}
+
+function formFields(task: Task | null) {
+  const due = toBeijingParts(task?.due.at);
+  return {
+    title: task?.title ?? '', notes: task?.notes ?? '',
+    due: due ? due.dateKey + 'T' + due.hhmm : '',
+    reminder: task ? String(task.reminderOffsetMinutes ?? '') : '30',
+  };
+}
+
+function TaskForm({ existing, unavailable }: { existing: Task | null; unavailable: boolean }) {
+  const navigate = useNavigate();
+  const back = useReturnTo('/tasks');
+  const [base, setBase] = useState(existing);
+  const [fields, setFields] = useState(() => formFields(existing));
+  const [conflict, setConflict] = useState<Task | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [loadedVersion, setLoadedVersion] = useState(existing?.version);
+  const action = useWorkbenchAction();
+  const initial = formFields(base);
+  const changed = (Object.keys(initial) as Array<keyof typeof initial>).some(field => fields[field] !== initial[field]);
+
+  if (existing && existing.version > (loadedVersion ?? 0) && existing.version > (base?.version ?? 0)) {
+    setLoadedVersion(existing.version);
+    if (changed || confirmDelete) setConflict(existing);
+    else {
+      setBase(existing);
+      setFields(formFields(existing));
+      setConflict(null);
+    }
+  }
+
+  const handleError = (cause: unknown) => {
+    if (cause instanceof ApiError && cause.status === 412) {
+      const current = (cause.details as { current?: Task } | undefined)?.current;
+      if (current && current.id === base?.id) setConflict(current);
+      setConfirmDelete(false);
+    }
+  };
+  const acceptLatest = (keepEdits: boolean) => {
+    if (!conflict) return;
+    const latest = formFields(conflict);
+    if (keepEdits) {
+      for (const field of Object.keys(initial) as Array<keyof typeof initial>) {
+        if (fields[field] !== initial[field]) latest[field] = fields[field];
+      }
+    }
+    setFields(latest);
+    setBase(conflict);
+    setConflict(null);
+    setConfirmDelete(false);
+    action.clearError();
+  };
+  const path = base ? '/v1/tasks/' + encodeURIComponent(base.id) : '/v1/tasks';
+  const version = base?.version;
+  const blocked = unavailable || action.busy || Boolean(conflict);
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    if (blocked || !fields.title.trim()) return;
+    const dueAt = fields.due === initial.due ? base?.due.at ?? null : fields.due ? fields.due + ':00+08:00' : null;
+    const payload = { title: fields.title.trim(), notes: fields.notes, dueAt,
+      reminderOffsetMinutes: fields.reminder === '' ? null : Number(fields.reminder) };
+    void action.run(JSON.stringify([path, version, payload]), key => write<Task>(base ? 'PATCH' : 'POST', path, payload, { key, version }),
+      task => {
+        const filter = task.completed ? 'completed' : task.due.bucket === 'overdue' ? 'today' : task.due.bucket;
+        navigate('/tasks?' + new URLSearchParams({ filter, selected: task.id }));
+      }, handleError);
+  };
+  const remove = () => {
+    if (blocked || !base || !confirmDelete) return;
+    void action.run('delete:' + path + ':' + version, key => write('DELETE', path, undefined, { key, version }), () => navigate('/tasks'), handleError);
+  };
+  const reminders = new Map([['', '不提醒'], ['0', '到期时'], ['15', '提前 15 分钟'], ['30', '提前 30 分钟'], ['60', '提前 1 小时'], ['120', '提前 2 小时']]);
+  if (base && !reminders.has(initial.reminder)) reminders.set(initial.reminder, base.reminderLabel);
+
+  return <>
+    <div className="page-header"><h1 className="page-title">{existing ? '编辑待办' : '新建待办'}</h1>
+      {base && !confirmDelete && <button className="btn" disabled={blocked} onClick={() => setConfirmDelete(true)}><Trash2 size={14} />删除</button>}
+    </div>
+    {confirmDelete && <div className="card-subtle"><p>删除「{base?.title}」？</p><div className="wb-actions">
+      <button className="btn" disabled={action.busy} onClick={() => setConfirmDelete(false)}>保留待办</button>
+      <button className="btn" disabled={blocked} onClick={remove}>确认删除</button>
+    </div></div>}
+    {action.error && <div role="alert" className="wb-error">{action.error}</div>}
+    {conflict && <div className="card-subtle" role="alert"><strong>这条待办已更新</strong>
+      <p>{conflict.title} · {conflict.due.fullLabel ?? '未设截止'} · {conflict.reminderLabel} · {conflict.completed ? '已完成' : '未完成'}</p>
+      {conflict.notes && <p className="wb-body">{conflict.notes}</p>}<div className="wb-actions">
+      <button className="btn" onClick={() => acceptLatest(false)}>采用最新版本</button>
+      {changed && <button className="btn" onClick={() => acceptLatest(true)}>合并并保留我的修改</button>}</div></div>}
+    <form className="card" onSubmit={save}>
+      <fieldset className="wb-tasks-1" disabled={action.busy || unavailable}>
+        <div className="field"><label className="field-label" htmlFor="task-title">待办标题</label>
+          <input className="input" id="task-title" required maxLength={200} value={fields.title} onChange={e => setFields({ ...fields, title: e.target.value })} /></div>
+        <div className="field"><label className="field-label" htmlFor="task-due">截止时间</label>
+          <input className="input" id="task-due" type="datetime-local" value={fields.due} onChange={e => setFields({ ...fields, due: e.target.value })} /></div>
+        <div className="field"><label className="field-label" htmlFor="task-reminder">提醒</label>
+          <select className="select" id="task-reminder" value={fields.reminder} onChange={e => setFields({ ...fields, reminder: e.target.value })}>
+            {Array.from(reminders, ([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
+        {base?.source && <div className="field"><span className="field-label">来源消息 / 原文</span>
+          <button type="button" className="btn" onClick={() => navigate(base.source!.href)}>{base.source.label} <ArrowUpRight size={15} /></button></div>}
+        <div className="field"><label className="field-label" htmlFor="task-notes">备注</label>
+          <textarea className="textarea" id="task-notes" maxLength={5000} value={fields.notes} onChange={e => setFields({ ...fields, notes: e.target.value })} /></div>
+        <div className="wb-actions wb-tasks-2">
+          <button type="button" className="btn" onClick={back}>取消</button>
+          <button type="submit" className="btn btn-primary" disabled={blocked || !fields.title.trim() || confirmDelete}>保存</button></div>
+      </fieldset>
+    </form>
+  </>;
+}

@@ -1,0 +1,30 @@
+{
+  "note": "待确认时再次发送同一草稿 → 409 PREVIOUS_SEND_UNCONFIRMED（nextAction=reconcile）",
+  "request": {
+    "method": "POST",
+    "url": "/v1/conversations/conv_design/messages",
+    "body": {
+      "clientMessageId": "cmid-sample-0003",
+      "text": "我会在下午五点前给你反馈。",
+      "draftVersion": 1
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "PREVIOUS_SEND_UNCONFIRMED",
+        "message": "这份草稿的上一次发送结果还在核对，确认失败后才能重发",
+        "retryable": false,
+        "nextAction": {
+          "kind": "reconcile",
+          "href": "/v1/messages/msg_01m86w23ea6r9vjfqfa0p9ybfv/reconcile"
+        },
+        "requestId": "req_sample_0012",
+        "details": {
+          "messageId": "msg_01m86w23ea6r9vjfqfa0p9ybfv"
+        }
+      }
+    }
+  }
+}

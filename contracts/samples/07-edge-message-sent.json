@@ -1,0 +1,33 @@
+{
+  "note": "经广州节点发送成功后的消息（与其他渠道同一状态机）",
+  "request": {
+    "method": "GET",
+    "url": "/v1/messages/msg_01m7w4r3ffjqtdnp8n6zs88dzp"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "msg_01m7w4r3ffjqtdnp8n6zs88dzp",
+      "conversationId": "conv_01m7w4r3ehatpvbjxx3zag7sx5",
+      "direction": "out",
+      "mine": true,
+      "authorName": "我",
+      "text": "在的",
+      "sentAt": "2026-11-19T13:40:00+08:00",
+      "timeLabel": "13:40",
+      "status": "sent",
+      "statusLabel": "已发送",
+      "clientMessageId": "sample-client-0001",
+      "draftVersion": 0,
+      "failure": null,
+      "canRetry": false,
+      "canReconcile": false,
+      "confirmedAt": "2026-11-20T17:31:36+08:00",
+      "sourceKey": "msg:qq:conn_01m7w4r3d9kwhrrj98w8gqrnmn:10001:3001",
+      "linkedEventId": null,
+      "canReplyInThread": false,
+      "authorType": null,
+      "href": "/messages/conv_01m7w4r3ehatpvbjxx3zag7sx5?highlightMessage=msg_01m7w4r3ffjqtdnp8n6zs88dzp"
+    }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "endpoint": "http://127.0.0.1:5175/v1/ingest/homelab/network",
+  "hostHeader": "localhost:5175",
+  "tokenFile": "/etc/stonehouse-homelab/token",
+  "tailscaleBin": "tailscale",
+  "intervalSeconds": 60,
+  "timeoutMs": 8000,
+  "includeSelf": false,
+  "allowOnlyMappedNodes": false,
+  "derpRegions": {
+    "sin": "新加坡",
+    "hkg": "香港",
+    "tok": "东京"
+  },
+  "nodes": [
+    {
+      "matchHostName": "macbook-air",
+      "key": "ts-mac",
+      "name": "MacBook Air",
+      "deviceKey": "mac-air",
+      "directPathLabel": "直连点对点"
+    },
+    {
+      "matchHostName": "iphone",
+      "key": "ts-iphone",
+      "name": "iPhone"
+    },
+    {
+      "matchHostName": "home-nas",
+      "key": "ts-nas",
+      "name": "存储服务器",
+      "deviceKey": "home-nas",
+      "directPathLabel": "局域网直连"
+    }
+  ]
+}

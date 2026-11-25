@@ -1,0 +1,51 @@
+{
+  "note": "保存新收藏：201，正文读取中（pending）",
+  "request": {
+    "method": "POST",
+    "url": "/v1/collections",
+    "body": {
+      "url": "https://example.org/new-post",
+      "categories": [
+        "技术"
+      ],
+      "personalNote": ""
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "id": "col_01m86w23g2x2dk4ehacet2b9yw",
+      "title": "example.org",
+      "url": "https://example.org/new-post",
+      "canonicalUrl": "https://example.org/new-post",
+      "platform": "web",
+      "sourceName": "example.org",
+      "format": "link",
+      "formatLabel": "链接",
+      "categories": [
+        "技术"
+      ],
+      "savedAt": "2026-11-19T13:40:00+08:00",
+      "savedLabel": "刚刚",
+      "author": null,
+      "summary": "",
+      "personalNote": "",
+      "description": "",
+      "descriptionHint": null,
+      "durationLabel": null,
+      "readMinutes": null,
+      "extraction": {
+        "status": "pending",
+        "label": "正在读取正文",
+        "reason": null,
+        "canRetry": false
+      },
+      "readingProgress": null,
+      "version": 1,
+      "href": "/collection/link/col_01m86w23g2x2dk4ehacet2b9yw",
+      "blocks": [],
+      "readingPosition": null,
+      "extractedAt": null
+    }
+  }
+}

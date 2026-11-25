@@ -1,0 +1,10 @@
+{
+  "endpoint": "http://127.0.0.1:5175/v1/ingest/homelab/events",
+  "hostHeader": "localhost:5175",
+  "tokenFile": "/etc/stonehouse-homelab/token",
+  "timeoutMs": 8000,
+  "defaults": {
+    "service": "edge-gateway",
+    "deviceKey": "sg-workbench"
+  }
+}

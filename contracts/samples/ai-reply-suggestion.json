@@ -1,0 +1,30 @@
+{
+  "note": "回复草稿建议：basedOnMessageIds 指向原气泡（示例由模拟模型生成）",
+  "request": {
+    "method": "POST",
+    "url": "/v1/ai/reply-suggestions",
+    "body": {
+      "conversationId": "conv_design"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "ai_01m86w23kbtqbcgefmjyq4n5zx",
+      "status": "ok",
+      "reason": null,
+      "errorCode": null,
+      "model": "scripted",
+      "latencyMs": 1,
+      "result": {
+        "conversationId": "conv_design",
+        "text": "收到，我今天下午看完给你反馈。",
+        "basedOnMessageIds": [
+          "msg_01m86w23hkszx6yqg34f3x1pkj"
+        ],
+        "missingInfo": null,
+        "canSendAsSelf": true
+      }
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "note": "模拟老师把实验三截止改到 13:50（走正常同步）",
+  "request": {
+    "method": "PATCH",
+    "url": "/v1/dev/mock/changke/assignments/lms-a-db-lab3",
+    "body": {
+      "deadlineAt": "2026-11-19T13:50:00+08:00"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "sync": {
+        "syncRunId": "sync_01m86w23dw62xk15n0210w2epa",
+        "status": "partial",
+        "scopesTotal": 6,
+        "scopesOk": 5,
+        "changes": 1,
+        "deadlineChanges": 1,
+        "errorCode": "AUTH_EXPIRED"
+      }
+    }
+  }
+}

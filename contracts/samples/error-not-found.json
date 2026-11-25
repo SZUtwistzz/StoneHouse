@@ -1,0 +1,21 @@
+{
+  "note": "统一错误信封",
+  "request": {
+    "method": "GET",
+    "url": "/v1/campus/assignments/asg_missing"
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "作业不存在或无权访问",
+        "retryable": false,
+        "nextAction": {
+          "kind": "none"
+        },
+        "requestId": "req_sample_0039"
+      }
+    }
+  }
+}

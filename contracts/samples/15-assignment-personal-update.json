@@ -1,0 +1,79 @@
+{
+  "note": "改个人提醒并勾选已处理：platformStatus 仍为 pending，源截止不变",
+  "request": {
+    "method": "PUT",
+    "url": "/v1/campus/assignments/asg_01m86w236rt2ph5gdp8g5ykjdx/personal",
+    "body": {
+      "handled": true,
+      "reminderOffsetMinutes": 30
+    },
+    "headers": {
+      "if-match": "\"1\""
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "asg_01m86w236rt2ph5gdp8g5ykjdx",
+      "title": "数据库实验三",
+      "course": {
+        "id": "crs_db",
+        "name": "数据库系统"
+      },
+      "deadline": {
+        "at": "2026-11-19T23:59:00+08:00",
+        "precision": "datetime",
+        "label": "11 月 19 日 23:59",
+        "shortLabel": "今晚 23:59",
+        "remainingMinutes": 619,
+        "overdue": false
+      },
+      "deadlineAdjusted": true,
+      "previousDeadline": {
+        "at": "2026-11-17T23:59:00+08:00",
+        "label": "11 月 17 日 23:59"
+      },
+      "platformStatus": "pending",
+      "platformStatusLabel": "待提交",
+      "personal": {
+        "handled": true,
+        "reminderOffsetMinutes": 30,
+        "reminderLabel": "提前 30 分钟",
+        "version": 2
+      },
+      "sourceVersion": 2,
+      "provenance": {
+        "connectionId": "conn_changke",
+        "provider": "changke",
+        "sourceName": "深圳大学畅课",
+        "syncedAt": "2026-11-19T12:40:00+08:00",
+        "freshness": "live",
+        "demo": true,
+        "sourceUrl": "https://lms.szu.edu.cn/"
+      },
+      "href": "/assignments/asg_01m86w236rt2ph5gdp8g5ykjdx",
+      "sourceExternalId": "lms-a-db-lab3",
+      "description": "基于课程所学的关系型数据库，完成指定的实验内容，包括数据库设计、数据表创建、B+ 树索引性能对比、数据查询与事务操作，并在畅课提交实验报告与 SQL 脚本。",
+      "attachments": [
+        {
+          "name": "实验要求.pdf",
+          "size": "1.2 MB"
+        },
+        {
+          "name": "实验数据.zip",
+          "size": "4.8 MB"
+        }
+      ],
+      "sourceUrl": "https://lms.szu.edu.cn/",
+      "deadlineHistory": [
+        {
+          "previousLabel": "11 月 17 日 23:59",
+          "newLabel": "11 月 19 日 23:59",
+          "detectedAt": "2026-11-19T11:47:00+08:00",
+          "detectedLabel": "今天 11:47"
+        }
+      ],
+      "lastSyncLabel": "今天 12:40"
+    }
+  }
+}

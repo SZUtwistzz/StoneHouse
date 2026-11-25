@@ -1,0 +1,63 @@
+{
+  "note": "推送消息：按平台消息 ID 去重；direction=out 为本人在手机上发出的消息",
+  "request": {
+    "method": "POST",
+    "url": "/v1/bridge/inbound",
+    "body": {
+      "items": [
+        {
+          "channel": "qq",
+          "conversation": {
+            "externalId": "10001",
+            "title": "示例同学",
+            "chatType": "direct"
+          },
+          "externalId": "1001",
+          "direction": "in",
+          "authorName": "示例同学",
+          "text": "实验报告今晚交吗？",
+          "sentAt": "2026-11-20T09:31:36.185Z"
+        },
+        {
+          "channel": "qq",
+          "conversation": {
+            "externalId": "20002",
+            "title": "示例课程群",
+            "chatType": "group"
+          },
+          "externalId": "1002",
+          "direction": "in",
+          "authorName": "助教",
+          "text": "@我 交一下实验三[图片]",
+          "sentAt": "2026-11-20T09:31:36.185Z",
+          "mentionsMe": true
+        },
+        {
+          "channel": "qq",
+          "conversation": {
+            "externalId": "10001",
+            "title": "示例同学",
+            "chatType": "direct"
+          },
+          "externalId": "1001",
+          "direction": "in",
+          "authorName": "示例同学",
+          "text": "实验报告今晚交吗？",
+          "sentAt": "2026-11-20T09:31:36.185Z"
+        }
+      ]
+    },
+    "headers": {
+      "authorization": "Bearer she_…"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "accepted": 2,
+      "duplicates": 1,
+      "matchedSends": 0,
+      "rejected": []
+    }
+  }
+}

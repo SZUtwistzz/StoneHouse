@@ -1,0 +1,105 @@
+{
+  "note": "订阅：按下次续费排序",
+  "request": {
+    "method": "GET",
+    "url": "/v1/subscriptions"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "sub_01m86w236ykmjfnrdncnph1ngn",
+          "name": "云存储",
+          "amountCents": 1200,
+          "priceLabel": "¥12.00 / 月",
+          "monthlyEquivalentCents": 1200,
+          "cycle": "monthly",
+          "cycleLabel": "每月",
+          "nextRenewalDate": "2026-11-25",
+          "nextRenewalLabel": "11 月 25 日",
+          "daysUntilRenewal": 6,
+          "category": "云存储",
+          "note": "",
+          "active": true,
+          "reminder": {
+            "offsetDays": 3,
+            "label": "提前 3 天提醒",
+            "version": 1,
+            "dueToday": false
+          },
+          "source": "manual",
+          "sourceLabel": "手工记录",
+          "editable": true,
+          "originalPriceLabel": null,
+          "externalUrl": null,
+          "syncedAt": null,
+          "version": 1,
+          "href": "/subscriptions/sub_01m86w236ykmjfnrdncnph1ngn"
+        },
+        {
+          "id": "sub_01m86w236ykmjfnrdncnph1ngp",
+          "name": "音乐会员",
+          "amountCents": 1000,
+          "priceLabel": "¥10.00 / 月",
+          "monthlyEquivalentCents": 1000,
+          "cycle": "monthly",
+          "cycleLabel": "每月",
+          "nextRenewalDate": "2026-12-05",
+          "nextRenewalLabel": "12 月 5 日",
+          "daysUntilRenewal": 16,
+          "category": "影音会员",
+          "note": "",
+          "active": true,
+          "reminder": {
+            "offsetDays": 3,
+            "label": "提前 3 天提醒",
+            "version": 1,
+            "dueToday": false
+          },
+          "source": "manual",
+          "sourceLabel": "手工记录",
+          "editable": true,
+          "originalPriceLabel": null,
+          "externalUrl": null,
+          "syncedAt": null,
+          "version": 1,
+          "href": "/subscriptions/sub_01m86w236ykmjfnrdncnph1ngp"
+        }
+      ],
+      "monthlyTotalCents": 2200,
+      "monthlyTotalLabel": "¥22.00 / 月",
+      "upcoming": [
+        {
+          "id": "sub_01m86w236ykmjfnrdncnph1ngn",
+          "name": "云存储",
+          "amountCents": 1200,
+          "priceLabel": "¥12.00 / 月",
+          "monthlyEquivalentCents": 1200,
+          "cycle": "monthly",
+          "cycleLabel": "每月",
+          "nextRenewalDate": "2026-11-25",
+          "nextRenewalLabel": "11 月 25 日",
+          "daysUntilRenewal": 6,
+          "category": "云存储",
+          "note": "",
+          "active": true,
+          "reminder": {
+            "offsetDays": 3,
+            "label": "提前 3 天提醒",
+            "version": 1,
+            "dueToday": false
+          },
+          "source": "manual",
+          "sourceLabel": "手工记录",
+          "editable": true,
+          "originalPriceLabel": null,
+          "externalUrl": null,
+          "syncedAt": null,
+          "version": 1,
+          "href": "/subscriptions/sub_01m86w236ykmjfnrdncnph1ngn"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "note": "同一 Idempotency-Key 重放：200，不再返回明文",
+  "request": {
+    "method": "POST",
+    "url": "/v1/bridge/edges/edge_01m7w4r3ach4yvtpa00szs6nwc/token",
+    "body": {}
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "edgeId": "edge_01m7w4r3ach4yvtpa00szs6nwc",
+      "token": null
+    }
+  }
+}

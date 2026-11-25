@@ -1,0 +1,58 @@
+{
+  "note": "合成 QQ 小号群聊，图文顺序、两张可读图片及真实头像字段",
+  "request": {
+    "method": "GET",
+    "url": "/v1/messages/msg_01m86pbqwyk00qncxg80q8fxj5"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "msg_01m86pbqwyk00qncxg80q8fxj5",
+      "conversationId": "conv_01m86pbqwyk00qncxg80q8fxj4",
+      "direction": "in",
+      "mine": false,
+      "authorName": "同名成员",
+      "text": "第一张[图片]第二张[图片]",
+      "parts": [
+        {
+          "type": "text",
+          "text": "第一张"
+        },
+        {
+          "type": "image",
+          "index": 0,
+          "status": "ready",
+          "url": "/v1/chat/media/img_01m86pbqwyk00qncxg80q8fxj6",
+          "thumbnailUrl": "/v1/chat/media/img_01m86pbqwyk00qncxg80q8fxj6?size=thumb"
+        },
+        {
+          "type": "text",
+          "text": "第二张"
+        },
+        {
+          "type": "image",
+          "index": 1,
+          "status": "ready",
+          "url": "/v1/chat/media/img_01m86pbqwyk00qncxg80q8fxj7",
+          "thumbnailUrl": "/v1/chat/media/img_01m86pbqwyk00qncxg80q8fxj7?size=thumb"
+        }
+      ],
+      "authorAvatarUrl": "/v1/chat/media/avatar_01m86pbqxsr38w75tpv6sa7cd6?size=thumb",
+      "sentAt": "2026-11-24T19:51:50+08:00",
+      "timeLabel": "11 月 24 日 19:51",
+      "status": null,
+      "statusLabel": null,
+      "clientMessageId": null,
+      "draftVersion": null,
+      "failure": null,
+      "canRetry": false,
+      "canReconcile": false,
+      "confirmedAt": null,
+      "sourceKey": "msg:qq:conn_01m86pbqw8tmk7t956dytayks4:99977:17601",
+      "linkedEventId": null,
+      "canReplyInThread": false,
+      "authorType": null,
+      "href": "/messages/conv_01m86pbqwyk00qncxg80q8fxj4?highlightMessage=msg_01m86pbqwyk00qncxg80q8fxj5"
+    }
+  }
+}

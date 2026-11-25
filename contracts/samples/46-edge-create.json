@@ -1,0 +1,83 @@
+{
+  "note": "新建广州节点：QQ、微信两个只读连接，观察期内不能本人发送",
+  "request": {
+    "method": "POST",
+    "url": "/v1/bridge/edges",
+    "body": {
+      "name": "广州节点",
+      "channels": [
+        "qq",
+        "wechat"
+      ],
+      "observationDays": 7
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "id": "edge_01m7w4r3ach4yvtpa00szs6nwc",
+      "name": "广州节点",
+      "online": false,
+      "statusLabel": "尚未连接",
+      "lastSeenAt": null,
+      "lastSeenLabel": null,
+      "hasToken": false,
+      "tokenCreatedAt": null,
+      "revoked": false,
+      "agentVersion": null,
+      "connections": [
+        {
+          "id": "conn_01m7w4r3ach4yvtpa00szs6nwd",
+          "provider": "qq",
+          "category": "chat",
+          "displayName": "QQ",
+          "accountLabel": null,
+          "status": "unverified",
+          "statusLabel": "待验证",
+          "canRead": true,
+          "canSendAsSelf": false,
+          "readScope": "私聊与群聊（经广州节点）",
+          "replyScope": "观察期结束后可开启本人回复（仅已有会话）",
+          "note": "经广州节点的 NapCat 以你的 QQ 登录；节点只中转，不保存聊天记录。非官方接口，存在风控风险。",
+          "lastSuccessAt": null,
+          "lastSuccessLabel": null,
+          "lastVerifiedAt": null,
+          "lastErrorCode": null,
+          "demo": false,
+          "coverage": null,
+          "version": 1,
+          "channel": "qq",
+          "channelState": null,
+          "channelDetail": null,
+          "observationEndsAt": "2026-11-27T17:31:36+08:00"
+        },
+        {
+          "id": "conn_01m7w4r3ach4yvtpa00szs6nwe",
+          "provider": "wechat",
+          "category": "chat",
+          "displayName": "微信",
+          "accountLabel": null,
+          "status": "unverified",
+          "statusLabel": "待验证",
+          "canRead": true,
+          "canSendAsSelf": false,
+          "readScope": "私聊与群聊（经广州节点）",
+          "replyScope": "观察期结束后可开启本人回复（仅已有会话）",
+          "note": "经广州节点与 iPad 协议服务商以你的微信登录；服务商可接触登录态与消息内容。非官方接口，存在风控风险。",
+          "lastSuccessAt": null,
+          "lastSuccessLabel": null,
+          "lastVerifiedAt": null,
+          "lastErrorCode": null,
+          "demo": false,
+          "coverage": null,
+          "version": 1,
+          "channel": "wechat",
+          "channelState": null,
+          "channelDetail": null,
+          "observationEndsAt": "2026-11-27T17:31:36+08:00"
+        }
+      ],
+      "version": 1
+    }
+  }
+}

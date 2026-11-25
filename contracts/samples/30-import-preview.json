@@ -1,0 +1,75 @@
+{
+  "note": "微信支付 CSV 导入预览（contentBase64）",
+  "request": {
+    "method": "POST",
+    "url": "/v1/ledger/imports",
+    "body": {
+      "fileName": "微信支付账单.csv",
+      "contentBase64": "5Lqk5piT5pe26Ze0LOS6pOaYk+exu+WeiyzkuqTmmJPlr7nmlrks5ZWG5ZOBLOaUti/mlK8s6YeR6aKdKOWFgyks5pSv5LuY5pa55byPLOW9k+WJjeeKtuaAgSzkuqTmmJPljZXlj7cs5ZWG5oi35Y2V5Y+3LOWkh+azqAoyMDI2LTExLTE4IDEyOjA1OjAwLOWVhuaIt+a2iOi0uSzljZfljLrpo5/loIIs5Y2I6aSQLOaUr+WHuizCpTE1LjUwLOmbtumSsSzmlK/ku5jmiJDlip8sNDIwMDAwMSxNMSwv"
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "id": "limp_01m86w23gh10ssxw9a11501ve2",
+      "source": "wechatpay",
+      "sourceLabel": "微信支付",
+      "fileName": "微信支付账单.csv",
+      "status": "previewed",
+      "totalRows": 1,
+      "newCount": 1,
+      "duplicateCount": 0,
+      "skipped": [],
+      "expenseCents": 1550,
+      "expenseLabel": "¥15.50",
+      "incomeCents": 0,
+      "incomeLabel": "¥0.00",
+      "reconciliation": {
+        "hasOfficialSummary": false,
+        "matched": false,
+        "mode": "unavailable",
+        "official": {
+          "totalCount": null,
+          "expenseCount": null,
+          "expenseCents": null,
+          "incomeCount": null,
+          "incomeCents": null,
+          "neutralCount": null,
+          "neutralCents": null
+        },
+        "parsed": {
+          "totalCount": 1,
+          "importedCount": 1,
+          "skippedCount": 0,
+          "expenseCount": 1,
+          "expenseCents": 1550,
+          "incomeCount": 0,
+          "incomeCents": 0,
+          "allExpenseCount": 1,
+          "allExpenseCents": 1550,
+          "allIncomeCount": 0,
+          "allIncomeCents": 0,
+          "neutralCount": 0,
+          "neutralCents": 0
+        },
+        "diff": {
+          "totalCount": 0,
+          "expenseCents": 0,
+          "incomeCents": 0,
+          "neutralCents": 0
+        },
+        "summaryLabel": "文件头未包含官方收支汇总，请核对预览明细后确认",
+        "discrepancies": []
+      },
+      "sample": [
+        {
+          "occurredAt": "2026-11-18T12:05:00+08:00",
+          "title": "午餐",
+          "category": "餐饮",
+          "amountLabel": "−15.50",
+          "duplicate": false
+        }
+      ]
+    }
+  }
+}

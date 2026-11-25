@@ -1,0 +1,181 @@
+{
+  "note": "导入预览：新增 4 门课 · 合并 1 项重复（不写入课表）",
+  "request": {
+    "method": "POST",
+    "url": "/v1/campus/timetable-imports",
+    "body": {
+      "fileName": "秋季学期.ics",
+      "content": "<raw .ics text — GET /v1/dev/fixtures/autumn-2026.ics>"
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "id": "imp_01m86w23dq3zmkg71bwg0bxmby",
+      "fileName": "秋季学期.ics",
+      "term": {
+        "id": "trm_2026_autumn",
+        "name": "2026 秋季"
+      },
+      "status": "previewed",
+      "kind": "snapshot",
+      "snapshotNote": "本次导入为文件快照，不会自动持续同步学校临时调课，且独立于畅课作业同步。",
+      "calendarName": "2026 秋季",
+      "courses": [
+        {
+          "name": "计算机网络",
+          "teacher": "林老师",
+          "meetings": [
+            {
+              "courseName": "计算机网络",
+              "weekdayLabel": "周四",
+              "timeLabel": "14:00–15:35",
+              "room": "N203",
+              "weeksLabel": "第 1–16 周",
+              "sectionLabel": "第 5–6 节"
+            }
+          ]
+        },
+        {
+          "name": "操作系统",
+          "teacher": "王老师",
+          "meetings": [
+            {
+              "courseName": "操作系统",
+              "weekdayLabel": "周三",
+              "timeLabel": "10:10–11:45",
+              "room": "N201",
+              "weeksLabel": "第 1–16 周",
+              "sectionLabel": "第 3–4 节"
+            }
+          ]
+        },
+        {
+          "name": "软件工程",
+          "teacher": "赵老师",
+          "meetings": [
+            {
+              "courseName": "软件工程",
+              "weekdayLabel": "周五",
+              "timeLabel": "14:00–15:35",
+              "room": "N307",
+              "weeksLabel": "第 1–16 周",
+              "sectionLabel": "第 5–6 节"
+            }
+          ]
+        },
+        {
+          "name": "编译原理",
+          "teacher": "周老师",
+          "meetings": [
+            {
+              "courseName": "编译原理",
+              "weekdayLabel": "周二",
+              "timeLabel": "14:00–15:35",
+              "room": "N305",
+              "weeksLabel": "第 1–16 周",
+              "sectionLabel": "第 5–6 节"
+            }
+          ]
+        },
+        {
+          "name": "概率统计",
+          "teacher": "吴老师",
+          "meetings": [
+            {
+              "courseName": "概率统计",
+              "weekdayLabel": "周五",
+              "timeLabel": "09:00–10:50",
+              "room": "N208",
+              "weeksLabel": "第 1–16 周",
+              "sectionLabel": "第 1–2 节"
+            }
+          ]
+        }
+      ],
+      "warnings": [],
+      "diff": {
+        "newCourses": [
+          {
+            "name": "操作系统",
+            "teacher": "王老师",
+            "meetings": [
+              {
+                "courseName": "操作系统",
+                "weekdayLabel": "周三",
+                "timeLabel": "10:10–11:45",
+                "room": "N201",
+                "weeksLabel": "第 1–16 周",
+                "sectionLabel": "第 3–4 节"
+              }
+            ]
+          },
+          {
+            "name": "软件工程",
+            "teacher": "赵老师",
+            "meetings": [
+              {
+                "courseName": "软件工程",
+                "weekdayLabel": "周五",
+                "timeLabel": "14:00–15:35",
+                "room": "N307",
+                "weeksLabel": "第 1–16 周",
+                "sectionLabel": "第 5–6 节"
+              }
+            ]
+          },
+          {
+            "name": "编译原理",
+            "teacher": "周老师",
+            "meetings": [
+              {
+                "courseName": "编译原理",
+                "weekdayLabel": "周二",
+                "timeLabel": "14:00–15:35",
+                "room": "N305",
+                "weeksLabel": "第 1–16 周",
+                "sectionLabel": "第 5–6 节"
+              }
+            ]
+          },
+          {
+            "name": "概率统计",
+            "teacher": "吴老师",
+            "meetings": [
+              {
+                "courseName": "概率统计",
+                "weekdayLabel": "周五",
+                "timeLabel": "09:00–10:50",
+                "room": "N208",
+                "weeksLabel": "第 1–16 周",
+                "sectionLabel": "第 1–2 节"
+              }
+            ]
+          }
+        ],
+        "newMeetings": [],
+        "changedMeetings": [],
+        "duplicates": [
+          {
+            "courseName": "计算机网络",
+            "weekdayLabel": "周四",
+            "timeLabel": "14:00–15:35",
+            "room": "N203",
+            "weeksLabel": "第 1–16 周",
+            "sectionLabel": "第 5–6 节"
+          }
+        ],
+        "summary": {
+          "newCourseCount": 4,
+          "newMeetingCount": 0,
+          "changedMeetingCount": 0,
+          "duplicateCount": 1,
+          "headline": "新增 4 门课 · 合并 1 项重复",
+          "isNoop": false
+        }
+      },
+      "createdAt": "2026-11-19T13:40:00+08:00",
+      "confirmedAt": null
+    }
+  }
+}

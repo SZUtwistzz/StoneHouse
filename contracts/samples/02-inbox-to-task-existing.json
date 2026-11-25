@@ -1,0 +1,47 @@
+{
+  "note": "收件箱转待办：该消息已在会话里转过 → 200 返回同一条待办",
+  "request": {
+    "method": "POST",
+    "url": "/v1/tasks/from-source",
+    "body": {
+      "source": {
+        "type": "inbox",
+        "id": "inb_01m86w236w4pzeeav5r0nethtm"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "task": {
+        "id": "tsk_01m86w236vqm09natnp4gvffzr",
+        "title": "看新版首页稿",
+        "notes": "核对桌面与 iPhone 首屏层级和回复入口。",
+        "due": {
+          "at": "2026-11-19T17:00:00+08:00",
+          "label": "今天 17:00",
+          "fullLabel": "11 月 19 日 17:00",
+          "bucket": "today"
+        },
+        "reminderOffsetMinutes": 30,
+        "reminderLabel": "提前 30 分钟",
+        "completed": false,
+        "completedAt": null,
+        "source": {
+          "type": "message",
+          "connectionId": "conn_feishu",
+          "connectionName": "飞书",
+          "conversationId": "conv_design",
+          "messageId": "msg_01m86w236tc7edh3cj2xz10rmh",
+          "mailId": null,
+          "assignmentId": null,
+          "label": "设计评审 · @你 新版首页稿看一下",
+          "href": "/messages/conv_design?highlightMessage=msg_01m86w236tc7edh3cj2xz10rmh"
+        },
+        "version": 1,
+        "href": "/tasks/tsk_01m86w236vqm09natnp4gvffzr/edit"
+      },
+      "created": false
+    }
+  }
+}

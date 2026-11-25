@@ -1,0 +1,16 @@
+{
+  "note": "确认第二条为止，之后到达的第三条仍未读",
+  "request": {
+    "method": "POST",
+    "url": "/v1/conversations/conv_qq_sample/read",
+    "body": {
+      "throughMessageId": "msg_01m86w23kfvzgjvve3f2x0r0jd"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "unreadCount": 1
+    }
+  }
+}

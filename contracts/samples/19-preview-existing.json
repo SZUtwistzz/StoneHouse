@@ -1,0 +1,55 @@
+{
+  "note": "保存前预览：同一规范链接已收藏",
+  "request": {
+    "method": "POST",
+    "url": "/v1/collections/preview",
+    "body": {
+      "url": "https://example.org/bpe?utm_source=wechat"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "url": "https://example.org/bpe?utm_source=wechat",
+      "canonicalUrl": "https://example.org/bpe",
+      "platform": "web",
+      "sourceName": "example.org",
+      "suggestedFormat": "article",
+      "suggestedCategories": [
+        "AI"
+      ],
+      "existing": {
+        "id": "col_bpe",
+        "title": "从零实现 BPE",
+        "url": "https://example.org/bpe",
+        "canonicalUrl": "https://example.org/bpe",
+        "platform": "web",
+        "sourceName": "技术博客",
+        "format": "blog",
+        "formatLabel": "博客",
+        "categories": [
+          "技术",
+          "AI"
+        ],
+        "savedAt": "2026-11-18T21:30:00+08:00",
+        "savedLabel": "昨天 21:30",
+        "author": "张亦舟",
+        "summary": "从原理出发，一步步实现字节对编码（BPE）算法，包含数据处理、词表构建、合并策略与编码解码，并配有关键步骤的代码示例。",
+        "personalNote": "词表合并的复杂度分析写得很清晰，适合结合 NLP 课程复习。",
+        "description": "",
+        "descriptionHint": null,
+        "durationLabel": null,
+        "readMinutes": 8,
+        "extraction": {
+          "status": "ok",
+          "label": "正文可读",
+          "reason": null,
+          "canRetry": false
+        },
+        "readingProgress": 0.34,
+        "version": 1,
+        "href": "/collection/article/col_bpe"
+      }
+    }
+  }
+}

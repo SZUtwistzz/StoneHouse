@@ -1,0 +1,30 @@
+{
+  "note": "节点取到发送指令：每条指令只交付一次",
+  "request": {
+    "method": "GET",
+    "url": "/v1/bridge/commands?waitMs=25000",
+    "headers": {
+      "authorization": "Bearer she_…"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "commands": [
+        {
+          "id": "cmd_01m7w4r3gb19eq2p33kmq0g56s",
+          "kind": "send",
+          "channel": "qq",
+          "payload": {
+            "conversationExternalId": "10001",
+            "chatType": "direct",
+            "clientMessageId": "sample-client-0001",
+            "text": "在的"
+          },
+          "expiresAt": "2026-11-20T17:31:37+08:00"
+        }
+      ],
+      "serverTime": "2026-11-20T09:31:36.349Z"
+    }
+  }
+}

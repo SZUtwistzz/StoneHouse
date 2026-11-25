@@ -1,0 +1,14 @@
+{
+  "note": "消息页可见时合并对同一账号的调度。未绑定时 queued 为 false。",
+  "request": {
+    "method": "POST",
+    "url": "/v1/chat/activity",
+    "body": {}
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "queued": false
+    }
+  }
+}

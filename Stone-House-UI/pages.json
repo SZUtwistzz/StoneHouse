@@ -1,0 +1,1574 @@
+[
+  {
+    "id": "01",
+    "slug": "today",
+    "group": "工作台",
+    "title": "今天",
+    "nav": "今天",
+    "copy": [
+      "11 月 19 日 · 星期四",
+      "13:40",
+      "14:00 计算机网络 · N203",
+      "23:59 数据库实验三",
+      "需要回复",
+      "设计评审",
+      "待办"
+    ],
+    "behavior": "已确认母版。时间轴中的课程和截止事项均可进入详情，会话直接进入回复。",
+    "links": [
+      "course",
+      "assignment",
+      "thread",
+      "tasks"
+    ],
+    "desktop": {
+      "src": "screens/01-today-desktop.png",
+      "width": 1585,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/01-today-iphone.png",
+      "width": 899,
+      "height": 1748
+    }
+  },
+  {
+    "id": "02",
+    "slug": "inbox",
+    "group": "工作台",
+    "title": "收件箱",
+    "nav": "收件箱",
+    "copy": [
+      "待分拣 3",
+      "稍后处理",
+      "设计评审 · 新版首页稿看一下",
+      "数据库实验三 · 截止已调整",
+      "课程资料已更新 · Gmail",
+      "转待办",
+      "稍后处理"
+    ],
+    "behavior": "按来源混排三条通知，选中一条后可分拣，关联任务只建一次。",
+    "links": [
+      "thread",
+      "assignment",
+      "mail-thread",
+      "task-edit"
+    ],
+    "desktop": {
+      "src": "screens/02-inbox-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/02-inbox-iphone.png",
+      "width": 899,
+      "height": 1748
+    }
+  },
+  {
+    "id": "03",
+    "slug": "search",
+    "group": "工作台",
+    "title": "全局搜索",
+    "nav": "搜索",
+    "copy": [
+      "搜索 Stone House",
+      "数据库",
+      "作业",
+      "数据库实验三",
+      "邮件",
+      "实验提交说明",
+      "收藏",
+      "数据库索引笔记",
+      "打开结果"
+    ],
+    "behavior": "搜索已输入“数据库”，按类型分组。桌面命令面板，手机全屏。关闭后恢复焦点。",
+    "links": [
+      "assignment",
+      "mail-thread",
+      "reader"
+    ],
+    "desktop": {
+      "src": "screens/03-search-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/03-search-iphone.png",
+      "width": 900,
+      "height": 1748
+    }
+  },
+  {
+    "id": "04",
+    "slug": "tasks",
+    "group": "工作台",
+    "title": "待办",
+    "nav": "待办",
+    "copy": [
+      "今天",
+      "即将到期",
+      "已完成",
+      "看新版首页稿",
+      "今天 17:00",
+      "来源：设计评审",
+      "整理课堂笔记",
+      "新建待办"
+    ],
+    "behavior": "两条未完成和一条已完成；选中任务看来源，可撤销完成。",
+    "links": [
+      "task-edit",
+      "thread",
+      "today"
+    ],
+    "desktop": {
+      "src": "screens/04-tasks-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/04-tasks-iphone.png",
+      "width": 899,
+      "height": 1748
+    }
+  },
+  {
+    "id": "05",
+    "slug": "task-edit",
+    "group": "工作台",
+    "title": "待办详情与编辑",
+    "nav": "待办",
+    "copy": [
+      "编辑待办",
+      "看新版首页稿",
+      "截止时间",
+      "11 月 19 日 17:00",
+      "提醒",
+      "提前 30 分钟",
+      "来源消息",
+      "设计评审",
+      "保存"
+    ],
+    "behavior": "可编辑标题、时间与提醒。新建复用空字段，返回可保留草稿。",
+    "links": [
+      "tasks",
+      "thread"
+    ],
+    "desktop": {
+      "src": "screens/05-task-edit-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/05-task-edit-iphone.png",
+      "width": 900,
+      "height": 1748
+    }
+  },
+  {
+    "id": "06",
+    "slug": "messages",
+    "group": "沟通",
+    "title": "消息",
+    "nav": "消息",
+    "copy": [
+      "需要看 19",
+      "未读",
+      "@我 15",
+      "产品周会群",
+      "Infra 值班",
+      "设计评审",
+      "妈妈",
+      "Kevin Zhang",
+      "家庭群",
+      "飞书机器人"
+    ],
+    "behavior": "已确认母版。移动列表有直接回复入口；桌面打开的会话是设计评审。",
+    "links": [
+      "thread",
+      "alerts",
+      "email"
+    ],
+    "desktop": {
+      "src": "screens/06-messages-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/06-messages-iphone.png",
+      "width": 900,
+      "height": 1747
+    }
+  },
+  {
+    "id": "07",
+    "slug": "thread",
+    "group": "沟通",
+    "title": "会话与台内回复",
+    "nav": "消息",
+    "copy": [
+      "设计评审",
+      "飞书 · 群聊",
+      "Lina",
+      "@你 新版首页稿看一下",
+      "我会在下午五点前给你反馈。",
+      "发送",
+      "转待办"
+    ],
+    "behavior": "以本人身份回复原会话。展示未发送草稿；手机编辑器可见，桌面维持列表和阅读栏。",
+    "links": [
+      "messages",
+      "send-status",
+      "task-edit"
+    ],
+    "desktop": {
+      "src": "screens/07-thread-desktop.png",
+      "width": 1585,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/07-thread-iphone.png",
+      "width": 900,
+      "height": 1747
+    }
+  },
+  {
+    "id": "08",
+    "slug": "send-status",
+    "group": "沟通",
+    "title": "发送结果待确认",
+    "nav": "消息",
+    "copy": [
+      "设计评审",
+      "发送结果待确认",
+      "正在核对原会话",
+      "我会在下午五点前给你反馈。",
+      "查看连接状态",
+      "草稿已保留"
+    ],
+    "behavior": "一条待确认回复。发送结果未知时先核对，不重复发送；确认失败才显示重试。",
+    "links": [
+      "thread",
+      "connections"
+    ],
+    "desktop": {
+      "src": "screens/08-send-status-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/08-send-status-iphone.png",
+      "width": 900,
+      "height": 1747
+    }
+  },
+  {
+    "id": "09",
+    "slug": "email",
+    "group": "沟通",
+    "title": "多账号邮箱",
+    "nav": "邮箱",
+    "copy": [
+      "全部账号",
+      "Gmail",
+      "QQ 邮箱",
+      "网易邮箱",
+      "实验提交说明",
+      "课程资料已更新",
+      "本周阅读清单",
+      "未读"
+    ],
+    "behavior": "三个账号统一列表，来源角标清晰；只用虚构联系人与内容。",
+    "links": [
+      "mail-thread",
+      "inbox",
+      "connections"
+    ],
+    "desktop": {
+      "src": "screens/09-email-desktop.png",
+      "width": 1585,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/09-email-iphone.png",
+      "width": 900,
+      "height": 1747
+    }
+  },
+  {
+    "id": "10",
+    "slug": "mail-thread",
+    "group": "沟通",
+    "title": "邮件线程",
+    "nav": "邮箱",
+    "copy": [
+      "实验提交说明",
+      "Gmail",
+      "课程助教",
+      "请在畅课提交数据库实验三，附上实验记录。",
+      "实验说明.pdf",
+      "转待办",
+      "查看来源"
+    ],
+    "behavior": "有发件人、邮件正文和附件；保留原文入口与关联待办。",
+    "links": [
+      "email",
+      "task-edit",
+      "assignment"
+    ],
+    "desktop": {
+      "src": "screens/10-mail-thread-desktop.png",
+      "width": 1585,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/10-mail-thread-iphone.png",
+      "width": 900,
+      "height": 1747
+    }
+  },
+  {
+    "id": "11",
+    "slug": "timetable-week",
+    "group": "校园",
+    "title": "本周课表",
+    "nav": "课程表",
+    "copy": [
+      "课程表",
+      "第 12 周",
+      "11 月 16 日—22 日",
+      "日",
+      "周",
+      "计算机网络",
+      "数据库系统",
+      "机器学习",
+      "N203"
+    ],
+    "behavior": "按当前学期的周起始日排列七天，深大校历从星期日开始。周视图显示上课时间和教室，手机可切换日视图。",
+    "links": [
+      "timetable-day",
+      "course",
+      "import"
+    ],
+    "desktop": {
+      "src": "screens/11-timetable-week-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/11-timetable-week-iphone.png",
+      "width": 899,
+      "height": 1748
+    }
+  },
+  {
+    "id": "12",
+    "slug": "timetable-day",
+    "group": "校园",
+    "title": "当日课表",
+    "nav": "课程表",
+    "copy": [
+      "11 月 19 日 · 星期四",
+      "第 12 周",
+      "日",
+      "周",
+      "14:00–15:35",
+      "计算机网络",
+      "N203",
+      "上课提醒"
+    ],
+    "behavior": "日视图包含周日期选择与当天课程，保留查看其他教学周入口。",
+    "links": [
+      "timetable-week",
+      "course"
+    ],
+    "desktop": {
+      "src": "screens/12-timetable-day-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/12-timetable-day-iphone.png",
+      "width": 899,
+      "height": 1749
+    }
+  },
+  {
+    "id": "13",
+    "slug": "course",
+    "group": "校园",
+    "title": "课程详情",
+    "nav": "课程表",
+    "copy": [
+      "计算机网络",
+      "周四 14:00–15:35",
+      "N203",
+      "第 1–16 周",
+      "每周",
+      "任课教师",
+      "林老师",
+      "关联作业",
+      "网络实验报告"
+    ],
+    "behavior": "课程事实与课程作业分区，显示教学周、节次与调课入口。",
+    "links": [
+      "timetable-week",
+      "assignments"
+    ],
+    "desktop": {
+      "src": "screens/13-course-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/13-course-iphone.png",
+      "width": 900,
+      "height": 1748
+    }
+  },
+  {
+    "id": "14",
+    "slug": "assignments",
+    "group": "校园",
+    "title": "畅课作业",
+    "nav": "畅课作业",
+    "copy": [
+      "全部课程",
+      "待提交",
+      "已提交",
+      "未设截止",
+      "数据库实验三",
+      "今晚 23:59",
+      "网络实验报告",
+      "5/6 门课已同步",
+      "查看详情"
+    ],
+    "behavior": "所有课程作业按截止排序；顶部显示部分同步失败，受影响范围可查看。",
+    "links": [
+      "assignment",
+      "campus",
+      "connections"
+    ],
+    "desktop": {
+      "src": "screens/14-assignments-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/14-assignments-iphone.png",
+      "width": 899,
+      "height": 1748
+    }
+  },
+  {
+    "id": "15",
+    "slug": "assignment",
+    "group": "校园",
+    "title": "作业详情",
+    "nav": "畅课作业",
+    "copy": [
+      "数据库实验三",
+      "数据库系统",
+      "待提交",
+      "11 月 19 日 23:59",
+      "截止已调整",
+      "个人提醒",
+      "提前 2 小时",
+      "查看畅课原文"
+    ],
+    "behavior": "显示截止变更、上次同步和个人提醒，不将本人勾选当作平台已提交。",
+    "links": [
+      "assignments",
+      "course",
+      "today"
+    ],
+    "desktop": {
+      "src": "screens/15-assignment-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/15-assignment-iphone.png",
+      "width": 899,
+      "height": 1748
+    }
+  },
+  {
+    "id": "16",
+    "slug": "campus",
+    "group": "校园",
+    "title": "校园账号与来源",
+    "nav": "课程表",
+    "copy": [
+      "校园连接",
+      "深圳大学",
+      "课程表",
+      "文件快照",
+      "畅课教学平台",
+      "授权待更新",
+      "上次同步 12:40",
+      "重新授权",
+      "导入课表"
+    ],
+    "behavior": "官方课表与畅课作为两个来源；出现过期状态保留缓存。",
+    "links": [
+      "import",
+      "assignments",
+      "connections"
+    ],
+    "desktop": {
+      "src": "screens/16-campus-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/16-campus-iphone.png",
+      "width": 899,
+      "height": 1748
+    }
+  },
+  {
+    "id": "17",
+    "slug": "import",
+    "group": "校园",
+    "title": "课表导入预览",
+    "nav": "课程表",
+    "copy": [
+      "导入课表",
+      "秋季学期.ics",
+      "2026 秋季",
+      "新增 4 门课",
+      "合并 1 项重复",
+      "计算机网络",
+      "数据库系统",
+      "确认导入"
+    ],
+    "behavior": "选择 ICS 或深大教务桌面版下载的 PNG。PNG 在本机与课程卡原文核对，预览教师、节次、北京时间和变动，确认后保存课表快照。",
+    "links": [
+      "timetable-week",
+      "campus"
+    ],
+    "desktop": {
+      "src": "screens/17-import-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/17-import-iphone.png",
+      "width": 899,
+      "height": 1749
+    }
+  },
+  {
+    "id": "18",
+    "slug": "collection",
+    "group": "收藏与作品",
+    "title": "收藏库",
+    "nav": "收藏库",
+    "copy": [
+      "收藏库",
+      "全部",
+      "技术",
+      "AI",
+      "娱乐",
+      "理财",
+      "未分类",
+      "从零实现 BPE",
+      "分词器可视化讲解",
+      "添加收藏"
+    ],
+    "behavior": "文章与视频有不同的形式图标；支持主题多选，点击分别打开对应详情。",
+    "links": [
+      "capture",
+      "categories",
+      "reader",
+      "video"
+    ],
+    "desktop": {
+      "src": "screens/18-collection-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/18-collection-iphone.png",
+      "width": 899,
+      "height": 1748
+    }
+  },
+  {
+    "id": "19",
+    "slug": "capture",
+    "group": "收藏与作品",
+    "title": "添加与编辑收藏",
+    "nav": "收藏库",
+    "copy": [
+      "添加收藏",
+      "原始链接",
+      "https://example.org/bpe",
+      "从零实现 BPE",
+      "文章",
+      "技术",
+      "AI",
+      "个人备注",
+      "保存收藏"
+    ],
+    "behavior": "预览内容、选择形式和多个分类，再保存。手机为系统分享进入的保存面板。编辑复用表单。",
+    "links": [
+      "collection",
+      "reader",
+      "categories"
+    ],
+    "desktop": {
+      "src": "screens/19-capture-desktop.png",
+      "width": 1585,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/19-capture-iphone.png",
+      "width": 899,
+      "height": 1748
+    }
+  },
+  {
+    "id": "20",
+    "slug": "categories",
+    "group": "收藏与作品",
+    "title": "分类管理",
+    "nav": "收藏库",
+    "copy": [
+      "管理分类",
+      "娱乐",
+      "技术",
+      "AI",
+      "理财",
+      "未分类",
+      "新建分类",
+      "重命名"
+    ],
+    "behavior": "紧凑的主题管理列表；说明一条收藏可属于多个主题。",
+    "links": [
+      "collection",
+      "capture"
+    ],
+    "desktop": {
+      "src": "screens/20-categories-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/20-categories-iphone.png",
+      "width": 899,
+      "height": 1748
+    }
+  },
+  {
+    "id": "21",
+    "slug": "reader",
+    "group": "收藏与作品",
+    "title": "原生文章阅读器",
+    "nav": "收藏库",
+    "copy": [
+      "从零实现 BPE",
+      "技术 · AI",
+      "阅读设置",
+      "从字符开始",
+      "第一步是统计相邻符号出现的次数。",
+      "合并最常见的符号对",
+      "查看原文"
+    ],
+    "behavior": "真实排版的短技术文章，展示作者、代码块、复制入口、阅读位置；不展示网站嵌入截图。",
+    "links": [
+      "collection",
+      "link-only"
+    ],
+    "desktop": {
+      "src": "screens/21-reader-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/21-reader-iphone.png",
+      "width": 900,
+      "height": 1748
+    }
+  },
+  {
+    "id": "22",
+    "slug": "video",
+    "group": "收藏与作品",
+    "title": "视频详情",
+    "nav": "收藏库",
+    "copy": [
+      "分词器可视化讲解",
+      "哔哩哔哩 · 视频",
+      "技术",
+      "AI",
+      "我的描述",
+      "从 08:20 开始讲分词合并。",
+      "观看原视频",
+      "编辑"
+    ],
+    "behavior": "用低饱和分词示意缩略图、个人描述与外链，主动作在原平台观看。",
+    "links": [
+      "collection",
+      "capture"
+    ],
+    "desktop": {
+      "src": "screens/22-video-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/22-video-iphone.png",
+      "width": 899,
+      "height": 1748
+    }
+  },
+  {
+    "id": "23",
+    "slug": "link-only",
+    "group": "收藏与作品",
+    "title": "受限文章与链接预览",
+    "nav": "收藏库",
+    "copy": [
+      "数据库索引笔记",
+      "仅保存链接",
+      "正文暂不可读",
+      "个人备注",
+      "打开原文",
+      "重新读取"
+    ],
+    "behavior": "原文正文不可读仍保留来源、用户笔记和分类；避免生成伪全文。",
+    "links": [
+      "collection",
+      "capture"
+    ],
+    "desktop": {
+      "src": "screens/23-link-only-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/23-link-only-iphone.png",
+      "width": 899,
+      "height": 1748
+    }
+  },
+  {
+    "id": "24",
+    "slug": "portfolio",
+    "group": "收藏与作品",
+    "title": "作品集",
+    "nav": "作品集",
+    "copy": [
+      "作品集",
+      "添加作品集"
+    ],
+    "behavior": "首次进入时，内容区只显示标题和「添加作品集」按钮；点击打开空白表单。以后只展示用户主动保存的项目。",
+    "links": [
+      "project-edit"
+    ],
+    "desktop": {
+      "src": "screens/24-portfolio-desktop.png",
+      "width": 1585,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/24-portfolio-iphone.png",
+      "width": 900,
+      "height": 1748
+    }
+  },
+  {
+    "id": "25",
+    "slug": "project-edit",
+    "group": "收藏与作品",
+    "title": "添加作品集",
+    "nav": "作品集",
+    "copy": [
+      "添加作品集",
+      "作品名称",
+      "作品链接（选填）",
+      "取消",
+      "保存"
+    ],
+    "behavior": "输入框默认留空，输入名称后可以保存；链接可选，支持 GitHub 或其他作品地址。取消返回空白作品集。",
+    "links": [
+      "portfolio"
+    ],
+    "desktop": {
+      "src": "screens/25-project-edit-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/25-project-edit-iphone.png",
+      "width": 899,
+      "height": 1748
+    }
+  },
+  {
+    "id": "26",
+    "slug": "journal",
+    "group": "生活与资产",
+    "title": "日记",
+    "nav": "日记",
+    "copy": [
+      "日记",
+      "11 月 19 日",
+      "给实验留下一点记录",
+      "11 月 18 日",
+      "海边散步",
+      "写今天的日记"
+    ],
+    "behavior": "按日期排列的个人记录，突出当前草稿和写作入口。",
+    "links": [
+      "journal-edit",
+      "more"
+    ],
+    "desktop": {
+      "src": "screens/26-journal-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/26-journal-iphone.png",
+      "width": 899,
+      "height": 1749
+    }
+  },
+  {
+    "id": "27",
+    "slug": "journal-edit",
+    "group": "生活与资产",
+    "title": "日记编辑",
+    "nav": "日记",
+    "copy": [
+      "11 月 19 日 · 星期四",
+      "给实验留下一点记录",
+      "下午把实验过程重新梳理了一遍。",
+      "草稿已保存",
+      "完成"
+    ],
+    "behavior": "清爽的原生写作版面，提供日期、正文、简单工具栏和保存反馈。",
+    "links": [
+      "journal",
+      "today"
+    ],
+    "desktop": {
+      "src": "screens/27-journal-edit-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/27-journal-edit-iphone.png",
+      "width": 899,
+      "height": 1748
+    }
+  },
+  {
+    "id": "28",
+    "slug": "footprints",
+    "group": "生活与资产",
+    "title": "足迹",
+    "nav": "更多",
+    "copy": [
+      "足迹",
+      "11 月 19 日",
+      "深圳大学粤海校区",
+      "图书馆",
+      "11 月 18 日",
+      "深圳湾公园",
+      "手动记录"
+    ],
+    "behavior": "按日期的简洁地点列表，可配抽象路线小图；不使用真实私人定位。新增为日期地点表单。",
+    "links": [
+      "more",
+      "journal"
+    ],
+    "desktop": {
+      "src": "screens/28-footprints-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/28-footprints-iphone.png",
+      "width": 900,
+      "height": 1748
+    }
+  },
+  {
+    "id": "29",
+    "slug": "health",
+    "group": "生活与资产",
+    "title": "健康",
+    "nav": "更多",
+    "copy": [
+      "健康",
+      "本周",
+      "步数",
+      "6,240 步",
+      "活动时长",
+      "32 分钟",
+      "手动记录",
+      "数据来源"
+    ],
+    "behavior": "有一张可读的近期步数柱状图和记录列表，数据为示例，无健康判断。",
+    "links": [
+      "more",
+      "connections"
+    ],
+    "desktop": {
+      "src": "screens/29-health-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/29-health-iphone.png",
+      "width": 899,
+      "height": 1748
+    }
+  },
+  {
+    "id": "30",
+    "slug": "ledger",
+    "group": "生活与资产",
+    "title": "账单明细",
+    "nav": "账本",
+    "copy": [
+      "账本",
+      "账单明细",
+      "财务概览",
+      "11 月",
+      "餐饮",
+      "午餐",
+      "−18.00",
+      "交通",
+      "地铁",
+      "−4.00",
+      "记一笔"
+    ],
+    "behavior": "个人账单按日分组，符号和金额对齐，进入单笔详情或筛选。",
+    "links": [
+      "finance",
+      "transaction",
+      "transaction-edit"
+    ],
+    "desktop": {
+      "src": "screens/30-ledger-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/30-ledger-iphone.png",
+      "width": 899,
+      "height": 1748
+    }
+  },
+  {
+    "id": "31",
+    "slug": "finance",
+    "group": "生活与资产",
+    "title": "财务概览",
+    "nav": "账本",
+    "copy": [
+      "财务概览",
+      "本月支出",
+      "¥142.00",
+      "餐饮 ¥96.00",
+      "交通 ¥24.00",
+      "订阅 ¥22.00",
+      "查看明细"
+    ],
+    "behavior": "三类金额加总等于142.00；用一条温和分段条和精确列表，非金融建议。",
+    "links": [
+      "ledger",
+      "subscriptions"
+    ],
+    "desktop": {
+      "src": "screens/31-finance-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/31-finance-iphone.png",
+      "width": 899,
+      "height": 1748
+    }
+  },
+  {
+    "id": "32",
+    "slug": "transaction",
+    "group": "生活与资产",
+    "title": "单笔账单详情",
+    "nav": "账本",
+    "copy": [
+      "午餐",
+      "−¥18.00",
+      "支出",
+      "餐饮",
+      "11 月 19 日 12:10",
+      "来源：手动记录",
+      "编辑"
+    ],
+    "behavior": "一张条理清楚的明细，金额主导，包含日期、分类与来源。",
+    "links": [
+      "transaction-edit",
+      "ledger"
+    ],
+    "desktop": {
+      "src": "screens/32-transaction-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/32-transaction-iphone.png",
+      "width": 900,
+      "height": 1748
+    }
+  },
+  {
+    "id": "33",
+    "slug": "transaction-edit",
+    "group": "生活与资产",
+    "title": "记账与编辑",
+    "nav": "账本",
+    "copy": [
+      "记一笔",
+      "支出",
+      "收入",
+      "金额",
+      "18.00",
+      "分类",
+      "餐饮",
+      "备注",
+      "午餐",
+      "保存"
+    ],
+    "behavior": "数字输入与费用类别选择，提交后返回本笔详情。",
+    "links": [
+      "transaction",
+      "ledger"
+    ],
+    "desktop": {
+      "src": "screens/33-transaction-edit-desktop.png",
+      "width": 1585,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/33-transaction-edit-iphone.png",
+      "width": 899,
+      "height": 1748
+    }
+  },
+  {
+    "id": "34",
+    "slug": "subscriptions",
+    "group": "生活与资产",
+    "title": "订阅",
+    "nav": "订阅",
+    "copy": [
+      "订阅",
+      "即将续费",
+      "云存储",
+      "¥12.00 / 月",
+      "11 月 25 日",
+      "音乐会员",
+      "¥10.00 / 月",
+      "添加订阅"
+    ],
+    "behavior": "按下次续费日期排列，月度金额与账目示例一致；手工记录。",
+    "links": [
+      "renewal",
+      "finance"
+    ],
+    "desktop": {
+      "src": "screens/34-subscriptions-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/34-subscriptions-iphone.png",
+      "width": 899,
+      "height": 1748
+    }
+  },
+  {
+    "id": "35",
+    "slug": "renewal",
+    "group": "生活与资产",
+    "title": "订阅详情与续费提醒",
+    "nav": "订阅",
+    "copy": [
+      "云存储",
+      "¥12.00 / 月",
+      "下次续费",
+      "11 月 25 日",
+      "提前 3 天提醒",
+      "保存提醒"
+    ],
+    "behavior": "详情及可编辑周期和提醒，操作更新个人记录。",
+    "links": [
+      "subscriptions",
+      "today"
+    ],
+    "desktop": {
+      "src": "screens/35-renewal-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/35-renewal-iphone.png",
+      "width": 899,
+      "height": 1748
+    }
+  },
+  {
+    "id": "36",
+    "slug": "devices",
+    "group": "Homelab",
+    "title": "设备概览",
+    "nav": "设备概览",
+    "copy": [
+      "设备概览",
+      "Windows 主机",
+      "MacBook Air",
+      "iPhone",
+      "存储服务器",
+      "在线",
+      "最近更新 14:30"
+    ],
+    "behavior": "可扫读的个人设备清单，按更新时间展示虚构运行状态。",
+    "links": [
+      "device",
+      "apps",
+      "alerts"
+    ],
+    "desktop": {
+      "src": "screens/36-devices-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/36-devices-iphone.png",
+      "width": 900,
+      "height": 1748
+    }
+  },
+  {
+    "id": "37",
+    "slug": "device",
+    "group": "Homelab",
+    "title": "设备详情",
+    "nav": "设备概览",
+    "copy": [
+      "Windows 主机",
+      "在线",
+      "处理器",
+      "18%",
+      "内存",
+      "8.2 / 32 GB",
+      "设备应用",
+      "最近事件"
+    ],
+    "behavior": "一张简洁的利用率折线和关键信息，未接入时解释数据来源。",
+    "links": [
+      "devices",
+      "apps",
+      "events"
+    ],
+    "desktop": {
+      "src": "screens/37-device-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/37-device-iphone.png",
+      "width": 900,
+      "height": 1748
+    }
+  },
+  {
+    "id": "38",
+    "slug": "apps",
+    "group": "Homelab",
+    "title": "应用",
+    "nav": "应用",
+    "copy": [
+      "应用",
+      "所有设备",
+      "笔记服务",
+      "文件服务",
+      "媒体库",
+      "运行中",
+      "最近检查 14:30"
+    ],
+    "behavior": "平实的服务表含宿主和检查时间；点服务显示轻量详情面板，支持查看关联事件。",
+    "links": [
+      "device",
+      "events"
+    ],
+    "desktop": {
+      "src": "screens/38-apps-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/38-apps-iphone.png",
+      "width": 900,
+      "height": 1748
+    }
+  },
+  {
+    "id": "39",
+    "slug": "routes",
+    "group": "Homelab",
+    "title": "路由与代理",
+    "nav": "路由与代理",
+    "copy": [
+      "路由与代理",
+      "出口状态",
+      "主路由",
+      "代理服务",
+      "最近延迟",
+      "38 ms",
+      "查看事件"
+    ],
+    "behavior": "只读网络状态页，以小型延迟趋势和通路列表表达，不展示真实 IP、凭证或开关。",
+    "links": [
+      "devices",
+      "events"
+    ],
+    "desktop": {
+      "src": "screens/39-routes-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/39-routes-iphone.png",
+      "width": 900,
+      "height": 1748
+    }
+  },
+  {
+    "id": "40",
+    "slug": "tailscale",
+    "group": "Homelab",
+    "title": "Tailscale 与 DERP",
+    "nav": "Tailscale · DERP",
+    "copy": [
+      "Tailscale · DERP",
+      "节点",
+      "MacBook Air",
+      "Windows 主机",
+      "直连",
+      "中继",
+      "最近握手",
+      "查看设备"
+    ],
+    "behavior": "清楚区分节点和连接方式，使用虚构数据、可见刷新时间。",
+    "links": [
+      "device",
+      "routes"
+    ],
+    "desktop": {
+      "src": "screens/40-tailscale-desktop.png",
+      "width": 1585,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/40-tailscale-iphone.png",
+      "width": 900,
+      "height": 1748
+    }
+  },
+  {
+    "id": "41",
+    "slug": "events",
+    "group": "Homelab",
+    "title": "事件与告警",
+    "nav": "事件与告警",
+    "copy": [
+      "事件与告警",
+      "待处理 2",
+      "已恢复",
+      "存储空间不足",
+      "同步延迟",
+      "api-gateway 延迟已恢复",
+      "筛选"
+    ],
+    "behavior": "按事件聚合多次状态变化，已恢复落入历史。",
+    "links": [
+      "event",
+      "alerts"
+    ],
+    "desktop": {
+      "src": "screens/41-events-desktop.png",
+      "width": 1585,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/41-events-iphone.png",
+      "width": 899,
+      "height": 1748
+    }
+  },
+  {
+    "id": "42",
+    "slug": "event",
+    "group": "Homelab",
+    "title": "事件详情",
+    "nav": "事件与告警",
+    "copy": [
+      "api-gateway 延迟",
+      "已恢复",
+      "14:08 首次触发",
+      "14:16 状态更新",
+      "14:20 已恢复",
+      "关联设备",
+      "查看设备"
+    ],
+    "behavior": "事件时间线和恢复状态，支持回到原告警筛选。",
+    "links": [
+      "events",
+      "device",
+      "alerts"
+    ],
+    "desktop": {
+      "src": "screens/42-event-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/42-event-iphone.png",
+      "width": 899,
+      "height": 1748
+    }
+  },
+  {
+    "id": "43",
+    "slug": "alerts",
+    "group": "沟通",
+    "title": "消息中的线上告警",
+    "nav": "消息",
+    "copy": [
+      "线上告警 32",
+      "全部事件",
+      "待处理 2",
+      "api-gateway 延迟已恢复",
+      "14:20",
+      "查看事件"
+    ],
+    "behavior": "保留消息筛选栏，选中线上告警，内容变为独立事件列表；跳转使用同一条事件。",
+    "links": [
+      "event",
+      "messages",
+      "events"
+    ],
+    "desktop": {
+      "src": "screens/43-alerts-desktop.png",
+      "width": 1585,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/43-alerts-iphone.png",
+      "width": 900,
+      "height": 1747
+    }
+  },
+  {
+    "id": "44",
+    "slug": "more",
+    "group": "偏好与接入",
+    "title": "更多",
+    "nav": "更多",
+    "copy": [
+      "更多",
+      "校园",
+      "课程表",
+      "畅课作业",
+      "个人",
+      "收藏库",
+      "作品集",
+      "足迹",
+      "健康",
+      "设备与设置"
+    ],
+    "behavior": "手机是底部第四个 Tab 的常用入口目录；桌面是完整功能索引。",
+    "links": [
+      "footprints",
+      "health",
+      "portfolio",
+      "settings"
+    ],
+    "desktop": {
+      "src": "screens/44-more-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/44-more-iphone.png",
+      "width": 899,
+      "height": 1749
+    }
+  },
+  {
+    "id": "45",
+    "slug": "settings",
+    "group": "偏好与接入",
+    "title": "设置",
+    "nav": "设置",
+    "copy": [
+      "设置",
+      "外观",
+      "浅色",
+      "导航与快捷入口",
+      "通知与提醒",
+      "账号与连接",
+      "快捷键"
+    ],
+    "behavior": "真实设置分组界面，明确系统和本人偏好。",
+    "links": [
+      "connections",
+      "shortcuts",
+      "more"
+    ],
+    "desktop": {
+      "src": "screens/45-settings-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/45-settings-iphone.png",
+      "width": 900,
+      "height": 1748
+    }
+  },
+  {
+    "id": "46",
+    "slug": "connections",
+    "group": "偏好与接入",
+    "title": "连接管理",
+    "nav": "设置",
+    "copy": [
+      "连接管理",
+      "微信",
+      "QQ",
+      "飞书",
+      "Gmail",
+      "QQ 邮箱",
+      "网易邮箱",
+      "深圳大学畅课",
+      "GitHub",
+      "重新授权"
+    ],
+    "behavior": "按来源展示读取权限、本人回复权限与同步时间。GitHub 作为可选连接，由用户主动授权；作品集初始为空。",
+    "links": [
+      "campus",
+      "portfolio",
+      "send-status",
+      "onboarding"
+    ],
+    "desktop": {
+      "src": "screens/46-connections-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/46-connections-iphone.png",
+      "width": 899,
+      "height": 1749
+    }
+  },
+  {
+    "id": "47",
+    "slug": "shortcuts",
+    "group": "偏好与接入",
+    "title": "快捷键",
+    "nav": "快捷键",
+    "copy": [
+      "快捷键",
+      "全局搜索",
+      "打开搜索",
+      "关闭面板",
+      "搜索快捷键",
+      "Esc",
+      "外接键盘"
+    ],
+    "behavior": "桌面显示Mac ⌘K、Windows Ctrl+K的明确切换说明；iPhone说明外接键盘，并保留触控入口。",
+    "links": [
+      "search",
+      "settings"
+    ],
+    "desktop": {
+      "src": "screens/47-shortcuts-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/47-shortcuts-iphone.png",
+      "width": 900,
+      "height": 1748
+    }
+  },
+  {
+    "id": "48",
+    "slug": "onboarding",
+    "group": "偏好与接入",
+    "title": "首次选择来源",
+    "nav": "设置",
+    "copy": [
+      "添加第一个来源",
+      "邮箱",
+      "校园课表",
+      "畅课作业",
+      "GitHub",
+      "稍后设置",
+      "继续"
+    ],
+    "behavior": "有意义的首次使用空态，用户选择来源后进入具体授权或导入页面。",
+    "links": [
+      "connections",
+      "import",
+      "portfolio"
+    ],
+    "desktop": {
+      "src": "screens/48-onboarding-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/48-onboarding-iphone.png",
+      "width": 899,
+      "height": 1748
+    }
+  },
+  {
+    "id": "49",
+    "slug": "no-results",
+    "group": "工作台",
+    "title": "搜索无结果",
+    "nav": "搜索",
+    "copy": [
+      "无匹配结果",
+      "搜索内容",
+      "试试更短的关键词",
+      "清除筛选",
+      "返回搜索"
+    ],
+    "behavior": "空结果保留关键词和筛选条件，提供清除筛选动作。",
+    "links": [
+      "search"
+    ],
+    "desktop": {
+      "src": "screens/49-no-results-desktop.png",
+      "width": 1586,
+      "height": 992
+    },
+    "iphone": {
+      "src": "screens/49-no-results-iphone.png",
+      "width": 899,
+      "height": 1748
+    }
+  }
+]

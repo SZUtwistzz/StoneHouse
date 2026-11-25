@@ -1,0 +1,79 @@
+{
+  "note": "连接页读取国内节点：在线状态、两个渠道的连接、登录状态与观察期",
+  "request": {
+    "method": "GET",
+    "url": "/v1/bridge/edges"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "edge_01m7w4r3ach4yvtpa00szs6nwc",
+          "name": "广州节点",
+          "online": true,
+          "statusLabel": "在线 · 刚刚",
+          "lastSeenAt": "2026-11-20T17:31:36+08:00",
+          "lastSeenLabel": "刚刚",
+          "hasToken": true,
+          "tokenCreatedAt": "2026-11-20T17:31:36+08:00",
+          "revoked": false,
+          "agentVersion": null,
+          "connections": [
+            {
+              "id": "conn_01m7w4r3ach4yvtpa00szs6nwd",
+              "provider": "qq",
+              "category": "chat",
+              "displayName": "QQ",
+              "accountLabel": "示例的 QQ",
+              "status": "ok",
+              "statusLabel": "正常",
+              "canRead": true,
+              "canSendAsSelf": false,
+              "readScope": "私聊与群聊（经广州节点）",
+              "replyScope": "观察期结束后可开启本人回复（仅已有会话）",
+              "note": "经广州节点的 NapCat 以你的 QQ 登录；节点只中转，不保存聊天记录。非官方接口，存在风控风险。",
+              "lastSuccessAt": "2026-11-20T17:31:36+08:00",
+              "lastSuccessLabel": "11 月 20 日",
+              "lastVerifiedAt": "2026-11-20T17:31:36+08:00",
+              "lastErrorCode": null,
+              "demo": false,
+              "coverage": null,
+              "version": 3,
+              "channel": "qq",
+              "channelState": "online",
+              "channelDetail": null,
+              "observationEndsAt": "2026-11-27T17:31:36+08:00"
+            },
+            {
+              "id": "conn_01m7w4r3ach4yvtpa00szs6nwe",
+              "provider": "wechat",
+              "category": "chat",
+              "displayName": "微信",
+              "accountLabel": null,
+              "status": "needs_reauth",
+              "statusLabel": "授权待更新",
+              "canRead": true,
+              "canSendAsSelf": false,
+              "readScope": "私聊与群聊（经广州节点）",
+              "replyScope": "观察期结束后可开启本人回复（仅已有会话）",
+              "note": "经广州节点与 iPad 协议服务商以你的微信登录；服务商可接触登录态与消息内容。非官方接口，存在风控风险。",
+              "lastSuccessAt": null,
+              "lastSuccessLabel": null,
+              "lastVerifiedAt": null,
+              "lastErrorCode": "EDGE_LOGGED_OUT",
+              "demo": false,
+              "coverage": null,
+              "version": 2,
+              "channel": "wechat",
+              "channelState": "logged_out",
+              "channelDetail": "微信需要重新扫码",
+              "observationEndsAt": "2026-11-27T17:31:36+08:00"
+            }
+          ],
+          "version": 2
+        }
+      ]
+    }
+  }
+}

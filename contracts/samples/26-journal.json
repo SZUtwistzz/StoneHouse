@@ -1,0 +1,45 @@
+{
+  "note": "日记列表",
+  "request": {
+    "method": "GET",
+    "url": "/v1/life/journal"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "jrn_1119",
+          "date": "2026-11-19",
+          "dateLabel": "11 月 19 日",
+          "weekdayLabel": "星期四",
+          "title": "给实验留下一点记录",
+          "body": "下午把实验过程重新梳理了一遍。数据库实验三里 B+ 树索引在百万级数据下的查询提升很明显，记得晚上提交前再复查一次截图和 SQL 脚本。",
+          "excerpt": "下午把实验过程重新梳理了一遍。数据库实验三里 B+ 树索引在百万级数据下的查询提升很明显，记得晚上提交前再复查一次截图和 SQL 脚本。",
+          "status": "draft",
+          "statusLabel": "草稿",
+          "savedLabel": "草稿已保存",
+          "updatedAt": "2026-11-19T13:35:00+08:00",
+          "updatedLabel": "5 分钟前",
+          "version": 1
+        },
+        {
+          "id": "jrn_1118",
+          "date": "2026-11-18",
+          "dateLabel": "11 月 18 日",
+          "weekdayLabel": "星期三",
+          "title": "海边散步",
+          "body": "傍晚去深圳湾公园吹了会儿风，把这一周零散的想法理清了不少，回来早早睡了一觉。",
+          "excerpt": "傍晚去深圳湾公园吹了会儿风，把这一周零散的想法理清了不少，回来早早睡了一觉。",
+          "status": "final",
+          "statusLabel": "已完成",
+          "savedLabel": "已完成",
+          "updatedAt": "2026-11-18T22:10:00+08:00",
+          "updatedLabel": "昨天 22:10",
+          "version": 1
+        }
+      ],
+      "todayDraftId": "jrn_1119"
+    }
+  }
+}

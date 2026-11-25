@@ -1,0 +1,42 @@
+{
+  "note": "足迹",
+  "request": {
+    "method": "GET",
+    "url": "/v1/life/footprints"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "days": [
+        {
+          "date": "2026-11-19",
+          "dateLabel": "11 月 19 日",
+          "weekdayLabel": "星期四",
+          "items": [
+            {
+              "id": "fp_01m86w236ykmjfnrdncnph1ngb",
+              "place": "深圳大学粤海校区",
+              "detail": "图书馆 · 致理楼 N203",
+              "source": "manual",
+              "sourceLabel": "手动记录"
+            }
+          ]
+        },
+        {
+          "date": "2026-11-18",
+          "dateLabel": "11 月 18 日",
+          "weekdayLabel": "星期三",
+          "items": [
+            {
+              "id": "fp_01m86w236ykmjfnrdncnph1ngc",
+              "place": "深圳湾公园",
+              "detail": "日落海滨栈道散步",
+              "source": "manual",
+              "sourceLabel": "手动记录"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

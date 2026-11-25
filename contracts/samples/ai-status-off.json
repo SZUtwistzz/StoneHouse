@@ -1,0 +1,15 @@
+{
+  "note": "AI 默认关闭：前端隐藏建议入口",
+  "request": {
+    "method": "GET",
+    "url": "/v1/ai/status"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "enabled": false,
+      "provider": "none",
+      "model": null
+    }
+  }
+}

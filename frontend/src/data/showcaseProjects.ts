@@ -1,0 +1,74 @@
+export type ShowcaseCategory = 'course' | 'research' | 'personal' | 'other';
+
+export interface ShowcaseProject {
+  /** 唯一标识，同时对应 frontend/public/projects/<slug>/ 目录名 */
+  slug: string;
+  /** 作品标题 */
+  title: string;
+  /** 副标题或课程/项目来源说明 */
+  subtitle?: string;
+  /** 一句话核心成果说明 */
+  summary: string;
+  /** 作品分类（用于公开页筛选） */
+  category: ShowcaseCategory;
+  /** 完成时间，格式如 '2026-11' */
+  date: string;
+  /** 技术关键词标签 */
+  tags: string[];
+  /** 展示页入口地址：站内静态页使用 '/projects/<slug>/'，也可指向外部 URL */
+  href: string;
+  /** 封面图地址（建议 16:10，如 '/projects/<slug>/cover.jpg'） */
+  cover?: string;
+  /** 可选：源码仓库地址 */
+  repoUrl?: string;
+  /** 是否为外部链接（外部链接默认新标签页打开） */
+  external?: boolean;
+  /** 是否精选置顶 */
+  featured?: boolean;
+}
+
+export const SHOWCASE_CATEGORY_LABEL: Record<ShowcaseCategory, string> = {
+  course: '课程实验',
+  research: '研究探索',
+  personal: '个人项目',
+  other: '其他作品',
+};
+
+export const SHOWCASE_OWNER = {
+  name: 'SZUtwistzz',
+  tagline: '深圳大学计算机专业 · 本科三年级',
+  bio: '记录从底层实现、系统实验到个人工程项目的完整过程与可复核结果。',
+  githubUrl: 'https://github.com/SZUtwistzz',
+} as const;
+
+/**
+ * 公开作品集清单（按展示优先级排列，featured=true 会自动排在前面）。
+ *
+ * 新增静态作品步骤：
+ * 1. 将静态站点放入 frontend/public/projects/<slug>/（含 index.html 和可选 cover.jpg）
+ * 2. 在下方数组中追加一条记录，href 指向 '/projects/<slug>/'
+ * 无需修改后端路由、Docker 白名单或 Caddy 配置。
+ */
+export const SHOWCASE_PROJECTS: readonly ShowcaseProject[] = [
+  {
+    slug: 'cs336-assignment1',
+    title: 'CS336 作业一：从零实现 Transformer 语言模型',
+    subtitle: 'Stanford CS336 · Language Modeling from Scratch',
+    summary:
+      '手写字节级 BPE 分词器、Pre-Norm Transformer、RoPE、SwiGLU、AdamW 与训练循环，完成架构消融对比、资源估算及文本生成实验展示。',
+    category: 'course',
+    date: '2026-11',
+    tags: ['Transformer', 'BPE', 'PyTorch', '消融实验', 'CS336'],
+    href: '/projects/cs336-assignment1/',
+    cover: '/projects/cs336-assignment1/cover.jpg',
+    repoUrl: 'https://github.com/SZUtwistzz/cs336_assignment1',
+    featured: true,
+  },
+];
+
+export function getOrderedShowcaseProjects(): ShowcaseProject[] {
+  return [...SHOWCASE_PROJECTS].sort((a, b) => {
+    if (Boolean(a.featured) !== Boolean(b.featured)) return a.featured ? -1 : 1;
+    return b.date.localeCompare(a.date);
+  });
+}

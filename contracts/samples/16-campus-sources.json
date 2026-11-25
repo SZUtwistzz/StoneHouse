@@ -1,0 +1,51 @@
+{
+  "note": "课表文件快照与畅课持续同步分开展示",
+  "request": {
+    "method": "GET",
+    "url": "/v1/campus/sources"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "timetable": {
+        "kind": "snapshot",
+        "label": "文件快照",
+        "note": "课表来自你导入的文件，不会自动跟随学校临时调课。",
+        "lastImport": null
+      },
+      "lms": {
+        "id": "conn_changke",
+        "provider": "changke",
+        "category": "campus",
+        "displayName": "深圳大学畅课",
+        "accountLabel": null,
+        "status": "needs_reauth",
+        "statusLabel": "授权待更新",
+        "canRead": true,
+        "canSendAsSelf": false,
+        "readScope": "读取课程与作业（5/6 门课已同步）",
+        "replyScope": "只读来源",
+        "note": "「机器学习」课程本次未获取最新作业，已保留最近缓存；点击重新授权可恢复演示同步。",
+        "lastSuccessAt": "2026-11-19T12:40:00+08:00",
+        "lastSuccessLabel": "今天 12:40",
+        "lastVerifiedAt": null,
+        "lastErrorCode": "AUTH_EXPIRED",
+        "demo": true,
+        "coverage": {
+          "total": 6,
+          "ok": 5,
+          "label": "5/6 门课已同步",
+          "failed": [
+            {
+              "scopeKey": "lms-ml",
+              "label": "机器学习",
+              "lastSuccessAt": "2026-11-19T11:47:00+08:00",
+              "lastErrorCode": "AUTH_EXPIRED"
+            }
+          ]
+        },
+        "version": 4
+      }
+    }
+  }
+}

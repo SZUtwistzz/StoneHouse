@@ -1,0 +1,166 @@
+{
+  "note": "设备详情：近一小时处理器曲线",
+  "request": {
+    "method": "GET",
+    "url": "/v1/homelab/devices/dev_win"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "dev_win",
+      "name": "Windows 主机",
+      "kind": "desktop",
+      "kindLabel": "台式机",
+      "status": "online",
+      "statusLabel": "在线",
+      "lastSeenAt": "2026-11-19T14:30:00+08:00",
+      "lastUpdatedLabel": "最近更新 14:30",
+      "cpuPercent": 18,
+      "memory": {
+        "usedGb": 8.2,
+        "totalGb": 32,
+        "label": "8.2 / 32 GB"
+      },
+      "disk": null,
+      "pendingEvents": 0,
+      "sourceNote": "演示采集数据（真实节点需接入本机 Agent 后替换）",
+      "demo": true,
+      "href": "/devices/dev_win",
+      "cpuSeries": [
+        {
+          "at": "2026-11-19T13:50:00+08:00",
+          "time": "13:50",
+          "value": 14
+        },
+        {
+          "at": "2026-11-19T13:55:00+08:00",
+          "time": "13:55",
+          "value": 19
+        },
+        {
+          "at": "2026-11-19T14:00:00+08:00",
+          "time": "14:00",
+          "value": 22
+        },
+        {
+          "at": "2026-11-19T14:05:00+08:00",
+          "time": "14:05",
+          "value": 17
+        },
+        {
+          "at": "2026-11-19T14:10:00+08:00",
+          "time": "14:10",
+          "value": 25
+        },
+        {
+          "at": "2026-11-19T14:15:00+08:00",
+          "time": "14:15",
+          "value": 21
+        },
+        {
+          "at": "2026-11-19T14:20:00+08:00",
+          "time": "14:20",
+          "value": 18
+        },
+        {
+          "at": "2026-11-19T14:25:00+08:00",
+          "time": "14:25",
+          "value": 16
+        },
+        {
+          "at": "2026-11-19T14:30:00+08:00",
+          "time": "14:30",
+          "value": 18
+        }
+      ],
+      "memorySeries": [],
+      "apps": [
+        {
+          "id": "app_gateway",
+          "name": "api-gateway",
+          "host": {
+            "id": "dev_win",
+            "name": "Windows 主机"
+          },
+          "status": "up",
+          "statusLabel": "运行中",
+          "latencyMs": 146,
+          "lastCheckAt": "2026-11-19T14:30:00+08:00",
+          "lastCheckLabel": "最近检查 14:30",
+          "portLabel": "反向代理入口",
+          "uptimeLabel": "21 天 4 小时",
+          "description": "聚合内网 API 入口与健康检查。",
+          "openEventId": "evt_api_gateway",
+          "demo": true
+        },
+        {
+          "id": "app_media",
+          "name": "媒体库",
+          "host": {
+            "id": "dev_win",
+            "name": "Windows 主机"
+          },
+          "status": "up",
+          "statusLabel": "运行中",
+          "latencyMs": 55,
+          "lastCheckAt": "2026-11-19T14:30:00+08:00",
+          "lastCheckLabel": "最近检查 14:30",
+          "portLabel": "内网流媒体",
+          "uptimeLabel": "9 天 11 小时",
+          "description": "本地视频与播客整理服务。",
+          "openEventId": null,
+          "demo": true
+        }
+      ],
+      "recentEvents": [
+        {
+          "id": "evt_api_gateway",
+          "title": "api-gateway 延迟",
+          "service": "api-gateway",
+          "metric": "p99 延迟",
+          "status": "recovered",
+          "statusLabel": "已恢复",
+          "startedAt": "2026-11-19T14:08:00+08:00",
+          "recoveredAt": "2026-11-19T14:20:00+08:00",
+          "timeLabel": "14:20",
+          "durationLabel": "持续 12 分钟",
+          "summary": "延迟由峰值 1.82 s 恢复至 146 ms，服务正常",
+          "peakLabel": "1.82 s",
+          "currentLabel": "146 ms",
+          "device": {
+            "id": "dev_win",
+            "name": "Windows 主机"
+          },
+          "app": {
+            "id": "app_gateway",
+            "name": "api-gateway"
+          },
+          "source": "demo",
+          "href": "/events/evt_api_gateway"
+        },
+        {
+          "id": "evt_db_pool",
+          "title": "数据库主库连接已恢复",
+          "service": "mysql",
+          "metric": "主库连接占用率",
+          "status": "recovered",
+          "statusLabel": "已恢复",
+          "startedAt": "2026-11-19T13:40:00+08:00",
+          "recoveredAt": "2026-11-19T13:52:00+08:00",
+          "timeLabel": "13:52",
+          "durationLabel": "持续 12 分钟",
+          "summary": "连接数峰值回落至正常区间",
+          "peakLabel": "94%",
+          "currentLabel": "32%",
+          "device": {
+            "id": "dev_win",
+            "name": "Windows 主机"
+          },
+          "app": null,
+          "source": "demo",
+          "href": "/events/evt_db_pool"
+        }
+      ]
+    }
+  }
+}

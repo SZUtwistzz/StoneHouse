@@ -1,0 +1,25 @@
+{
+  "note": "未登录私有工作台时，读取收藏来源返回登录入口。",
+  "request": {
+    "method": "GET",
+    "url": "/v1/collections/saved-accounts",
+    "headers": {
+      "host": "127.0.0.1:5174"
+    }
+  },
+  "response": {
+    "status": 401,
+    "body": {
+      "error": {
+        "code": "UNAUTHENTICATED",
+        "message": "需要登录",
+        "retryable": false,
+        "nextAction": {
+          "kind": "login",
+          "href": "/login"
+        },
+        "requestId": "req_sample_saved_signed_out"
+      }
+    }
+  }
+}

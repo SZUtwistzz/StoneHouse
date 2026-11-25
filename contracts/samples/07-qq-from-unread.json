@@ -1,0 +1,87 @@
+{
+  "note": "回到打开时第一条未读，继续向下阅读时传 afterMessageId=newerCursor",
+  "request": {
+    "method": "GET",
+    "url": "/v1/conversations/conv_qq_sample?limit=1&fromMessageId=msg_01m86w23kfvzgjvve3f2x0r0jc&unreadThroughMessageId=msg_01m86w23kfvzgjvve3f2x0r0jd"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "conversation": {
+        "id": "conv_qq_sample",
+        "title": "示例群",
+        "thread": false,
+        "platformChatUrl": null,
+        "chatTitle": null,
+        "channel": "qq",
+        "channelLabel": "QQ",
+        "chatType": "group",
+        "chatTypeLabel": "群聊",
+        "avatarChar": "群",
+        "avatarColor": "#aaa",
+        "preview": "示例成员：第 3 条示例消息",
+        "lastMessageAt": "2026-11-19T13:40:00+08:00",
+        "timeLabel": "13:40",
+        "unreadCount": 1,
+        "mentionsMe": false,
+        "needsAttention": true,
+        "hasUnconfirmedSend": false,
+        "canSendAsSelf": false,
+        "linkedEventId": null,
+        "href": "/messages/conv_qq_sample"
+      },
+      "messages": [
+        {
+          "id": "msg_01m86w23kfvzgjvve3f2x0r0jc",
+          "conversationId": "conv_qq_sample",
+          "direction": "in",
+          "mine": false,
+          "authorName": "示例成员",
+          "text": "第 1 条示例消息",
+          "sentAt": "2026-11-19T13:40:00+08:00",
+          "timeLabel": "13:40",
+          "status": null,
+          "statusLabel": null,
+          "clientMessageId": null,
+          "draftVersion": null,
+          "failure": null,
+          "canRetry": false,
+          "canReconcile": false,
+          "confirmedAt": null,
+          "sourceKey": "msg:qq:conn_qq:sample-group:sample-1",
+          "linkedEventId": null,
+          "canReplyInThread": false,
+          "authorType": null,
+          "href": "/messages/conv_qq_sample?highlightMessage=msg_01m86w23kfvzgjvve3f2x0r0jc"
+        }
+      ],
+      "olderCursor": null,
+      "newerCursor": "msg_01m86w23kfvzgjvve3f2x0r0jc",
+      "readThroughMessageId": "msg_01m86w23kgb3bh8c77ef5ceqca",
+      "unreadBoundary": {
+        "firstMessageId": "msg_01m86w23kgb3bh8c77ef5ceqca",
+        "throughMessageId": "msg_01m86w23kgb3bh8c77ef5ceqca"
+      },
+      "resolvedUnreadMessageId": "msg_01m86w23kfvzgjvve3f2x0r0jc",
+      "draft": {
+        "text": "",
+        "version": 0,
+        "updatedAt": null
+      },
+      "permission": {
+        "canRead": true,
+        "canSendAsSelf": false,
+        "connectionId": "conn_qq",
+        "connectionName": "QQ",
+        "accountLabel": null,
+        "connectionStatus": "unverified",
+        "connectionStatusLabel": "待验证",
+        "reason": "QQ当前为只读，不能以本人身份回复",
+        "nextAction": {
+          "kind": "open_connection",
+          "href": "/connections?focus=conn_qq"
+        }
+      }
+    }
+  }
+}

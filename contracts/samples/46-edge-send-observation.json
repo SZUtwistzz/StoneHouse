@@ -1,0 +1,27 @@
+{
+  "note": "观察期内开启本人发送：409 EDGE_OBSERVATION_PERIOD，details.observationEndsAt 为到期时间",
+  "request": {
+    "method": "PUT",
+    "url": "/v1/connections/conn_01m7w4r3ach4yvtpa00szs6nwd/permissions",
+    "body": {
+      "canSendAsSelf": true
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "EDGE_OBSERVATION_PERIOD",
+        "message": "主号保护：2026-11-27 前只读观察，之后才能开启本人发送",
+        "retryable": false,
+        "nextAction": {
+          "kind": "none"
+        },
+        "requestId": "req_01m7w4r3c8f6ee97eqse2p3rah",
+        "details": {
+          "observationEndsAt": "2026-11-27T17:31:36+08:00"
+        }
+      }
+    }
+  }
+}

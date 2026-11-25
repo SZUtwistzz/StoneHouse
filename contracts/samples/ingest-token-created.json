@@ -1,0 +1,26 @@
+{
+  "note": "创建上报令牌（token 只返回一次）",
+  "request": {
+    "method": "POST",
+    "url": "/v1/ingest-tokens",
+    "body": {
+      "name": "Homelab Agent",
+      "scopes": [
+        "homelab"
+      ]
+    },
+    "headers": {
+      "idempotency-key": "fixture-agent-installation"
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "id": "itk_01m86w23gxap5nqak7s79mxath",
+      "token": "shi_<shown once>",
+      "scopes": [
+        "homelab"
+      ]
+    }
+  }
+}

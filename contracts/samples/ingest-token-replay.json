@@ -1,0 +1,25 @@
+{
+  "note": "同键重试取得原令牌 ID，可到令牌列表撤销",
+  "request": {
+    "method": "POST",
+    "url": "/v1/ingest-tokens",
+    "body": {
+      "name": "Homelab Agent",
+      "scopes": [
+        "homelab"
+      ]
+    },
+    "headers": {
+      "idempotency-key": "fixture-agent-installation"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "itk_01m86w23gxap5nqak7s79mxath",
+      "scopes": [
+        "homelab"
+      ]
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "note": "收件箱分拣：dueAt 取自畅课当前数据（示例由模拟模型生成）",
+  "request": {
+    "method": "POST",
+    "url": "/v1/ai/inbox-triage"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "ai_01m86w23kcamcgcqgehqyxhtet",
+      "status": "ok",
+      "reason": null,
+      "errorCode": null,
+      "model": "scripted",
+      "latencyMs": 0,
+      "result": {
+        "items": [
+          {
+            "inboxItemId": "inb_01m86w23hmyrbgrj488f12wxtt",
+            "summary": "在畅课提交实验三",
+            "action": "to_task",
+            "taskTitle": "提交数据库实验三",
+            "dueAt": "2026-11-19T23:59:00+08:00",
+            "dueLabel": "11 月 19 日 23:59",
+            "source": {
+              "type": "assignment",
+              "label": "数据库实验三 · 数据库系统",
+              "href": "/assignments/asg_01m86w23hh2yzhzpapxxqsrvmv"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

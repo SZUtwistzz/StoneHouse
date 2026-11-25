@@ -1,0 +1,16 @@
+{
+  "note": "本机工作台，尚未导入 Google Web 客户端；示例服务商使用合成数据",
+  "request": {
+    "method": "GET",
+    "url": "/v1/mail/setup"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "enabled": true,
+      "googleConfigured": false,
+      "googleConfigIssue": null,
+      "callbackUrl": "http://127.0.0.1:5174/v1/mail/oauth/google/callback"
+    }
+  }
+}

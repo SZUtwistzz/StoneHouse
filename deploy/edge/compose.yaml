@@ -1,0 +1,55 @@
+# Stone House 广州节点。只主动向外连接，不对公网开放任何端口。
+# - 节点程序经 SSH 隧道（systemd 服务 stonehouse-tunnel）访问新加坡工作台 http://localhost:5175
+# - NapCat 的 WebUI（6099）和 OneBot WebSocket（3001）只监听本机回环地址
+#   打开 WebUI：在 Mac 上 ssh -L 6099:127.0.0.1:6099 stone-house-gz，再访问 http://127.0.0.1:6099/webui
+name: stonehouse-edge
+services:
+  napcat:
+    image: mlikiowa/napcat-docker@sha256:6c1b1a2736588060f484ea273a190309bdeca32c15d6a9c61325d3499ee091fa
+    pull_policy: never
+    restart: unless-stopped
+    init: true
+    user: "1000:1000"
+    privileged: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/bin/python3", "-I", "-u", "/app/napcat/config/.stonehouse-napcat-start.py"]
+    environment:
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:6099:6099"
+      - "127.0.0.1:3001:3001"
+    volumes:
+      - ./napcat/config:/app/napcat/config
+      - ./napcat/qq:/app/.config/QQ
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=192m,mode=1777
+      - /app/napcat:rw,nosuid,nodev,size=256m,uid=1000,gid=1000,mode=0700
+    ulimits:
+      core: 0
+    mem_limit: 1200m
+    logging:
+      driver: json-file
+      options: { max-size: 2m, max-file: "2" }
+
+  edge:
+    image: node:22-alpine
+    restart: unless-stopped
+    # 与宿主机共用网络，才能用 localhost 访问 SSH 隧道入口和 NapCat
+    network_mode: host
+    command: ["node", "/app/agent.mjs"]
+    env_file: .env
+    environment:
+      NAPCAT_WS_URL: ws://127.0.0.1:3001
+    volumes:
+      - ./agent.mjs:/app/agent.mjs:ro
+    user: node
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    depends_on: [napcat]
+    logging:
+      driver: json-file
+      options: { max-size: 5m, max-file: "3" }

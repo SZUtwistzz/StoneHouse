@@ -1,0 +1,16 @@
+{
+  "note": "未开通独立盘和飞书应用时的连接管理状态。",
+  "request": {
+    "method": "GET",
+    "url": "/v1/chat/setup"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "storageReady": false,
+      "appConfigured": false,
+      "callbackUrl": "http://127.0.0.1:5174/v1/chat/oauth/feishu/callback",
+      "accounts": []
+    }
+  }
+}

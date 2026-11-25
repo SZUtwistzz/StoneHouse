@@ -1,0 +1,202 @@
+{
+  "note": "默认 13:40：14:00 计算机网络在前，23:59 实验三在后（截止已调整）",
+  "request": {
+    "method": "GET",
+    "url": "/v1/today"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "now": "2026-11-19T13:40:00+08:00",
+      "nowLabel": "13:40",
+      "date": "2026-11-19",
+      "dateLabel": "11 月 19 日 · 星期四",
+      "teachingWeek": 12,
+      "teachingWeekLabel": "第 12 周",
+      "next": {
+        "kind": "course",
+        "id": "crs_cn",
+        "key": "mtg_01m86w236q0khmzv7wwankrqjz",
+        "at": "2026-11-19T14:00:00+08:00",
+        "endAt": "2026-11-19T15:35:00+08:00",
+        "timeLabel": "14:00",
+        "title": "计算机网络",
+        "subtitle": "N203 · 14:00–15:35",
+        "periodLabel": "14:00–15:35",
+        "mobileSubtitle": "N203 · 14:00–15:35",
+        "urgencyBadge": "20 分钟后上课",
+        "state": "upcoming",
+        "deadlineAdjusted": false,
+        "platformStatusLabel": null,
+        "personalHandled": null,
+        "href": "/courses/crs_cn",
+        "sourceLabel": "演示数据"
+      },
+      "timeline": [
+        {
+          "kind": "course",
+          "id": "crs_cn",
+          "key": "mtg_01m86w236q0khmzv7wwankrqjz",
+          "at": "2026-11-19T14:00:00+08:00",
+          "endAt": "2026-11-19T15:35:00+08:00",
+          "timeLabel": "14:00",
+          "title": "计算机网络",
+          "subtitle": "N203 · 14:00–15:35",
+          "periodLabel": "14:00–15:35",
+          "mobileSubtitle": "N203 · 14:00–15:35",
+          "urgencyBadge": "20 分钟后上课",
+          "state": "upcoming",
+          "deadlineAdjusted": false,
+          "platformStatusLabel": null,
+          "personalHandled": null,
+          "href": "/courses/crs_cn",
+          "sourceLabel": "演示数据"
+        },
+        {
+          "kind": "assignment",
+          "id": "asg_01m86w236rt2ph5gdp8g5ykjdx",
+          "key": "asg_01m86w236rt2ph5gdp8g5ykjdx",
+          "at": "2026-11-19T23:59:00+08:00",
+          "endAt": null,
+          "timeLabel": "23:59",
+          "title": "数据库实验三",
+          "subtitle": "数据库系统 · 深圳大学畅课",
+          "periodLabel": "今晚截止",
+          "mobileSubtitle": "畅课作业 · 今晚截止",
+          "urgencyBadge": null,
+          "state": "upcoming",
+          "deadlineAdjusted": true,
+          "platformStatusLabel": "待提交",
+          "personalHandled": false,
+          "href": "/assignments/asg_01m86w236rt2ph5gdp8g5ykjdx",
+          "sourceLabel": "深圳大学畅课"
+        }
+      ],
+      "overdue": [],
+      "emptyHint": null,
+      "replies": [
+        {
+          "id": "conv_design",
+          "title": "设计评审",
+          "thread": false,
+          "platformChatUrl": null,
+          "chatTitle": null,
+          "channel": "feishu",
+          "channelLabel": "飞书",
+          "chatType": "group",
+          "chatTypeLabel": "群聊",
+          "avatarChar": "设",
+          "avatarColor": "#A799C7",
+          "preview": "Lina：@你 新版首页稿看一下",
+          "lastMessageAt": "2026-11-19T13:58:00+08:00",
+          "timeLabel": "13:58",
+          "unreadCount": 1,
+          "mentionsMe": true,
+          "needsAttention": true,
+          "hasUnconfirmedSend": false,
+          "canSendAsSelf": true,
+          "linkedEventId": null,
+          "href": "/messages/conv_design",
+          "waitingMessageId": "msg_01m86w236tc7edh3cj2xz10rmh",
+          "waitingText": "@你 新版首页稿看一下"
+        },
+        {
+          "id": "conv_mom",
+          "title": "妈妈",
+          "thread": false,
+          "platformChatUrl": null,
+          "chatTitle": null,
+          "channel": "wechat",
+          "channelLabel": "微信",
+          "chatType": "direct",
+          "chatTypeLabel": "私聊",
+          "avatarChar": "妈",
+          "avatarColor": "#C39191",
+          "preview": "[语音] 0:12（转文字：降温了记得加件外套，周末回不回来吃饭？）",
+          "lastMessageAt": "2026-11-19T12:05:00+08:00",
+          "timeLabel": "12:05",
+          "unreadCount": 0,
+          "mentionsMe": false,
+          "needsAttention": true,
+          "hasUnconfirmedSend": false,
+          "canSendAsSelf": true,
+          "linkedEventId": null,
+          "href": "/messages/conv_mom",
+          "waitingMessageId": "msg_01m86w236tc7edh3cj2xz10rmj",
+          "waitingText": "[语音] 0:12（转文字：降温了记得加件外套，周末回不回来吃饭？）"
+        }
+      ],
+      "tasks": {
+        "open": [
+          {
+            "id": "tsk_01m86w236vqm09natnp4gvffzr",
+            "title": "看新版首页稿",
+            "notes": "核对桌面与 iPhone 首屏层级和回复入口。",
+            "due": {
+              "at": "2026-11-19T17:00:00+08:00",
+              "label": "今天 17:00",
+              "fullLabel": "11 月 19 日 17:00",
+              "bucket": "today"
+            },
+            "reminderOffsetMinutes": 30,
+            "reminderLabel": "提前 30 分钟",
+            "completed": false,
+            "completedAt": null,
+            "source": {
+              "type": "message",
+              "connectionId": "conn_feishu",
+              "connectionName": "飞书",
+              "conversationId": "conv_design",
+              "messageId": "msg_01m86w236tc7edh3cj2xz10rmh",
+              "mailId": null,
+              "assignmentId": null,
+              "label": "设计评审 · @你 新版首页稿看一下",
+              "href": "/messages/conv_design?highlightMessage=msg_01m86w236tc7edh3cj2xz10rmh"
+            },
+            "version": 1,
+            "href": "/tasks/tsk_01m86w236vqm09natnp4gvffzr/edit"
+          },
+          {
+            "id": "tsk_01m86w236w4pzeeav5r0nethtj",
+            "title": "整理课堂笔记",
+            "notes": "补充计算机网络第 12 周 TCP 拥塞控制推导。",
+            "due": {
+              "at": "2026-11-19T21:00:00+08:00",
+              "label": "今天 21:00",
+              "fullLabel": "11 月 19 日 21:00",
+              "bucket": "today"
+            },
+            "reminderOffsetMinutes": 30,
+            "reminderLabel": "提前 30 分钟",
+            "completed": false,
+            "completedAt": null,
+            "source": null,
+            "version": 1,
+            "href": "/tasks/tsk_01m86w236w4pzeeav5r0nethtj/edit"
+          }
+        ],
+        "completed": [
+          {
+            "id": "tsk_01m86w236w4pzeeav5r0nethtk",
+            "title": "复查实验数据",
+            "notes": "核对索引查询耗时与实验截图。",
+            "due": {
+              "at": "2026-11-19T18:00:00+08:00",
+              "label": "今天 18:00",
+              "fullLabel": "11 月 19 日 18:00",
+              "bucket": "today"
+            },
+            "reminderOffsetMinutes": null,
+            "reminderLabel": "不提醒",
+            "completed": true,
+            "completedAt": "2026-11-19T13:10:00+08:00",
+            "source": null,
+            "version": 1,
+            "href": "/tasks/tsk_01m86w236w4pzeeav5r0nethtk/edit"
+          }
+        ]
+      },
+      "renewals": []
+    }
+  }
+}

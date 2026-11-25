@@ -1,0 +1,103 @@
+{
+  "note": "搜索「数据库」按类型分组，作业的截止是实时值",
+  "request": {
+    "method": "GET",
+    "url": "/v1/search?q=%E6%95%B0%E6%8D%AE%E5%BA%93"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "query": "数据库",
+      "types": [],
+      "total": 7,
+      "groups": [
+        {
+          "type": "assignment",
+          "label": "作业",
+          "items": [
+            {
+              "type": "assignment",
+              "id": "asg_01m86w236rt2ph5gdp8g5ykjdx",
+              "title": "数据库实验三",
+              "subtitle": "数据库系统 · 待提交",
+              "meta": "11 月 19 日 23:59 · 截止已调整",
+              "href": "/assignments/asg_01m86w236rt2ph5gdp8g5ykjdx"
+            }
+          ]
+        },
+        {
+          "type": "course",
+          "label": "课程",
+          "items": [
+            {
+              "type": "course",
+              "id": "crs_db",
+              "title": "数据库系统",
+              "subtitle": "李老师",
+              "meta": "周一 15:00–16:50 · N203",
+              "href": "/courses/crs_db"
+            }
+          ]
+        },
+        {
+          "type": "email",
+          "label": "邮件",
+          "items": [
+            {
+              "type": "email",
+              "id": "mail_01m86w236vqm09natnp4gvffzn",
+              "title": "课程资料已更新",
+              "subtitle": "数据库系统课程组 · Gmail",
+              "meta": null,
+              "href": "/email/mail_01m86w236vqm09natnp4gvffzn"
+            },
+            {
+              "type": "email",
+              "id": "mail_01m86w236vqm09natnp4gvffzp",
+              "title": "本周阅读清单",
+              "subtitle": "技术周刊 · QQ 邮箱",
+              "meta": null,
+              "href": "/email/mail_01m86w236vqm09natnp4gvffzp"
+            },
+            {
+              "type": "email",
+              "id": "mail_01m86w236vqm09natnp4gvffzm",
+              "title": "实验提交说明",
+              "subtitle": "课程助教 · Gmail",
+              "meta": null,
+              "href": "/email/mail_01m86w236vqm09natnp4gvffzm"
+            }
+          ]
+        },
+        {
+          "type": "collection",
+          "label": "收藏",
+          "items": [
+            {
+              "type": "collection",
+              "id": "col_db_index",
+              "title": "数据库索引笔记",
+              "subtitle": "微信公众号 · 链接",
+              "meta": "技术",
+              "href": "/collection/link/col_db_index"
+            }
+          ]
+        },
+        {
+          "type": "journal",
+          "label": "日记",
+          "items": [
+            {
+              "type": "journal",
+              "id": "jrn_1119",
+              "title": "给实验留下一点记录",
+              "subtitle": "11 月 19 日 · 草稿",
+              "meta": null,
+              "href": "/journal/jrn_1119/edit"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

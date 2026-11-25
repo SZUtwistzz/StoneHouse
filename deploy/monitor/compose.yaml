@@ -1,0 +1,32 @@
+name: stonehouse-monitor
+services:
+  monitor:
+    image: ${MONITOR_IMAGE:?Existing Guangzhou Node image is required}
+    pull_policy: never
+    user: '65532:65532'
+    init: true
+    entrypoint: ['node']
+    command: ['/app/main.mjs','run']
+    working_dir: /app
+    network_mode: host
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    mem_limit: 128m
+    pids_limit: 64
+    ulimits:
+      core: 0
+    logging:
+      driver: json-file
+      options: { max-size: 1m, max-file: '2' }
+    volumes:
+      - type: bind
+        source: ${MONITOR_CODE:?Monitor release path is required}
+        target: /app
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: /var/lib/stonehouse-monitor
+        target: /data
+        bind: { create_host_path: false }

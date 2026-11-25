@@ -1,0 +1,254 @@
+/* Static inline styles moved out of CollectionPortfolioPages.tsx (demo / legacy markup).
+   One class per distinct style object; values are unchanged. Prefer tokens and shared classes when editing. */
+
+/* <div> · CollectionPortfolioPages.tsx:99 */
+.demo-coll-1 { margin-bottom: 10px; }
+
+/* <div> · CollectionPortfolioPages.tsx:125 */
+.demo-coll-2 { display: flex; align-items: center; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+
+/* <span> · CollectionPortfolioPages.tsx:126 */
+.demo-coll-3 { font-size: 12.5px; color: var(--text-muted); }
+
+/* <span> · CollectionPortfolioPages.tsx:145 */
+.demo-coll-4 { font-size: 12.5px; color: var(--accent-text); margin-left: auto; }
+
+/* <div> · CollectionPortfolioPages.tsx:152 */
+.demo-coll-5 { text-align: center; padding: 36px; }
+
+/* <p> · CollectionPortfolioPages.tsx:153 */
+.demo-coll-6 { margin: 0 0 12px; color: var(--text-secondary); }
+
+/* <div> · CollectionPortfolioPages.tsx:170 */
+.demo-coll-7 { display: flex; flex-direction: column; gap: 8px; }
+
+/* <div> · CollectionPortfolioPages.tsx:201 */
+.demo-coll-8 { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+
+/* <span> · CollectionPortfolioPages.tsx:203 */
+.demo-coll-9 { width: 36px; height: 36px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+
+/* <div> · CollectionPortfolioPages.tsx:223 */
+.demo-coll-10 { min-width: 0; }
+
+/* <div> · CollectionPortfolioPages.tsx:224 */
+.demo-coll-11 { font-weight: 650; font-size: 15.5px; }
+
+/* <div> · CollectionPortfolioPages.tsx:225 */
+.demo-coll-12 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 5px; }
+
+/* <span> · CollectionPortfolioPages.tsx:227 */
+.demo-coll-13 { font-size: 11.5px; }
+
+/* <span> · CollectionPortfolioPages.tsx:231 */
+.demo-coll-14 { font-size: 12px; color: var(--text-muted); }
+
+/* <span> · CollectionPortfolioPages.tsx:241 */
+.demo-coll-15 { font-size: 12px; color: var(--text-muted); flex-shrink: 0; }
+
+/* <div> · CollectionPortfolioPages.tsx:251 */
+.demo-coll-16 { display: flex; flex-direction: column; gap: 14px; }
+
+/* <div> · CollectionPortfolioPages.tsx:252 */
+.demo-coll-17 { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+
+/* <h2> · CollectionPortfolioPages.tsx:254 */
+.demo-coll-18 { margin: 0 0 6px; font-size: 22px; }
+
+/* <div> · CollectionPortfolioPages.tsx:255 */
+.demo-coll-19 { font-size: 13.5px; color: var(--text-secondary); }
+
+/* <div> · CollectionPortfolioPages.tsx:277 */
+.demo-coll-20 { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* <p> · CollectionPortfolioPages.tsx:285 */
+.demo-coll-21 { margin: 0; line-height: 1.7; font-size: 14.5px; }
+
+/* <div> · CollectionPortfolioPages.tsx:289 */
+.demo-coll-22 { font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
+
+/* <div> · CollectionPortfolioPages.tsx:290 */
+.demo-coll-23 { font-size: 14px; }
+
+/* <div> · CollectionPortfolioPages.tsx:294 */
+.demo-coll-24 { display: flex; gap: 8px; }
+
+/* <div> · CollectionPortfolioPages.tsx:376 */
+.demo-coll-25 { max-width: 680px; }
+
+/* <button> · CollectionPortfolioPages.tsx:382 */
+.demo-coll-26 { width: fit-content; padding-left: 0; }
+
+/* <h1> · CollectionPortfolioPages.tsx:388 */
+.demo-coll-27 { margin-top: 4px; }
+
+/* <div> · CollectionPortfolioPages.tsx:422 */
+.demo-coll-28 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+/* <div> · CollectionPortfolioPages.tsx:453 */
+.demo-coll-29 { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* <div> · CollectionPortfolioPages.tsx:484 */
+.demo-coll-30 { display: flex; justify-content: flex-end; gap: 10px; }
+
+/* <form> · CollectionPortfolioPages.tsx:533 */
+.demo-coll-31 { display: flex; gap: 10px; margin-bottom: 18px; }
+
+/* <div> · CollectionPortfolioPages.tsx:547 */
+.demo-coll-32 { padding: 0; }
+
+/* <div> · CollectionPortfolioPages.tsx:564 */
+.demo-coll-33 { display: flex; gap: 8px; flex: 1; }
+
+/* <input> · CollectionPortfolioPages.tsx:569 */
+.demo-coll-34 { height: 34px; }
+
+/* <div> · CollectionPortfolioPages.tsx:587 */
+.demo-coll-35 { display: flex; align-items: center; gap: 10px; }
+
+/* <strong> · CollectionPortfolioPages.tsx:589 */
+.demo-coll-36 { font-size: 15px; }
+
+/* <div> · CollectionPortfolioPages.tsx:676 */
+.demo-coll-37 { max-width: 760px; margin: 0 auto; }
+
+/* <div> · CollectionPortfolioPages.tsx:678 */
+.demo-coll-38 { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
+
+/* <button> · CollectionPortfolioPages.tsx:690 */
+.demo-coll-39 { padding-left: 0; }
+
+/* <div> · CollectionPortfolioPages.tsx:697 */
+.demo-coll-40 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* <span> · CollectionPortfolioPages.tsx:698 */
+.demo-coll-41 { font-size: 12.5px; color: var(--text-secondary); }
+
+/* <div> · CollectionPortfolioPages.tsx:720 */
+.demo-coll-42 { margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+
+/* <div> · CollectionPortfolioPages.tsx:739 */
+.demo-coll-43 { margin-bottom: 18px; display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; }
+
+/* <span> · CollectionPortfolioPages.tsx:747 */
+.demo-coll-44 { font-size: 13.5px; font-weight: 550; }
+
+/* <h1> · CollectionPortfolioPages.tsx:775 */
+.demo-coll-45 { font-size: 30px; margin: 0 0 10px; line-height: 1.25; }
+
+/* <div> · CollectionPortfolioPages.tsx:776 */
+.demo-coll-46 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 24px; }
+
+/* <p> · CollectionPortfolioPages.tsx:806 */
+.demo-coll-47 { margin: 0 0 12px; }
+
+/* <div> · CollectionPortfolioPages.tsx:824 */
+.demo-coll-48 { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; border-bottom: 1px solid var(--border); font-size: 12.5px; color: var(--text-secondary); }
+
+/* <pre> · CollectionPortfolioPages.tsx:851 */
+.demo-coll-49 { margin: 0; padding: 14px 16px; overflow-x: auto; font-family: var(--font-mono); font-size: 13.5px; line-height: 1.6; user-select: all; }
+
+/* <div> · CollectionPortfolioPages.tsx:895 */
+.demo-coll-50 { max-width: 820px; }
+
+/* <div> · CollectionPortfolioPages.tsx:907 */
+.demo-coll-51 { margin-top: 6px; }
+
+/* <h1> · CollectionPortfolioPages.tsx:912 */
+.demo-coll-52 { font-size: 25px; }
+
+/* <div> · CollectionPortfolioPages.tsx:932 */
+.demo-coll-53 { display: flex; gap: 8px; margin-bottom: 18px; }
+
+/* <div> · CollectionPortfolioPages.tsx:942 */
+.demo-coll-54 { display: grid; grid-template-columns: minmax(0, 1.3fr) auto; gap: 20px; align-items: center; margin-bottom: 22px; }
+
+/* <div> · CollectionPortfolioPages.tsx:952 */
+.demo-coll-55 { padding: 24px; position: relative; display: flex; flex-direction: column; gap: 16px; }
+
+/* <div> · CollectionPortfolioPages.tsx:960 */
+.demo-coll-56 { font-weight: 600; font-size: 15px; }
+
+/* <div> · CollectionPortfolioPages.tsx:961 */
+.demo-coll-57 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* <span> · CollectionPortfolioPages.tsx:962 */
+.demo-coll-58 { background: #E5E1EE; color: #4A4360; padding: 5px 12px; }
+
+/* <span> · CollectionPortfolioPages.tsx:965 */
+.demo-coll-59 { color: var(--text-muted); }
+
+/* <span> · CollectionPortfolioPages.tsx:967 */
+.demo-coll-60 { padding: 5px 10px; }
+
+/* <div> · CollectionPortfolioPages.tsx:972 */
+.demo-coll-61 { display: flex; justify-content: space-between; align-items: center; }
+
+/* <span> · CollectionPortfolioPages.tsx:976 */
+.demo-coll-62 { background: rgba(31,30,27,0.72); color: #FAF9F5; font-size: 12px; padding: 2px 8px; border-radius: 6px; }
+
+/* <a> · CollectionPortfolioPages.tsx:994 */
+.demo-coll-63 { height: 42px; padding: 0 20px; }
+
+/* <div> · CollectionPortfolioPages.tsx:1002 */
+.demo-coll-64 { font-weight: 650; font-size: 16px; margin-bottom: 10px; }
+
+/* <textarea> · CollectionPortfolioPages.tsx:1008 */
+.demo-coll-65 { min-height: 74px; }
+
+/* <div> · CollectionPortfolioPages.tsx:1010 */
+.demo-coll-66 { display: flex; justify-content: flex-end; margin-top: 10px; }
+
+/* <div> · CollectionPortfolioPages.tsx:1040 */
+.demo-coll-67 { max-width: 760px; }
+
+/* <div> · CollectionPortfolioPages.tsx:1068 */
+.demo-coll-68 { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+
+/* <div> · CollectionPortfolioPages.tsx:1073 */
+.demo-coll-69 { font-size: 13.5px; color: var(--text-secondary); margin-top: 2px; }
+
+/* <div> · CollectionPortfolioPages.tsx:1079 */
+.demo-coll-70 { margin-bottom: 18px; }
+
+/* <div> · CollectionPortfolioPages.tsx:1080 */
+.demo-coll-71 { font-weight: 650; font-size: 15px; margin-bottom: 10px; }
+
+/* <div> · CollectionPortfolioPages.tsx:1097 */
+.demo-coll-72 { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* <h1> · CollectionPortfolioPages.tsx:1129 */
+.demo-coll-73 { margin-bottom: 20px; }
+
+/* <button> · CollectionPortfolioPages.tsx:1135 */
+.demo-coll-74 { height: 42px; padding: 0 20px; font-size: 15px; }
+
+/* <div> · CollectionPortfolioPages.tsx:1146 */
+.demo-coll-75 { max-width: 860px; }
+
+/* <div> · CollectionPortfolioPages.tsx:1168 */
+.demo-coll-76 { display: flex; flex-direction: column; gap: 12px; }
+
+/* <div> · CollectionPortfolioPages.tsx:1170 */
+.demo-coll-77 { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+
+/* <div> · CollectionPortfolioPages.tsx:1171 */
+.demo-coll-78 { min-width: 0; flex: 1; }
+
+/* <div> · CollectionPortfolioPages.tsx:1172 */
+.demo-coll-79 { font-weight: 700; font-size: 17px; }
+
+/* <a> · CollectionPortfolioPages.tsx:1178 */
+.demo-coll-80 { display: inline-flex; align-items: center; gap: 5px; font-size: 13.5px; color: var(--accent-text); margin-top: 4px; word-break: break-all; }
+
+/* <p> · CollectionPortfolioPages.tsx:1193 */
+.demo-coll-81 { margin: 8px 0 0; font-size: 14px; color: var(--text-secondary); }
+
+/* <div> · CollectionPortfolioPages.tsx:1199 */
+.demo-coll-82 { display: flex; align-items: center; gap: 6px; }
+
+/* <div> · CollectionPortfolioPages.tsx:1253 */
+.demo-coll-83 { max-width: 720px; }
+
+/* <div> · CollectionPortfolioPages.tsx:1292 */
+.demo-coll-84 { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }

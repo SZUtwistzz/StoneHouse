@@ -1,0 +1,40 @@
+{
+  "note": "广州节点离线：未发出，failure.code=BRIDGE_OFFLINE，可重试",
+  "request": {
+    "method": "GET",
+    "url": "/v1/messages/msg_01m7w4r3hwkjbpf6g6s45vfhdm"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "msg_01m7w4r3hwkjbpf6g6s45vfhdm",
+      "conversationId": "conv_01m7w4r3ehatpvbjxx3zag7sx5",
+      "direction": "out",
+      "mine": true,
+      "authorName": "我",
+      "text": "晚点说",
+      "sentAt": "2026-11-19T13:40:00+08:00",
+      "timeLabel": "13:40",
+      "status": "failed",
+      "statusLabel": "发送失败",
+      "clientMessageId": "sample-client-0002",
+      "draftVersion": 1,
+      "failure": {
+        "code": "BRIDGE_OFFLINE",
+        "message": "广州节点离线或未响应，消息未发出，原文已保留",
+        "retryable": true,
+        "nextAction": {
+          "kind": "retry"
+        }
+      },
+      "canRetry": true,
+      "canReconcile": false,
+      "confirmedAt": null,
+      "sourceKey": null,
+      "linkedEventId": null,
+      "canReplyInThread": false,
+      "authorType": null,
+      "href": "/messages/conv_01m7w4r3ehatpvbjxx3zag7sx5?highlightMessage=msg_01m7w4r3hwkjbpf6g6s45vfhdm"
+    }
+  }
+}

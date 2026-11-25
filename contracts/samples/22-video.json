@@ -1,0 +1,45 @@
+{
+  "note": "视频详情：原链接、时长、本人描述",
+  "request": {
+    "method": "GET",
+    "url": "/v1/collections/col_tokenizer_video"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "col_tokenizer_video",
+      "title": "分词器可视化讲解",
+      "url": "https://www.bilibili.com/video/BV1demo411Tk01",
+      "canonicalUrl": "https://www.bilibili.com/video/BV1demo411Tk01",
+      "platform": "bilibili",
+      "sourceName": "哔哩哔哩",
+      "format": "video",
+      "formatLabel": "视频",
+      "categories": [
+        "技术",
+        "AI"
+      ],
+      "savedAt": "2026-11-16T20:00:00+08:00",
+      "savedLabel": "11 月 16 日",
+      "author": null,
+      "summary": "通过动画直观展示文本如何切分为 Token，以及 BPE 合并顺序对中文与代码长度的影响。",
+      "personalNote": "",
+      "description": "从 08:20 开始讲分词合并。",
+      "descriptionHint": null,
+      "durationLabel": "18:37",
+      "readMinutes": null,
+      "extraction": {
+        "status": "not_applicable",
+        "label": "视频 · 在原平台观看",
+        "reason": null,
+        "canRetry": false
+      },
+      "readingProgress": null,
+      "version": 1,
+      "href": "/collection/video/col_tokenizer_video",
+      "blocks": [],
+      "readingPosition": null,
+      "extractedAt": "2026-11-16T20:00:00+08:00"
+    }
+  }
+}

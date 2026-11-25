@@ -1,0 +1,15 @@
+{
+  "note": "签发令牌：明文只在 201 中出现一次。请求体传 {}",
+  "request": {
+    "method": "POST",
+    "url": "/v1/bridge/edges/edge_01m7w4r3ach4yvtpa00szs6nwc/token",
+    "body": {}
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "edgeId": "edge_01m7w4r3ach4yvtpa00szs6nwc",
+      "token": "she_示例令牌只显示一次"
+    }
+  }
+}

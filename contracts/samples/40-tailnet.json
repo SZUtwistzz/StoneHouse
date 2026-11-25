@@ -1,0 +1,73 @@
+{
+  "note": "Tailscale 与 DERP",
+  "request": {
+    "method": "GET",
+    "url": "/v1/homelab/tailnet"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "nodes": [
+        {
+          "key": "ts-mac",
+          "name": "MacBook Air",
+          "device": {
+            "id": "dev_mac",
+            "name": "MacBook Air"
+          },
+          "connection": "direct",
+          "connectionLabel": "直连",
+          "pathLabel": "直连点对点",
+          "lastHandshakeLabel": "18 秒前",
+          "latencyLabel": "9 ms"
+        },
+        {
+          "key": "ts-win",
+          "name": "Windows 主机",
+          "device": {
+            "id": "dev_win",
+            "name": "Windows 主机"
+          },
+          "connection": "direct",
+          "connectionLabel": "直连",
+          "pathLabel": "直连点对点",
+          "lastHandshakeLabel": "24 秒前",
+          "latencyLabel": "11 ms"
+        },
+        {
+          "key": "ts-iphone",
+          "name": "iPhone",
+          "device": {
+            "id": "dev_iphone",
+            "name": "iPhone"
+          },
+          "connection": "relay",
+          "connectionLabel": "中继",
+          "pathLabel": "DERP 华南节点",
+          "lastHandshakeLabel": "1 分钟前",
+          "latencyLabel": "42 ms"
+        },
+        {
+          "key": "ts-nas",
+          "name": "存储服务器",
+          "device": {
+            "id": "dev_nas",
+            "name": "存储服务器"
+          },
+          "connection": "direct",
+          "connectionLabel": "直连",
+          "pathLabel": "局域网直连",
+          "lastHandshakeLabel": "12 秒前",
+          "latencyLabel": "4 ms"
+        }
+      ],
+      "counts": {
+        "direct": 3,
+        "relay": 1,
+        "offline": 0
+      },
+      "updatedLabel": "0 秒前",
+      "demo": true
+    }
+  }
+}

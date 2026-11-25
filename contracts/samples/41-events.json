@@ -1,0 +1,114 @@
+{
+  "note": "事件与告警：待处理 2",
+  "request": {
+    "method": "GET",
+    "url": "/v1/homelab/events"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "evt_sync_lag",
+          "title": "同步延迟",
+          "service": "sync-worker",
+          "metric": "同步延迟",
+          "status": "pending",
+          "statusLabel": "待处理",
+          "startedAt": "2026-11-19T13:20:00+08:00",
+          "recoveredAt": null,
+          "timeLabel": "13:35",
+          "durationLabel": null,
+          "summary": "文件同步延迟超过 10 分钟",
+          "peakLabel": "14 分钟",
+          "currentLabel": "11 分钟",
+          "device": {
+            "id": "dev_nas",
+            "name": "存储服务器"
+          },
+          "app": null,
+          "source": "demo",
+          "href": "/events/evt_sync_lag"
+        },
+        {
+          "id": "evt_storage_low",
+          "title": "存储空间不足",
+          "service": "storage",
+          "metric": "剩余容量",
+          "status": "pending",
+          "statusLabel": "待处理",
+          "startedAt": "2026-11-19T10:03:00+08:00",
+          "recoveredAt": null,
+          "timeLabel": "12:28",
+          "durationLabel": null,
+          "summary": "存储服务器剩余 4.8 GB（4%），低于阈值 10%",
+          "peakLabel": "已用 96%",
+          "currentLabel": "剩余 4.8 GB / 120 GB",
+          "device": {
+            "id": "dev_nas",
+            "name": "存储服务器"
+          },
+          "app": {
+            "id": "app_files",
+            "name": "文件服务"
+          },
+          "source": "demo",
+          "href": "/events/evt_storage_low"
+        },
+        {
+          "id": "evt_api_gateway",
+          "title": "api-gateway 延迟",
+          "service": "api-gateway",
+          "metric": "p99 延迟",
+          "status": "recovered",
+          "statusLabel": "已恢复",
+          "startedAt": "2026-11-19T14:08:00+08:00",
+          "recoveredAt": "2026-11-19T14:20:00+08:00",
+          "timeLabel": "14:20",
+          "durationLabel": "持续 12 分钟",
+          "summary": "延迟由峰值 1.82 s 恢复至 146 ms，服务正常",
+          "peakLabel": "1.82 s",
+          "currentLabel": "146 ms",
+          "device": {
+            "id": "dev_win",
+            "name": "Windows 主机"
+          },
+          "app": {
+            "id": "app_gateway",
+            "name": "api-gateway"
+          },
+          "source": "demo",
+          "href": "/events/evt_api_gateway"
+        },
+        {
+          "id": "evt_db_pool",
+          "title": "数据库主库连接已恢复",
+          "service": "mysql",
+          "metric": "主库连接占用率",
+          "status": "recovered",
+          "statusLabel": "已恢复",
+          "startedAt": "2026-11-19T13:40:00+08:00",
+          "recoveredAt": "2026-11-19T13:52:00+08:00",
+          "timeLabel": "13:52",
+          "durationLabel": "持续 12 分钟",
+          "summary": "连接数峰值回落至正常区间",
+          "peakLabel": "94%",
+          "currentLabel": "32%",
+          "device": {
+            "id": "dev_win",
+            "name": "Windows 主机"
+          },
+          "app": null,
+          "source": "demo",
+          "href": "/events/evt_db_pool"
+        }
+      ],
+      "counts": {
+        "pending": 2,
+        "recovered": 2,
+        "total": 4
+      },
+      "rangeHours": 24
+    }
+  }
+}

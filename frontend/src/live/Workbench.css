@@ -1,0 +1,49 @@
+.wb-page { width: 100%; max-width: var(--w-wide); margin: 0 auto; }
+.wb-page > .page-header { margin-bottom: 28px; }
+.wb-page .page-header-left { gap: 16px; }
+.wb-stack, .wb-detail { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+.wb-detail { gap: 14px; overflow-wrap: anywhere; }
+.wb-detail h2 { font-family: var(--font-serif); font-size: 24px; font-weight: 500; line-height: 1.3; margin: 0; }
+.wb-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.wb-meta { color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
+.wb-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 12px;
+  text-align: left; color: var(--text-primary); overflow-wrap: anywhere;
+  border: none; border-bottom: 1px solid var(--border-hairline); border-radius: var(--radius-md);
+  background: transparent; transition: background var(--dur-fast) var(--ease-out);
+}
+.wb-row:hover { background: var(--bg-hover); }
+.wb-row[aria-pressed="true"], .wb-row.wb-selected { background: var(--bg-selected); border-bottom-color: transparent; }
+.wb-copy { flex: 1; min-width: 0; display: grid; gap: 3px; }
+button.wb-copy { border: none; background: transparent; padding: 0; text-align: left; color: inherit; border-radius: 4px; }
+.wb-detail p { margin: 0; }
+.wb-detail time, .wb-row time { font-variant-numeric: tabular-nums; }
+.wb-icon { color: var(--text-secondary); flex-shrink: 0; }
+.wb-body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; }
+.wb-form { width: 100%; max-width: var(--w-read); margin: 0 auto; }
+.wb-form .field { min-width: 0; }
+.wb-form .input { min-width: 0; max-width: 100%; }
+.wb-error { margin: 10px 0; color: var(--status-danger); }
+@media (max-width: 899px) {
+  .wb-page button, .wb-form button, .wb-form .select, .wb-form .input { min-height: 44px; }
+}
+.wb-mail-header { align-items: center; margin-bottom: 8px; }
+.wb-mail-filters { max-width: 100%; margin-bottom: 16px; overflow-x: auto; flex-wrap: nowrap; }
+.wb-mail-filters > button { flex: none; white-space: nowrap; }
+@media (max-width: 899px) {
+  .wb-mail-filters > button { min-width: 44px; }
+}
+.wb-stack > .wb-row:last-child { border-bottom-color: transparent; }
+.wb-page--read { max-width: var(--w-read); }
+.wb-mail-head { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.wb-mail-title { margin: 0; font-family: var(--font-serif); font-weight: 500; }
+h2.wb-mail-title { font-size: 24px; line-height: 1.3; }
+.wb-issue { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; font-size: 13.5px; color: var(--text-primary); }
+.wb-issue-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--status-warn); }
+.wb-page--read .wb-body { font-size: 15.5px; line-height: 1.8; }
+/* Reading a mail: plain text at reading width, no box */
+.wb-page--read .card-subtle.wb-body { background: none; border: none; padding: 4px 0; border-radius: 0; }
+/* Inset hairline dividers (rounded rows + bottom border would curve at the ends) */
+.wb-row { position: relative; border-bottom: none; }
+.wb-row::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 0; height: 1px; background: var(--border-hairline); }
+.wb-row[aria-pressed="true"]::after, .wb-row.wb-selected::after, .wb-stack > .wb-row:last-child::after { display: none; }

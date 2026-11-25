@@ -1,0 +1,51 @@
+{
+  "name": "stone-house-backend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=.env.local src/server.ts",
+    "start": "node --env-file-if-exists=.env.local dist/server.js",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "contracts": "tsx scripts/export-contracts.ts",
+    "owner:create": "node --env-file-if-exists=.env.local dist/cli/create-owner.js",
+    "ai:eval": "tsx --env-file-if-exists=.env.local scripts/ai-eval.ts",
+    "test:frontend": "node --experimental-vm-modules --import tsx scripts/check-workbench.mjs",
+    "mail:setup": "tsx scripts/personal-mail.ts setup",
+    "mail:google": "tsx scripts/personal-mail.ts google",
+    "mail:start": "npm --prefix ../frontend run build && tsx scripts/personal-mail.ts start",
+    "auth:enroll:web": "tsx scripts/enroll-authenticator-web.ts",
+    "seed:finance-showcase": "tsx scripts/seed-finance-showcase.ts",
+    "seed:collection-showcase": "tsx scripts/seed-collection-showcase.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.5.0",
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/swagger": "^9.9.5",
+    "@mozilla/readability": "0.6.0",
+    "fastify": "^5.12.8",
+    "fastify-type-provider-zod": "^7.0.0",
+    "imapflow": "2.12.1",
+    "libmime": "5.6.5",
+    "linkedom": "0.18.14",
+    "openapi-types": "^12.1.3",
+    "otpauth": "9.6.0",
+    "sharp": "0.35.5",
+    "undici": "8.12.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "@types/qrcode": "1.5.6",
+    "openapi-typescript": "^7.13.0",
+    "qrcode": "1.5.4",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9",
+    "vitest": "^5.1.1"
+  }
+}

@@ -1,0 +1,678 @@
+{
+  "note": "收藏库概览：主题共现、阅读状态、接着读、近 52 周节奏、来源与形式",
+  "request": {
+    "method": "GET",
+    "url": "/v1/collections/overview"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "total": {
+        "items": 5,
+        "topics": 4
+      },
+      "topics": [
+        {
+          "id": "cat_01m86w236xt1h69ps4331ms2s7",
+          "name": "娱乐",
+          "count": 1,
+          "isSystem": false
+        },
+        {
+          "id": "cat_01m86w236xt1h69ps4331ms2s8",
+          "name": "技术",
+          "count": 3,
+          "isSystem": false
+        },
+        {
+          "id": "cat_01m86w236xt1h69ps4331ms2s9",
+          "name": "AI",
+          "count": 2,
+          "isSystem": false
+        },
+        {
+          "id": "cat_01m86w236xt1h69ps4331ms2sa",
+          "name": "理财",
+          "count": 1,
+          "isSystem": false
+        },
+        {
+          "id": "cat_01m86w236xt1h69ps4331ms2sb",
+          "name": "未分类",
+          "count": 0,
+          "isSystem": true
+        }
+      ],
+      "cooccurrence": [
+        {
+          "a": "技术",
+          "b": "AI",
+          "count": 2
+        }
+      ],
+      "reading": {
+        "unread": 2,
+        "reading": 2,
+        "done": 0,
+        "linkOnly": 1,
+        "remainingMinutes": 41,
+        "remainingLabel": "约 41 分钟",
+        "rule": "读到 95% 视为读完；无法读取正文的链接单独计为「仅链接」"
+      },
+      "states": [
+        {
+          "id": "col_db_index",
+          "state": "linkOnly"
+        },
+        {
+          "id": "col_bpe",
+          "state": "reading"
+        },
+        {
+          "id": "col_tokenizer_video",
+          "state": "unread"
+        },
+        {
+          "id": "col_index_fund",
+          "state": "reading"
+        },
+        {
+          "id": "col_weekend_film",
+          "state": "unread"
+        }
+      ],
+      "continue": [
+        {
+          "id": "col_bpe",
+          "title": "从零实现 BPE",
+          "format": "blog",
+          "sourceName": "技术博客",
+          "progress": 0.34,
+          "progressLabel": "34%",
+          "deviceName": "MacBook Air",
+          "updatedAt": "2026-11-18T22:30:00+08:00",
+          "href": "/collection/article/col_bpe"
+        },
+        {
+          "id": "col_index_fund",
+          "title": "指数基金投资入门",
+          "format": "article",
+          "sourceName": "个人网站",
+          "progress": 0.12,
+          "progressLabel": "12%",
+          "deviceName": "MacBook Air",
+          "updatedAt": "2026-11-07T23:00:00+08:00",
+          "href": "/collection/article/col_index_fund"
+        }
+      ],
+      "rhythm": {
+        "weeks": [
+          {
+            "weekStart": "2025-11-24",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2025-12-01",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2025-12-08",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2025-12-15",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2025-12-22",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2025-12-29",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-01-05",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-01-12",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-01-19",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-01-26",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-02-02",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-02-09",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-02-16",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-02-23",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-03-02",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-03-09",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-03-16",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-03-23",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-03-30",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-04-06",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-04-13",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-04-20",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-04-27",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-05-04",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-05-11",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-05-18",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-05-25",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-06-01",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-06-08",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-06-15",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-06-22",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-06-29",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-07-06",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-07-13",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-07-20",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-07-27",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-08-03",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-08-10",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-08-17",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-08-24",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-08-31",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-09-07",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-09-14",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-09-21",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-09-28",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-10-05",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-10-12",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-10-19",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-10-26",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-11-02",
+            "count": 2,
+            "byFormat": {
+              "article": 1,
+              "blog": 0,
+              "video": 1,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-11-09",
+            "count": 0,
+            "byFormat": {
+              "article": 0,
+              "blog": 0,
+              "video": 0,
+              "link": 0
+            }
+          },
+          {
+            "weekStart": "2026-11-16",
+            "count": 3,
+            "byFormat": {
+              "article": 0,
+              "blog": 1,
+              "video": 1,
+              "link": 1
+            }
+          }
+        ],
+        "thisWeek": 3,
+        "busiestWeek": {
+          "weekStart": "2026-11-16",
+          "count": 3
+        }
+      },
+      "sources": [
+        {
+          "platform": "bilibili",
+          "name": "哔哩哔哩",
+          "count": 2
+        },
+        {
+          "platform": "web",
+          "name": "网页",
+          "count": 2
+        },
+        {
+          "platform": "wechat_mp",
+          "name": "微信公众号",
+          "count": 1
+        }
+      ],
+      "formats": [
+        {
+          "format": "video",
+          "label": "视频",
+          "count": 2
+        },
+        {
+          "format": "article",
+          "label": "文章",
+          "count": 1
+        },
+        {
+          "format": "blog",
+          "label": "博客",
+          "count": 1
+        },
+        {
+          "format": "link",
+          "label": "链接",
+          "count": 1
+        }
+      ]
+    }
+  }
+}

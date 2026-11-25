@@ -1,0 +1,35 @@
+{
+  "note": "Agent 心跳（Bearer 上报令牌）",
+  "request": {
+    "method": "POST",
+    "url": "/v1/ingest/homelab/heartbeat",
+    "headers": {
+      "authorization": "Bearer shi_…"
+    },
+    "body": {
+      "device": {
+        "key": "pi",
+        "name": "树莓派",
+        "kind": "server"
+      },
+      "cpuPercent": 30,
+      "memUsedGb": 1.2,
+      "memTotalGb": 4,
+      "apps": [
+        {
+          "key": "pihole",
+          "name": "DNS 过滤",
+          "status": "up",
+          "latencyMs": 8
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "accepted": 2
+    }
+  }
+}

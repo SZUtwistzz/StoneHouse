@@ -1,0 +1,47 @@
+{
+  "note": "会话中单条消息转待办 → 201，source.href 定位该气泡",
+  "request": {
+    "method": "POST",
+    "url": "/v1/tasks/from-source",
+    "body": {
+      "source": {
+        "type": "message",
+        "id": "msg_01m86w236tc7edh3cj2xz10rme"
+      }
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "task": {
+        "id": "tsk_01m86w23ewtcjcdydx2dr15ya1",
+        "title": "下午三点改到 3 号会议室",
+        "notes": "",
+        "due": {
+          "at": null,
+          "label": null,
+          "fullLabel": null,
+          "bucket": "someday"
+        },
+        "reminderOffsetMinutes": 30,
+        "reminderLabel": "提前 30 分钟",
+        "completed": false,
+        "completedAt": null,
+        "source": {
+          "type": "message",
+          "connectionId": "conn_wechat",
+          "connectionName": "微信",
+          "conversationId": "conv_weekly",
+          "messageId": "msg_01m86w236tc7edh3cj2xz10rme",
+          "mailId": null,
+          "assignmentId": null,
+          "label": "产品周会群 · 下午三点改到 3 号会议室",
+          "href": "/messages/conv_weekly?highlightMessage=msg_01m86w236tc7edh3cj2xz10rme"
+        },
+        "version": 1,
+        "href": "/tasks/tsk_01m86w23ewtcjcdydx2dr15ya1/edit"
+      },
+      "created": true
+    }
+  }
+}

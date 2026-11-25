@@ -1,0 +1,123 @@
+{
+  "note": "第 12 周课表（导入前 3 门课）",
+  "request": {
+    "method": "GET",
+    "url": "/v1/campus/timetable"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "term": {
+        "id": "trm_2026_autumn",
+        "name": "2026 秋季"
+      },
+      "week": 12,
+      "weekLabel": "第 12 周",
+      "range": {
+        "from": "2026-11-16",
+        "to": "2026-11-22",
+        "label": "11 月 16 日—22 日"
+      },
+      "today": "2026-11-19",
+      "days": [
+        {
+          "date": "2026-11-16",
+          "weekday": 1,
+          "weekdayLabel": "周一",
+          "dateLabel": "11 月 16 日 · 星期一",
+          "isToday": false,
+          "entries": [
+            {
+              "courseId": "crs_db",
+              "meetingId": "mtg_01m86w236rt2ph5gdp8g5ykjdt",
+              "name": "数据库系统",
+              "shortName": "数据库",
+              "startTime": "15:00",
+              "endTime": "16:50",
+              "room": "N203",
+              "sectionLabel": "第 7–8 节",
+              "href": "/courses/crs_db"
+            }
+          ]
+        },
+        {
+          "date": "2026-11-17",
+          "weekday": 2,
+          "weekdayLabel": "周二",
+          "dateLabel": "11 月 17 日 · 星期二",
+          "isToday": false,
+          "entries": [
+            {
+              "courseId": "crs_ml",
+              "meetingId": "mtg_01m86w236rt2ph5gdp8g5ykjdv",
+              "name": "机器学习",
+              "shortName": "机学",
+              "startTime": "09:00",
+              "endTime": "10:50",
+              "room": "N203",
+              "sectionLabel": "第 1–2 节",
+              "href": "/courses/crs_ml"
+            }
+          ]
+        },
+        {
+          "date": "2026-11-18",
+          "weekday": 3,
+          "weekdayLabel": "周三",
+          "dateLabel": "11 月 18 日 · 星期三",
+          "isToday": false,
+          "entries": []
+        },
+        {
+          "date": "2026-11-19",
+          "weekday": 4,
+          "weekdayLabel": "周四",
+          "dateLabel": "11 月 19 日 · 星期四",
+          "isToday": true,
+          "entries": [
+            {
+              "courseId": "crs_cn",
+              "meetingId": "mtg_01m86w236q0khmzv7wwankrqjz",
+              "name": "计算机网络",
+              "shortName": "计网",
+              "startTime": "14:00",
+              "endTime": "15:35",
+              "room": "N203",
+              "sectionLabel": "第 5–6 节",
+              "href": "/courses/crs_cn"
+            }
+          ]
+        },
+        {
+          "date": "2026-11-20",
+          "weekday": 5,
+          "weekdayLabel": "周五",
+          "dateLabel": "11 月 20 日 · 星期五",
+          "isToday": false,
+          "entries": []
+        },
+        {
+          "date": "2026-11-21",
+          "weekday": 6,
+          "weekdayLabel": "周六",
+          "dateLabel": "11 月 21 日 · 星期六",
+          "isToday": false,
+          "entries": []
+        },
+        {
+          "date": "2026-11-22",
+          "weekday": 7,
+          "weekdayLabel": "周日",
+          "dateLabel": "11 月 22 日 · 星期日",
+          "isToday": false,
+          "entries": []
+        }
+      ],
+      "source": {
+        "kind": "snapshot",
+        "label": "含演示数据 · 课表文件快照，不会自动跟随学校临时调课",
+        "lastImport": null
+      }
+    }
+  }
+}

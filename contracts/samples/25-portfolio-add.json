@@ -1,0 +1,35 @@
+{
+  "note": "添加作品集：名称必填、链接选填",
+  "request": {
+    "method": "POST",
+    "url": "/v1/portfolio",
+    "body": {
+      "name": "课程设计：校园助手",
+      "link": ""
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "id": "pf_01m86w23g45czx2yhmy54e59r6",
+      "name": "课程设计：校园助手",
+      "link": null,
+      "role": "",
+      "summary": "",
+      "problem": "",
+      "contribution": "",
+      "outcome": "",
+      "group": "personal",
+      "groupLabel": "个人项目",
+      "media": [],
+      "pinned": false,
+      "hidden": false,
+      "needsReview": null,
+      "repo": null,
+      "sortOrder": 0,
+      "version": 1,
+      "createdAt": "2026-11-24T21:31:25+08:00",
+      "href": "/portfolio/pf_01m86w23g45czx2yhmy54e59r6"
+    }
+  }
+}

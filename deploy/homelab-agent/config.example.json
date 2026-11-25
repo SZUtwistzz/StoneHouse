@@ -1,0 +1,36 @@
+{
+  "endpoint": "http://127.0.0.1:5175/v1/ingest/homelab/heartbeat",
+  "hostHeader": "localhost:5175",
+  "tokenFile": "/etc/stonehouse-homelab/token",
+  "intervalSeconds": 60,
+  "timeoutMs": 8000,
+  "device": {
+    "key": "sg-workbench",
+    "name": "新加坡云主机",
+    "kind": "server"
+  },
+  "metrics": {
+    "cpu": true,
+    "cpuSampleMs": 500,
+    "memory": true,
+    "diskPath": "/"
+  },
+  "apps": [
+    {
+      "key": "workbench-health",
+      "name": "工作台健康探针",
+      "portLabel": "本机回环 HTTP",
+      "description": "经本机回环检查工作台健康接口（示例，可替换为本人指定的本机应用）",
+      "check": {
+        "type": "http",
+        "url": "http://127.0.0.1:5175/v1/health",
+        "headers": {
+          "host": "localhost:5175"
+        },
+        "expectedStatus": 200,
+        "timeoutMs": 4000,
+        "degradedMs": 1000
+      }
+    }
+  ]
+}

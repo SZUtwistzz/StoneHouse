@@ -1,0 +1,30 @@
+{
+  "note": "节点回报登录状态：online 使连接变为「正常」；risk 会立即关闭本人发送",
+  "request": {
+    "method": "POST",
+    "url": "/v1/bridge/status",
+    "body": {
+      "channels": [
+        {
+          "channel": "qq",
+          "state": "online",
+          "accountLabel": "示例的 QQ"
+        },
+        {
+          "channel": "wechat",
+          "state": "logged_out",
+          "detail": "微信需要重新扫码"
+        }
+      ]
+    },
+    "headers": {
+      "authorization": "Bearer she_…"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "ok": true
+    }
+  }
+}

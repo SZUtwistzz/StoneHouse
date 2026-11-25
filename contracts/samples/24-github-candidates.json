@@ -1,0 +1,82 @@
+{
+  "note": "GitHub 主页与公开仓库候选",
+  "request": {
+    "method": "GET",
+    "url": "/v1/portfolio/github"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "connection": {
+        "id": "conn_github",
+        "provider": "github",
+        "category": "code",
+        "displayName": "GitHub",
+        "accountLabel": "demo-student",
+        "status": "ok",
+        "statusLabel": "正常",
+        "canRead": true,
+        "canSendAsSelf": false,
+        "readScope": "读取公开仓库（3 个）",
+        "replyScope": "仅读取公开仓库",
+        "note": "作品集初始为空，所有条目均由你手动添加或主动授权后挑选。",
+        "lastSuccessAt": "2026-11-19T13:40:00+08:00",
+        "lastSuccessLabel": "刚刚",
+        "lastVerifiedAt": "2026-11-19T13:40:00+08:00",
+        "lastErrorCode": null,
+        "demo": true,
+        "coverage": null,
+        "version": 3
+      },
+      "profile": {
+        "login": "demo-student",
+        "name": "演示同学",
+        "avatarUrl": null,
+        "bio": "深圳大学 · 计算机科学与技术",
+        "htmlUrl": "https://github.com/demo-student"
+      },
+      "lastSyncLabel": "刚刚",
+      "candidates": [
+        {
+          "id": "repo_01m86w23g6pdcyj621c6mncdbv",
+          "fullName": "demo-student/biotac-tactile-classification",
+          "name": "biotac-tactile-classification",
+          "description": "BioTac 触觉信号的材质分类实验",
+          "htmlUrl": "https://github.com/demo-student/biotac-tactile-classification",
+          "language": "Python",
+          "stars": 12,
+          "pushedAt": "2026-11-10T20:00:00+08:00",
+          "isFork": false,
+          "archived": false,
+          "available": true
+        },
+        {
+          "id": "repo_01m86w23g6pdcyj621c6mncdbw",
+          "fullName": "demo-student/transformer-from-scratch",
+          "name": "transformer-from-scratch",
+          "description": "从零实现 Transformer（课程大作业）",
+          "htmlUrl": "https://github.com/demo-student/transformer-from-scratch",
+          "language": "Python",
+          "stars": 31,
+          "pushedAt": "2026-10-28T23:10:00+08:00",
+          "isFork": false,
+          "archived": false,
+          "available": true
+        },
+        {
+          "id": "repo_01m86w23g6pdcyj621c6mncdbx",
+          "fullName": "demo-student/dotfiles",
+          "name": "dotfiles",
+          "description": "个人开发环境配置",
+          "htmlUrl": "https://github.com/demo-student/dotfiles",
+          "language": "Shell",
+          "stars": 0,
+          "pushedAt": "2026-09-01T10:00:00+08:00",
+          "isFork": false,
+          "archived": false,
+          "available": true
+        }
+      ]
+    }
+  }
+}

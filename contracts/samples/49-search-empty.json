@@ -1,0 +1,18 @@
+{
+  "note": "无结果：回显原查询和类型筛选",
+  "request": {
+    "method": "GET",
+    "url": "/v1/search?q=%E4%B8%8D%E5%AD%98%E5%9C%A8&types=assignment"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "query": "不存在",
+      "types": [
+        "assignment"
+      ],
+      "total": 0,
+      "groups": []
+    }
+  }
+}

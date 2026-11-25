@@ -1,0 +1,151 @@
+{
+  "note": "收藏库：「技术」+「AI」取交集",
+  "request": {
+    "method": "GET",
+    "url": "/v1/collections?categories=%E6%8A%80%E6%9C%AF%2CAI"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "col_bpe",
+          "title": "从零实现 BPE",
+          "url": "https://example.org/bpe",
+          "canonicalUrl": "https://example.org/bpe",
+          "platform": "web",
+          "sourceName": "技术博客",
+          "format": "blog",
+          "formatLabel": "博客",
+          "categories": [
+            "技术",
+            "AI"
+          ],
+          "savedAt": "2026-11-18T21:30:00+08:00",
+          "savedLabel": "昨天 21:30",
+          "author": "张亦舟",
+          "summary": "从原理出发，一步步实现字节对编码（BPE）算法，包含数据处理、词表构建、合并策略与编码解码，并配有关键步骤的代码示例。",
+          "personalNote": "词表合并的复杂度分析写得很清晰，适合结合 NLP 课程复习。",
+          "description": "",
+          "descriptionHint": null,
+          "durationLabel": null,
+          "readMinutes": 8,
+          "extraction": {
+            "status": "ok",
+            "label": "正文可读",
+            "reason": null,
+            "canRetry": false
+          },
+          "readingProgress": 0.34,
+          "version": 1,
+          "href": "/collection/article/col_bpe"
+        },
+        {
+          "id": "col_tokenizer_video",
+          "title": "分词器可视化讲解",
+          "url": "https://www.bilibili.com/video/BV1demo411Tk01",
+          "canonicalUrl": "https://www.bilibili.com/video/BV1demo411Tk01",
+          "platform": "bilibili",
+          "sourceName": "哔哩哔哩",
+          "format": "video",
+          "formatLabel": "视频",
+          "categories": [
+            "技术",
+            "AI"
+          ],
+          "savedAt": "2026-11-16T20:00:00+08:00",
+          "savedLabel": "11 月 16 日",
+          "author": null,
+          "summary": "通过动画直观展示文本如何切分为 Token，以及 BPE 合并顺序对中文与代码长度的影响。",
+          "personalNote": "",
+          "description": "从 08:20 开始讲分词合并。",
+          "descriptionHint": null,
+          "durationLabel": "18:37",
+          "readMinutes": null,
+          "extraction": {
+            "status": "not_applicable",
+            "label": "视频 · 在原平台观看",
+            "reason": null,
+            "canRetry": false
+          },
+          "readingProgress": null,
+          "version": 1,
+          "href": "/collection/video/col_tokenizer_video"
+        }
+      ],
+      "facets": {
+        "categories": [
+          {
+            "id": "cat_01m86w236xt1h69ps4331ms2s7",
+            "name": "娱乐",
+            "count": 1,
+            "isSystem": false
+          },
+          {
+            "id": "cat_01m86w236xt1h69ps4331ms2s8",
+            "name": "技术",
+            "count": 3,
+            "isSystem": false
+          },
+          {
+            "id": "cat_01m86w236xt1h69ps4331ms2s9",
+            "name": "AI",
+            "count": 2,
+            "isSystem": false
+          },
+          {
+            "id": "cat_01m86w236xt1h69ps4331ms2sa",
+            "name": "理财",
+            "count": 1,
+            "isSystem": false
+          },
+          {
+            "id": "cat_01m86w236xt1h69ps4331ms2sb",
+            "name": "未分类",
+            "count": 0,
+            "isSystem": true
+          }
+        ],
+        "formats": [
+          {
+            "format": "link",
+            "label": "链接",
+            "count": 1
+          },
+          {
+            "format": "blog",
+            "label": "博客",
+            "count": 1
+          },
+          {
+            "format": "video",
+            "label": "视频",
+            "count": 2
+          },
+          {
+            "format": "article",
+            "label": "文章",
+            "count": 1
+          }
+        ],
+        "sources": [
+          {
+            "platform": "wechat_mp",
+            "name": "微信公众号",
+            "count": 1
+          },
+          {
+            "platform": "web",
+            "name": "网页",
+            "count": 2
+          },
+          {
+            "platform": "bilibili",
+            "name": "哔哩哔哩",
+            "count": 2
+          }
+        ]
+      }
+    }
+  }
+}

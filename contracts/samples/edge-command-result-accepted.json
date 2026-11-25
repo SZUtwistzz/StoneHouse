@@ -1,0 +1,21 @@
+{
+  "note": "回报发送成功：externalMessageId 为平台消息 ID",
+  "request": {
+    "method": "POST",
+    "url": "/v1/bridge/commands/cmd_01m7w4r3gb19eq2p33kmq0g56s/result",
+    "body": {
+      "outcome": "accepted",
+      "externalMessageId": "3001",
+      "at": "2026-11-20T09:31:36.349Z"
+    },
+    "headers": {
+      "authorization": "Bearer she_…"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "ok": true
+    }
+  }
+}

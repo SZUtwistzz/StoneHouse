@@ -1,0 +1,43 @@
+{
+  "endpoint": "http://127.0.0.1:5175/v1/ingest/homelab/samples",
+  "hostHeader": "localhost:5175",
+  "tokenFile": "/etc/stonehouse-homelab/token",
+  "intervalSeconds": 60,
+  "timeoutMs": 8000,
+  "customMetrics": [
+    {
+      "key": "custom:workbench.health_latency_ms",
+      "precision": 1,
+      "source": {
+        "type": "http_latency",
+        "url": "http://127.0.0.1:5175/v1/health",
+        "headers": {
+          "host": "localhost:5175"
+        },
+        "expectedStatus": 200,
+        "timeoutMs": 4000
+      }
+    },
+    {
+      "key": "custom:api-gateway.p99_s",
+      "precision": 3,
+      "source": {
+        "type": "prometheus_query",
+        "url": "http://127.0.0.1:9090",
+        "query": "histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{service=\"api-gateway\"}[5m])) by (le))",
+        "timeoutMs": 4000
+      }
+    },
+    {
+      "key": "custom:worker.queue_depth",
+      "precision": 0,
+      "source": {
+        "type": "http_json",
+        "url": "http://127.0.0.1:8080/internal/metrics.json",
+        "valuePath": "queue.depth",
+        "timePath": "measuredAt",
+        "timeoutMs": 4000
+      }
+    }
+  ]
+}

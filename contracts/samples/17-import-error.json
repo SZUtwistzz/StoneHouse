@@ -1,0 +1,26 @@
+{
+  "note": "不是 .ics 文件 → 422 ICS_UNREADABLE",
+  "request": {
+    "method": "POST",
+    "url": "/v1/campus/timetable-imports",
+    "body": {
+      "fileName": "x.txt",
+      "content": "hello"
+    }
+  },
+  "response": {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": "ICS_UNREADABLE",
+        "message": "不是有效的 .ics 日历文件",
+        "retryable": false,
+        "nextAction": {
+          "kind": "fix_input",
+          "label": "换一个 .ics 文件"
+        },
+        "requestId": "req_sample_0007"
+      }
+    }
+  }
+}

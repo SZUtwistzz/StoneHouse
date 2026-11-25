@@ -1,0 +1,189 @@
+{
+  "note": "账单明细：11 月按日分组",
+  "request": {
+    "method": "GET",
+    "url": "/v1/ledger/transactions?month=2026-11"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "month": "2026-11",
+      "monthLabel": "11 月",
+      "days": [
+        {
+          "date": "2026-11-19",
+          "dateLabel": "11 月 19 日",
+          "expenseCents": 2200,
+          "expenseLabel": "¥22.00",
+          "items": [
+            {
+              "id": "tx_01m86w236ykmjfnrdncnph1ngd",
+              "type": "expense",
+              "typeLabel": "支出",
+              "amountCents": 1800,
+              "amountLabel": "−18.00",
+              "amountYuanLabel": "−¥18.00",
+              "category": "餐饮",
+              "title": "午餐",
+              "occurredAt": "2026-11-19T12:10:00+08:00",
+              "date": "2026-11-19",
+              "timeLabel": "11 月 19 日 12:10",
+              "account": "校园卡",
+              "note": "南区食堂套餐",
+              "source": "manual",
+              "sourceLabel": "手动记录",
+              "version": 1,
+              "href": "/ledger/tx_01m86w236ykmjfnrdncnph1ngd"
+            },
+            {
+              "id": "tx_01m86w236ykmjfnrdncnph1nge",
+              "type": "expense",
+              "typeLabel": "支出",
+              "amountCents": 400,
+              "amountLabel": "−4.00",
+              "amountYuanLabel": "−¥4.00",
+              "category": "交通",
+              "title": "地铁",
+              "occurredAt": "2026-11-19T08:25:00+08:00",
+              "date": "2026-11-19",
+              "timeLabel": "11 月 19 日 08:25",
+              "account": "交通卡",
+              "note": "深大站往返",
+              "source": "manual",
+              "sourceLabel": "手动记录",
+              "version": 1,
+              "href": "/ledger/tx_01m86w236ykmjfnrdncnph1nge"
+            }
+          ]
+        },
+        {
+          "date": "2026-11-18",
+          "dateLabel": "11 月 18 日",
+          "expenseCents": 2800,
+          "expenseLabel": "¥28.00",
+          "items": [
+            {
+              "id": "tx_01m86w236ykmjfnrdncnph1ngf",
+              "type": "expense",
+              "typeLabel": "支出",
+              "amountCents": 2800,
+              "amountLabel": "−28.00",
+              "amountYuanLabel": "−¥28.00",
+              "category": "餐饮",
+              "title": "晚餐",
+              "occurredAt": "2026-11-18T19:12:00+08:00",
+              "date": "2026-11-18",
+              "timeLabel": "11 月 18 日 19:12",
+              "account": "微信支付",
+              "note": "快餐与饮品",
+              "source": "manual",
+              "sourceLabel": "手动记录",
+              "version": 1,
+              "href": "/ledger/tx_01m86w236ykmjfnrdncnph1ngf"
+            }
+          ]
+        },
+        {
+          "date": "2026-11-16",
+          "dateLabel": "11 月 16 日",
+          "expenseCents": 2000,
+          "expenseLabel": "¥20.00",
+          "items": [
+            {
+              "id": "tx_01m86w236ykmjfnrdncnph1ngg",
+              "type": "expense",
+              "typeLabel": "支出",
+              "amountCents": 2000,
+              "amountLabel": "−20.00",
+              "amountYuanLabel": "−¥20.00",
+              "category": "交通",
+              "title": "通勤交通卡充值",
+              "occurredAt": "2026-11-16T08:30:00+08:00",
+              "date": "2026-11-16",
+              "timeLabel": "11 月 16 日 08:30",
+              "account": "微信支付",
+              "note": "公交与地铁月内通勤",
+              "source": "manual",
+              "sourceLabel": "手动记录",
+              "version": 1,
+              "href": "/ledger/tx_01m86w236ykmjfnrdncnph1ngg"
+            }
+          ]
+        },
+        {
+          "date": "2026-11-14",
+          "dateLabel": "11 月 14 日",
+          "expenseCents": 5000,
+          "expenseLabel": "¥50.00",
+          "items": [
+            {
+              "id": "tx_01m86w236ykmjfnrdncnph1ngh",
+              "type": "expense",
+              "typeLabel": "支出",
+              "amountCents": 5000,
+              "amountLabel": "−50.00",
+              "amountYuanLabel": "−¥50.00",
+              "category": "餐饮",
+              "title": "食堂餐费",
+              "occurredAt": "2026-11-14T12:20:00+08:00",
+              "date": "2026-11-14",
+              "timeLabel": "11 月 14 日 12:20",
+              "account": "校园卡",
+              "note": "本周校园餐饮汇总",
+              "source": "manual",
+              "sourceLabel": "手动记录",
+              "version": 1,
+              "href": "/ledger/tx_01m86w236ykmjfnrdncnph1ngh"
+            }
+          ]
+        },
+        {
+          "date": "2026-11-05",
+          "dateLabel": "11 月 5 日",
+          "expenseCents": 2200,
+          "expenseLabel": "¥22.00",
+          "items": [
+            {
+              "id": "tx_01m86w236ykmjfnrdncnph1ngk",
+              "type": "expense",
+              "typeLabel": "支出",
+              "amountCents": 1000,
+              "amountLabel": "−10.00",
+              "amountYuanLabel": "−¥10.00",
+              "category": "订阅",
+              "title": "音乐会员月费",
+              "occurredAt": "2026-11-05T09:05:00+08:00",
+              "date": "2026-11-05",
+              "timeLabel": "11 月 5 日 09:05",
+              "account": "个人记录",
+              "note": "手工登记的月度订阅支出",
+              "source": "manual",
+              "sourceLabel": "手动记录",
+              "version": 1,
+              "href": "/ledger/tx_01m86w236ykmjfnrdncnph1ngk"
+            },
+            {
+              "id": "tx_01m86w236ykmjfnrdncnph1ngj",
+              "type": "expense",
+              "typeLabel": "支出",
+              "amountCents": 1200,
+              "amountLabel": "−12.00",
+              "amountYuanLabel": "−¥12.00",
+              "category": "订阅",
+              "title": "云存储月费",
+              "occurredAt": "2026-11-05T09:00:00+08:00",
+              "date": "2026-11-05",
+              "timeLabel": "11 月 5 日 09:00",
+              "account": "个人记录",
+              "note": "手工登记的月度订阅支出",
+              "source": "manual",
+              "sourceLabel": "手动记录",
+              "version": 1,
+              "href": "/ledger/tx_01m86w236ykmjfnrdncnph1ngj"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

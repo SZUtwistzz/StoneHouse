@@ -1,0 +1,114 @@
+{
+  "note": "多账号邮箱",
+  "request": {
+    "method": "GET",
+    "url": "/v1/mail"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "mail_01m86w236vqm09natnp4gvffzm",
+          "account": {
+            "connectionId": "conn_gmail",
+            "provider": "gmail",
+            "name": "Gmail"
+          },
+          "fromName": "课程助教",
+          "fromEmail": "ta-db@demo.szu.example",
+          "subject": "实验提交说明",
+          "preview": "请在畅课提交数据库实验三，附上实验记录。",
+          "receivedAt": "2026-11-19T10:24:00+08:00",
+          "timeLabel": "10:24",
+          "unread": true,
+          "hasAttachments": true,
+          "href": "/email/mail_01m86w236vqm09natnp4gvffzm"
+        },
+        {
+          "id": "mail_01m86w236vqm09natnp4gvffzn",
+          "account": {
+            "connectionId": "conn_gmail",
+            "provider": "gmail",
+            "name": "Gmail"
+          },
+          "fromName": "数据库系统课程组",
+          "fromEmail": "db-course@demo.szu.example",
+          "subject": "课程资料已更新",
+          "preview": "第 12 周 B+ 树与事务隔离级别讲义已上传至畅课。",
+          "receivedAt": "2026-11-19T09:10:00+08:00",
+          "timeLabel": "09:10",
+          "unread": true,
+          "hasAttachments": true,
+          "href": "/email/mail_01m86w236vqm09natnp4gvffzn"
+        },
+        {
+          "id": "mail_01m86w236vqm09natnp4gvffzp",
+          "account": {
+            "connectionId": "conn_qqmail",
+            "provider": "qqmail",
+            "name": "QQ 邮箱"
+          },
+          "fromName": "技术周刊",
+          "fromEmail": "digest@techweekly.example",
+          "subject": "本周阅读清单",
+          "preview": "精选文章：从零实现 BPE、现代分词器原理与数据库索引实践。",
+          "receivedAt": "2026-11-18T20:15:00+08:00",
+          "timeLabel": "昨天 20:15",
+          "unread": false,
+          "hasAttachments": false,
+          "href": "/email/mail_01m86w236vqm09natnp4gvffzp"
+        },
+        {
+          "id": "mail_01m86w236vqm09natnp4gvffzq",
+          "account": {
+            "connectionId": "conn_163",
+            "provider": "netease",
+            "name": "网易邮箱"
+          },
+          "fromName": "云服务账单通知",
+          "fromEmail": "billing@cloud.example",
+          "subject": "月度账单与续费提醒",
+          "preview": "您的云存储服务将于 11 月 25 日到期，续费金额 ¥12.00。",
+          "receivedAt": "2026-11-17T08:30:00+08:00",
+          "timeLabel": "11 月 17 日 08:30",
+          "unread": false,
+          "hasAttachments": false,
+          "href": "/email/mail_01m86w236vqm09natnp4gvffzq"
+        }
+      ],
+      "accounts": [
+        {
+          "connectionId": "conn_gmail",
+          "provider": "gmail",
+          "accountLabel": null,
+          "name": "Gmail",
+          "unread": 2,
+          "status": "ok",
+          "statusLabel": "正常",
+          "lastSuccessLabel": "今天 11:47"
+        },
+        {
+          "connectionId": "conn_qqmail",
+          "provider": "qqmail",
+          "accountLabel": null,
+          "name": "QQ 邮箱",
+          "unread": 0,
+          "status": "ok",
+          "statusLabel": "正常",
+          "lastSuccessLabel": "今天 11:47"
+        },
+        {
+          "connectionId": "conn_163",
+          "provider": "netease",
+          "accountLabel": null,
+          "name": "网易邮箱",
+          "unread": 0,
+          "status": "ok",
+          "statusLabel": "正常",
+          "lastSuccessLabel": "昨天 22:03"
+        }
+      ]
+    }
+  }
+}

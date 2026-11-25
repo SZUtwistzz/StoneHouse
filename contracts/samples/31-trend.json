@@ -1,0 +1,152 @@
+{
+  "note": "月度趋势：截至 11 月的 6 个月支出与分类",
+  "request": {
+    "method": "GET",
+    "url": "/v1/ledger/trend?months=6"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "from": "2026-06",
+      "to": "2026-11",
+      "months": [
+        {
+          "month": "2026-06",
+          "monthLabel": "6 月",
+          "expense": {
+            "cents": 0,
+            "label": "¥0.00"
+          },
+          "income": {
+            "cents": 0,
+            "label": "¥0.00"
+          },
+          "transactionCount": 0,
+          "categories": []
+        },
+        {
+          "month": "2026-07",
+          "monthLabel": "7 月",
+          "expense": {
+            "cents": 0,
+            "label": "¥0.00"
+          },
+          "income": {
+            "cents": 0,
+            "label": "¥0.00"
+          },
+          "transactionCount": 0,
+          "categories": []
+        },
+        {
+          "month": "2026-08",
+          "monthLabel": "8 月",
+          "expense": {
+            "cents": 0,
+            "label": "¥0.00"
+          },
+          "income": {
+            "cents": 0,
+            "label": "¥0.00"
+          },
+          "transactionCount": 0,
+          "categories": []
+        },
+        {
+          "month": "2026-09",
+          "monthLabel": "9 月",
+          "expense": {
+            "cents": 0,
+            "label": "¥0.00"
+          },
+          "income": {
+            "cents": 0,
+            "label": "¥0.00"
+          },
+          "transactionCount": 0,
+          "categories": []
+        },
+        {
+          "month": "2026-10",
+          "monthLabel": "10 月",
+          "expense": {
+            "cents": 1000,
+            "label": "¥10.00"
+          },
+          "income": {
+            "cents": 0,
+            "label": "¥0.00"
+          },
+          "transactionCount": 1,
+          "categories": [
+            {
+              "category": "学习",
+              "cents": 1000,
+              "label": "¥10.00"
+            }
+          ]
+        },
+        {
+          "month": "2026-11",
+          "monthLabel": "11 月",
+          "expense": {
+            "cents": 14200,
+            "label": "¥142.00"
+          },
+          "income": {
+            "cents": 0,
+            "label": "¥0.00"
+          },
+          "transactionCount": 7,
+          "categories": [
+            {
+              "category": "餐饮",
+              "cents": 9600,
+              "label": "¥96.00"
+            },
+            {
+              "category": "交通",
+              "cents": 2400,
+              "label": "¥24.00"
+            },
+            {
+              "category": "订阅",
+              "cents": 2200,
+              "label": "¥22.00"
+            }
+          ]
+        }
+      ],
+      "categories": [
+        {
+          "category": "餐饮",
+          "cents": 9600,
+          "label": "¥96.00"
+        },
+        {
+          "category": "交通",
+          "cents": 2400,
+          "label": "¥24.00"
+        },
+        {
+          "category": "订阅",
+          "cents": 2200,
+          "label": "¥22.00"
+        },
+        {
+          "category": "学习",
+          "cents": 1000,
+          "label": "¥10.00"
+        }
+      ],
+      "expense": {
+        "cents": 15200,
+        "label": "¥152.00"
+      },
+      "averageExpense": {
+        "cents": 2533,
+        "label": "¥25.33"
+      }
+    }
+  }
+}

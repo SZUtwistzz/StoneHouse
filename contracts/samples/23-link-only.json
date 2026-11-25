@@ -1,0 +1,44 @@
+{
+  "note": "受限文章：仅保存链接，blocks 为空，可重新读取",
+  "request": {
+    "method": "GET",
+    "url": "/v1/collections/col_db_index"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "col_db_index",
+      "title": "数据库索引笔记",
+      "url": "https://mp.weixin.qq.com/s/demo-db-index",
+      "canonicalUrl": "https://mp.weixin.qq.com/s/demo-db-index",
+      "platform": "wechat_mp",
+      "sourceName": "微信公众号",
+      "format": "link",
+      "formatLabel": "链接",
+      "categories": [
+        "技术"
+      ],
+      "savedAt": "2026-11-19T10:24:00+08:00",
+      "savedLabel": "今天 10:24",
+      "author": null,
+      "summary": "围绕聚簇索引、覆盖索引与最左前缀原则整理的实战排查记录。",
+      "personalNote": "做数据库实验三时重点对照回表成本与 EXPLAIN 执行计划。",
+      "description": "",
+      "descriptionHint": null,
+      "durationLabel": null,
+      "readMinutes": null,
+      "extraction": {
+        "status": "restricted",
+        "label": "仅保存链接",
+        "reason": "仅保存链接，文章内容受访问限制，无法在此查看正文。",
+        "canRetry": true
+      },
+      "readingProgress": null,
+      "version": 1,
+      "href": "/collection/link/col_db_index",
+      "blocks": [],
+      "readingPosition": null,
+      "extractedAt": "2026-11-19T10:24:00+08:00"
+    }
+  }
+}

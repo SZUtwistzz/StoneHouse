@@ -1,0 +1,141 @@
+import { File } from 'node:buffer';
+import { render, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter, Route, Routes, Link } from 'react-router-dom';
+import { makeApp } from '../../../backend/test/helpers';
+import { AUTUMN_ICS } from '../../../backend/src/scenarios/demo-1119';
+import { AppProvider } from '../store/AppStore';
+import { LiveContext } from '../live/api';
+import { LiveTodayPage } from '../pages/TodayPage';
+import { LiveAssignmentsPage, LiveAssignmentDetailPage, LiveSearchPage, LiveCampusImportPage, LiveCampusAccountPage, LiveTimetableWeekPage } from '../live/Campus';
+
+let backend;
+beforeEach(async () => {
+  backend = await makeApp();
+  window.localStorage.clear();
+  vi.stubGlobal('fetch', async (path, init) => {
+    const response = await backend.app.inject({ method: init.method, url: path, headers: init.headers, payload: init.body });
+    return new Response(response.payload, { status: response.statusCode });
+  });
+});
+afterEach(async () => {
+  cleanup();
+  vi.unstubAllGlobals();
+  await backend.close();
+});
+function open(path) {
+  return render(<MemoryRouter initialEntries={[path]}><AppProvider><LiveContext value={{ ownerId: 'owner_demo', localSimulation: true }}>
+    <nav><Link to="/today">今天</Link><Link to="/search?q=数据库">搜索</Link><Link to="/campus">校园来源</Link></nav>
+    <Routes>
+      <Route path="/today" element={<LiveTodayPage />} />
+      <Route path="/assignments" element={<LiveAssignmentsPage />} />
+      <Route path="/assignments/:assignmentId" element={<LiveAssignmentDetailPage />} />
+      <Route path="/search" element={<LiveSearchPage />} />
+      <Route path="/campus" element={<LiveCampusAccountPage />} />
+      <Route path="/campus/import" element={<LiveCampusImportPage />} />
+      <Route path="/timetable/week" element={<LiveTimetableWeekPage />} />
+    </Routes>
+  </LiveContext></AppProvider></MemoryRouter>);
+}
+describe('校园界面与 Fastify、SQLite 联调', () => {
+  it('老师改期后，两端首项、搜索与详情一致，个人设置独立于源事实', async () => {
+    open('/today');
+    await waitFor(() => expect(document.querySelector('[data-mobile-hero-id]')).toHaveTextContent('计算机网络'));
+    fireEvent.click(document.querySelector('[data-mobile-sub-id]'));
+    fireEvent.click(await screen.findByRole('button', {name: /老师改期至 13:50/}));
+    await screen.findByText('11 月 19 日 13:50', {selector: 'strong'});
+    fireEvent.change(screen.getByLabelText(/个人提醒/), {target: {value: '30'}});
+    await waitFor(() => expect(screen.getByLabelText(/个人提醒/)).toHaveValue('30'));
+    fireEvent.click(screen.getByRole('checkbox', {name: '个人已处理'}));
+    await waitFor(() => expect(screen.getByRole('checkbox')).toBeChecked());
+    expect(screen.getByText('待提交')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', {name: '今天'}));
+    await waitFor(() => expect(document.querySelector('[data-schedule-index="0"]')).toHaveTextContent('13:50 截止'));
+    expect(document.querySelector('[data-mobile-hero-id]')).toHaveTextContent('10 分钟后截止');
+    expect(document.querySelector('[data-schedule-index="1"]')).toHaveTextContent('计算机网络');
+    fireEvent.click(screen.getByRole('link', {name: '搜索'}));
+    await waitFor(() => expect(screen.getByRole('button', {name: /数据库实验三/})).toHaveTextContent('13:50'));
+    fireEvent.click(screen.getByRole('link', {name: '打开结果'}));
+    await screen.findByRole('heading', {name:'数据库实验三'});
+    expect(screen.getByLabelText(/个人提醒/)).toHaveValue('30');
+    fireEvent.click(screen.getByRole('button', {name: /恢复源截止 23:59/}));
+    await screen.findByText('11 月 19 日 23:59', {selector:'strong'});
+    fireEvent.click(screen.getByRole('link', {name: '今天'}));
+    await waitFor(() => expect(document.querySelector('[data-schedule-index="0"]')).toHaveTextContent('计算机网络'));
+  });
+  it('缺失作业 ID 明确给出查找失败，无法写入其他作业', async () => {
+    open('/assignments/missing');
+    expect(await screen.findByRole('alert')).toHaveTextContent('作业');
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('combobox')).toBeNull();
+  });
+  it('其他设备改提醒后，旧版本被拒绝，用户可在最新版本上继续操作', async () => {
+    const assignments = (await backend.get('/v1/campus/assignments')).body.items;
+    const item = assignments.find(a => a.title === '数据库实验三');
+    open(item.href);
+    await screen.findByRole('heading', {name:item.title});
+    const other = await backend.send('PUT', '/v1/campus/assignments/' + item.id + '/personal', {reminderOffsetMinutes:10}, {'if-match':'"' + item.personal.version + '"'});
+    expect(other.status).toBe(200);
+    fireEvent.click(screen.getByRole('checkbox'));
+    await screen.findByText(/内容已在其他设备更新/);
+    await waitFor(() => expect(screen.getByLabelText(/个人提醒/)).toHaveValue('10'));
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox'));
+    await waitFor(() => expect(screen.getByRole('checkbox')).toBeChecked());
+    expect(screen.getByLabelText(/个人提醒/)).toHaveValue('10');
+  });
+  it('首次设置以周一为准，损坏文件可重新选择，确认前课表为空', async () => {
+    await backend.close();
+    backend = await makeApp({}, { seed: false });
+    backend.ctx.db.run('INSERT INTO owners (id,display_name,created_at) VALUES (?,?,?)', ['owner_demo', '测试用户', Date.now()]);
+    open('/campus/import');
+    await screen.findByRole('heading', {name: '设置学期'});
+    fireEvent.change(screen.getByLabelText('学期名称'), {target:{value:'秋季学期'}});
+    fireEvent.change(screen.getByLabelText('第一教学周周一'), {target:{value:'2026-09-01'}});
+    fireEvent.click(screen.getByRole('button', {name:'保存学期'}));
+    await screen.findByText('请选择第一教学周的周一。');
+    fireEvent.change(screen.getByLabelText('第一教学周周一'), {target:{value:'2026-08-31'}});
+    fireEvent.click(screen.getByRole('button', {name:'保存学期'}));
+    const input = await screen.findByLabelText(/iCalendar 文件/);
+    const upload = (contents, name) => {
+      fireEvent.change(input, {target:{files:[new File([contents],name,{type:'text/calendar'})]}});
+      fireEvent.click(screen.getByRole('button',{name:/预览导入/}));
+    };
+    upload('bad calendar','损坏.ics');
+    await waitFor(() => expect(screen.getByRole('status')).not.toBeEmptyDOMElement());
+    expect(screen.queryByRole('button', {name:'确认导入'})).toBeNull();
+    upload(AUTUMN_ICS,'秋季.ics');
+    await screen.findByRole('heading', {name:'课表变更预览'});
+    expect((await backend.get('/v1/campus/timetable?week=12')).body.days.flatMap(day => day.entries)).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button',{name:'放弃预览'}));
+    await screen.findByLabelText(/iCalendar 文件/);
+    expect((await backend.get('/v1/campus/sources')).body.timetable.lastImport).toBeNull();
+  });
+  it('导入真实 ICS，先预览再确认，重复上传为空差量，畅课同步时间独立', async () => {
+    const sourceBefore = (await backend.get('/v1/campus/sources')).body;
+    const count = async () => (await backend.get('/v1/campus/timetable')).body.days.flatMap(d => d.entries).length;
+    const before = await count();
+    open('/campus/import');
+    const file = new File([AUTUMN_ICS], '秋季学期.ics', {type:'text/calendar'});
+    async function upload() {
+      fireEvent.change(await screen.findByLabelText(/iCalendar 文件/), {target:{files:[file]}});
+      fireEvent.click(screen.getByRole('button', {name:/预览导入/}));
+      await screen.findByRole('heading', {name:'课表变更预览'});
+    }
+    await upload();
+    expect(screen.getByText(/新增 4 门课 · 合并 1 项重复/)).toBeInTheDocument();
+    expect(await count()).toEqual(before);
+    fireEvent.click(screen.getByRole('button', {name:'确认导入'}));
+    await screen.findByRole('heading', {name:'实际导入结果'});
+    expect(await count()).toEqual(before + 4);
+    fireEvent.click(screen.getByRole('button', {name:'选择其他文件'}));
+    await upload();
+    expect(screen.getByText('课表没有变化，无需导入')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name:'确认导入'}));
+    await screen.findByRole('heading', {name:'实际导入结果'});
+    expect(await count()).toEqual(before + 4);
+    const sourceAfter = (await backend.get('/v1/campus/sources')).body;
+    expect(sourceAfter.timetable.lastImport.fileName).toBe(file.name);
+    expect(sourceAfter.lms.lastSuccessAt).toBe(sourceBefore.lms.lastSuccessAt);
+  });
+});

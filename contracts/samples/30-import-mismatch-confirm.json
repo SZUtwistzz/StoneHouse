@@ -1,0 +1,21 @@
+{
+  "note": "确认同一份差额预览返回 422，可放弃或重新导出账单。",
+  "request": {
+    "method": "POST",
+    "url": "/v1/ledger/imports/limp_01m86w23gkmj12jntrepr542v9/confirm"
+  },
+  "response": {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": "BILL_RECONCILIATION_MISMATCH",
+        "message": "与官方账单头存在差异，请核对明细并重新导出账单",
+        "retryable": false,
+        "nextAction": {
+          "kind": "fix_input"
+        },
+        "requestId": "req_sample_0029"
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" role="img" aria-labelledby="title">
+  <title id="title">Stone House · 共檐 · 16 px</title>
+  <rect width="16" height="16" rx="3.2" fill="#FAF9F5"/>
+  <path id="stone" fill="#1F1E1B" fill-rule="evenodd"
+    d="M1.34 6.88 L5.27 2.79 L9.49 7.34 L14.58 5.38 V12.08 L9.52 14.27 L6.54 13.65 V9.9 L4.14 9.39 V13.14 L1.34 12.52 Z M10.67 8.91 L13.36 7.87 V9.50 L10.67 10.53 Z"/>
+  <path id="roof" fill="#D97757"
+    d="M6.17 2.24 L10.18 0.98 L14.44 4.56 L9.68 6.39 Z"/>
+</svg>

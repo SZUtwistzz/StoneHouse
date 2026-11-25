@@ -1,0 +1,33 @@
+{
+  "note": "超时：pending_confirmation，canReconcile=true，canRetry=false，草稿保留",
+  "request": {
+    "method": "GET",
+    "url": "/v1/messages/msg_01m86w23ea6r9vjfqfa0p9ybfv"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "msg_01m86w23ea6r9vjfqfa0p9ybfv",
+      "conversationId": "conv_design",
+      "direction": "out",
+      "mine": true,
+      "authorName": "我",
+      "text": "我会在下午五点前给你反馈。",
+      "sentAt": "2026-11-19T13:40:00+08:00",
+      "timeLabel": "13:40",
+      "status": "pending_confirmation",
+      "statusLabel": "发送结果待确认",
+      "clientMessageId": "cmid-sample-0002",
+      "draftVersion": 1,
+      "failure": null,
+      "canRetry": false,
+      "canReconcile": true,
+      "confirmedAt": null,
+      "sourceKey": null,
+      "linkedEventId": null,
+      "canReplyInThread": false,
+      "authorType": null,
+      "href": "/messages/conv_design?highlightMessage=msg_01m86w23ea6r9vjfqfa0p9ybfv"
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "note": "自动保存草稿（If-Match）",
+  "request": {
+    "method": "PATCH",
+    "url": "/v1/life/journal/jrn_1119",
+    "body": {
+      "body": "下午把实验过程重新梳理了一遍。"
+    },
+    "headers": {
+      "if-match": "\"1\""
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "jrn_1119",
+      "date": "2026-11-19",
+      "dateLabel": "11 月 19 日",
+      "weekdayLabel": "星期四",
+      "title": "给实验留下一点记录",
+      "body": "下午把实验过程重新梳理了一遍。",
+      "excerpt": "下午把实验过程重新梳理了一遍。",
+      "status": "draft",
+      "statusLabel": "草稿",
+      "savedLabel": "草稿已保存",
+      "updatedAt": "2026-11-24T21:31:25+08:00",
+      "updatedLabel": "11 月 24 日",
+      "version": 2
+    }
+  }
+}

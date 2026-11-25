@@ -1,0 +1,103 @@
+{
+  "note": "设备概览",
+  "request": {
+    "method": "GET",
+    "url": "/v1/homelab/devices"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "dev_win",
+          "name": "Windows 主机",
+          "kind": "desktop",
+          "kindLabel": "台式机",
+          "status": "online",
+          "statusLabel": "在线",
+          "lastSeenAt": "2026-11-19T14:30:00+08:00",
+          "lastUpdatedLabel": "最近更新 14:30",
+          "cpuPercent": 18,
+          "memory": {
+            "usedGb": 8.2,
+            "totalGb": 32,
+            "label": "8.2 / 32 GB"
+          },
+          "disk": null,
+          "pendingEvents": 0,
+          "sourceNote": "演示采集数据（真实节点需接入本机 Agent 后替换）",
+          "demo": true,
+          "href": "/devices/dev_win"
+        },
+        {
+          "id": "dev_mac",
+          "name": "MacBook Air",
+          "kind": "laptop",
+          "kindLabel": "笔记本",
+          "status": "online",
+          "statusLabel": "在线",
+          "lastSeenAt": "2026-11-19T14:30:00+08:00",
+          "lastUpdatedLabel": "最近更新 14:30",
+          "cpuPercent": 12,
+          "memory": {
+            "usedGb": 9.4,
+            "totalGb": 16,
+            "label": "9.4 / 16 GB"
+          },
+          "disk": null,
+          "pendingEvents": 0,
+          "sourceNote": "演示采集数据（真实节点需接入本机 Agent 后替换）",
+          "demo": true,
+          "href": "/devices/dev_mac"
+        },
+        {
+          "id": "dev_iphone",
+          "name": "iPhone",
+          "kind": "phone",
+          "kindLabel": "手机",
+          "status": "online",
+          "statusLabel": "在线",
+          "lastSeenAt": "2026-11-19T14:28:00+08:00",
+          "lastUpdatedLabel": "最近更新 14:28",
+          "cpuPercent": 7,
+          "memory": {
+            "usedGb": 3.1,
+            "totalGb": 8,
+            "label": "3.1 / 8 GB"
+          },
+          "disk": null,
+          "pendingEvents": 0,
+          "sourceNote": "演示采集数据（移动端仅展示上报摘要）",
+          "demo": true,
+          "href": "/devices/dev_iphone"
+        },
+        {
+          "id": "dev_nas",
+          "name": "存储服务器",
+          "kind": "server",
+          "kindLabel": "服务器",
+          "status": "online",
+          "statusLabel": "在线",
+          "lastSeenAt": "2026-11-19T14:30:00+08:00",
+          "lastUpdatedLabel": "最近更新 14:30",
+          "cpuPercent": 24,
+          "memory": {
+            "usedGb": 6.8,
+            "totalGb": 16,
+            "label": "6.8 / 16 GB"
+          },
+          "disk": {
+            "usedGb": 115.2,
+            "totalGb": 120,
+            "label": "115.2 / 120 GB",
+            "freeLabel": "剩余 4.8 GB"
+          },
+          "pendingEvents": 2,
+          "sourceNote": "演示采集数据（含磁盘容量监控示例）",
+          "demo": true,
+          "href": "/devices/dev_nas"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,90 @@
+{
+  "note": "健康：本周步数（未来日期为 null）",
+  "request": {
+    "method": "GET",
+    "url": "/v1/life/health"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "range": {
+        "from": "2026-11-16",
+        "to": "2026-11-22",
+        "label": "11 月 16 日—11 月 22 日"
+      },
+      "days": [
+        {
+          "date": "2026-11-16",
+          "weekdayLabel": "周一",
+          "isToday": false,
+          "steps": 7120,
+          "activeMinutes": 38,
+          "source": "手动记录"
+        },
+        {
+          "date": "2026-11-17",
+          "weekdayLabel": "周二",
+          "isToday": false,
+          "steps": 5480,
+          "activeMinutes": 26,
+          "source": "手动记录"
+        },
+        {
+          "date": "2026-11-18",
+          "weekdayLabel": "周三",
+          "isToday": false,
+          "steps": 8350,
+          "activeMinutes": 45,
+          "source": "手动记录"
+        },
+        {
+          "date": "2026-11-19",
+          "weekdayLabel": "周四",
+          "isToday": true,
+          "steps": 6240,
+          "activeMinutes": 32,
+          "source": "手动记录"
+        },
+        {
+          "date": "2026-11-20",
+          "weekdayLabel": "周五",
+          "isToday": false,
+          "steps": null,
+          "activeMinutes": null,
+          "source": null
+        },
+        {
+          "date": "2026-11-21",
+          "weekdayLabel": "周六",
+          "isToday": false,
+          "steps": null,
+          "activeMinutes": null,
+          "source": null
+        },
+        {
+          "date": "2026-11-22",
+          "weekdayLabel": "周日",
+          "isToday": false,
+          "steps": null,
+          "activeMinutes": null,
+          "source": null
+        }
+      ],
+      "today": {
+        "steps": 6240,
+        "stepsLabel": "6,240 步",
+        "activeMinutes": 32,
+        "activeLabel": "32 分钟"
+      },
+      "weekAverageSteps": 6798,
+      "sources": [
+        {
+          "source": "manual",
+          "label": "手动记录",
+          "lastUpdatedLabel": "刚刚"
+        }
+      ],
+      "disclaimer": "数据仅作个人记录，不构成健康判断。"
+    }
+  }
+}

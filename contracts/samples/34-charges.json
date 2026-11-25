@@ -1,0 +1,219 @@
+{
+  "note": "续费日程：11 月的续费日（过去的按周期推算），含逐日累计与月合计",
+  "request": {
+    "method": "GET",
+    "url": "/v1/subscriptions/charges?from=2026-11-01&to=2026-11-30"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "from": "2026-11-01",
+      "to": "2026-11-30",
+      "today": "2026-11-19",
+      "items": [
+        {
+          "subscriptionId": "sub_01m86w236ykmjfnrdncnph1ngp",
+          "name": "音乐会员",
+          "category": "影音会员",
+          "date": "2026-11-05",
+          "dateLabel": "11 月 5 日",
+          "amountCents": 1000,
+          "amountLabel": "¥10.00",
+          "status": "past",
+          "estimated": true,
+          "href": "/subscriptions/sub_01m86w236ykmjfnrdncnph1ngp"
+        },
+        {
+          "subscriptionId": "sub_01m86w236ykmjfnrdncnph1ngn",
+          "name": "云存储",
+          "category": "云存储",
+          "date": "2026-11-25",
+          "dateLabel": "11 月 25 日",
+          "amountCents": 1200,
+          "amountLabel": "¥12.00",
+          "status": "upcoming",
+          "estimated": false,
+          "href": "/subscriptions/sub_01m86w236ykmjfnrdncnph1ngn"
+        }
+      ],
+      "total": {
+        "cents": 2200,
+        "label": "¥22.00",
+        "count": 2
+      },
+      "past": {
+        "cents": 1000,
+        "label": "¥10.00",
+        "count": 1
+      },
+      "upcoming": {
+        "cents": 1200,
+        "label": "¥12.00",
+        "count": 1
+      },
+      "days": [
+        {
+          "date": "2026-11-01",
+          "cents": 0,
+          "cumulativeCents": 0
+        },
+        {
+          "date": "2026-11-02",
+          "cents": 0,
+          "cumulativeCents": 0
+        },
+        {
+          "date": "2026-11-03",
+          "cents": 0,
+          "cumulativeCents": 0
+        },
+        {
+          "date": "2026-11-04",
+          "cents": 0,
+          "cumulativeCents": 0
+        },
+        {
+          "date": "2026-11-05",
+          "cents": 1000,
+          "cumulativeCents": 1000
+        },
+        {
+          "date": "2026-11-06",
+          "cents": 0,
+          "cumulativeCents": 1000
+        },
+        {
+          "date": "2026-11-07",
+          "cents": 0,
+          "cumulativeCents": 1000
+        },
+        {
+          "date": "2026-11-08",
+          "cents": 0,
+          "cumulativeCents": 1000
+        },
+        {
+          "date": "2026-11-09",
+          "cents": 0,
+          "cumulativeCents": 1000
+        },
+        {
+          "date": "2026-11-10",
+          "cents": 0,
+          "cumulativeCents": 1000
+        },
+        {
+          "date": "2026-11-11",
+          "cents": 0,
+          "cumulativeCents": 1000
+        },
+        {
+          "date": "2026-11-12",
+          "cents": 0,
+          "cumulativeCents": 1000
+        },
+        {
+          "date": "2026-11-13",
+          "cents": 0,
+          "cumulativeCents": 1000
+        },
+        {
+          "date": "2026-11-14",
+          "cents": 0,
+          "cumulativeCents": 1000
+        },
+        {
+          "date": "2026-11-15",
+          "cents": 0,
+          "cumulativeCents": 1000
+        },
+        {
+          "date": "2026-11-16",
+          "cents": 0,
+          "cumulativeCents": 1000
+        },
+        {
+          "date": "2026-11-17",
+          "cents": 0,
+          "cumulativeCents": 1000
+        },
+        {
+          "date": "2026-11-18",
+          "cents": 0,
+          "cumulativeCents": 1000
+        },
+        {
+          "date": "2026-11-19",
+          "cents": 0,
+          "cumulativeCents": 1000
+        },
+        {
+          "date": "2026-11-20",
+          "cents": 0,
+          "cumulativeCents": 1000
+        },
+        {
+          "date": "2026-11-21",
+          "cents": 0,
+          "cumulativeCents": 1000
+        },
+        {
+          "date": "2026-11-22",
+          "cents": 0,
+          "cumulativeCents": 1000
+        },
+        {
+          "date": "2026-11-23",
+          "cents": 0,
+          "cumulativeCents": 1000
+        },
+        {
+          "date": "2026-11-24",
+          "cents": 0,
+          "cumulativeCents": 1000
+        },
+        {
+          "date": "2026-11-25",
+          "cents": 1200,
+          "cumulativeCents": 2200
+        },
+        {
+          "date": "2026-11-26",
+          "cents": 0,
+          "cumulativeCents": 2200
+        },
+        {
+          "date": "2026-11-27",
+          "cents": 0,
+          "cumulativeCents": 2200
+        },
+        {
+          "date": "2026-11-28",
+          "cents": 0,
+          "cumulativeCents": 2200
+        },
+        {
+          "date": "2026-11-29",
+          "cents": 0,
+          "cumulativeCents": 2200
+        },
+        {
+          "date": "2026-11-30",
+          "cents": 0,
+          "cumulativeCents": 2200
+        }
+      ],
+      "months": [
+        {
+          "month": "2026-11",
+          "monthLabel": "11 月",
+          "cents": 2200,
+          "label": "¥22.00",
+          "count": 2,
+          "upcomingCents": 1200
+        }
+      ],
+      "note": "按订阅周期推算的续费日；Stone House 不会扣款。"
+    }
+  }
+}

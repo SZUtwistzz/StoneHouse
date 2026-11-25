@@ -1,0 +1,64 @@
+services:
+  workbench:
+    environment:
+      STONE_SZU_ENABLED: "1"
+      STONE_SZU_INTERVAL_MINUTES: "${STONE_SZU_INTERVAL_MINUTES:?missing permitted sync interval}"
+      STONE_SZU_NOT_BEFORE: "${STONE_SZU_NOT_BEFORE:-}"
+    volumes:
+      - type: bind
+        source: /srv/stone-house-private/szu/control
+        target: /run/stone-szu
+        read_only: true
+        bind:
+          create_host_path: false
+  changke:
+    image: "${STONE_HOUSE_CHANGKE_IMAGE:-stone-house-changke:latest}"
+    build:
+      context: .
+      dockerfile: Dockerfile.changke
+    restart: unless-stopped
+    init: true
+    networks: [changke]
+    ports:
+      - "127.0.0.1:5177:7900"
+    environment:
+      TZ: Asia/Shanghai
+      SE_ENABLE_TRACING: "false"
+      SE_LOG_LEVEL: WARNING
+      SE_NODE_MAX_SESSIONS: "1"
+      SE_NODE_SESSION_TIMEOUT: "86400"
+      SE_SCREEN_WIDTH: "1040"
+      SE_SCREEN_HEIGHT: "760"
+      SZU_SOCKET_GID: "1000"
+    group_add: ["1000"]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: none
+    mem_limit: 1600m
+    memswap_limit: 1600m
+    cpus: 1.5
+    pids_limit: 550
+    shm_size: 512m
+    ulimits:
+      core: 0
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,mode=1777,size=360m
+    volumes:
+      - type: bind
+        source: /srv/stone-house-private/szu/browser
+        target: /state
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /srv/stone-house-private/szu/control
+        target: /run/stone-szu
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /srv/stone-house-private/keys/szu-vnc-password
+        target: /run/secrets/szu_vnc_password
+        read_only: true
+        bind:
+          create_host_path: false
+networks:
+  changke: {}

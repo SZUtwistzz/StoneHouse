@@ -1,0 +1,299 @@
+/* Static inline styles moved out of MessagesPage.tsx (demo / legacy markup).
+   One class per distinct style object; values are unchanged. Prefer tokens and shared classes when editing. */
+
+/* <div> · MessagesPage.tsx:237 */
+.demo-msg-1 { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+
+/* <div> · MessagesPage.tsx:241 */
+.demo-msg-2 { flex-shrink: 0; }
+
+/* <div> · MessagesPage.tsx:246 */
+.demo-msg-3 { padding: 20px 28px 12px; }
+
+/* <div> · MessagesPage.tsx:247 */
+.demo-msg-4 { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+
+/* <h1> · MessagesPage.tsx:252 */
+.demo-msg-5 { font-size: 30px; margin-bottom: 3px; }
+
+/* <p> · MessagesPage.tsx:255 */
+.demo-msg-6 { font-size: 14px; }
+
+/* <div> · MessagesPage.tsx:261 */
+.demo-msg-7 { margin-bottom: 12px; }
+
+/* <span> · MessagesPage.tsx:271 */
+.demo-msg-8 { opacity: 0.9; }
+
+/* <span> · MessagesPage.tsx:329 */
+.demo-msg-9 { width: 1px; height: 18px; background: var(--border-strong); margin: 0 6px; }
+
+/* <div> · MessagesPage.tsx:351 */
+.demo-msg-10 { display: flex; align-items: center; gap: 16px; font-size: 13px; color: var(--text-secondary); padding-top: 8px; border-top: 1px solid var(--border); }
+
+/* <span> · MessagesPage.tsx:361 */
+.demo-msg-11 { display: inline-flex; align-items: center; gap: 6px; }
+
+/* <strong> · MessagesPage.tsx:363 */
+.demo-msg-12 { color: var(--text-primary); font-weight: 550; }
+
+/* <span> · MessagesPage.tsx:367 */
+.demo-msg-13 { color: var(--border-strong); }
+
+/* <div> · MessagesPage.tsx:380 */
+.demo-msg-14 { padding: 14px 16px 8px; }
+
+/* <div> · MessagesPage.tsx:382 */
+.demo-msg-15 { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+
+/* <div> · MessagesPage.tsx:390 */
+.demo-msg-16 { display: flex; align-items: center; gap: 12px; min-width: 0; }
+
+/* <div> · MessagesPage.tsx:391 */
+.demo-msg-17 { width: 44px; height: 44px; }
+
+/* <div> · MessagesPage.tsx:394 */
+.demo-msg-18 { min-width: 0; }
+
+/* <div> · MessagesPage.tsx:395 */
+.demo-msg-19 { display: flex; align-items: center; gap: 8px; }
+
+/* <h1> · MessagesPage.tsx:396 */
+.demo-msg-20 { font-size: 28px; }
+
+/* <button> · MessagesPage.tsx:403 */
+.demo-msg-21 { font-size: 10.5px; padding: 2px 7px; border: 1px solid var(--border); }
+
+/* <p> · MessagesPage.tsx:409 */
+.demo-msg-22 { font-size: 13px; margin-top: 2px; }
+
+/* <div> · MessagesPage.tsx:427 */
+.demo-msg-23 { display: flex; align-items: center; justify-content: space-between; gap: 2px; }
+
+/* <div> · MessagesPage.tsx:434 */
+.demo-msg-24 { display: flex; align-items: center; gap: 2px; }
+
+/* <button> · MessagesPage.tsx:517 */
+.demo-msg-25 { gap: 5px; padding: 0 6px; font-size: 14px; }
+
+/* <div> · MessagesPage.tsx:527 */
+.demo-msg-26 { padding: 8px 10px; margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* <button> · MessagesPage.tsx:546 */
+.demo-msg-27 { min-height: 40px; }
+
+/* <div> · MessagesPage.tsx:575 */
+.demo-msg-28 { display: flex; align-items: center; justify-content: space-between; background: var(--bg-subtle); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 9px 18px; font-size: 13px; color: var(--text-secondary); }
+
+/* <div> · MessagesPage.tsx:605 */
+.demo-msg-29 { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+
+/* <div> · MessagesPage.tsx:607 */
+.demo-msg-30 { padding: 8px 24px 10px; border-top: 1px solid var(--border); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+/* <span> · MessagesPage.tsx:616 */
+.demo-msg-31 { font-weight: 650; font-size: 14.5px; }
+
+/* <button> · MessagesPage.tsx:636 */
+.demo-msg-32 { margin-left: auto; }
+
+/* <div> · MessagesPage.tsx:645 */
+.demo-msg-33 { padding: 10px 14px; }
+
+/* <div> · MessagesPage.tsx:668 */
+.demo-msg-34 { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+/* <div> · MessagesPage.tsx:675 */
+.demo-msg-35 { font-weight: 600; font-size: 14.5px; }
+
+/* <div> · MessagesPage.tsx:678 */
+.demo-msg-36 { font-size: 12.5px; color: var(--text-secondary); }
+
+/* <span> · MessagesPage.tsx:683 */
+.demo-msg-37 { font-size: 12.5px; color: var(--text-muted); }
+
+/* <div> · MessagesPage.tsx:692 */
+.demo-msg-38 { padding: 24px; overflow-y: auto; }
+
+/* <div> · MessagesPage.tsx:693 */
+.demo-msg-39 { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+
+/* <div> · MessagesPage.tsx:695 */
+.demo-msg-40 { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+
+/* <h2> · MessagesPage.tsx:696 */
+.demo-msg-41 { margin: 0; font-size: 20px; }
+
+/* <p> · MessagesPage.tsx:710 */
+.demo-msg-42 { margin: 0; color: var(--text-secondary); font-size: 14px; }
+
+/* <div> · MessagesPage.tsx:723 */
+.demo-msg-43 { margin-top: 18px; }
+
+/* <div> · MessagesPage.tsx:724 */
+.demo-msg-44 { display: grid; grid-template-columns: 110px 1fr; row-gap: 10px; font-size: 14px; }
+
+/* <span> · MessagesPage.tsx:725 */
+.demo-msg-45 { color: var(--text-secondary); }
+
+/* <div> · MessagesPage.tsx:744 */
+.demo-msg-46 { margin-top: 16px; }
+
+/* <div> · MessagesPage.tsx:745 */
+.demo-msg-47 { font-weight: 600; font-size: 14px; margin-bottom: 10px; }
+
+/* <svg> · MessagesPage.tsx:748 */
+.demo-msg-48 { width: 100%; height: 96px; display: block; }
+
+/* <div> · MessagesPage.tsx:783 */
+.demo-msg-49 { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-muted); margin-top: 6px; }
+
+/* <div> · MessagesPage.tsx:800 */
+.demo-msg-50 { font-weight: 600; font-size: 14px; margin-bottom: 12px; }
+
+/* <div> · MessagesPage.tsx:803 */
+.demo-msg-51 { display: flex; flex-direction: column; gap: 10px; }
+
+/* <div> · MessagesPage.tsx:805 */
+.demo-msg-52 { display: flex; gap: 12px; font-size: 13.5px; }
+
+/* <span> · MessagesPage.tsx:806 */
+.demo-msg-53 { color: var(--text-muted); width: 46px; flex-shrink: 0; }
+
+/* <div> · MessagesPage.tsx:810 */
+.demo-msg-54 { font-weight: 600; }
+
+/* <div> · MessagesPage.tsx:831 */
+.demo-msg-55 { padding: 10px 10px 8px; }
+
+/* <div> · MessagesPage.tsx:842 */
+.demo-msg-56 { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 10px; border-bottom: 1px solid var(--border); }
+
+/* <button> · MessagesPage.tsx:858 */
+.demo-msg-57 { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; background: transparent; border: none; padding: 6px 0; text-align: left; }
+
+/* <div> · MessagesPage.tsx:876 */
+.demo-msg-58 { min-width: 0; flex: 1; }
+
+/* <div> · MessagesPage.tsx:878 */
+.demo-msg-59 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 3px; }
+
+/* <span> · MessagesPage.tsx:887 */
+.demo-msg-60 { font-weight: 650; font-size: 15.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* <span> · MessagesPage.tsx:899 */
+.demo-msg-61 { font-size: 12.5px; color: var(--text-muted); flex-shrink: 0; }
+
+/* <div> · MessagesPage.tsx:906 */
+.demo-msg-62 { font-size: 13.5px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* <span> · MessagesPage.tsx:915 */
+.demo-msg-63 { color: var(--accent-text); margin-right: 4px; }
+
+/* <div> · MessagesPage.tsx:925 */
+.demo-msg-64 { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+/* <span> · MessagesPage.tsx:937 */
+.demo-msg-65 { border: 1px solid var(--border-strong); background: var(--bg-main); color: var(--text-primary); font-size: 12.5px; font-weight: 550; padding: 3px 10px; border-radius: 999px; }
+
+/* <span> · MessagesPage.tsx:958 */
+.demo-msg-66 { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: #FFFFFF; font-size: 12px; font-weight: 650; display: inline-flex; align-items: center; justify-content: center; }
+
+/* <div> · MessagesPage.tsx:985 */
+.demo-msg-67 { display: flex; align-items: center; justify-content: center; padding: 32px; }
+
+/* <div> · MessagesPage.tsx:994 */
+.demo-msg-68 { max-width: 420px; width: 100%; text-align: center; padding: 32px 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+
+/* <div> · MessagesPage.tsx:1005 */
+.demo-msg-69 { width: 52px; height: 52px; }
+
+/* <p> · MessagesPage.tsx:1009 */
+.demo-msg-70 { margin: 0; font-size: 14px; color: var(--text-secondary); line-height: 1.6; }
+
+/* <button> · MessagesPage.tsx:1015 */
+.demo-msg-71 { margin-top: 6px; min-height: 44px; }
+
+/* <div> · MessagesPage.tsx:1036 */
+.demo-msg-72 { padding: 14px 22px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; }
+
+/* <div> · MessagesPage.tsx:1063 */
+.demo-msg-73 { font-weight: 650; font-size: 16.5px; }
+
+/* <div> · MessagesPage.tsx:1064 */
+.demo-msg-74 { font-size: 13px; color: var(--text-secondary); }
+
+/* <div> · MessagesPage.tsx:1091 */
+.demo-msg-75 { padding: 10px 22px; background: var(--bg-selected-warm); border-bottom: 1px solid #EEDBD0; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+
+/* <div> · MessagesPage.tsx:1103 */
+.demo-msg-76 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* <span> · MessagesPage.tsx:1105 */
+.demo-msg-77 { display: inline-flex; align-items: center; gap: 5px; color: var(--accent-text); font-weight: 650; }
+
+/* <div> · MessagesPage.tsx:1126 */
+.demo-msg-78 { padding: 10px 22px; background: var(--status-warn-bg); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+
+/* <span> · MessagesPage.tsx:1138 */
+.demo-msg-79 { display: inline-flex; align-items: center; gap: 6px; color: var(--status-warn); font-weight: 550; }
+
+/* <div> · MessagesPage.tsx:1158 */
+.demo-msg-80 { flex: 1; overflow-y: auto; padding: 22px 24px; display: flex; flex-direction: column; gap: 18px; }
+
+/* <div> · MessagesPage.tsx:1168 */
+.demo-msg-81 { text-align: center; font-size: 12.5px; color: var(--text-muted); }
+
+/* <div> · MessagesPage.tsx:1222 */
+.demo-msg-82 { font-size: 12.5px; color: var(--text-secondary); margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+
+/* <strong> · MessagesPage.tsx:1231 */
+.demo-msg-83 { font-weight: 600; color: var(--text-primary); }
+
+/* <span> · MessagesPage.tsx:1236 */
+.demo-msg-84 { font-size: 11px; }
+
+/* <div> · MessagesPage.tsx:1261 */
+.demo-msg-85 { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 12.5px; color: var(--text-secondary); }
+
+/* <button> · MessagesPage.tsx:1275 */
+.demo-msg-86 { padding: 2px 4px; font-size: 12.5px; }
+
+/* <button> · MessagesPage.tsx:1286 */
+.demo-msg-87 { padding: 2px 4px; font-size: 12.5px; color: var(--accent-text); }
+
+/* <span> · MessagesPage.tsx:1318 */
+.demo-msg-88 { display: inline-flex; align-items: center; gap: 4px; }
+
+/* <div> · MessagesPage.tsx:1323 */
+.demo-msg-89 { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* <button> · MessagesPage.tsx:1327 */
+.demo-msg-90 { min-height: 44px; min-width: 44px; padding: 0 14px; font-size: 13px; }
+
+/* <span> · MessagesPage.tsx:1359 */
+.demo-msg-91 { height: 28px; font-size: 12px; }
+
+/* <div> · MessagesPage.tsx:1378 */
+.demo-msg-92 { padding: 12px 20px 16px; border-top: 1px solid var(--border); background: var(--bg-main); flex-shrink: 0; }
+
+/* <div> · MessagesPage.tsx:1386 */
+.demo-msg-93 { border: 1px solid var(--border-strong); border-radius: 12px; background: #FFFFFF; padding: 10px 14px; display: flex; align-items: flex-end; gap: 10px; }
+
+/* <div> · MessagesPage.tsx:1396 */
+.demo-msg-94 { flex: 1; min-width: 0; }
+
+/* <textarea> · MessagesPage.tsx:1424 */
+.demo-msg-95 { width: 100%; border: none; outline: none; resize: none; background: transparent; font-size: 15px; line-height: 1.5; min-height: 44px; }
+
+/* <div> · MessagesPage.tsx:1436 */
+.demo-msg-96 { display: flex; align-items: center; gap: 8px; margin-top: 2px; font-size: 12px; }
+
+/* <span> · MessagesPage.tsx:1443 */
+.demo-msg-97 { color: var(--accent-text); }
+
+/* <div> · MessagesPage.tsx:1451 */
+.demo-msg-98 { display: flex; align-items: center; gap: 8px; flex-shrink: 0; padding-bottom: 2px; }
+
+/* <button> · MessagesPage.tsx:1456 */
+.demo-msg-99 { height: 38px; padding: 0 18px; }

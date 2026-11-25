@@ -1,0 +1,171 @@
+// Exercise the shipped browser entry point with independent sessions and real SSE frames.
+// HTTP is transported in-process so this check also runs where TCP listeners are unavailable.
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { SourceTextModule } from 'node:vm';
+import { setTimeout as delay } from 'node:timers/promises';
+import { createLocalWorkbench } from './local-workbench.ts';
+
+const requireFrontend = createRequire(new URL('../../frontend/package.json', import.meta.url));
+const { JSDOM, VirtualConsole } = requireFrontend('jsdom');
+const dist = new URL('../../frontend/dist/', import.meta.url);
+const index = await readFile(new URL('index.html', dist), 'utf8');
+const entry = index.match(/<script\b[^>]*src="\/(assets\/[^"]+\.js)"/)?.[1];
+assert.ok(entry, 'Build the frontend before running its integration check');
+const bundle = await readFile(new URL(entry, dist), 'utf8');
+const directory = await mkdtemp(join(tmpdir(), 'stone-house-integration-'));
+const database = join(directory, 'workbench.db');
+let service = await createLocalWorkbench(database);
+let preview = await createLocalWorkbench(database);
+const clients = [];
+
+async function until(test, label) {
+  const end = Date.now() + 6000;
+  do {
+    const value = test();
+    if (value) return value;
+    await delay(15);
+  } while (Date.now() < end);
+  throw new Error('Timed out waiting for ' + label);
+}
+
+async function client(width, server) {
+  const errors = [];
+  const console = new VirtualConsole();
+  console.on('jsdomError', error => errors.push(error.message));
+  console.on('error', (...args) => errors.push(args.map(String).join(' ')));
+  const dom = new JSDOM(index, {
+    url: 'http://stone.test/today', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: console,
+  });
+  const w = dom.window;
+  const doc = w.document;
+  const streams = new Set();
+  const reads = [];
+  let cookie = '';
+  w.matchMedia = query => ({
+    matches: query.includes('max-width') && width < 900, addEventListener() {}, removeEventListener() {},
+  });
+  w.HTMLElement.prototype.scrollIntoView = () => {};
+  w.fetch = async (path, init = {}) => {
+    assert.ok(path.startsWith('/v1/'), 'Only local APIs may be requested');
+    const headers = Object.fromEntries(new Headers(init.headers));
+    if (cookie) headers.cookie = cookie;
+    const reply = await server.app.inject({ method: init.method ?? 'GET', url: path, headers, payload: init.body });
+    if ((!init.method || init.method === 'GET') && reply.statusCode === 200) reads.push(path.split('?')[0]);
+    const setCookie = reply.headers['set-cookie'];
+    if (setCookie) cookie = [setCookie].flat()[0].split(';')[0];
+    return new Response(reply.statusCode === 204 ? null : reply.payload, { status: reply.statusCode, headers: reply.headers });
+  };
+  w.EventSource = class extends w.EventTarget {
+    readyState = 0;
+    constructor(url) {
+      super();
+      streams.add(this);
+      this.consume(url).catch(error => { if (this.readyState !== 2) errors.push(String(error)); });
+    }
+    async consume(url) {
+      assert.equal(url, '/v1/stream');
+      const reply = await server.app.inject({ method: 'GET', url, headers: { cookie }, payloadAsStream: true });
+      assert.equal(reply.statusCode, 200);
+      this.response = reply;
+      if (this.readyState === 2) { reply.raw.res.end(); return; }
+      this.readyState = 1;
+      this.dispatchEvent(new w.Event('open'));
+      let pending = '';
+      for await (const chunk of reply.stream()) {
+        const frames = (pending + chunk.toString()).split('\n\n');
+        pending = frames.pop();
+        for (const frame of frames) {
+          const name = /^event: (.+)$/m.exec(frame)?.[1];
+          if (name) this.dispatchEvent(new w.Event(name));
+        }
+      }
+    }
+    close() { this.readyState = 2; this.response?.raw.res.end(); streams.delete(this); }
+  };
+  const page = {
+    errors, reads, doc, request: w.fetch, cookie: () => cookie,
+    ready: () => [...streams].some(stream => stream.readyState === 1),
+    button: name => [...doc.querySelectorAll('button')].find(el => el.textContent.includes(name)),
+    go(path) { w.history.pushState({}, '', path); w.dispatchEvent(new w.PopStateEvent('popstate')); },
+    close() { for (const stream of streams) stream.close(); w.close(); },
+  };
+  clients.push(page);
+  const entryModule = new SourceTextModule(bundle, {
+    context: dom.getInternalVMContext(),
+    identifier: new URL('/' + entry, w.location.href).href,
+    initializeImportMeta(meta, module) { meta.url = module.identifier; },
+  });
+  await entryModule.link(specifier => { throw new Error('Unexpected external module in the browser bundle: ' + specifier); });
+  await entryModule.evaluate();
+  return page;
+}
+
+try {
+  assert.equal(service.app.hasRoute({ method: 'POST', url: '/v1/dev/scenarios/:name/reset' }), false);
+  const desktop = await client(1440, service);
+  const mobile = await client(400, preview);
+  await Promise.all(clients.map(async page => {
+    (await until(() => page.button('进入模拟工作台'), 'login button')).click();
+    await until(page.ready, 'authenticated event stream');
+    await until(() => page.doc.querySelector('[data-schedule-index="0"]')?.textContent.includes('计算机网络'), 'normal timetable');
+  }));
+  assert.notEqual(desktop.cookie(), mobile.cookie());
+  const session = async p => (await (await p.request('/v1/auth/session')).json()).owner.id;
+  assert.equal(await session(desktop), await session(mobile));
+  desktop.doc.querySelector('[data-schedule-index="1"] button').click();
+  (await until(() => desktop.button('老师改期至 13:50'), 'teacher change action')).click();
+  await until(() => mobile.doc.querySelector('[data-mobile-hero-id]')?.textContent.includes('13:50'), 'cross-client deadline');
+  assert.match(mobile.doc.querySelector('[data-schedule-index="0"]').textContent, /数据库实验三/);
+  assert.match(mobile.doc.querySelector('[data-schedule-index="1"]').textContent, /计算机网络/);
+  (await until(() => desktop.button('恢复源截止 23:59'), 'restore deadline action')).click();
+  await until(() => mobile.doc.querySelector('[data-mobile-hero-id]')?.textContent.includes('计算机网络'), 'restored deadline');
+  // Check the shipped router selects the API-backed implementation for each main workspace.
+  const routes = [
+    ['/search?q=数据库', '全局搜索', '/v1/search'], ['/inbox', '收件箱', '/v1/inbox'],
+    ['/tasks', '待办', '/v1/tasks'], ['/messages', '消息', '/v1/conversations'],
+    ['/email', '多账号邮箱', '/v1/mail'], ['/timetable/week', '本周课表', '/v1/campus/timetable'],
+    ['/assignments', '畅课作业', '/v1/campus/assignments'], ['/campus/import', '导入课表', '/v1/campus/term'],
+    ['/collection', '收藏库', '/v1/collections'], ['/collection/categories', '管理分类', '/v1/collections/categories'],
+    ['/portfolio', '作品集', '/v1/portfolio'], ['/journal', '日记', '/v1/life/journal'],
+    ['/footprints', '足迹', '/v1/life/footprints'], ['/health', '健康', '/v1/life/health'],
+    ['/ledger', '账本', '/v1/ledger/transactions'], ['/finance', '财务概览', '/v1/ledger/summary'],
+    ['/subscriptions', '订阅', '/v1/subscriptions'], ['/devices', '设备概览', '/v1/homelab/devices'],
+    ['/apps', '应用', '/v1/homelab/apps'], ['/routes', '路由与代理', '/v1/homelab/network'],
+    ['/tailscale', 'Tailscale · DERP', '/v1/homelab/tailnet'], ['/events', '事件与告警', '/v1/homelab/events'],
+    ['/connections', '连接管理', '/v1/connections'], ['/messages/alerts', '消息', '/v1/homelab/events'],
+  ];
+  for (const [path, title, endpoint] of routes) {
+    const offset = desktop.reads.length;
+    desktop.go(path);
+    await until(() => [...desktop.doc.querySelectorAll('main h1')].some(h => h.textContent === title)
+      && desktop.reads.slice(offset).includes(endpoint), path + ' → ' + endpoint);
+  }
+  desktop.go('/settings');
+  const appearance = await until(() => desktop.doc.querySelector('select option[value=dark]')?.parentElement, 'appearance setting');
+  appearance.value = 'dark';
+  appearance.dispatchEvent(new desktop.doc.defaultView.Event('change', { bubbles: true }));
+  await until(() => mobile.doc.documentElement.dataset.theme === 'dark', 'cross-client preference');
+  (await until(() => desktop.button('退出登录'), 'account settings')).click();
+  await until(() => desktop.button('进入模拟工作台'), 'logged out first client');
+  assert.equal((await mobile.request('/v1/auth/session')).status, 200);
+  for (const p of clients) assert.deepEqual(p.errors, []);
+  const cookie = mobile.cookie();
+  clients.splice(0).forEach(page => page.close());
+  await preview.close();
+  preview = null;
+  await service.close();
+  service = await createLocalWorkbench(database);
+  const restartSettings = await service.app.inject({ method: 'GET', url: '/v1/settings', headers: { cookie } });
+  assert.equal(restartSettings.statusCode, 200);
+  assert.equal(restartSettings.json().appearance, 'dark');
+  process.stdout.write('PASS · 生产前端入口、独立会话、SSE 改期与偏好同步、退出登录、SQLite 重启保留数据\n');
+} finally {
+  clients.forEach(c => c.close());
+  await preview?.close();
+  await service.close();
+  await rm(directory, { recursive: true, force: true });
+}

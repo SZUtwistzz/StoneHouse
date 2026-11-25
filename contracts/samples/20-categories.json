@@ -1,0 +1,44 @@
+{
+  "note": "分类管理",
+  "request": {
+    "method": "GET",
+    "url": "/v1/collections/categories"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "cat_01m86w236xt1h69ps4331ms2s7",
+          "name": "娱乐",
+          "count": 1,
+          "isSystem": false
+        },
+        {
+          "id": "cat_01m86w236xt1h69ps4331ms2s8",
+          "name": "技术",
+          "count": 4,
+          "isSystem": false
+        },
+        {
+          "id": "cat_01m86w236xt1h69ps4331ms2s9",
+          "name": "AI",
+          "count": 2,
+          "isSystem": false
+        },
+        {
+          "id": "cat_01m86w236xt1h69ps4331ms2sa",
+          "name": "理财",
+          "count": 1,
+          "isSystem": false
+        },
+        {
+          "id": "cat_01m86w236xt1h69ps4331ms2sb",
+          "name": "未分类",
+          "count": 0,
+          "isSystem": true
+        }
+      ]
+    }
+  }
+}

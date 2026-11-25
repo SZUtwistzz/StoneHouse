@@ -1,0 +1,22 @@
+{
+  "note": "结果未知时不允许重试",
+  "request": {
+    "method": "POST",
+    "url": "/v1/messages/msg_01m86w23ea6r9vjfqfa0p9ybfv/retry"
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "RETRY_NOT_ALLOWED",
+        "message": "发送结果还在核对，确认失败后才能重试",
+        "retryable": false,
+        "nextAction": {
+          "kind": "reconcile",
+          "href": "/v1/messages/msg_01m86w23ea6r9vjfqfa0p9ybfv/reconcile"
+        },
+        "requestId": "req_sample_0013"
+      }
+    }
+  }
+}

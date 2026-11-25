@@ -1,0 +1,20 @@
+# Self-hosted Calends subscription ledger bound strictly to Singapore loopback (127.0.0.1:8787).
+# Zero public exposure: Stone House (network_mode: host) connects directly to http://127.0.0.1:8787/mcp,
+# and Mac reaches the UI via deploy/open-workbench.sh SSH tunnel at http://localhost:8787.
+name: calends
+services:
+  calends:
+    image: xizozhe/calends:latest
+    restart: unless-stopped
+    mem_limit: 512m
+    ports:
+      - '127.0.0.1:8787:8787'
+    volumes:
+      - calends-data:/data
+    environment:
+      TZ: Asia/Shanghai
+      CALENDS_TELEMETRY: '0'
+      DO_NOT_TRACK: '1'
+
+volumes:
+  calends-data:

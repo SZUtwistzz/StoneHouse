@@ -1,0 +1,34 @@
+{
+  "note": "填写 GitHub 用户名 → 202，后台同步",
+  "request": {
+    "method": "POST",
+    "url": "/v1/portfolio/github/connect",
+    "body": {
+      "username": "demo-student"
+    }
+  },
+  "response": {
+    "status": 202,
+    "body": {
+      "id": "conn_github",
+      "provider": "github",
+      "category": "code",
+      "displayName": "GitHub",
+      "accountLabel": "demo-student",
+      "status": "unverified",
+      "statusLabel": "待验证",
+      "canRead": false,
+      "canSendAsSelf": false,
+      "readScope": "可选授权（由本人主动连接）",
+      "replyScope": "仅读取公开仓库",
+      "note": "作品集初始为空，所有条目均由你手动添加或主动授权后挑选。",
+      "lastSuccessAt": null,
+      "lastSuccessLabel": null,
+      "lastVerifiedAt": null,
+      "lastErrorCode": null,
+      "demo": true,
+      "coverage": null,
+      "version": 2
+    }
+  }
+}

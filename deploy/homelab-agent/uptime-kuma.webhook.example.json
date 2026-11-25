@@ -1,0 +1,18 @@
+{
+  "_comment": "Stone House Uptime Kuma JSON Webhook 脱敏配置示例（请勿填写公网域名 stonehousedesk.cn，公网域名始终返回 404）",
+  "notificationType": "webhook",
+  "friendlyName": "Stone House Homelab（私有入口）",
+  "webhookURL": "http://localhost:5175/v1/ingest/homelab/uptime-kuma",
+  "webhookContentType": "json",
+  "webhookAdditionalHeaders": {
+    "Authorization": "Bearer REPLACE_WITH_HOMELAB_ONLY_INGEST_TOKEN",
+    "Host": "localhost:5175"
+  },
+  "applyExisting": false,
+  "isDefault": false,
+  "_notes": [
+    "1. 令牌须通过私有会话 POST /v1/ingest-tokens 签发，scopes 仅授予 [\"homelab\"]，并单独命名（如 uptime-kuma），便于随时撤销。",
+    "2. 若 Uptime Kuma 部署在新加坡云主机本机，可直接使用 http://localhost:5175/v1/ingest/homelab/uptime-kuma；若部署在广州节点或其他内网主机，须经已有或获准的私有隧道到达新加坡 127.0.0.1:5175。",
+    "3. 在 Uptime Kuma 中保持 applyExisting=false，先仅绑定到单个隔离测试监测项并点击 Test 验证返回 {\"ok\":true,\"accepted\":0} 且零事件创建，再进行 down -> up 演练。"
+  ]
+}

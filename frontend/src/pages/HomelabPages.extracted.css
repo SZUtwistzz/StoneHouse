@@ -1,0 +1,221 @@
+/* Static inline styles moved out of HomelabPages.tsx (demo / legacy markup).
+   One class per distinct style object; values are unchanged. Prefer tokens and shared classes when editing. */
+
+/* <div> · HomelabPages.tsx:38 */
+.demo-lab-1 { max-width: 920px; }
+
+/* <div> · HomelabPages.tsx:60 */
+.demo-lab-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+
+/* <div> · HomelabPages.tsx:68 */
+.demo-lab-3 { cursor: pointer; display: flex; flex-direction: column; gap: 12px; }
+
+/* <div> · HomelabPages.tsx:70 */
+.demo-lab-4 { display: flex; justify-content: space-between; align-items: center; }
+
+/* <div> · HomelabPages.tsx:71 */
+.demo-lab-5 { display: flex; align-items: center; gap: 10px; }
+
+/* <span> · HomelabPages.tsx:72 */
+.demo-lab-6 { width: 36px; height: 36px; }
+
+/* <div> · HomelabPages.tsx:76 */
+.demo-lab-7 { font-weight: 650; font-size: 16px; }
+
+/* <div> · HomelabPages.tsx:77 */
+.demo-lab-8 { font-size: 12px; color: var(--text-muted); }
+
+/* <div> · HomelabPages.tsx:85 */
+.demo-lab-9 { display: flex; justify-content: space-between; font-size: 13.5px; color: var(--text-secondary); }
+
+/* <div> · HomelabPages.tsx:115 */
+.demo-lab-10 { max-width: 900px; }
+
+/* <button> · HomelabPages.tsx:121 */
+.demo-lab-11 { width: fit-content; padding-left: 0; }
+
+/* <div> · HomelabPages.tsx:127 */
+.demo-lab-12 { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+
+/* <div> · HomelabPages.tsx:135 */
+.demo-lab-13 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 18px; }
+
+/* <div> · HomelabPages.tsx:137 */
+.demo-lab-14 { font-size: 13px; color: var(--text-secondary); }
+
+/* <div> · HomelabPages.tsx:141 */
+.demo-lab-15 { font-size: 28px; font-weight: 750; margin-top: 4px; }
+
+/* <div> · HomelabPages.tsx:153 */
+.demo-lab-16 { margin-bottom: 18px; }
+
+/* <div> · HomelabPages.tsx:154 */
+.demo-lab-17 { font-weight: 650; font-size: 15px; margin-bottom: 10px; }
+
+/* <svg> · HomelabPages.tsx:155 */
+.demo-lab-18 { width: 100%; height: 95px; display: block; }
+
+/* <div> · HomelabPages.tsx:176 */
+.demo-lab-19 { font-size: 14px; color: var(--text-secondary); }
+
+/* <div> · HomelabPages.tsx:181 */
+.demo-lab-20 { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border); }
+
+/* <div> · HomelabPages.tsx:211 */
+.demo-lab-21 { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+
+/* <div> · HomelabPages.tsx:258 */
+.demo-lab-22 { margin-bottom: 16px; }
+
+/* <div> · HomelabPages.tsx:271 */
+.demo-lab-23 { padding: 0; }
+
+/* <div> · HomelabPages.tsx:289 */
+.demo-lab-24 { font-weight: 650; font-size: 15.5px; }
+
+/* <div> · HomelabPages.tsx:290 */
+.demo-lab-25 { font-size: 13px; color: var(--text-secondary); margin-top: 2px; }
+
+/* <div> · HomelabPages.tsx:307 */
+.demo-lab-26 { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+
+/* <h2> · HomelabPages.tsx:308 */
+.demo-lab-27 { margin: 0; font-size: 20px; }
+
+/* <span> · HomelabPages.tsx:313 */
+.demo-lab-28 { width: fit-content; margin-bottom: 14px; }
+
+/* <p> · HomelabPages.tsx:316 */
+.demo-lab-29 { margin: 0 0 18px; font-size: 14.5px; color: var(--text-secondary); }
+
+/* <div> · HomelabPages.tsx:319 */
+.demo-lab-30 { display: grid; grid-template-columns: 96px 1fr; row-gap: 10px; font-size: 14px; margin-bottom: 18px; }
+
+/* <span> · HomelabPages.tsx:320 */
+.demo-lab-31 { color: var(--text-secondary); }
+
+/* <div> · HomelabPages.tsx:329 */
+.demo-lab-32 { display: flex; gap: 10px; }
+
+/* <div> · HomelabPages.tsx:375 */
+.demo-lab-33 { max-width: 880px; }
+
+/* <div> · HomelabPages.tsx:392 */
+.demo-lab-34 { margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+
+/* <div> · HomelabPages.tsx:395 */
+.demo-lab-35 { font-size: 22px; font-weight: 700; margin-top: 2px; }
+
+/* <div> · HomelabPages.tsx:397 */
+.demo-lab-36 { text-align: right; }
+
+/* <div> · HomelabPages.tsx:399 */
+.demo-lab-37 { font-size: 28px; font-weight: 750; color: var(--accent-text); }
+
+/* <svg> · HomelabPages.tsx:407 */
+.demo-lab-38 { width: 100%; height: 80px; display: block; }
+
+/* <div> · HomelabPages.tsx:433 */
+.demo-lab-39 { display: flex; align-items: center; gap: 12px; }
+
+/* <span> · HomelabPages.tsx:434 */
+.demo-lab-40 { font-weight: 600; }
+
+/* <div> · HomelabPages.tsx:490 */
+.demo-lab-41 { display: flex; align-items: center; gap: 8px; }
+
+/* <div> · HomelabPages.tsx:540 */
+.demo-lab-42 { margin-top: 8px; }
+
+/* <div> · HomelabPages.tsx:572 */
+.demo-lab-43 { margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap; }
+
+/* <div> · HomelabPages.tsx:573 */
+.demo-lab-44 { flex: 1; min-width: 220px; }
+
+/* <div> · HomelabPages.tsx:574 */
+.demo-lab-45 { font-weight: 600; font-size: 14px; margin-bottom: 10px; }
+
+/* <div> · HomelabPages.tsx:575 */
+.demo-lab-46 { display: flex; align-items: flex-end; gap: 6px; height: 54px; }
+
+/* <div> · HomelabPages.tsx:589 */
+.demo-lab-47 { display: flex; gap: 26px; }
+
+/* <div> · HomelabPages.tsx:591 */
+.demo-lab-48 { font-size: 12.5px; color: var(--text-secondary); }
+
+/* <div> · HomelabPages.tsx:598 */
+.demo-lab-49 { font-size: 28px; font-weight: 750; }
+
+/* <div> · HomelabPages.tsx:607 */
+.demo-lab-50 { display: flex; flex-direction: column; gap: 10px; }
+
+/* <div> · HomelabPages.tsx:629 */
+.demo-lab-51 { display: flex; align-items: center; gap: 12px; min-width: 0; }
+
+/* <div> · HomelabPages.tsx:635 */
+.demo-lab-52 { min-width: 0; }
+
+/* <div> · HomelabPages.tsx:636 */
+.demo-lab-53 { font-weight: 650; font-size: 15px; }
+
+/* <div> · HomelabPages.tsx:653 */
+.demo-lab-54 { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+
+/* <h2> · HomelabPages.tsx:655 */
+.demo-lab-55 { margin: 0; font-size: 19px; }
+
+/* <div> · HomelabPages.tsx:656 */
+.demo-lab-56 { font-size: 13.5px; color: var(--text-secondary); margin-top: 4px; }
+
+/* <div> · HomelabPages.tsx:665 */
+.demo-lab-57 { font-weight: 600; font-size: 14px; margin: 14px 0 10px; }
+
+/* <div> · HomelabPages.tsx:666 */
+.demo-lab-58 { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+
+/* <div> · HomelabPages.tsx:668 */
+.demo-lab-59 { display: flex; gap: 12px; font-size: 13.5px; }
+
+/* <span> · HomelabPages.tsx:669 */
+.demo-lab-60 { color: var(--text-muted); width: 46px; flex-shrink: 0; }
+
+/* <div> · HomelabPages.tsx:680 */
+.demo-lab-61 { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* <div> · HomelabPages.tsx:716 */
+.demo-lab-62 { max-width: 800px; }
+
+/* <div> · HomelabPages.tsx:719 */
+.demo-lab-63 { display: flex; gap: 12px; }
+
+/* <button> · HomelabPages.tsx:723 */
+.demo-lab-64 { padding-left: 0; }
+
+/* <div> · HomelabPages.tsx:737 */
+.demo-lab-65 { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+
+/* <h2> · HomelabPages.tsx:756 */
+.demo-lab-66 { margin: 0 0 14px; font-size: 16px; }
+
+/* <div> · HomelabPages.tsx:757 */
+.demo-lab-67 { display: flex; flex-direction: column; gap: 16px; }
+
+/* <div> · HomelabPages.tsx:759 */
+.demo-lab-68 { display: grid; grid-template-columns: 64px 16px 1fr; gap: 10px; }
+
+/* <span> · HomelabPages.tsx:760 */
+.demo-lab-69 { font-weight: 600; font-size: 14px; color: var(--text-secondary); }
+
+/* <div> · HomelabPages.tsx:763 */
+.demo-lab-70 { display: flex; flex-direction: column; align-items: center; padding-top: 5px; }
+
+/* <span> · HomelabPages.tsx:773 */
+.demo-lab-71 { width: 1px; flex: 1; min-height: 28px; background: var(--border-strong); margin-top: 4px; }
+
+/* <div> · HomelabPages.tsx:778 */
+.demo-lab-72 { font-size: 13.5px; color: var(--text-secondary); margin-top: 2px; }
+
+/* <div> · HomelabPages.tsx:785 */
+.demo-lab-73 { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }

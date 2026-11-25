@@ -1,0 +1,27 @@
+{
+  "note": "写操作缺少 Idempotency-Key",
+  "request": {
+    "method": "POST",
+    "url": "/v1/tasks",
+    "body": {
+      "title": "x"
+    },
+    "headers": {
+      "idempotency-key": ""
+    }
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "error": {
+        "code": "IDEMPOTENCY_KEY_REQUIRED",
+        "message": "写操作需要 Idempotency-Key 请求头",
+        "retryable": false,
+        "nextAction": {
+          "kind": "fix_input"
+        },
+        "requestId": "req_sample_0039"
+      }
+    }
+  }
+}

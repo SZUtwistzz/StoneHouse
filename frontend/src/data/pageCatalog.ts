@@ -1,0 +1,60 @@
+export interface PageCatalogEntry {
+  id: string;
+  slug: string;
+  group: string;
+  title: string;
+  route: string;
+  note?: string;
+}
+
+export const PAGE_CATALOG: PageCatalogEntry[] = [
+  { id: '01', slug: 'today', group: '工作台', title: '今天', route: '/today' },
+  { id: '02', slug: 'inbox', group: '工作台', title: '收件箱', route: '/inbox' },
+  { id: '03', slug: 'search', group: '工作台', title: '全局搜索', route: '/search?q=数据库' },
+  { id: '04', slug: 'tasks', group: '工作台', title: '待办', route: '/tasks' },
+  { id: '05', slug: 'task-edit', group: '工作台', title: '待办详情与编辑', route: '/tasks/task-review/edit' },
+  { id: '06', slug: 'messages', group: '沟通', title: '消息', route: '/messages' },
+  { id: '07', slug: 'thread', group: '沟通', title: '会话与台内回复', route: '/messages/conv-design' },
+  { id: '08', slug: 'send-status', group: '沟通', title: '发送结果待确认', route: '/messages/conv-design?demoState=pending' },
+  { id: '09', slug: 'email', group: '沟通', title: '多账号邮箱', route: '/email' },
+  { id: '10', slug: 'mail-thread', group: '沟通', title: '邮件线程', route: '/email/mail-lab3' },
+  { id: '11', slug: 'timetable-week', group: '校园', title: '本周课表', route: '/timetable/week' },
+  { id: '12', slug: 'timetable-day', group: '校园', title: '当日课表', route: '/timetable/day' },
+  { id: '13', slug: 'course', group: '校园', title: '课程详情', route: '/courses/course-cn' },
+  { id: '14', slug: 'assignments', group: '校园', title: '畅课作业', route: '/assignments' },
+  { id: '15', slug: 'assignment', group: '校园', title: '作业详情', route: '/assignments/asg-db-lab3' },
+  { id: '16', slug: 'campus', group: '校园', title: '校园账号与来源', route: '/campus' },
+  { id: '17', slug: 'import', group: '校园', title: '课表导入预览', route: '/campus/import' },
+  { id: '18', slug: 'collection', group: '收藏与作品', title: '收藏库', route: '/collection' },
+  { id: '19', slug: 'capture', group: '收藏与作品', title: '添加与编辑收藏', route: '/collection/new' },
+  { id: '20', slug: 'categories', group: '收藏与作品', title: '分类管理', route: '/collection/categories' },
+  { id: '21', slug: 'reader', group: '收藏与作品', title: '原生文章阅读器', route: '/collection/article/col-bpe' },
+  { id: '22', slug: 'video', group: '收藏与作品', title: '视频详情', route: '/collection/video/col-tokenizer-video' },
+  { id: '23', slug: 'link-only', group: '收藏与作品', title: '受限文章与链接预览', route: '/collection/link/col-db-index' },
+  { id: '24', slug: 'portfolio', group: '收藏与作品', title: '作品集', route: '/portfolio' },
+  { id: '25', slug: 'project-edit', group: '收藏与作品', title: '添加作品集', route: '/portfolio/new' },
+  { id: '26', slug: 'journal', group: '生活与资产', title: '日记', route: '/journal' },
+  { id: '27', slug: 'journal-edit', group: '生活与资产', title: '日记编辑', route: '/journal/jrn-1119/edit' },
+  { id: '28', slug: 'footprints', group: '生活与资产', title: '足迹', route: '/footprints' },
+  { id: '29', slug: 'health', group: '生活与资产', title: '健康', route: '/health' },
+  { id: '30', slug: 'ledger', group: '生活与资产', title: '账单明细', route: '/ledger' },
+  { id: '31', slug: 'finance', group: '生活与资产', title: '财务概览', route: '/finance' },
+  { id: '32', slug: 'transaction', group: '生活与资产', title: '单笔账单详情', route: '/ledger/tx-lunch' },
+  { id: '33', slug: 'transaction-edit', group: '生活与资产', title: '记账与编辑', route: '/ledger/new' },
+  { id: '34', slug: 'subscriptions', group: '生活与资产', title: '订阅', route: '/subscriptions' },
+  { id: '35', slug: 'renewal', group: '生活与资产', title: '订阅详情与续费提醒', route: '/subscriptions/sub-cloud' },
+  { id: '36', slug: 'devices', group: 'Homelab', title: '设备概览', route: '/devices' },
+  { id: '37', slug: 'device', group: 'Homelab', title: '设备详情', route: '/devices/dev-win' },
+  { id: '38', slug: 'apps', group: 'Homelab', title: '应用', route: '/apps' },
+  { id: '39', slug: 'routes', group: 'Homelab', title: '路由与代理', route: '/routes' },
+  { id: '40', slug: 'tailscale', group: 'Homelab', title: 'Tailscale 与 DERP', route: '/tailscale' },
+  { id: '41', slug: 'events', group: 'Homelab', title: '事件与告警', route: '/events' },
+  { id: '42', slug: 'event', group: 'Homelab', title: '事件详情', route: '/events/evt-api-gateway' },
+  { id: '43', slug: 'alerts', group: '沟通', title: '消息中的线上告警', route: '/messages/alerts' },
+  { id: '44', slug: 'more', group: '偏好与接入', title: '更多', route: '/more' },
+  { id: '45', slug: 'settings', group: '偏好与接入', title: '设置', route: '/settings' },
+  { id: '46', slug: 'connections', group: '偏好与接入', title: '连接管理', route: '/connections' },
+  { id: '47', slug: 'shortcuts', group: '偏好与接入', title: '快捷键', route: '/shortcuts' },
+  { id: '48', slug: 'onboarding', group: '偏好与接入', title: '首次选择来源', route: '/onboarding' },
+  { id: '49', slug: 'no-results', group: '工作台', title: '搜索无结果', route: '/search?q=量子计算不存在词条' },
+];

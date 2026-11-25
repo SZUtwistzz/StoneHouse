@@ -1,0 +1,58 @@
+{
+  "note": "QQ 大号有独立的连接与接收权限。",
+  "request": {
+    "method": "POST",
+    "url": "/v1/bridge/edges",
+    "body": {
+      "channels": [
+        "qq"
+      ],
+      "qqAccountRole": "main_read_only"
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "id": "edge_01m8667f2baskz40bwe3s93m4q",
+      "name": "广州节点",
+      "online": false,
+      "statusLabel": "尚未连接",
+      "lastSeenAt": null,
+      "lastSeenLabel": null,
+      "hasToken": false,
+      "tokenCreatedAt": null,
+      "revoked": false,
+      "agentVersion": null,
+      "connections": [
+        {
+          "id": "conn_01m8667f2baskz40bwe3s93m4r",
+          "provider": "qq",
+          "category": "chat",
+          "displayName": "QQ 大号",
+          "accountLabel": null,
+          "status": "unverified",
+          "statusLabel": "待验证",
+          "canRead": true,
+          "canSendAsSelf": false,
+          "readScope": "私聊、各群直接 @ 大号、指定群全部消息",
+          "replyScope": "仅接收消息",
+          "note": "广州转发程序在内存中暂存消息，新加坡聊天卷保存副本。NapCat 使用非官方接口，QQ 可能要求验证或限制账号。",
+          "lastSuccessAt": null,
+          "lastSuccessLabel": null,
+          "lastVerifiedAt": null,
+          "lastErrorCode": null,
+          "demo": false,
+          "coverage": null,
+          "version": 1,
+          "channel": "qq",
+          "qqAccountRole": "main_read_only",
+          "channelState": null,
+          "channelDetail": null,
+          "observationEndsAt": "2026-12-01T15:09:52+08:00",
+          "allowedSendKinds": []
+        }
+      ],
+      "version": 1
+    }
+  }
+}

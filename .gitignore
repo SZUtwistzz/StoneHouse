@@ -1,0 +1,38 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# Dependencies & Build Outputs
+node_modules/
+dist/
+*.tsbuildinfo
+__pycache__/
+*.py[cod]
+
+# Local Databases, Encrypted Volumes & Runtime Data
+backend/data/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+*.luks
+
+# Secrets, Credentials & Local Env Overrides
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+secrets*.json
+
+# Local Backups & Redundant Root Archives
+/.backup/
+/Stone-House-UI.zip
+*.log

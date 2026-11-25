@@ -1,0 +1,17 @@
+{
+  "note": "节点长轮询：无指令时最多挂起 waitMs 后返回空数组",
+  "request": {
+    "method": "GET",
+    "url": "/v1/bridge/commands?waitMs=0",
+    "headers": {
+      "authorization": "Bearer she_…"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "commands": [],
+      "serverTime": "2026-11-20T09:31:36.172Z"
+    }
+  }
+}

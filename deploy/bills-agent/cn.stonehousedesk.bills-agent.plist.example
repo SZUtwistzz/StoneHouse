@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>cn.stonehousedesk.bills-agent</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/node</string>
+    <string>/Users/REPLACE_WITH_USER/Documents/ChatGPT/Stone House一站式助手/deploy/bills-agent/watch-bills.mjs</string>
+    <string>--watch</string>
+    <string>--interval</string>
+    <string>30</string>
+    <string>--dir</string>
+    <string>/Users/REPLACE_WITH_USER/StoneHouseBills/inbox</string>
+    <string>--url</string>
+    <string>http://127.0.0.1:5175</string>
+    <string>--state</string>
+    <string>/Users/REPLACE_WITH_USER/.config/stonehouse-bills/state.json</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/Users/REPLACE_WITH_USER/.config/stonehouse-bills/agent.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/REPLACE_WITH_USER/.config/stonehouse-bills/agent.err.log</string>
+</dict>
+</plist>

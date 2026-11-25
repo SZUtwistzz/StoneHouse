@@ -1,0 +1,308 @@
+/* Static inline styles moved out of CampusPages.tsx (demo / legacy markup).
+   One class per distinct style object; values are unchanged. Prefer tokens and shared classes when editing. */
+
+/* <div> · CampusPages.tsx:62 */
+.demo-campus-1 { flex-wrap: wrap; }
+
+/* <div> · CampusPages.tsx:63 */
+.demo-campus-2 { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+
+/* <button> · CampusPages.tsx:67 */
+.demo-campus-3 { border-radius: 0; }
+
+/* <div> · CampusPages.tsx:95 */
+.demo-campus-4 { padding: 0; overflow-x: auto; }
+
+/* <div> · CampusPages.tsx:97 */
+.demo-campus-5 { min-width: 680px; display: grid; grid-template-columns: 64px repeat(7, minmax(84px, 1fr)); }
+
+/* <div> · CampusPages.tsx:104 */
+.demo-campus-6 { border-bottom: 1px solid var(--border); padding: 12px; }
+
+/* <div> · CampusPages.tsx:116 */
+.demo-campus-7 { font-weight: 650; font-size: 14px; }
+
+/* <div> · CampusPages.tsx:117 */
+.demo-campus-8 { font-size: 12px; color: var(--text-secondary); }
+
+/* <div> · CampusPages.tsx:130 */
+.demo-campus-9 { border-bottom: 1px solid var(--border); padding: 14px 8px; font-size: 12.5px; color: var(--text-muted); text-align: right; }
+
+/* <div> · CampusPages.tsx:148 */
+.demo-campus-10 { border-bottom: 1px solid var(--border); border-left: 1px solid var(--border); min-height: 54px; padding: 4px; position: relative; }
+
+/* <span> · CampusPages.tsx:172 */
+.demo-campus-11 { font-weight: 650; font-size: 13.5px; }
+
+/* <span> · CampusPages.tsx:178 */
+.demo-campus-12 { font-size: 11.5px; color: var(--text-secondary); display: inline-flex; align-items: center; gap: 3px; }
+
+/* <span> · CampusPages.tsx:183 */
+.demo-campus-13 { font-size: 11px; color: var(--text-muted); }
+
+/* <div> · CampusPages.tsx:212 */
+.demo-campus-14 { max-width: 820px; }
+
+/* <div> · CampusPages.tsx:247 */
+.demo-campus-15 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: 20px; }
+
+/* <span> · CampusPages.tsx:273 */
+.demo-campus-16 { font-size: 16px; font-weight: 650; }
+
+/* <div> · CampusPages.tsx:282 */
+.demo-campus-17 { text-align: center; padding: 36px; color: var(--text-secondary); }
+
+/* <div> · CampusPages.tsx:286 */
+.demo-campus-18 { display: flex; flex-direction: column; gap: 14px; }
+
+/* <div> · CampusPages.tsx:288 */
+.demo-campus-19 { display: flex; flex-direction: column; gap: 12px; }
+
+/* <div> · CampusPages.tsx:290 */
+.demo-campus-20 { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; cursor: pointer; }
+
+/* <div> · CampusPages.tsx:294 */
+.demo-campus-21 { font-size: 14px; color: var(--accent-text); font-weight: 600; }
+
+/* <h2> · CampusPages.tsx:297 */
+.demo-campus-22 { margin: 4px 0 6px; font-size: 22px; }
+
+/* <div> · CampusPages.tsx:298 */
+.demo-campus-23 { display: flex; align-items: center; gap: 14px; font-size: 14px; color: var(--text-secondary); }
+
+/* <span> · CampusPages.tsx:299 */
+.demo-campus-24 { display: inline-flex; align-items: center; gap: 4px; }
+
+/* <div> · CampusPages.tsx:311 */
+.demo-campus-25 { border-top: 1px solid #EEDBD0; padding-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+
+/* <span> · CampusPages.tsx:321 */
+.demo-campus-26 { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; }
+
+/* <div> · CampusPages.tsx:325 */
+.demo-campus-27 { display: flex; gap: 6px; }
+
+/* <button> · CampusPages.tsx:365 */
+.demo-campus-28 { width: fit-content; padding-left: 0; }
+
+/* <h1> · CampusPages.tsx:371 */
+.demo-campus-29 { margin-top: 6px; }
+
+/* <h2> · CampusPages.tsx:386 */
+.demo-campus-30 { margin: 0 0 14px; font-size: 16px; }
+
+/* <div> · CampusPages.tsx:387 */
+.demo-campus-31 { display: grid; grid-template-columns: 96px 1fr; row-gap: 12px; font-size: 14.5px; }
+
+/* <span> · CampusPages.tsx:388 */
+.demo-campus-32 { color: var(--text-secondary); }
+
+/* <span> · CampusPages.tsx:389 */
+.demo-campus-33 { font-weight: 600; }
+
+/* <span> · CampusPages.tsx:393 */
+.demo-campus-34 { font-weight: 650; }
+
+/* <div> · CampusPages.tsx:415 */
+.demo-campus-35 { font-size: 14px; color: var(--text-secondary); }
+
+/* <div> · CampusPages.tsx:417 */
+.demo-campus-36 { display: flex; flex-direction: column; gap: 10px; }
+
+/* <div> · CampusPages.tsx:425 */
+.demo-campus-37 { padding: 12px 14px; cursor: pointer; }
+
+/* <div> · CampusPages.tsx:427 */
+.demo-campus-38 { font-weight: 650; font-size: 15px; }
+
+/* <div> · CampusPages.tsx:428 */
+.demo-campus-39 { font-size: 13px; color: var(--text-secondary); margin-top: 4px; }
+
+/* <button> · CampusPages.tsx:494 */
+.demo-campus-40 { padding: 9px 14px; display: inline-flex; align-items: center; gap: 10px; font-size: 13.5px; }
+
+/* <strong> · CampusPages.tsx:505 */
+.demo-campus-41 { color: var(--accent-text); }
+
+/* <div> · CampusPages.tsx:510 */
+.demo-campus-42 { margin-bottom: 18px; }
+
+/* <div> · CampusPages.tsx:554 */
+.demo-campus-43 { min-width: 0; }
+
+/* <div> · CampusPages.tsx:555 */
+.demo-campus-44 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* <span> · CampusPages.tsx:556 */
+.demo-campus-45 { font-weight: 650; font-size: 16px; }
+
+/* <span> · CampusPages.tsx:558 */
+.demo-campus-46 { font-size: 11px; }
+
+/* <div> · CampusPages.tsx:563 */
+.demo-campus-47 { font-size: 13px; color: var(--text-secondary); margin-top: 3px; }
+
+/* <div> · CampusPages.tsx:568 */
+.demo-campus-48 { text-align: right; flex-shrink: 0; }
+
+/* <div> · CampusPages.tsx:595 */
+.demo-campus-49 { display: flex; flex-direction: column; gap: 16px; }
+
+/* <h2> · CampusPages.tsx:597 */
+.demo-campus-50 { margin: 0 0 12px; font-size: 16px; }
+
+/* <div> · CampusPages.tsx:599 */
+.demo-campus-51 { padding: 12px 14px; margin-bottom: 14px; }
+
+/* <div> · CampusPages.tsx:600 */
+.demo-campus-52 { font-weight: 650; color: var(--accent-text); margin-bottom: 4px; }
+
+/* <div> · CampusPages.tsx:603 */
+.demo-campus-53 { font-size: 13px; color: var(--text-secondary); margin-bottom: 10px; }
+
+/* <div> · CampusPages.tsx:616 */
+.demo-campus-54 { display: flex; align-items: center; gap: 18px; }
+
+/* <div> · CampusPages.tsx:630 */
+.demo-campus-55 { width: 58px; height: 58px; border-radius: 50%; background: var(--bg-main); display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; }
+
+/* <div> · CampusPages.tsx:646 */
+.demo-campus-56 { font-size: 13.5px; display: flex; flex-direction: column; gap: 6px; }
+
+/* <div> · CampusPages.tsx:653 */
+.demo-campus-57 { font-size: 13px; color: var(--text-secondary); line-height: 1.6; }
+
+/* <div> · CampusPages.tsx:686 */
+.demo-campus-58 { max-width: 920px; }
+
+/* <div> · CampusPages.tsx:704 */
+.demo-campus-59 { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+
+/* <span> · CampusPages.tsx:705 */
+.demo-campus-60 { color: var(--text-secondary); font-size: 14.5px; }
+
+/* <div> · CampusPages.tsx:729 */
+.demo-campus-61 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 18px; margin-bottom: 22px; }
+
+/* <div> · CampusPages.tsx:737 */
+.demo-campus-62 { font-size: 12.5px; color: var(--text-secondary); margin-bottom: 4px; }
+
+/* <strong> · CampusPages.tsx:741 */
+.demo-campus-63 { font-size: 16px; }
+
+/* <span> · CampusPages.tsx:745 */
+.demo-campus-64 { font-size: 11.5px; }
+
+/* <div> · CampusPages.tsx:751 */
+.demo-campus-65 { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
+
+/* <label> · CampusPages.tsx:760 */
+.demo-campus-66 { display: block; font-size: 12.5px; color: var(--text-secondary); margin-bottom: 4px; }
+
+/* <select> · CampusPages.tsx:767 */
+.demo-campus-67 { height: 34px; padding: 4px 10px; font-size: 13.5px; }
+
+/* <div> · CampusPages.tsx:784 */
+.demo-campus-68 { font-weight: 600; font-size: 15px; }
+
+/* <h2> · CampusPages.tsx:795 */
+.demo-campus-69 { margin: 0 0 10px; font-size: 17px; }
+
+/* <p> · CampusPages.tsx:796 */
+.demo-campus-70 { margin: 0 0 16px; line-height: 1.75; font-size: 14.5px; }
+
+/* <div> · CampusPages.tsx:800 */
+.demo-campus-71 { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; }
+
+/* <div> · CampusPages.tsx:809 */
+.demo-campus-72 { font-weight: 600; font-size: 14px; }
+
+/* <div> · CampusPages.tsx:810 */
+.demo-campus-73 { font-size: 12.5px; color: var(--text-secondary); }
+
+/* <label> · CampusPages.tsx:814 */
+.demo-campus-74 { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; flex-shrink: 0; }
+
+/* <span> · CampusPages.tsx:820 */
+.demo-campus-75 { font-size: 13.5px; }
+
+/* <h2> · CampusPages.tsx:826 */
+.demo-campus-76 { margin: 0; font-size: 17px; }
+
+/* <div> · CampusPages.tsx:827 */
+.demo-campus-77 { font-size: 14px; display: flex; flex-direction: column; gap: 8px; color: var(--text-secondary); }
+
+/* <a> · CampusPages.tsx:847 */
+.demo-campus-78 { margin-top: 4px; }
+
+/* <div> · CampusPages.tsx:886 */
+.demo-campus-79 { max-width: 860px; }
+
+/* <div> · CampusPages.tsx:901 */
+.demo-campus-80 { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 20px; }
+
+/* <div> · CampusPages.tsx:910 */
+.demo-campus-81 { display: flex; align-items: center; gap: 14px; }
+
+/* <div> · CampusPages.tsx:915 */
+.demo-campus-82 { font-weight: 700; font-size: 17px; }
+
+/* <div> · CampusPages.tsx:916 */
+.demo-campus-83 { font-size: 13px; color: var(--text-secondary); }
+
+/* <div> · CampusPages.tsx:922 */
+.demo-campus-84 { display: flex; gap: 10px; }
+
+/* <h2> · CampusPages.tsx:938 */
+.demo-campus-85 { font-size: 17px; margin: 0 0 12px; }
+
+/* <div> · CampusPages.tsx:940 */
+.demo-campus-86 { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+
+/* <div> · CampusPages.tsx:942 */
+.demo-campus-87 { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+
+/* <div> · CampusPages.tsx:947 */
+.demo-campus-88 { font-size: 13.5px; color: var(--text-secondary); }
+
+/* <div> · CampusPages.tsx:958 */
+.demo-campus-89 { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap; }
+
+/* <div> · CampusPages.tsx:976 */
+.demo-campus-90 { display: flex; gap: 8px; }
+
+/* <div> · CampusPages.tsx:1003 */
+.demo-campus-91 { max-width: 960px; }
+
+/* <div> · CampusPages.tsx:1031 */
+.demo-campus-92 { padding: 18px; font-size: 14px; color: var(--text-secondary); margin-bottom: 12px; }
+
+/* <div> · CampusPages.tsx:1035 */
+.demo-campus-93 { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+
+/* <div> · CampusPages.tsx:1039 */
+.demo-campus-94 { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); }
+
+/* <div> · CampusPages.tsx:1049 */
+.demo-campus-95 { display: flex; align-items: center; gap: 8px; }
+
+/* <div> · CampusPages.tsx:1065 */
+.demo-campus-96 { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin-bottom: 8px; }
+
+/* <div> · CampusPages.tsx:1068 */
+.demo-campus-97 { display: flex; flex-direction: column; gap: 6px; }
+
+/* <div> · CampusPages.tsx:1072 */
+.demo-campus-98 { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-radius: 10px; background: var(--bg-subtle); font-size: 13.5px; color: var(--text-secondary); }
+
+/* <span> · CampusPages.tsx:1084 */
+.demo-campus-99 { margin-right: 8px; font-size: 11px; }
+
+/* <div> · CampusPages.tsx:1100 */
+.demo-campus-100 { padding: 12px 14px; }
+
+/* <div> · CampusPages.tsx:1102 */
+.demo-campus-101 { font-weight: 700; font-size: 16px; }
+
+/* <div> · CampusPages.tsx:1105 */
+.demo-campus-102 { display: grid; grid-template-columns: 1fr auto; row-gap: 10px; font-size: 14px; }

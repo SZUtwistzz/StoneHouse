@@ -1,0 +1,110 @@
+/* Static inline styles moved out of WorkbenchPages.tsx (demo / legacy markup).
+   One class per distinct style object; values are unchanged. Prefer tokens and shared classes when editing. */
+
+/* <div> · WorkbenchPages.tsx:94 */
+.demo-wb-1 { margin-top: 8px; }
+
+/* <span> · WorkbenchPages.tsx:101 */
+.demo-wb-2 { font-weight: 650; }
+
+/* <div> · WorkbenchPages.tsx:137 */
+.demo-wb-3 { text-align: center; padding: 40px; }
+
+/* <p> · WorkbenchPages.tsx:138 */
+.demo-wb-4 { margin: 0; color: var(--text-secondary); }
+
+/* <div> · WorkbenchPages.tsx:145 */
+.demo-wb-5 { display: flex; flex-direction: column; gap: 8px; }
+
+/* <div> · WorkbenchPages.tsx:173 */
+.demo-wb-6 { display: flex; align-items: center; gap: 12px; min-width: 0; }
+
+/* <div> · WorkbenchPages.tsx:205 */
+.demo-wb-7 { min-width: 0; }
+
+/* <div> · WorkbenchPages.tsx:206 */
+.demo-wb-8 { font-weight: 650; font-size: 15px; }
+
+/* <div> · WorkbenchPages.tsx:207 */
+.demo-wb-9 { font-size: 13px; color: var(--text-secondary); margin-top: 2px; }
+
+/* <span> · WorkbenchPages.tsx:210 */
+.demo-wb-10 { margin-left: 8px; font-size: 11px; }
+
+/* <span> · WorkbenchPages.tsx:217 */
+.demo-wb-11 { font-size: 12.5px; color: var(--text-muted); flex-shrink: 0; }
+
+/* <div> · WorkbenchPages.tsx:227 */
+.demo-wb-12 { display: flex; flex-direction: column; gap: 18px; }
+
+/* <h2> · WorkbenchPages.tsx:229 */
+.demo-wb-13 { margin: 0 0 8px; font-size: 21px; }
+
+/* <div> · WorkbenchPages.tsx:231 */
+.demo-wb-14 { display: flex; align-items: center; justify-content: space-between; color: var(--text-secondary); font-size: 13.5px; }
+
+/* <p> · WorkbenchPages.tsx:244 */
+.demo-wb-15 { margin: 0; font-size: 15px; line-height: 1.7; }
+
+/* <button> · WorkbenchPages.tsx:250 */
+.demo-wb-16 { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; width: 100%; }
+
+/* <span> · WorkbenchPages.tsx:259 */
+.demo-wb-17 { display: inline-flex; align-items: center; gap: 8px; font-weight: 550; }
+
+/* <div> · WorkbenchPages.tsx:267 */
+.demo-wb-18 { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* <div> · WorkbenchPages.tsx:284 */
+.demo-wb-19 { font-weight: 650; font-size: 14px; margin-bottom: 8px; }
+
+/* <div> · WorkbenchPages.tsx:290 */
+.demo-wb-20 { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; cursor: pointer; }
+
+/* <span> · WorkbenchPages.tsx:298 */
+.demo-wb-21 { font-weight: 550; }
+
+/* <div> · WorkbenchPages.tsx:320 */
+.demo-wb-22 { margin-bottom: 16px; }
+
+/* <div> · WorkbenchPages.tsx:403 */
+.demo-wb-23 { text-align: center; padding: 32px; color: var(--text-secondary); }
+
+/* <div> · WorkbenchPages.tsx:425 */
+.demo-wb-24 { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+
+/* <div> · WorkbenchPages.tsx:493 */
+.demo-wb-25 { display: flex; flex-direction: column; gap: 14px; }
+
+/* <div> · WorkbenchPages.tsx:494 */
+.demo-wb-26 { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+/* <h2> · WorkbenchPages.tsx:495 */
+.demo-wb-27 { margin: 0; font-size: 20px; }
+
+/* <div> · WorkbenchPages.tsx:505 */
+.demo-wb-28 { font-size: 14px; color: var(--text-secondary); }
+
+/* <button> · WorkbenchPages.tsx:514 */
+.demo-wb-29 { cursor: pointer; padding: 6px 12px; font-size: 13px; }
+
+/* <div> · WorkbenchPages.tsx:583 */
+.demo-wb-30 { max-width: 680px; }
+
+/* <button> · WorkbenchPages.tsx:589 */
+.demo-wb-31 { width: fit-content; padding-left: 0; }
+
+/* <h1> · WorkbenchPages.tsx:595 */
+.demo-wb-32 { margin-top: 4px; }
+
+/* <div> · WorkbenchPages.tsx:630 */
+.demo-wb-33 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+/* <button> · WorkbenchPages.tsx:683 */
+.demo-wb-34 { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; text-align: left; }
+
+/* <div> · WorkbenchPages.tsx:694 */
+.demo-wb-35 { font-size: 12.5px; color: var(--text-secondary); }
+
+/* <div> · WorkbenchPages.tsx:716 */
+.demo-wb-36 { display: flex; justify-content: flex-end; gap: 10px; }

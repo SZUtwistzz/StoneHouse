@@ -1,0 +1,38 @@
+{
+  "note": "发送受理：201，status=sending。同一 clientMessageId 再次提交返回 200 与同一条消息",
+  "request": {
+    "method": "POST",
+    "url": "/v1/conversations/conv_mom/messages",
+    "body": {
+      "clientMessageId": "cmid-sample-0001",
+      "text": "周末回来吃饭",
+      "draftVersion": 0
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "id": "msg_01m86w23e2f7fnesgry0bsfem3",
+      "conversationId": "conv_mom",
+      "direction": "out",
+      "mine": true,
+      "authorName": "我",
+      "text": "周末回来吃饭",
+      "sentAt": "2026-11-19T13:40:00+08:00",
+      "timeLabel": "13:40",
+      "status": "sending",
+      "statusLabel": "发送中",
+      "clientMessageId": "cmid-sample-0001",
+      "draftVersion": 0,
+      "failure": null,
+      "canRetry": false,
+      "canReconcile": false,
+      "confirmedAt": null,
+      "sourceKey": null,
+      "linkedEventId": null,
+      "canReplyInThread": false,
+      "authorType": null,
+      "href": "/messages/conv_mom?highlightMessage=msg_01m86w23e2f7fnesgry0bsfem3"
+    }
+  }
+}

@@ -1,0 +1,34 @@
+name: stone-house
+services:
+  workbench:
+    image: "${STONE_HOUSE_WORKBENCH_IMAGE:-stone-house-workbench:latest}"
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    environment:
+      STONE_HOUSE_PUBLIC: "${STONE_HOUSE_PUBLIC:-0}"
+      STONE_HOUSE_DOMAIN_ACCESS: "${STONE_HOUSE_DOMAIN_ACCESS:-0}"
+    network_mode: host
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    init: true
+    mem_limit: 1200m
+    memswap_limit: 1200m
+    ulimits:
+      core: 0
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=64m
+    volumes:
+      - type: bind
+        source: /srv/stone-house-private/data
+        target: /data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /srv/stone-house-private/keys/credentials
+        target: /run/secrets/credentials
+        read_only: true
+        bind:
+          create_host_path: false

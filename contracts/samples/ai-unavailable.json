@@ -1,0 +1,22 @@
+{
+  "note": "AI 不可用时返回 200 + status=unavailable + 原因（不是错误）",
+  "request": {
+    "method": "POST",
+    "url": "/v1/ai/reply-suggestions",
+    "body": {
+      "conversationId": "conv_design"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": null,
+      "status": "unavailable",
+      "reason": "智能建议未开启，可直接查看原文或手动处理",
+      "errorCode": "NOT_CONFIGURED",
+      "model": null,
+      "latencyMs": 0,
+      "result": null
+    }
+  }
+}

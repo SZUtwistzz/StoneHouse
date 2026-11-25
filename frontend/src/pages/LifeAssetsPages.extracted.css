@@ -1,0 +1,236 @@
+/* Static inline styles moved out of LifeAssetsPages.tsx (demo / legacy markup).
+   One class per distinct style object; values are unchanged. Prefer tokens and shared classes when editing. */
+
+/* <div> · LifeAssetsPages.tsx:29 */
+.demo-life-1 { max-width: 820px; }
+
+/* <div> · LifeAssetsPages.tsx:51 */
+.demo-life-2 { display: flex; flex-direction: column; gap: 12px; }
+
+/* <div> · LifeAssetsPages.tsx:59 */
+.demo-life-3 { cursor: pointer; }
+
+/* <div> · LifeAssetsPages.tsx:61 */
+.demo-life-4 { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+
+/* <div> · LifeAssetsPages.tsx:62 */
+.demo-life-5 { display: flex; align-items: center; gap: 8px; }
+
+/* <span> · LifeAssetsPages.tsx:63 */
+.demo-life-6 { font-size: 13.5px; color: var(--text-secondary); font-weight: 600; }
+
+/* <span> · LifeAssetsPages.tsx:68 */
+.demo-life-7 { font-size: 12px; color: var(--text-muted); }
+
+/* <h2> · LifeAssetsPages.tsx:72 */
+.demo-life-8 { margin: 0 0 6px; font-size: 18px; }
+
+/* <p> · LifeAssetsPages.tsx:73 */
+.demo-life-9 { margin: 0; font-size: 14px; color: var(--text-secondary); line-height: 1.6; }
+
+/* <div> · LifeAssetsPages.tsx:109 */
+.demo-life-10 { max-width: 760px; }
+
+/* <button> · LifeAssetsPages.tsx:115 */
+.demo-life-11 { width: fit-content; padding-left: 0; }
+
+/* <p> · LifeAssetsPages.tsx:121 */
+.demo-life-12 { margin-top: 6px; }
+
+/* <input> · LifeAssetsPages.tsx:158 */
+.demo-life-13 { font-size: 20px; font-weight: 700; border: none; padding: 4px 0; margin-bottom: 12px; }
+
+/* <div> · LifeAssetsPages.tsx:160 */
+.demo-life-14 { height: 1px; background: var(--border); margin-bottom: 14px; }
+
+/* <textarea> · LifeAssetsPages.tsx:169 */
+.demo-life-15 { min-height: 260px; border: none; padding: 0; font-size: 15.5px; line-height: 1.8; }
+
+/* <div> · LifeAssetsPages.tsx:185 */
+.demo-life-16 { max-width: 840px; }
+
+/* <div> · LifeAssetsPages.tsx:201 */
+.demo-life-17 { padding: 16px 20px; }
+
+/* <div> · LifeAssetsPages.tsx:202 */
+.demo-life-18 { font-size: 13px; color: var(--text-secondary); margin-bottom: 8px; }
+
+/* <svg> · LifeAssetsPages.tsx:203 */
+.demo-life-19 { width: 100%; height: 72px; display: block; }
+
+/* <div> · LifeAssetsPages.tsx:219 */
+.demo-life-20 { display: flex; justify-content: space-between; margin-bottom: 4px; }
+
+/* <span> · LifeAssetsPages.tsx:220 */
+.demo-life-21 { font-size: 13px; color: var(--text-secondary); }
+
+/* <div> · LifeAssetsPages.tsx:225 */
+.demo-life-22 { font-weight: 650; font-size: 16px; display: flex; align-items: center; gap: 6px; }
+
+/* <div> · LifeAssetsPages.tsx:229 */
+.demo-life-23 { font-size: 13.5px; color: var(--text-secondary); margin-top: 4px; }
+
+/* <h2> · LifeAssetsPages.tsx:244 */
+.demo-life-24 { margin: 0 0 14px; font-size: 16px; }
+
+/* <div> · LifeAssetsPages.tsx:293 */
+.demo-life-25 { max-width: 880px; }
+
+/* <div> · LifeAssetsPages.tsx:310 */
+.demo-life-26 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 20px; }
+
+/* <div> · LifeAssetsPages.tsx:313 */
+.demo-life-27 { font-size: 28px; font-weight: 700; margin-top: 4px; }
+
+/* <div> · LifeAssetsPages.tsx:316 */
+.demo-life-28 { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+
+/* <h2> · LifeAssetsPages.tsx:329 */
+.demo-life-29 { margin: 0 0 16px; font-size: 16px; }
+
+/* <div> · LifeAssetsPages.tsx:330 */
+.demo-life-30 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; align-items: end; height: 160px; }
+
+/* <div> · LifeAssetsPages.tsx:335 */
+.demo-life-31 { display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
+
+/* <div> · LifeAssetsPages.tsx:465 */
+.demo-life-32 { margin-top: 8px; }
+
+/* <select> · LifeAssetsPages.tsx:475 */
+.demo-life-33 { width: auto; height: 32px; padding: 2px 10px; font-size: 13px; }
+
+/* <div> · LifeAssetsPages.tsx:498 */
+.demo-life-34 { margin-bottom: 14px; }
+
+/* <div> · LifeAssetsPages.tsx:512 */
+.demo-life-35 { text-align: center; padding: 32px; color: var(--text-secondary); }
+
+/* <div> · LifeAssetsPages.tsx:516 */
+.demo-life-36 { display: flex; flex-direction: column; gap: 16px; }
+
+/* <div> · LifeAssetsPages.tsx:523 */
+.demo-life-37 { padding: 0; }
+
+/* <div> · LifeAssetsPages.tsx:525 */
+.demo-life-38 { display: flex; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--bg-subtle); border-radius: 14px 14px 0 0; font-size: 13px; color: var(--text-secondary); }
+
+/* <strong> · LifeAssetsPages.tsx:536 */
+.demo-life-39 { color: var(--text-primary); }
+
+/* <div> · LifeAssetsPages.tsx:560 */
+.demo-life-40 { font-weight: 600; font-size: 15px; }
+
+/* <div> · LifeAssetsPages.tsx:563 */
+.demo-life-41 { font-size: 12.5px; color: var(--text-muted); }
+
+/* <div> · LifeAssetsPages.tsx:594 */
+.demo-life-42 { font-size: 30px; font-weight: 750; margin: 6px 0 6px; }
+
+/* <div> · LifeAssetsPages.tsx:598 */
+.demo-life-43 { font-size: 13.5px; color: var(--status-ok); margin-bottom: 10px; }
+
+/* <p> · LifeAssetsPages.tsx:602 */
+.demo-life-44 { margin: 0 0 16px; font-size: 13.5px; color: var(--text-secondary); }
+
+/* <div> · LifeAssetsPages.tsx:647 */
+.demo-life-45 { max-width: 920px; }
+
+/* <div> · LifeAssetsPages.tsx:685 */
+.demo-life-46 { margin-bottom: 18px; }
+
+/* <div> · LifeAssetsPages.tsx:686 */
+.demo-life-47 { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+
+/* <span> · LifeAssetsPages.tsx:687 */
+.demo-life-48 { font-size: 14px; color: var(--text-secondary); }
+
+/* <div> · LifeAssetsPages.tsx:695 */
+.demo-life-49 { font-size: 34px; font-weight: 750; margin-bottom: 8px; }
+
+/* <div> · LifeAssetsPages.tsx:699 */
+.demo-life-50 { font-size: 13.5px; color: var(--status-ok); margin-bottom: 12px; }
+
+/* <div> · LifeAssetsPages.tsx:706 */
+.demo-life-51 { display: flex; height: 14px; border-radius: 999px; overflow: hidden; gap: 2px; margin-bottom: 14px; }
+
+/* <div> · LifeAssetsPages.tsx:720 */
+.demo-life-52 { display: flex; gap: 18px; flex-wrap: wrap; font-size: 14px; }
+
+/* <span> · LifeAssetsPages.tsx:722 */
+.demo-life-53 { display: inline-flex; align-items: center; gap: 6px; }
+
+/* <div> · LifeAssetsPages.tsx:762 */
+.demo-life-54 { display: flex; gap: 16px; }
+
+/* <span> · LifeAssetsPages.tsx:764 */
+.demo-life-55 { color: var(--text-muted); width: 52px; text-align: right; }
+
+/* <div> · LifeAssetsPages.tsx:788 */
+.demo-life-56 { max-width: 640px; }
+
+/* <button> · LifeAssetsPages.tsx:793 */
+.demo-life-57 { padding-left: 0; }
+
+/* <div> · LifeAssetsPages.tsx:807 */
+.demo-life-58 { text-align: center; padding: 12px 0 22px; border-bottom: 1px solid var(--border); }
+
+/* <div> · LifeAssetsPages.tsx:808 */
+.demo-life-59 { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+
+/* <div> · LifeAssetsPages.tsx:825 */
+.demo-life-60 { display: grid; grid-template-columns: 100px 1fr; row-gap: 14px; padding-top: 18px; font-size: 14.5px; }
+
+/* <span> · LifeAssetsPages.tsx:826 */
+.demo-life-61 { color: var(--text-secondary); }
+
+/* <h1> · LifeAssetsPages.tsx:922 */
+.demo-life-62 { margin-top: 4px; }
+
+/* <div> · LifeAssetsPages.tsx:929 */
+.demo-life-63 { display: flex; gap: 8px; margin-bottom: 18px; }
+
+/* <div> · LifeAssetsPages.tsx:964 */
+.demo-life-64 { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* <div> · LifeAssetsPages.tsx:1018 */
+.demo-life-65 { display: flex; justify-content: flex-end; gap: 10px; }
+
+/* <div> · LifeAssetsPages.tsx:1045 */
+.demo-life-66 { max-width: 900px; }
+
+/* <form> · LifeAssetsPages.tsx:1066 */
+.demo-life-67 { margin-bottom: 18px; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; align-items: end; }
+
+/* <label> · LifeAssetsPages.tsx:1085 */
+.demo-life-68 { display: block; margin-bottom: 4px; }
+
+/* <h2> · LifeAssetsPages.tsx:1102 */
+.demo-life-69 { margin: 0 0 12px; font-size: 16px; }
+
+/* <div> · LifeAssetsPages.tsx:1103 */
+.demo-life-70 { display: flex; flex-direction: column; gap: 8px; }
+
+/* <div> · LifeAssetsPages.tsx:1123 */
+.demo-life-71 { font-weight: 650; font-size: 15.5px; }
+
+/* <div> · LifeAssetsPages.tsx:1124 */
+.demo-life-72 { font-size: 12.5px; color: var(--text-secondary); margin-top: 2px; }
+
+/* <div> · LifeAssetsPages.tsx:1128 */
+.demo-life-73 { text-align: right; }
+
+/* <div> · LifeAssetsPages.tsx:1129 */
+.demo-life-74 { font-weight: 650; }
+
+/* <div> · LifeAssetsPages.tsx:1132 */
+.demo-life-75 { font-size: 12.5px; color: var(--accent-text); }
+
+/* <div> · LifeAssetsPages.tsx:1142 */
+.demo-life-76 { font-size: 13.5px; color: var(--text-secondary); }
+
+/* <div> · LifeAssetsPages.tsx:1143 */
+.demo-life-77 { font-size: 30px; font-weight: 750; margin: 6px 0 12px; }
+
+/* <div> · LifeAssetsPages.tsx:1242 */
+.demo-life-78 { font-size: 13px; color: var(--text-secondary); margin-bottom: 16px; }

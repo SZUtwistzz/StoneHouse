@@ -1,0 +1,21 @@
+{
+  "note": "示例邮箱离线，未缓存的正文仍可重试",
+  "request": {
+    "method": "GET",
+    "url": "/v1/mail/mail_01m86w23fp1h6kfc1jxqczgpeb/body"
+  },
+  "response": {
+    "status": 503,
+    "body": {
+      "error": {
+        "code": "MAIL_BODY_UNAVAILABLE",
+        "message": "暂时无法读取正文，请稍后重试",
+        "retryable": true,
+        "nextAction": {
+          "kind": "retry"
+        },
+        "requestId": "req_01m86w23fre5v96mrnfdp37b8h"
+      }
+    }
+  }
+}

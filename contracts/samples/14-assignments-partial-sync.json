@@ -1,0 +1,272 @@
+{
+  "note": "5/6 门课已同步；机器学习保留缓存（freshness=cached），畅课授权待更新",
+  "request": {
+    "method": "GET",
+    "url": "/v1/campus/assignments"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "asg_01m86w236rt2ph5gdp8g5ykjdx",
+          "title": "数据库实验三",
+          "course": {
+            "id": "crs_db",
+            "name": "数据库系统"
+          },
+          "deadline": {
+            "at": "2026-11-19T23:59:00+08:00",
+            "precision": "datetime",
+            "label": "11 月 19 日 23:59",
+            "shortLabel": "今晚 23:59",
+            "remainingMinutes": 619,
+            "overdue": false
+          },
+          "deadlineAdjusted": true,
+          "previousDeadline": {
+            "at": "2026-11-17T23:59:00+08:00",
+            "label": "11 月 17 日 23:59"
+          },
+          "platformStatus": "pending",
+          "platformStatusLabel": "待提交",
+          "personal": {
+            "handled": false,
+            "reminderOffsetMinutes": 120,
+            "reminderLabel": "提前 2 小时",
+            "version": 1
+          },
+          "sourceVersion": 2,
+          "provenance": {
+            "connectionId": "conn_changke",
+            "provider": "changke",
+            "sourceName": "深圳大学畅课",
+            "syncedAt": "2026-11-19T12:40:00+08:00",
+            "freshness": "live",
+            "demo": true,
+            "sourceUrl": "https://lms.szu.edu.cn/"
+          },
+          "href": "/assignments/asg_01m86w236rt2ph5gdp8g5ykjdx"
+        },
+        {
+          "id": "asg_01m86w236rt2ph5gdp8g5ykjdy",
+          "title": "网络实验报告",
+          "course": {
+            "id": "crs_cn",
+            "name": "计算机网络"
+          },
+          "deadline": {
+            "at": "2026-11-20T20:00:00+08:00",
+            "precision": "datetime",
+            "label": "11 月 20 日 20:00",
+            "shortLabel": "明天 20:00",
+            "remainingMinutes": 1820,
+            "overdue": false
+          },
+          "deadlineAdjusted": false,
+          "previousDeadline": null,
+          "platformStatus": "pending",
+          "platformStatusLabel": "待提交",
+          "personal": {
+            "handled": false,
+            "reminderOffsetMinutes": 180,
+            "reminderLabel": "提前 3 小时",
+            "version": 1
+          },
+          "sourceVersion": 1,
+          "provenance": {
+            "connectionId": "conn_changke",
+            "provider": "changke",
+            "sourceName": "深圳大学畅课",
+            "syncedAt": "2026-11-19T12:40:00+08:00",
+            "freshness": "live",
+            "demo": true,
+            "sourceUrl": "https://lms.szu.edu.cn/"
+          },
+          "href": "/assignments/asg_01m86w236rt2ph5gdp8g5ykjdy"
+        },
+        {
+          "id": "asg_01m86w236rt2ph5gdp8g5ykjdz",
+          "title": "操作系统实验二",
+          "course": {
+            "id": null,
+            "name": "操作系统"
+          },
+          "deadline": {
+            "at": "2026-11-22T23:59:00+08:00",
+            "precision": "datetime",
+            "label": "11 月 22 日 23:59",
+            "shortLabel": "11 月 22 日 23:59",
+            "remainingMinutes": 4939,
+            "overdue": false
+          },
+          "deadlineAdjusted": false,
+          "previousDeadline": null,
+          "platformStatus": "pending",
+          "platformStatusLabel": "待提交",
+          "personal": {
+            "handled": false,
+            "reminderOffsetMinutes": 1440,
+            "reminderLabel": "提前 1 天",
+            "version": 1
+          },
+          "sourceVersion": 1,
+          "provenance": {
+            "connectionId": "conn_changke",
+            "provider": "changke",
+            "sourceName": "深圳大学畅课",
+            "syncedAt": "2026-11-19T12:40:00+08:00",
+            "freshness": "live",
+            "demo": true,
+            "sourceUrl": "https://lms.szu.edu.cn/"
+          },
+          "href": "/assignments/asg_01m86w236rt2ph5gdp8g5ykjdz"
+        },
+        {
+          "id": "asg_01m86w236sjjcpfh799mzcmber",
+          "title": "编译原理作业四",
+          "course": {
+            "id": null,
+            "name": "编译原理"
+          },
+          "deadline": {
+            "at": "2026-11-24T23:59:00+08:00",
+            "precision": "datetime",
+            "label": "11 月 24 日 23:59",
+            "shortLabel": "11 月 24 日 23:59",
+            "remainingMinutes": 7819,
+            "overdue": false
+          },
+          "deadlineAdjusted": false,
+          "previousDeadline": null,
+          "platformStatus": "pending",
+          "platformStatusLabel": "待提交",
+          "personal": {
+            "handled": false,
+            "reminderOffsetMinutes": 1440,
+            "reminderLabel": "提前 1 天",
+            "version": 1
+          },
+          "sourceVersion": 1,
+          "provenance": {
+            "connectionId": "conn_changke",
+            "provider": "changke",
+            "sourceName": "深圳大学畅课",
+            "syncedAt": "2026-11-19T12:40:00+08:00",
+            "freshness": "live",
+            "demo": true,
+            "sourceUrl": "https://lms.szu.edu.cn/"
+          },
+          "href": "/assignments/asg_01m86w236sjjcpfh799mzcmber"
+        },
+        {
+          "id": "asg_01m86w236sjjcpfh799mzcmbet",
+          "title": "机器学习作业五",
+          "course": {
+            "id": "crs_ml",
+            "name": "机器学习"
+          },
+          "deadline": {
+            "at": "2026-11-26T23:59:00+08:00",
+            "precision": "datetime",
+            "label": "11 月 26 日 23:59",
+            "shortLabel": "11 月 26 日 23:59",
+            "remainingMinutes": 10699,
+            "overdue": false
+          },
+          "deadlineAdjusted": false,
+          "previousDeadline": null,
+          "platformStatus": "pending",
+          "platformStatusLabel": "待提交",
+          "personal": {
+            "handled": false,
+            "reminderOffsetMinutes": 1440,
+            "reminderLabel": "提前 1 天",
+            "version": 1
+          },
+          "sourceVersion": 1,
+          "provenance": {
+            "connectionId": "conn_changke",
+            "provider": "changke",
+            "sourceName": "深圳大学畅课",
+            "syncedAt": "2026-11-19T11:47:00+08:00",
+            "freshness": "cached",
+            "demo": true,
+            "sourceUrl": "https://lms.szu.edu.cn/"
+          },
+          "href": "/assignments/asg_01m86w236sjjcpfh799mzcmbet"
+        },
+        {
+          "id": "asg_01m86w236sjjcpfh799mzcmbes",
+          "title": "软件工程小组报告",
+          "course": {
+            "id": null,
+            "name": "软件工程"
+          },
+          "deadline": {
+            "at": null,
+            "precision": "none",
+            "label": "未设截止",
+            "shortLabel": "未设截止",
+            "remainingMinutes": null,
+            "overdue": false
+          },
+          "deadlineAdjusted": false,
+          "previousDeadline": null,
+          "platformStatus": "submitted",
+          "platformStatusLabel": "已提交",
+          "personal": {
+            "handled": true,
+            "reminderOffsetMinutes": null,
+            "reminderLabel": "不提醒",
+            "version": 1
+          },
+          "sourceVersion": 1,
+          "provenance": {
+            "connectionId": "conn_changke",
+            "provider": "changke",
+            "sourceName": "深圳大学畅课",
+            "syncedAt": "2026-11-19T12:40:00+08:00",
+            "freshness": "live",
+            "demo": true,
+            "sourceUrl": "https://lms.szu.edu.cn/"
+          },
+          "href": "/assignments/asg_01m86w236sjjcpfh799mzcmbes"
+        }
+      ],
+      "source": {
+        "id": "conn_changke",
+        "provider": "changke",
+        "category": "campus",
+        "displayName": "深圳大学畅课",
+        "accountLabel": null,
+        "status": "needs_reauth",
+        "statusLabel": "授权待更新",
+        "canRead": true,
+        "canSendAsSelf": false,
+        "readScope": "读取课程与作业（5/6 门课已同步）",
+        "replyScope": "只读来源",
+        "note": "「机器学习」课程本次未获取最新作业，已保留最近缓存；点击重新授权可恢复演示同步。",
+        "lastSuccessAt": "2026-11-19T12:40:00+08:00",
+        "lastSuccessLabel": "今天 12:40",
+        "lastVerifiedAt": null,
+        "lastErrorCode": "AUTH_EXPIRED",
+        "demo": true,
+        "coverage": {
+          "total": 6,
+          "ok": 5,
+          "label": "5/6 门课已同步",
+          "failed": [
+            {
+              "scopeKey": "lms-ml",
+              "label": "机器学习",
+              "lastSuccessAt": "2026-11-19T11:47:00+08:00",
+              "lastErrorCode": "AUTH_EXPIRED"
+            }
+          ]
+        },
+        "version": 4
+      }
+    }
+  }
+}

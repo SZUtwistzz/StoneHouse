@@ -1,0 +1,191 @@
+:root {
+  /* Core Stone House warm paper palette */
+  --bg-main: #FAF9F5;
+  --bg-surface: #FFFFFF;
+  --bg-sidebar: #F3F1EA;
+  --bg-subtle: #F3F1EA;
+  --bg-selected: #ECE9E0;
+  --bg-selected-warm: #F5EAE3;
+  --bg-card-accent: #F7ECE5;
+  --bg-hover: #F1EFE7;
+
+  /* Borders & Dividers */
+  --border: #E8E5DC;
+  --border-strong: #DCD8CC;
+
+  /* Typography colors */
+  --text-primary: #1F1E1B;
+  --text-secondary: #68655E;
+  --text-muted: #8A877F;
+
+  /* Terracotta Accent */
+  --accent: #D97757;
+  --accent-hover: #C56445;
+  --accent-soft: #F5E6DC;
+  --accent-soft-hover: #EED9CB;
+  --accent-text: #A54829;
+
+  /* Semantic Status (muted earthy tones) */
+  --status-ok: #4D8B55;
+  --status-ok-bg: #E9F3EA;
+  --status-warn: #B8652A;
+  --status-warn-bg: #F8ECE1;
+  --status-danger: #B9443B;
+  --status-danger-bg: #FBEAE8;
+  --status-info: #3D6FA8;
+  --status-info-bg: #EBF2FA;
+
+  /* Source Channel Colors */
+  --wechat: #2BAE67;
+  --feishu: #3370FF;
+  --qq: #1F9CEB;
+  --gmail: #D94F42;
+
+  /* Layout Metrics */
+  --sidebar-width: 248px;
+  --topbar-height: 48px;
+  --sidebar-rail-width: 56px;
+  --mobile-header-height: 52px;
+  --mobile-tabbar-height: 60px;
+
+  /* Radii (8 / 12 / 16 / 20) */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-pill: 999px;
+
+  /* Typography — serif for headings, greetings and reading; sans for controls and data */
+  --font-sans: "PingFang SC", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --font-serif: "Source Serif 4", "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+
+  /* Type scale */
+  --text-display: 40px;  /* greeting, login wordmark — serif 500 */
+  --text-h1: 30px;       /* page title — serif 500 */
+  --text-h2: 20px;       /* section title — serif 500 */
+  --text-h3: 15px;       /* card title — sans 600 */
+  --text-body: 15px;
+  --text-small: 13px;
+  --text-micro: 12px;
+
+  /* Surfaces */
+  --bg-raised: #FFFFFF;
+  --border-hairline: rgba(31, 30, 27, 0.08);
+
+  /* Elevation */
+  --shadow-xs: 0 1px 2px rgba(31, 30, 27, 0.04);
+  --shadow-sm: 0 1px 3px rgba(31, 30, 27, 0.06), 0 4px 12px rgba(31, 30, 27, 0.04);
+  --shadow-pop: 0 8px 28px rgba(31, 30, 27, 0.12);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 140ms;
+  --dur: 200ms;
+
+  /* Content widths */
+  --w-read: 720px;
+  --w-default: 1040px;
+  --w-wide: 1200px;
+
+  /* Primary action (D4: ink button; terracotta is kept for brand, send and urgency) */
+  --btn-primary-bg: #1F1E1B;
+  --btn-primary-fg: #FAF9F5;
+  --btn-primary-hover: #3A3833;
+
+  /* Send (terracotta is reserved for sending): deep enough for AA with white text */
+  --btn-send-bg: #B5532F;
+  --btn-send-fg: #FFFFFF;
+  --btn-send-hover: #A54829;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-main);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Focus visibility for desktop keyboard navigation */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Custom subtle scrollbars for Windows 11 & macOS */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(138, 135, 127, 0.28);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(138, 135, 127, 0.45);
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-main: #262422; --bg-surface: #302d29; --bg-sidebar: #211f1d; --bg-subtle: #34312c;
+  --bg-selected: #403c36; --bg-selected-warm: #48362e; --bg-card-accent: #49362e; --bg-hover: #3a3631;
+  --border: #514b43; --border-strong: #71675e; --text-primary: #f1ece4; --text-secondary: #cdc4b9;
+  --text-muted: #aea498; --accent-text: #f4ab8d; --accent-soft: #4c352b; --accent-soft-hover: #553b30;
+  --status-ok: #9bc89f; --status-ok-bg: #25392c; --status-warn: #e6b488; --status-warn-bg: #463628;
+  --status-danger: #ffacaa; --status-danger-bg: #4a2b2b; --status-info: #a3c5ee; --status-info-bg: #273648;
+  --bg-raised: #35312c; --border-hairline: rgba(241, 236, 228, 0.10);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.28), 0 4px 12px rgba(0, 0, 0, 0.18);
+  --shadow-pop: 0 10px 32px rgba(0, 0, 0, 0.42);
+  --btn-primary-bg: #F1ECE4; --btn-primary-fg: #1F1E1B; --btn-primary-hover: #FFFFFF;
+  --btn-send-bg: #E08A69; --btn-send-fg: #1F1E1B; --btn-send-hover: #EA9C7E;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

@@ -1,0 +1,77 @@
+# Stone House · Prometheus Alertmanager 最小 Webhook Receiver 配置示例（脱敏，无密钥）
+# 适用版本：Prometheus Alertmanager v0.24+（Webhook payload version 4）
+#
+# 前置要求：
+# 1. 在 Stone House 私有会话签发仅授予 ["homelab"] 范围的独立上报令牌：
+#      POST http://127.0.0.1:5175/v1/ingest-tokens  {"name":"alertmanager","scopes":["homelab"]}
+# 2. 将令牌原文写入仅 Alertmanager 可读的独立凭据文件（无换行或末尾仅单个换行），权限 0600：
+#      install -m 0600 /dev/null /etc/alertmanager/secrets/stonehouse-homelab.token
+# 3. 仅通过获准的私有入口送达（例如新加坡本机、广州 stonehouse-tunnel 或其他经本人确认的私有隧道）。
+#    严禁指向公网域名 https://stonehousedesk.cn（公网域名对机器上报始终返回 404）。
+#    注意：工作台私有校验要求 Host 头为 localhost:5175，直接使用 http://localhost:5175/... 即可满足。
+
+route:
+  # 默认路由保持你原有 receiver 不变；下方仅将单条测试规则分流至 Stone House
+  receiver: default-receiver
+  group_by: ['alertname', 'service']
+  group_wait: 15s
+  group_interval: 1m
+  repeat_interval: 30m
+  routes:
+    # 验收阶段：限定单条测试规则（或特定测试标签），避免全量告警直接涌入
+    - matchers:
+        - alertname="StoneHouseWebhookTest"
+      receiver: stonehouse-homelab-test
+      # 验收单条局部恢复时，可让同组两条告警共享 alertname，各自携带不同 service 标签
+      group_by: ['alertname']
+      group_wait: 10s
+      group_interval: 30s
+      repeat_interval: 5m
+      continue: false
+
+receivers:
+  - name: default-receiver
+
+  - name: stonehouse-homelab-test
+    webhook_configs:
+      - url: 'http://localhost:5175/v1/ingest/homelab/alertmanager'
+        # 必须开启：告警恢复时才会发送 status="resolved" 与真实 endsAt
+        send_resolved: true
+        # 单批最多携带告警数，0 表示不限制（生产可按需限制，如 50）
+        max_alerts: 50
+        http_config:
+          # 使用独立凭据文件，避免令牌明文写入 alertmanager.yml 或进入版本库
+          authorization:
+            type: Bearer
+            credentials_file: /etc/alertmanager/secrets/stonehouse-homelab.token
+          # 若经由独立内网 TLS 隧道转发，可按需配置 tls_config
+
+# ---------------------------------------------------------------------------
+# 附：发送前清理无关/敏感标签（配置在 Prometheus 的 alerting.alert_relabel_configs 中）
+# Stone House 后端仅读取 alertname、service、job、stonehouse_device、stonehouse_series、
+# stonehouse_unit 与 annotations.summary/description，但仍建议在源端发出前剥离内网地址、
+# 内部主机名、账号/密钥类标签，遵循最小必要原则。
+# ---------------------------------------------------------------------------
+# alerting:
+#   alert_relabel_configs:
+#     # 移除内网 IP:port、集群内部标识、凭据/密钥类无关标签
+#     - action: labeldrop
+#       regex: '(instance|pod_ip|host_ip|internal_host|cluster_token|secret_.*|password|authorization)'
+#
+# 附：最小测试告警规则示例（Prometheus rules.yml）
+# groups:
+#   - name: stonehouse-webhook-test
+#     rules:
+#       - alert: StoneHouseWebhookTest
+#         expr: vector(1) # 验收时临时触发，验证恢复时改为 vector(0) 或移除规则
+#         for: 15s
+#         labels:
+#           service: homelab-probe-a
+#           # 可选：显式关联自定义采样序列（无此标签时事件详情保持空态 trend: null）
+#           # stonehouse_series: custom:homelab-probe.latency_ms
+#           # stonehouse_unit: ms
+#           # 可选：显式关联已有设备 agent_key
+#           # stonehouse_device: sg-node
+#         annotations:
+#           summary: 'Alertmanager 联调测试告警（节点 A）'
+#           description: '用于核对触发、重复通知去重、同组单条恢复与新故障周期'

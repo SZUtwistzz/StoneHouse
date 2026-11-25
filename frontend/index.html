@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="apple-mobile-web-app-title" content="Stone House" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/stone-house-apple-180.png" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/icons/stone-house-favicon.svg" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/@fontsource/source-serif-4/files/source-serif-4-latin-500-normal.woff2" />
+    <script>
+      // Apply the last appearance before first paint (login screen included). Mirrors components/theme.ts.
+      (function () {
+        var root = document.documentElement;
+        var media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+        function apply() {
+          var choice = null;
+          try { choice = localStorage.getItem('stonehouse.ui.appearance'); } catch (e) {}
+          root.dataset.theme = choice === 'light' || choice === 'dark' ? choice : (media && media.matches ? 'dark' : 'light');
+        }
+        apply();
+        if (media && media.addEventListener) media.addEventListener('change', apply);
+      })();
+    </script>
+    <title>Stone House · 一站式个人助手</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

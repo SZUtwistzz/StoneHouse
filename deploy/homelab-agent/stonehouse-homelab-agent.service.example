@@ -1,0 +1,21 @@
+[Unit]
+Description=Stone House Homelab Heartbeat Agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Dedicated unprivileged user (adjust if using docker/systemd probes that require group membership)
+User=stonehouse-agent
+Group=stonehouse-agent
+ExecStart=/usr/bin/node /opt/stonehouse-homelab-agent/agent.mjs --config /etc/stonehouse-homelab/config.json
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/etc/stonehouse-homelab
+
+[Install]
+WantedBy=multi-user.target

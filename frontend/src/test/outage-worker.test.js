@@ -1,0 +1,70 @@
+import { readFileSync } from 'node:fs';
+import { URL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+import { expect, it, vi } from 'vitest';
+
+function loadWorker() {
+  const events = new Map();
+  const showNotification = vi.fn(async () => {});
+  const openWindow = vi.fn(async () => {});
+  const matchAll = vi.fn(async () => []);
+  const self = {
+    addEventListener: (type, listener) => events.set(type, listener),
+    location: { origin: 'https://stonehousedesk.cn' },
+    clients: { openWindow, matchAll },
+    registration: { showNotification },
+  };
+  runInNewContext(readFileSync('public/sw.js', 'utf8'), { self, URL });
+  async function fire(type, event) {
+    const waitUntil = vi.fn();
+    events.get(type)?.({ ...event, waitUntil });
+    expect(waitUntil).toHaveBeenCalledTimes(1);
+    await waitUntil.mock.calls[0][0];
+  }
+  return { fire, openWindow, matchAll, showNotification };
+}
+
+it.each([
+  ['outage', 'Stone House 暂时无法访问'],
+  ['recovery', 'Stone House 已恢复访问'],
+  ['unknown', 'Stone House 状态有更新'],
+])('shows a fixed notification for %s even without a working network', async (type, title) => {
+  const worker = loadWorker();
+  await worker.fire('push', { data: { json: () => ({ type, title: 'private title', url: 'https://malicious.example' }) } });
+  expect(worker.showNotification).toHaveBeenCalledExactlyOnceWith(title);
+});
+
+it('never navigates to a notification payload URL and can focus the fixed same-origin page', async () => {
+  const worker = loadWorker();
+  const close = vi.fn();
+  const other = vi.fn();
+  const home = vi.fn();
+  const notification = { close, data: { url: 'https://malicious.example' } };
+  worker.matchAll.mockResolvedValueOnce([{ url: 'https://malicious.example/', focus: other }]);
+  await worker.fire('notificationclick', { notification });
+  expect(worker.openWindow).toHaveBeenCalledExactlyOnceWith('https://stonehousedesk.cn/');
+  worker.matchAll.mockResolvedValueOnce([{ url: 'https://stonehousedesk.cn/', focus: home }]);
+  await worker.fire('notificationclick', { notification });
+  expect(home).toHaveBeenCalledOnce();
+  expect(other).not.toHaveBeenCalled();
+  expect(worker.openWindow).toHaveBeenCalledOnce();
+  expect(close).toHaveBeenCalledTimes(2);
+});
+
+it('still shows a generic notification for malformed and missing payloads', async () => {
+  const worker = loadWorker();
+  await worker.fire('push', { data: { json: () => { throw new SyntaxError('invalid JSON'); } } });
+  await worker.fire('push', {});
+  expect(worker.showNotification.mock.calls).toEqual([
+    ['Stone House 状态有更新'], ['Stone House 状态有更新'],
+  ]);
+});
+
+it('opens the fixed home page if the matching window closes before it receives focus', async () => {
+  const worker = loadWorker();
+  const focus = vi.fn().mockRejectedValue(new Error('window closed'));
+  worker.matchAll.mockResolvedValueOnce([{ url: 'https://stonehousedesk.cn/', focus }]);
+  await worker.fire('notificationclick', { notification: { close() {} } });
+  expect(focus).toHaveBeenCalledOnce();
+  expect(worker.openWindow).toHaveBeenCalledExactlyOnceWith('https://stonehousedesk.cn/');
+});

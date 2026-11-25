@@ -1,0 +1,19 @@
+{
+  "note": "显式打开后的纯文本及附件名称",
+  "request": {
+    "method": "GET",
+    "url": "/v1/mail/mail_01m86w23fp1h6kfc1jxqczgpeb/body"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "body": "本周四的工作坊在二楼举行。",
+      "attachments": [
+        {
+          "name": "工作坊议程.pdf",
+          "size": ""
+        }
+      ]
+    }
+  }
+}

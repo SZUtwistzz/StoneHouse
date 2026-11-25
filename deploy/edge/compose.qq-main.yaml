@@ -1,0 +1,21 @@
+# 大号接收器使用独立 Compose 项目。NapCat 大号实例与隧道由既有部署管理。
+name: stonehouse-qq-main
+services:
+  qq-main-receiver:
+    image: node:22-alpine
+    pull_policy: never
+    restart: unless-stopped
+    network_mode: host
+    # 缺少大号入口的旧包会直接启动失败；大号入口始终验证账号并执行只读筛选。
+    command: ["node", "--input-type=module", "--eval", "import { startQqMainReceiver } from '/app/agent.mjs'; await startQqMainReceiver()"]
+    env_file: .env.qq-main
+    volumes:
+      - ./agent.mjs:/app/agent.mjs:ro
+    user: node
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options: { max-size: 5m, max-file: "3" }

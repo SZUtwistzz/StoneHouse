@@ -1,0 +1,84 @@
+{
+  "note": "课程详情",
+  "request": {
+    "method": "GET",
+    "url": "/v1/campus/courses/crs_cn"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "crs_cn",
+      "name": "计算机网络",
+      "shortName": "计网",
+      "teacher": "林老师",
+      "term": {
+        "id": "trm_2026_autumn",
+        "name": "2026 秋季"
+      },
+      "meetings": [
+        {
+          "id": "mtg_01m86w236q0khmzv7wwankrqjz",
+          "weekday": 4,
+          "weekdayLabel": "周四",
+          "startTime": "14:00",
+          "endTime": "15:35",
+          "timeLabel": "周四 14:00–15:35",
+          "room": "N203",
+          "weekFrom": 1,
+          "weekTo": 16,
+          "parity": "every",
+          "weeksLabel": "第 1–16 周",
+          "frequencyLabel": "每周",
+          "sectionLabel": "第 5–6 节"
+        }
+      ],
+      "personal": {
+        "reminderMinutes": 20,
+        "reminderLabel": "提前 20 分钟",
+        "version": 1
+      },
+      "assignments": [
+        {
+          "id": "asg_01m86w236rt2ph5gdp8g5ykjdy",
+          "title": "网络实验报告",
+          "course": {
+            "id": "crs_cn",
+            "name": "计算机网络"
+          },
+          "deadline": {
+            "at": "2026-11-20T20:00:00+08:00",
+            "precision": "datetime",
+            "label": "11 月 20 日 20:00",
+            "shortLabel": "明天 20:00",
+            "remainingMinutes": 1820,
+            "overdue": false
+          },
+          "deadlineAdjusted": false,
+          "previousDeadline": null,
+          "platformStatus": "pending",
+          "platformStatusLabel": "待提交",
+          "personal": {
+            "handled": false,
+            "reminderOffsetMinutes": 180,
+            "reminderLabel": "提前 3 小时",
+            "version": 1
+          },
+          "sourceVersion": 1,
+          "provenance": {
+            "connectionId": "conn_changke",
+            "provider": "changke",
+            "sourceName": "深圳大学畅课",
+            "syncedAt": "2026-11-19T12:40:00+08:00",
+            "freshness": "live",
+            "demo": true,
+            "sourceUrl": "https://lms.szu.edu.cn/"
+          },
+          "href": "/assignments/asg_01m86w236rt2ph5gdp8g5ykjdy"
+        }
+      ],
+      "origin": "demo",
+      "originLabel": "演示数据",
+      "updatedAt": "2026-11-24T21:31:25+08:00"
+    }
+  }
+}

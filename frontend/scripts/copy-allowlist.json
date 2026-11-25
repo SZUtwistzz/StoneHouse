@@ -1,0 +1,41 @@
+{
+  "note": "Connection and settings surfaces (L-设 layer, plan §6.3) may show technical detail. Each entry needs a reason.",
+  "entries": [
+    {
+      "path": "src/live/ChatConnections.tsx",
+      "reason": "连接管理：飞书/微信/QQ 授权范围与同步方式属于 L-设 层"
+    },
+    {
+      "path": "src/live/MailConnections.tsx",
+      "reason": "连接管理：邮箱服务器、授权与同步细节属于 L-设 层"
+    },
+    {
+      "path": "src/live/ChangkeAccount.tsx",
+      "reason": "校园连接：畅课授权、覆盖范围与同步时间只在 /campus 展示"
+    },
+    {
+      "path": "src/live/Settings.tsx",
+      "reason": "设置页（外观、账户、退出登录）"
+    },
+    {
+      "path": "src/pages/SettingsPages.tsx",
+      "reason": "演示模式的设置 / 连接 / 快捷键 / 首次来源页"
+    },
+    {
+      "path": "src/live/OutageNotifications.tsx",
+      "reason": "设置页推送通知；部署细节放在「了解更多」折叠中"
+    },
+    {
+      "path": "src/live/api.tsx",
+      "reason": "硬约束冻结的 API 客户端，错误文案不在本次改动范围；页面应包装后改写成人话"
+    },
+    {
+      "path": "src/live/AiAssistantSettings.tsx",
+      "reason": "设置 › AI 助手：模型、费用与权限说明属于 L-设 层；L0–L3 只作为小字编号出现（计划 §5.5）"
+    },
+    {
+      "path": "src/live/CalendsConnection.tsx",
+      "reason": "连接管理里的「订阅日历」连接（L-设 层）：地址、令牌与同步方式只在这里出现"
+    }
+  ]
+}

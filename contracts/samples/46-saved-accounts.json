@@ -1,0 +1,32 @@
+{
+  "note": "本人已登录私有工作台，尚未配置收藏来源。样例省略会话 Cookie。",
+  "request": {
+    "method": "GET",
+    "url": "/v1/collections/saved-accounts",
+    "headers": {
+      "host": "127.0.0.1:5174"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "provider": "youtube",
+          "configured": false,
+          "account": null
+        },
+        {
+          "provider": "x",
+          "configured": false,
+          "account": null
+        },
+        {
+          "provider": "zhihu",
+          "configured": false,
+          "account": null
+        }
+      ]
+    }
+  }
+}

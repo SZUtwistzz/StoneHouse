@@ -1,0 +1,77 @@
+.collection-live { min-width: 0; overflow-wrap: anywhere; }
+.collection-live a.btn, .collection-live a.link-muted { text-decoration: none; }
+.collection-live fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
+.collection-live .field { display: flex; flex-direction: column; }
+.collection-form, .collection-reader { max-width: var(--w-read); margin: 0 auto; }
+.collection-library, .collection-page { max-width: var(--w-wide); margin: 0 auto; }
+.collection-form > h1, .collection-reader > h1 { margin: 12px 0 18px; }
+.collection-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.collection-actions > input { width: auto; flex: 1; min-width: 120px; }
+.collection-filters { margin: 12px 0 22px; }
+.collection-filters select { display: inline-block; width: auto; margin-left: 6px; }
+.collection-stack { display: grid; align-content: start; gap: 0; }
+.portfolio-list { gap: 12px; }
+.collection-actions + .collection-stack, .collection-stack + .collection-actions { margin-top: 16px; }
+.collection-row { position: relative; text-align: left; display: flex; align-items: flex-start; gap: 12px; border: none; border-radius: var(--radius-md); padding: 13px 12px; background: transparent; color: var(--text-primary); transition: background var(--dur-fast) var(--ease-out); }
+.collection-row::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 0; height: 1px; background: var(--border-hairline); }
+.collection-row:last-child::after, .collection-row.selected::after { display: none; }
+.collection-row:hover { background: var(--bg-hover); }
+.collection-row.selected { background: var(--bg-selected); }
+.collection-row-icon { flex-shrink: 0; margin-top: 2px; color: var(--text-secondary); }
+.collection-row small { display: block; margin-top: 4px; color: var(--text-secondary); }
+.collection-row strong { font-size: 15px; }
+.collection-preview h2 { margin: 0 0 6px; font-family: var(--font-serif); font-size: 24px; font-weight: 500; line-height: 1.3; }
+.collection-preview > p { line-height: 1.7; }
+.collection-reader > h1 { font-family: var(--font-serif); font-size: 32px; font-weight: 500; line-height: 1.25; letter-spacing: -0.01em; }
+/* Reader: an article set in serif at reading width (user font size still applies inline) */
+.collection-reader article { font-family: var(--font-serif); font-size: 17px; line-height: 1.8; color: var(--text-primary); }
+.collection-reader article p { margin: 0 0 1.1em; }
+.collection-reader article h2, .collection-reader article h3 { font-family: var(--font-serif); font-weight: 600; line-height: 1.35; margin: 1.6em 0 0.6em; }
+.collection-reader article code, .collection-reader article pre { font-family: var(--font-mono); font-size: 0.86em; }
+.collection-reader pre { overflow-x: auto; padding: 12px; border-radius: 8px; background: var(--bg-subtle); }
+.collection-reader blockquote { margin: 1.2em 0; padding-left: 16px; border-left: 2px solid var(--border-strong); color: var(--text-secondary); }
+.collection-image-ref { margin: 14px 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-subtle); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.collection-image-ref figcaption { font-size: 13.5px; color: var(--text-secondary); line-height: 1.5; }
+.collection-live details { margin: 14px 0; }
+.collection-live summary { cursor: pointer; }
+.collection-live .input[readonly] { background: var(--bg-subtle); }
+@media (max-width:899px) {
+  .collection-live :is(.btn,.filter-chip,.link-muted,summary,.select,.input) { min-height: 44px; }
+  .collection-live summary { align-content: center; }
+}
+.collection-library .desktop-only.btn { display: inline-flex; }
+.collection-tags { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 5px; }
+.collection-date { margin-left: auto; white-space: nowrap; }
+.collection-filter-panel > summary { color: var(--text-secondary); font-size: 13px; width: fit-content; }
+.collection-filters .mobile-only { display: none; }
+@media (max-width:899px) {
+  .collection-library .page-header { align-items: center; }
+  .collection-library .page-header-actions { margin: 0; }
+  .collection-library > .collection-actions { flex-wrap: nowrap; overflow-x: auto; }
+  .collection-library > .collection-actions .filter-bar { flex-wrap: nowrap; gap: 6px; }
+  .collection-library .filter-chip { flex-shrink: 0; }
+  .collection-library .collection-filter-panel { margin: 0 0 8px; }
+  .collection-library .collection-filters .mobile-only { display: inline-flex; }
+  .collection-row .page-icon-box { flex-shrink: 0; }
+}
+.portfolio-hosted-section { margin: 16px 0 22px; }
+.portfolio-hosted-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.portfolio-hosted-header h2 { margin: 0; font-size: 16px; }
+.portfolio-hosted-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px; }
+.portfolio-hosted-card { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.portfolio-hosted-cover-link { display: block; aspect-ratio: 16 / 10; background: var(--bg-subtle); border-bottom: 1px solid var(--border); overflow: hidden; }
+.portfolio-hosted-cover { width: 100%; height: 100%; object-fit: cover; display: block; }
+.portfolio-hosted-body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.portfolio-hosted-body h3 { margin: 0; font-size: 16.5px; line-height: 1.35; }
+.portfolio-hosted-body p { margin: 0; font-size: 13.5px; color: var(--text-secondary); line-height: 1.55; }
+.portfolio-hosted-body .collection-actions { margin-top: auto; padding-top: 6px; }
+
+.collection-conflict { display: grid; gap: 6px; }
+.collection-conflict-hint { margin: 0; font-size: var(--text-small); color: var(--text-secondary); }
+.portfolio-item h2 { margin: 0 0 4px; font-family: var(--font-serif); font-size: 20px; font-weight: 500; }
+.portfolio-item h2 a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.portfolio-item > p { margin: 6px 0 0; }
+.collection-page .ui-empty { padding: 24px 0 40px; }
+.portfolio-hosted-header h2 { font-family: var(--font-serif); font-weight: 500; font-size: 18px; }
+.collection-topics { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: var(--radius-md); background: var(--bg-subtle); max-width: 100%; }
+.collection-topics .filter-bar { padding: 0; background: none; gap: 2px; }

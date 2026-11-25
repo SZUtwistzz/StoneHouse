@@ -1,0 +1,19 @@
+{
+  "note": "课表导入前读取第一周与学期周数，未配置的账号返回 term: null",
+  "request": {
+    "method": "GET",
+    "url": "/v1/campus/term"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "term": {
+        "name": "2026 秋季",
+        "week1Monday": "2026-08-31",
+        "weeksCount": 18,
+        "weekStartsOn": "monday",
+        "id": "trm_2026_autumn"
+      }
+    }
+  }
+}

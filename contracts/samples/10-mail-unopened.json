@@ -1,0 +1,42 @@
+{
+  "note": "只读取本机元数据，正文尚未下载",
+  "request": {
+    "method": "GET",
+    "url": "/v1/mail/mail_01m86w23fp1h6kfc1jxqczgpeb"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "mail_01m86w23fp1h6kfc1jxqczgpeb",
+      "account": {
+        "connectionId": "conn_01m86w23fmx8m1v45vdyyzhbbp",
+        "provider": "netease",
+        "name": "网易 163 邮箱 · stonehouse-fixture@163.com"
+      },
+      "fromName": "示例课程组",
+      "fromEmail": "course@example.invalid",
+      "subject": "课程工作坊报名说明",
+      "preview": "",
+      "receivedAt": "2026-11-24T20:31:25+08:00",
+      "timeLabel": "20:31",
+      "unread": true,
+      "hasAttachments": false,
+      "href": "/email/mail_01m86w23fp1h6kfc1jxqczgpeb",
+      "body": "",
+      "attachments": [],
+      "bodyState": "unopened",
+      "mailboxUrl": "https://mail.163.com/",
+      "linkedAssignmentId": null,
+      "taskId": null,
+      "provenance": {
+        "connectionId": "conn_01m86w23fmx8m1v45vdyyzhbbp",
+        "provider": "netease",
+        "sourceName": "网易 163 邮箱 · stonehouse-fixture@163.com",
+        "syncedAt": "2026-11-24T21:31:25+08:00",
+        "freshness": "live",
+        "demo": false,
+        "sourceUrl": null
+      }
+    }
+  }
+}

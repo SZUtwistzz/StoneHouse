@@ -1,0 +1,86 @@
+import { expect, it, vi } from 'vitest';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { App } from '../App';
+import { createLocalWorkbench } from '../../../backend/scripts/local-workbench.ts';
+
+it('收件箱稍后处理、邮件原文转待办、两会话并发修改与删除走同一份 SQLite 记录', async () => {
+  const wb = await createLocalWorkbench(':memory:');
+  await wb.app.ready();
+  let cookie = '';
+  const seen = [];
+  const request = async (path, init = {}, session = cookie) => {
+    const headers = Object.fromEntries(new Headers(init.headers).entries());
+    if (session) headers.cookie = session;
+    const result = await wb.app.inject({ method: init.method || 'GET', url: path, headers, payload: init.body });
+    const set = result.headers['set-cookie'];
+    if (set) cookie = (Array.isArray(set) ? set[0] : set).split(';')[0];
+    seen.push({ path, status: result.statusCode, method: init.method || 'GET' });
+    return new Response(result.payload, { status: result.statusCode, headers: { 'x-stonehouse-mode': 'local-simulation' } });
+  };
+  vi.stubGlobal('fetch', request);
+  const open = path => {
+    cleanup();
+    window.history.replaceState(null, '', path);
+    render(<App />);
+  };
+  const getJson = async (path, session = cookie) => {
+    const result = await request(path, {}, session);
+    expect(result.ok).toBe(true);
+    return result.json();
+  };
+  const clickButton = async name => fireEvent.click(await screen.findByRole('button', { name }));
+  try {
+    open('/inbox');
+    await clickButton('进入模拟工作台');
+    await screen.findByRole('heading', { name: '收件箱' });
+    const inbox = (await getJson('/v1/inbox')).items;
+    const item = inbox.find(entry => entry.source.type === 'email');
+    await clickButton(new RegExp(item.title));
+    await clickButton('稍后处理（3 小时）');
+    await clickButton('稍后处理 1');
+    await clickButton('移回待分拣');
+    await clickButton('待分拣 3');
+    await clickButton(new RegExp(item.title));
+    await clickButton('转待办');
+    expect(await screen.findByLabelText('待办标题')).toHaveValue('课程资料已更新');
+    const taskPath = window.location.pathname;
+    const created = (await getJson('/v1/mail/' + item.source.mailId)).taskId;
+    expect(taskPath).toBe('/tasks/' + created + '/edit');
+    await clickButton(item.source.label);
+    await clickButton('打开已关联待办');
+    expect(await screen.findByLabelText('待办标题')).toHaveValue('课程资料已更新');
+    expect(window.location.pathname).toBe(taskPath);
+    const initialCookie = cookie;
+    cookie = '';
+    const login = await request('/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'smoke-second-client' }, body: JSON.stringify({ password: 'stonehouse-demo', deviceName: '客户端 B' }) });
+    expect(login.ok).toBe(true);
+    const secondCookie = cookie;
+    expect(secondCookie).not.toBe(initialCookie);
+    const firstOwner = (await getJson('/v1/auth/session', initialCookie)).owner.id;
+    const secondOwner = (await getJson('/v1/auth/session', secondCookie)).owner.id;
+    expect(firstOwner).toBe(secondOwner);
+    cookie = initialCookie;
+    const serverPath = '/v1/tasks/' + created;
+    fireEvent.change(screen.getByLabelText('待办标题'), { target: { value: '客户端 A 审核课件' } });
+    const edited = await request(serverPath, { method: 'PATCH', headers: { 'If-Match': '"1"', 'Idempotency-Key': 'smoke-edit-second-client', 'Content-Type': 'application/json' }, body: JSON.stringify({ notes: 'B 补充的说明' }) }, secondCookie);
+    expect(edited.ok).toBe(true);
+    await clickButton('保存');
+    await clickButton('合并并保留我的修改');
+    expect(screen.getByLabelText('备注')).toHaveValue('B 补充的说明');
+    await clickButton('保存');
+    expect(await screen.findByRole('heading', { name: '客户端 A 审核课件' })).toBeInTheDocument();
+    const final = await getJson(serverPath, secondCookie);
+    expect(final).toMatchObject({ id: created, title: '客户端 A 审核课件', notes: 'B 补充的说明', version: 3 });
+    await clickButton('标记已完成');
+    await clickButton('已完成');
+    await clickButton('编辑待办：客户端 A 审核课件');
+    await clickButton('删除');
+    await clickButton('确认删除');
+    expect(await screen.findByRole('heading', { name: '待办' })).toBeInTheDocument();
+    expect((await request(serverPath, {}, secondCookie)).status).toBe(404);
+    expect(seen.filter(r => r.path === serverPath && r.status === 412)).toHaveLength(1);
+    open('/email/nonexistent');
+    expect(await screen.findByRole('alert')).toHaveTextContent('邮件');
+    expect(seen.find(call => call.path === '/v1/mail/nonexistent/read')).toBeUndefined();
+  } finally { cleanup(); vi.unstubAllGlobals(); await wb.close(); }
+}, 20000);

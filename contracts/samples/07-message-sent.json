@@ -1,0 +1,33 @@
+{
+  "note": "平台回执后 status=sent",
+  "request": {
+    "method": "GET",
+    "url": "/v1/messages/msg_01m86w23e2f7fnesgry0bsfem3"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "msg_01m86w23e2f7fnesgry0bsfem3",
+      "conversationId": "conv_mom",
+      "direction": "out",
+      "mine": true,
+      "authorName": "我",
+      "text": "周末回来吃饭",
+      "sentAt": "2026-11-19T13:40:00+08:00",
+      "timeLabel": "13:40",
+      "status": "sent",
+      "statusLabel": "已发送",
+      "clientMessageId": "cmid-sample-0001",
+      "draftVersion": 0,
+      "failure": null,
+      "canRetry": false,
+      "canReconcile": false,
+      "confirmedAt": "2026-11-24T21:31:25+08:00",
+      "sourceKey": "msg:wechat:conn_wechat:ext-conv_mom:mockmsg_01m86w23e9smadtsg5kf2tsz6j",
+      "linkedEventId": null,
+      "canReplyInThread": false,
+      "authorType": null,
+      "href": "/messages/conv_mom?highlightMessage=msg_01m86w23e2f7fnesgry0bsfem3"
+    }
+  }
+}

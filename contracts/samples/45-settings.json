@@ -1,0 +1,26 @@
+{
+  "note": "偏好设置",
+  "request": {
+    "method": "GET",
+    "url": "/v1/settings"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "appearance": "light",
+      "readerFontSize": 17,
+      "shortcutPlatform": "auto",
+      "notifications": {
+        "courseReminders": true,
+        "deadlineReminders": true,
+        "replyReminders": true,
+        "renewalReminders": true,
+        "quietHours": null
+      },
+      "defaultReminders": {
+        "courseMinutes": 15,
+        "assignmentMinutes": 120
+      }
+    }
+  }
+}

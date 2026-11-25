@@ -1,0 +1,107 @@
+{
+  "note": "已恢复事件：时间线 + 自身趋势 + 14:20 恢复",
+  "request": {
+    "method": "GET",
+    "url": "/v1/homelab/events/evt_api_gateway"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "evt_api_gateway",
+      "title": "api-gateway 延迟",
+      "service": "api-gateway",
+      "metric": "p99 延迟",
+      "status": "recovered",
+      "statusLabel": "已恢复",
+      "startedAt": "2026-11-19T14:08:00+08:00",
+      "recoveredAt": "2026-11-19T14:20:00+08:00",
+      "timeLabel": "14:20",
+      "durationLabel": "持续 12 分钟",
+      "summary": "延迟由峰值 1.82 s 恢复至 146 ms，服务正常",
+      "peakLabel": "1.82 s",
+      "currentLabel": "146 ms",
+      "device": {
+        "id": "dev_win",
+        "name": "Windows 主机"
+      },
+      "app": {
+        "id": "app_gateway",
+        "name": "api-gateway"
+      },
+      "source": "demo",
+      "href": "/events/evt_api_gateway",
+      "timeline": [
+        {
+          "at": "2026-11-19T14:08:00+08:00",
+          "time": "14:08",
+          "kind": "triggered",
+          "label": "14:08 首次触发",
+          "detail": "API 网关接口 p99 延迟升高，峰值 1.82 s"
+        },
+        {
+          "at": "2026-11-19T14:16:00+08:00",
+          "time": "14:16",
+          "kind": "updated",
+          "label": "14:16 状态更新",
+          "detail": "上游连接池自动回收，延迟回落至 420 ms"
+        },
+        {
+          "at": "2026-11-19T14:20:00+08:00",
+          "time": "14:20",
+          "kind": "resolved",
+          "label": "14:20 已恢复",
+          "detail": "延迟恢复至 146 ms，持续 12 分钟恢复正常"
+        }
+      ],
+      "trend": {
+        "title": "p99 延迟",
+        "unit": "s",
+        "yMax": 2.5,
+        "points": [
+          {
+            "at": "2026-11-19T13:55:00+08:00",
+            "time": "13:55",
+            "value": 0.14,
+            "note": null
+          },
+          {
+            "at": "2026-11-19T14:02:00+08:00",
+            "time": "14:02",
+            "value": 0.16,
+            "note": null
+          },
+          {
+            "at": "2026-11-19T14:08:00+08:00",
+            "time": "14:08",
+            "value": 1.45,
+            "note": "14:08 触发"
+          },
+          {
+            "at": "2026-11-19T14:11:00+08:00",
+            "time": "14:11",
+            "value": 1.82,
+            "note": "峰值 1.82 s"
+          },
+          {
+            "at": "2026-11-19T14:16:00+08:00",
+            "time": "14:16",
+            "value": 0.42,
+            "note": null
+          },
+          {
+            "at": "2026-11-19T14:20:00+08:00",
+            "time": "14:20",
+            "value": 0.15,
+            "note": "14:20 已恢复"
+          },
+          {
+            "at": "2026-11-19T14:30:00+08:00",
+            "time": "14:30",
+            "value": 0.14,
+            "note": null
+          }
+        ]
+      }
+    }
+  }
+}
