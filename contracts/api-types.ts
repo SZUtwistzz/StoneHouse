@@ -8427,6 +8427,7 @@ export interface paths {
                             renewals: {
                                 id: string;
                                 name: string;
+                                /** @description Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending. */
                                 amountCents: number;
                                 /** @description ¥12.00 / 月 */
                                 priceLabel: string;
@@ -33666,6 +33667,7 @@ export interface paths {
                             items: {
                                 id: string;
                                 name: string;
+                                /** @description Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending. */
                                 amountCents: number;
                                 /** @description ¥12.00 / 月 */
                                 priceLabel: string;
@@ -33705,6 +33707,7 @@ export interface paths {
                             upcoming: {
                                 id: string;
                                 name: string;
+                                /** @description Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending. */
                                 amountCents: number;
                                 /** @description ¥12.00 / 月 */
                                 priceLabel: string;
@@ -33988,6 +33991,7 @@ export interface paths {
                         "application/json": {
                             id: string;
                             name: string;
+                            /** @description Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending. */
                             amountCents: number;
                             /** @description ¥12.00 / 月 */
                             priceLabel: string;
@@ -34278,7 +34282,7 @@ export interface paths {
                                 daysUntil: number;
                                 /** @description 11 月 25 日 */
                                 dateLabel: string;
-                                /** @description One renewal at the subscription price (not the monthly equivalent) */
+                                /** @description Known CNY cents for one renewal; pending conversion contributes zero and amountLabel shows the source price */
                                 amountCents: number;
                                 /** @description ¥12.00 */
                                 amountLabel: string;
@@ -34583,6 +34587,7 @@ export interface paths {
                         "application/json": {
                             id: string;
                             name: string;
+                            /** @description Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending. */
                             amountCents: number;
                             /** @description ¥12.00 / 月 */
                             priceLabel: string;
@@ -34864,6 +34869,7 @@ export interface paths {
                         "application/json": {
                             id: string;
                             name: string;
+                            /** @description Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending. */
                             amountCents: number;
                             /** @description ¥12.00 / 月 */
                             priceLabel: string;
@@ -35381,6 +35387,7 @@ export interface paths {
                         "application/json": {
                             id: string;
                             name: string;
+                            /** @description Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending. */
                             amountCents: number;
                             /** @description ¥12.00 / 月 */
                             priceLabel: string;

@@ -54,7 +54,7 @@ const reminderLabel = (days: number | null) => (days == null ? '不提醒' : day
 export const SubscriptionSchema = z.object({
   id: z.string(),
   name: z.string(),
-  amountCents: z.number().int(),
+  amountCents: z.number().int().describe('Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending.'),
   priceLabel: z.string().describe('¥12.00 / 月'),
   monthlyEquivalentCents: z.number().int(),
   monthlyEquivalentLabel: z.string(),
@@ -90,6 +90,11 @@ function activeMonthlyTotal(rows: MonthlyPrice[]): number {
   return rows.reduce((total, row) => total + (row.active === 1 ? monthlyCents(row) : 0), 0);
 }
 
+// Existing Calends rows preserve the source price in this label when CNY is unavailable.
+function pendingConversion(label: string | null | undefined): boolean {
+  return label?.endsWith('（待汇率折算）') === true;
+}
+
 export function subscriptionView(ctx: AppContext, s: SubRow, listTotal?: number): SubscriptionView {
   const monthlyTotal = listTotal ?? activeMonthlyTotal(ctx.db.all<MonthlyPrice>(
     'SELECT active, amount_cents, cycle, monthly_equivalent_cents FROM subscriptions WHERE owner_id = ? AND active = 1', [s.owner_id],
@@ -102,14 +107,14 @@ export function subscriptionView(ctx: AppContext, s: SubRow, listTotal?: number)
   const until = daysBetween(today, next);
   const cycleLabel = s.cycle_label && s.cycle_label.trim() ? s.cycle_label : s.cycle === 'monthly' ? '每月' : '每年';
   const monthlyEquivalentCents = monthlyCents(s);
-  const priceLabel =
-    source === 'calends' && s.original_price_label && s.original_price_label.startsWith('免费')
-      ? s.original_price_label
-      : `${yuanLabel(s.amount_cents)} / ${cycleLabel === '每月' ? '月' : cycleLabel === '每年' ? '年' : cycleLabel}`;
+  const original = source === 'calends' ? s.original_price_label : null;
+  const useOriginalPrice = original && (original.startsWith('免费') || pendingConversion(original));
+  const amountCents = useOriginalPrice ? 0 : s.amount_cents;
+  const priceLabel = useOriginalPrice ? original : `${yuanLabel(amountCents)} / ${cycleLabel === '每月' ? '月' : cycleLabel === '每年' ? '年' : cycleLabel}`;
   return {
     id: s.id,
     name: s.name,
-    amountCents: s.amount_cents,
+    amountCents,
     priceLabel,
     monthlyEquivalentCents,
     monthlyEquivalentLabel: yuanLabel(monthlyEquivalentCents),
@@ -177,7 +182,7 @@ const ChargeSchema = z.object({
   date: DateStr,
   daysUntil: z.number().int().describe('Beijing calendar days from today to date'),
   dateLabel: z.string().describe('11 月 25 日'),
-  amountCents: z.number().int().describe('One renewal at the subscription price (not the monthly equivalent)'),
+  amountCents: z.number().int().describe('Known CNY cents for one renewal; pending conversion contributes zero and amountLabel shows the source price'),
   amountLabel: z.string().describe('¥12.00'),
   status: z.enum(['past', 'today', 'upcoming']),
   estimated: z.boolean().describe('true when the date is derived from the cycle; false for the recorded next renewal date'),
@@ -217,6 +222,7 @@ export function subscriptionCharges(ctx: AppContext, ownerId: string, from: stri
   const previousFrom = fullMonth ? addMonths(from, -1) : addDays(previousTo, -daysBetween(from, to));
   let previousCents = 0;
   let previousCount = 0;
+  let hasPendingConversion = false;
   const items: Array<z.infer<typeof ChargeSchema>> = [];
   for (const s of listSubscriptions(ctx, ownerId)) {
     if (!s.active) continue;
@@ -234,6 +240,8 @@ export function subscriptionCharges(ctx: AppContext, ownerId: string, from: stri
         if (d >= previousFrom) dates.push(d);
       }
     } else if (anchor >= previousFrom && anchor <= to) dates.push(anchor);
+    const pendingFx = s.source === 'calends' && pendingConversion(s.originalPriceLabel);
+    if (pendingFx && dates.length > 0) hasPendingConversion = true;
     for (const date of dates) {
       if (date < from) {
         previousCents += s.amountCents;
@@ -248,7 +256,7 @@ export function subscriptionCharges(ctx: AppContext, ownerId: string, from: stri
         daysUntil: daysBetween(today, date),
         dateLabel: `${Number(date.slice(5, 7))} 月 ${Number(date.slice(8))} 日`,
         amountCents: s.amountCents,
-        amountLabel: yuanLabel(s.amountCents),
+        amountLabel: pendingFx ? s.priceLabel : yuanLabel(s.amountCents),
         status: date < today ? 'past' : date === today ? 'today' : 'upcoming',
         estimated: date !== anchor,
         href: s.href,
@@ -295,7 +303,7 @@ export function subscriptionCharges(ctx: AppContext, ownerId: string, from: stri
       ...(({ cents, label, count }) => ({ cents, label, count }))(total(list)),
       upcomingCents: list.filter((c) => c.status !== 'past').reduce((n, c) => n + c.amountCents, 0),
     })),
-    note: '按订阅周期推算的续费日；Stone House 不会扣款。',
+    note: '按订阅周期推算的续费日；Stone House 不会扣款。' + (hasPendingConversion ? '待汇率折算的续费仅计入笔数，人民币合计与差额仅含已知金额。' : ''),
   };
 }
 

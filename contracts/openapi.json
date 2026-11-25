@@ -25689,7 +25689,8 @@
                           "amountCents": {
                             "type": "integer",
                             "minimum": -9007199254740991,
-                            "maximum": 9007199254740991
+                            "maximum": 9007199254740991,
+                            "description": "Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending."
                           },
                           "priceLabel": {
                             "type": "string",
@@ -103075,7 +103076,8 @@
                           "amountCents": {
                             "type": "integer",
                             "minimum": -9007199254740991,
-                            "maximum": 9007199254740991
+                            "maximum": 9007199254740991,
+                            "description": "Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending."
                           },
                           "priceLabel": {
                             "type": "string",
@@ -103256,7 +103258,8 @@
                           "amountCents": {
                             "type": "integer",
                             "minimum": -9007199254740991,
-                            "maximum": 9007199254740991
+                            "maximum": 9007199254740991,
+                            "description": "Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending."
                           },
                           "priceLabel": {
                             "type": "string",
@@ -104166,7 +104169,8 @@
                     "amountCents": {
                       "type": "integer",
                       "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
+                      "maximum": 9007199254740991,
+                      "description": "Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending."
                     },
                     "priceLabel": {
                       "type": "string",
@@ -105056,7 +105060,7 @@
                             "type": "integer",
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991,
-                            "description": "One renewal at the subscription price (not the monthly equivalent)"
+                            "description": "Known CNY cents for one renewal; pending conversion contributes zero and amountLabel shows the source price"
                           },
                           "amountLabel": {
                             "type": "string",
@@ -106014,7 +106018,8 @@
                     "amountCents": {
                       "type": "integer",
                       "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
+                      "maximum": 9007199254740991,
+                      "description": "Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending."
                     },
                     "priceLabel": {
                       "type": "string",
@@ -106912,7 +106917,8 @@
                     "amountCents": {
                       "type": "integer",
                       "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
+                      "maximum": 9007199254740991,
+                      "description": "Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending."
                     },
                     "priceLabel": {
                       "type": "string",
@@ -108475,7 +108481,8 @@
                     "amountCents": {
                       "type": "integer",
                       "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
+                      "maximum": 9007199254740991,
+                      "description": "Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending."
                     },
                     "priceLabel": {
                       "type": "string",
