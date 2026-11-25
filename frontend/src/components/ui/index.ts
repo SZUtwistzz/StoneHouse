@@ -3,3 +3,5 @@ export { Button, IconButton, Badge, Kbd, Tooltip, Segmented, type BadgeTone, typ
 export { ListRow, ListGroup } from './ListRow';
 export { Menu, type MenuItem } from './Menu';
 export { SourceLine, relativeTime } from './SourceLine';
+export { PeriodPicker, periodContaining, periodValueLabel, shiftPeriodValue, type PeriodKind, type PeriodValue } from './PeriodPicker';
+export { Sheet } from './Sheet';

@@ -67,7 +67,7 @@ describe('月账单一键导入', () => {
 
   it('账本页同时选两份：有官方汇总的默认选中，缺汇总的看过明细才可选入，一次确认分别入账', async () => {
     openLedger();
-    fireEvent.click(await screen.findByRole('button', { name: '导入月账单' }));
+    fireEvent.click(await screen.findByRole('button', { name: '导入账单' }));
     pick(screen.getByLabelText('账单文件'), csvFile(alipayCsv(), '支付宝交易明细.csv'), csvFile(wechatCsv(), '微信支付账单.csv'));
 
     expect(await screen.findByText('来源：支付宝 · 识别 2 笔')).toBeVisible();
@@ -92,8 +92,8 @@ describe('月账单一键导入', () => {
     // The ledger itself refreshes (cross-month rows keep their own dates).
     expect(await screen.findByRole('link', { name: /晚餐 −¥36\.45/ })).toBeVisible();
 
-    fireEvent.click(screen.getByRole('button', { name: '查看账本' }));
-    await waitFor(() => expect(screen.queryByRole('region', { name: '导入月账单' })).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: /^查看\d{4} 年/ }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: '导入账单' })).toBeNull());
 
     // Importing the same two files again adds nothing.
     pick(screen.getByLabelText('账单文件'), csvFile(alipayCsv(), '支付宝交易明细.csv'), csvFile(wechatCsv(), '微信支付账单.csv'));
@@ -263,12 +263,12 @@ describe('月账单一键导入', () => {
     pick(input, zipFile(zip, 'alipay-bill.zip'));
     await screen.findByLabelText('alipay-bill.zip 的解压码');
     act(() => { window.dispatchEvent(new Event('stonehouse-session-expired')); });
-    await waitFor(() => expect(screen.queryByRole('region', { name: '导入月账单' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('region', { name: '导入账单' })).toBeNull());
 
     pick(input, csvFile(alipayCsv(), '支付宝交易明细.csv'));
     await screen.findByText('来源：支付宝 · 识别 2 笔');
     fireEvent.click(screen.getByRole('button', { name: '关闭导入' }));
-    expect(screen.queryByRole('region', { name: '导入月账单' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '导入账单' })).toBeNull();
     expect(storageText()).not.toMatch(/alipay-bill|支付宝交易明细|虚构小馆/);
   });
 
@@ -278,7 +278,7 @@ describe('月账单一键导入', () => {
     const panel = within(await screen.findByRole('dialog', { name: 'Stone House AI 助手' }));
     expect(await panel.findByText(/还没有配置模型密钥|模型暂时不可用/)).toBeVisible();
 
-    fireEvent.click(panel.getByRole('button', { name: '导入月账单' }));
+    fireEvent.click(panel.getByRole('button', { name: '导入账单' }));
     pick(panel.getByLabelText('账单文件'), csvFile(alipayCsv(), '支付宝交易明细.csv'), csvFile(wechatCsv(), '微信支付账单.csv'));
     expect(await panel.findByText('来源：支付宝 · 识别 2 笔')).toBeVisible();
     expect(await panel.findByText('来源：微信支付 · 识别 1 笔')).toBeVisible();
@@ -292,13 +292,13 @@ describe('月账单一键导入', () => {
     expect(requests.filter(r => r.path.startsWith('/v1/ai/')).every(r => !String(r.body ?? '').includes('支付宝'))).toBe(true);
     expect(storageText()).not.toMatch(/支付宝交易明细|微信支付账单|虚构小馆|contentBase64/);
 
-    fireEvent.click(panel.getByRole('button', { name: '查看账本' }));
+    fireEvent.click(panel.getByRole('button', { name: /^查看\d{4} 年/ }));
     expect(await screen.findByRole('heading', { name: '账本', level: 1 })).toBeVisible();
 
     // Closing the panel clears the import; reopening starts empty.
     fireEvent.click(await screen.findByRole('button', { name: '打开 Stone House AI 助手' }));
     const reopened = within(await screen.findByRole('dialog', { name: 'Stone House AI 助手' }));
-    expect(reopened.queryByRole('region', { name: '导入月账单' })).toBeNull();
+    expect(reopened.queryByRole('region', { name: '导入账单' })).toBeNull();
     expect(requests.filter(r => r.path === '/v1/ai/assistant/turn')).toEqual([]);
   });
 });

@@ -1,0 +1,86 @@
+/* 记一笔 sheet: one line in, a card of guesses out. Ink buttons; the only colour is the category tile. */
+.qe { display: flex; flex-direction: column; gap: 14px; }
+.qe-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
+.qe-saved { font-size: var(--text-small); color: var(--status-ok); animation: qe-fade 2s var(--ease-out) forwards; }
+@keyframes qe-fade { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+
+.qe-line {
+  width: 100%; height: 52px; padding: 0 16px; border-radius: var(--radius-md);
+  border: 1px solid var(--border); background: var(--bg-main); color: var(--text-primary);
+  font-size: 17px; transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+.qe-line::placeholder { color: var(--text-muted); }
+.qe-line:focus { outline: none; border-color: var(--border-strong); box-shadow: 0 0 0 3px var(--bg-hover); }
+
+.qe-card {
+  display: flex; flex-direction: column; gap: 10px; padding: 16px 16px 14px;
+  border: 1px solid var(--border-hairline); border-radius: var(--radius-md); background: var(--bg-main);
+}
+.qe-amount { display: flex; align-items: baseline; gap: 4px; }
+.qe-currency { font-size: 22px; font-weight: 500; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.qe-amount input {
+  flex: 1; min-width: 0; border: 0; background: transparent; padding: 0; color: var(--text-primary);
+  font-size: 40px; line-height: 1.1; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+}
+.qe-amount input::placeholder { color: var(--border-strong); }
+.qe-amount input:focus { outline: none; }
+.qe-hint { margin: -6px 0 0; font-size: var(--text-small); color: var(--status-danger); }
+.qe-title {
+  width: 100%; border: 0; border-bottom: 1px solid var(--border-hairline); background: transparent;
+  padding: 4px 0 8px; font-size: 15px; color: var(--text-primary);
+}
+.qe-title:focus { outline: none; border-bottom-color: var(--border-strong); }
+.qe-title::placeholder { color: var(--text-muted); }
+
+.qe-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.qe-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px 0 6px; border-radius: var(--radius-pill);
+  border: 1px solid var(--border); background: var(--bg-raised); color: var(--text-primary); font-size: var(--text-small);
+}
+.qe-chip > svg:first-child { margin-left: 4px; color: var(--text-secondary); }
+.qe-chip > svg:last-of-type { color: var(--text-muted); }
+.qe-chip:hover, .qe-chip[aria-expanded="true"] { background: var(--bg-hover); border-color: var(--border-strong); }
+.qe-muted { margin: 0; font-size: var(--text-micro); color: var(--text-muted); }
+
+.qe-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; padding-top: 4px; }
+.qe-cat {
+  display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 8px; border-radius: var(--radius-sm);
+  border: 1px solid transparent; background: transparent; color: var(--text-primary); font-size: var(--text-small); text-align: left;
+}
+.qe-cat:hover { background: var(--bg-hover); }
+.qe-cat[aria-checked="true"] { border-color: var(--text-primary); background: var(--bg-raised); font-weight: 600; }
+
+.qe-panel { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
+.qe-quick, .qe-recent { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.qe-pill {
+  height: 30px; padding: 0 12px; border-radius: var(--radius-pill); border: 1px solid var(--border);
+  background: var(--bg-raised); color: var(--text-primary); font-size: var(--text-small);
+}
+.qe-pill:hover { background: var(--bg-hover); }
+.qe-pill[aria-pressed="true"] { background: var(--btn-primary-bg); color: var(--btn-primary-fg); border-color: var(--btn-primary-bg); }
+.qe-field { display: flex; align-items: center; gap: 10px; font-size: var(--text-small); color: var(--text-secondary); }
+.qe-field .input { flex: 1; min-width: 0; }
+
+.qe-more summary { cursor: pointer; font-size: var(--text-small); color: var(--text-secondary); width: fit-content; }
+.qe-more summary:hover { color: var(--text-primary); }
+.qe-more .textarea { margin-top: 8px; width: 100%; min-height: 72px; }
+.qe-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; padding-top: 4px; }
+
+.qe-similar { display: flex; flex-direction: column; gap: 10px; padding: 4px 0; }
+.qe-similar p { margin: 0; }
+.qe-similar strong { margin-left: 4px; }
+
+/* New row in the list, right after saving. */
+.viz-tx.is-new { animation: qe-flash 1.6s var(--ease-out); }
+@keyframes qe-flash { from { background: var(--bg-selected-warm); } to { background: transparent; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .qe-saved, .viz-tx.is-new { animation: none; }
+}
+
+@media (max-width: 899px) {
+  .qe-line { height: 48px; font-size: 16px; }
+  .qe-amount input { font-size: 36px; }
+  .qe-chip, .qe-pill, .qe-cat { min-height: 44px; }
+  .qe-actions .btn { flex: 1; min-height: 44px; }
+}

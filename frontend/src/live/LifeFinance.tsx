@@ -1,11 +1,12 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { FileUp, Receipt } from 'lucide-react';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { FileUp, Receipt, X } from 'lucide-react';
+import { Link, useLocation, useMatch, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useResource, write, type Get } from './api';
-import { ActionLink, ErrorText, Field, Heading, Result, useCreate, useSubmit } from './LifeUI';
-import { Button, EmptyState, Segmented } from '../components/ui';
-import { useBillImport } from './BillImport';
-import { Amount, BubblePack, ChipFilter, CumulativeChart, MonthBars, StreamChart, SubIcon, type PackItem } from '../components/viz/charts';
+import { ActionLink, Heading, Result } from './LifeUI';
+import { Button, EmptyState, IconButton, PeriodPicker, Segmented, Sheet, periodContaining, type PeriodKind, type PeriodValue } from '../components/ui';
+import { useBillImport, type LedgerView } from './BillImport';
+import { QuickEntrySheet } from './QuickEntry';
+import { Amount, BubblePack, ChipFilter, MonthBars, StreamChart, SubIcon, type BarDatum, type PackItem } from '../components/viz/charts';
 import { categorySlot, centsLabel, colorSlots, niceTicks, shiftDate, untilLabel } from '../components/viz/geometry';
 
 export { SubscriptionsPage, RenewalPage } from './LifeSubscriptions';
@@ -13,88 +14,218 @@ export { SubscriptionsPage, RenewalPage } from './LifeSubscriptions';
 const ledger = '/v1/ledger/transactions';
 const subs = '/v1/subscriptions';
 type Tx = Get<'/v1/ledger/transactions/{id}'>;
-type Categories = Get<'/v1/ledger/categories'>;
 type Summary = Get<'/v1/ledger/summary'>;
 type Trend = Get<'/v1/ledger/trend'>;
 type Charges = Get<'/v1/subscriptions/charges'>;
+type Reclassify = Get<'/v1/ledger/reclassify'>;
 const query = (params: URLSearchParams) => params.size ? '?' + params.toString() : '';
 
 const compact = (label: string) => label.replace(/\.00(?=\D*$)/, '');
 const dayName = (date: string) => `${Number(date.slice(5, 7))} 月 ${Number(date.slice(8))} 日`;
 const shortMonth = (month: string) => (month.slice(5) === '01' ? `${month.slice(2, 4)}年1月` : `${Number(month.slice(5))}月`);
+const unsigned = (label: string) => compact(label.replace(/^[+−-]/, ''));
 
-function MonthSelect({ month }: { month: string }) {
+const KIND_KEY = 'stonehouse.ui.ledger.period';
+const DISMISS_KEY = 'stonehouse.ui.ledger.reclassifyDismissed';
+const PAGE = 400;
+const storage = {
+  get(key: string) { try { return localStorage.getItem(key); } catch { return null; } },
+  set(key: string, value: string) { try { localStorage.setItem(key, value); } catch { /* private mode: only a convenience */ } },
+};
+const isKind = (v: string | null): v is PeriodKind => v === 'month' || v === 'quarter' || v === 'year';
+
+/** The period in the URL; with none, the owner's last 月/季/年 choice for the current period. */
+function usePeriodParams() {
   const [params, setParams] = useSearchParams();
-  return <label className="viz-month-inline"><span className="sr-only">账单月份</span><input type="month" className="input" value={month} onChange={e => {
+  const period = params.get('period');
+  const anchor = params.get('anchor');
+  const month = params.get('month');
+  const stored = useMemo(() => storage.get(KIND_KEY), []);
+  const filters = new URLSearchParams();
+  if (isKind(period)) { filters.set('period', period); if (anchor) filters.set('anchor', anchor); }
+  else if (month) filters.set('month', month);
+  else if (isKind(stored) && stored !== 'month') filters.set('period', stored);
+  const setPeriod = (v: PeriodValue | LedgerView, extra?: (next: URLSearchParams) => void) => {
     const next = new URLSearchParams(params);
-    if (e.target.value) next.set('month', e.target.value); else next.delete('month');
+    next.delete('month');
+    const kind = 'kind' in v ? v.kind : v.period;
+    next.set('period', kind);
+    next.set('anchor', 'key' in v ? v.key : v.anchor);
+    extra?.(next);
+    storage.set(KIND_KEY, kind);
     setParams(next, { replace: true });
-  }} /></label>;
+  };
+  return { params, setParams, periodQuery: query(filters), filters, setPeriod };
 }
 
-/** Month total + comparison with the previous month + running total with last month as a ghost line. */
-function MonthStatement({ s, compact: small = false, children }: { s: Summary; compact?: boolean; children?: ReactNode }) {
-  const current = s.asOf.slice(0, 7) === s.month;
-  const todayIndex = current ? s.daily.findIndex(d => d.date === s.asOf) : undefined;
-  const delta = s.previousMonth.delta.cents;
+/** 「比 10 月同期（1–25 日）少花 ¥812 · 日均 ¥198」: one sentence, compared at the same point of the previous period. */
+function ComparisonLine({ s }: { s: Summary }) {
+  const c = s.comparison;
+  const name = c.previous.shortLabel + (c.toDate ? '同期' : '');
+  const span = c.toDate && c.spanLabel ? `（${c.spanLabel}）` : '';
+  const d = c.delta.cents;
+  const avg = s.average.count > 0 && s.expense.cents > 0 ? <> · {s.average.per}均 {compact(s.average.label)}</> : null;
+  if (c.previousSamePoint.cents === 0) return <p className="viz-statement-line">{name}{span}没有支出记录{avg}</p>;
+  if (d === 0) return <p className="viz-statement-line">和 {name}{span}花得一样多{avg}</p>;
+  return <p className="viz-statement-line">比 {name}{span}
+    <span className={'viz-delta ' + (d > 0 ? 'is-up' : 'is-down')}>{d > 0 ? '多花' : '少花'} {unsigned(c.delta.label)}</span>{avg}</p>;
+}
+
+/** Spending per day (month), per week (quarter) or per month (year), with the period average as a dashed line. */
+function PeriodBars({ s, height, onBar }: { s: Summary; height: number; onBar?: (bucket: Summary['buckets'][number]) => void }) {
+  const unit = s.bucketUnit;
+  const data: BarDatum[] = s.buckets.map(b => ({ key: b.key, label: b.label, short: b.short, value: b.expenseCents, valueLabel: b.expenseLabel, future: b.future }));
+  const max = Math.max(1, ...data.map(d => d.value), s.average.cents);
+  const last = data.length - 1;
+  const xLabel = (d: BarDatum, i: number) => unit === 'day' ? (i === 0 || i === last || (i + 1) % 5 === 0 ? d.short : '')
+    : unit === 'week' ? (i % 2 === 0 ? d.short : '') : d.short;
+  const per = s.average.per;
+  return <>
+    <MonthBars height={height} label={`${s.period.label}每${per}支出，${per}均 ${s.average.label}`} data={data}
+      currentKey={s.buckets.find(b => b.current)?.key} average={s.average.cents || undefined} xLabel={xLabel}
+      onSelect={onBar ? key => onBar(s.buckets.find(b => b.key === key)!) : undefined}
+      ticks={niceTicks(max, 2).map(v => ({ value: v, label: compact(centsLabel(v)) }))} />
+    <div className="viz-legend" aria-hidden="true"><span><i className="is-bar" />每{per}支出</span>{s.average.cents > 0 && <span><i className="is-avg" />{per}均</span>}</div>
+  </>;
+}
+
+function PeriodStatement({ s, compact: small = false, onBar, children }: { s: Summary; compact?: boolean; onBar?: (bucket: Summary['buckets'][number]) => void; children?: ReactNode }) {
   return <div className="viz-statement">
-    <p className="viz-kicker">{s.monthLabel}支出</p>
+    <p className="viz-kicker">{s.period.label}支出</p>
     <Amount className="viz-big" label={s.expense.label} cents={s.expense.cents} />
-    <p className="viz-compare">
-      <span className={'viz-delta' + (delta > 0 ? ' is-up' : delta < 0 ? ' is-down' : '')}>{s.previousMonth.delta.label}</span>
-      <span>较 {s.previousMonth.monthLabel}（{s.previousMonth.expense.label}）</span>
-    </p>
-    <CumulativeChart values={s.daily.map(d => d.cumulativeCents)} ghost={s.previousMonth.daily.map(d => d.cumulativeCents)}
-      todayIndex={todayIndex !== undefined && todayIndex >= 0 ? todayIndex : undefined} ahead={false} height={small ? 72 : 110}
-      startLabel={dayName(s.daily[0]!.date)} endLabel={dayName(s.daily.at(-1)!.date)}
-      label={`${s.monthLabel}累计支出 ${s.expense.label}，${s.previousMonth.monthLabel}为 ${s.previousMonth.expense.label}`} />
-    <div className="viz-legend" aria-hidden="true"><span><i />{s.monthLabel}</span><span><i className="is-ghost" />{s.previousMonth.monthLabel}</span></div>
+    <ComparisonLine s={s} />
+    <PeriodBars s={s} height={small ? 120 : 160} onBar={onBar} />
     {children}
   </div>;
 }
 
+/** One quiet line when the current rules would file some past rows better; the owner reviews before anything changes. */
+function ReclassifyHint() {
+  const plan = useResource<Reclassify>('/v1/ledger/reclassify');
+  const [open, setOpen] = useState(false);
+  const [dismissed, setDismissed] = useState(() => storage.get(DISMISS_KEY));
+  const [skip, setSkip] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const p = plan.data;
+  if (!p || !p.count || dismissed === p.token) return null;
+  const chosen = p.groups.filter(g => !skip.has(g.key)).reduce((n, g) => n + g.count, 0);
+  async function apply() {
+    setBusy(true); setError('');
+    try {
+      await write('POST', '/v1/ledger/reclassify', { token: p!.token, exclude: [...skip] });
+      setOpen(false);
+    } catch (e) {
+      setError(e instanceof Error && e.message ? e.message : '没有改成功，请重试');
+      plan.reload();
+    } finally { setBusy(false); }
+  }
+  return <>
+    <div className="viz-hint" role="status">
+      <span>有 {p.count} 笔账单可以归得更细</span>
+      <button type="button" className="viz-link" onClick={() => setOpen(true)}>查看</button>
+      <IconButton size="sm" icon={X} label="不再提示这批" tooltip={false} onClick={() => { storage.set(DISMISS_KEY, p.token); setDismissed(p.token); }} />
+    </div>
+    {open && <Sheet title="重新归类" size="lg" onClose={() => setOpen(false)} footer={<>
+      <Button variant="ghost" onClick={() => setOpen(false)}>先不改</Button>
+      <Button variant="primary" busy={busy} disabled={!chosen} onClick={() => void apply()}>改 {chosen} 笔</Button>
+    </>}>
+      <p className="viz-card-sub">按新的分类，这些自动归类的账单会换到更合适的类别。你手动改过的不会动，金额也不会变。</p>
+      <ul className="viz-reclass">{p.groups.map(g => <li key={g.key}>
+        <label>
+          <input type="checkbox" checked={!skip.has(g.key)} onChange={e => setSkip(prev => { const n = new Set(prev); if (e.target.checked) n.delete(g.key); else n.add(g.key); return n; })} />
+          <span className="viz-reclass-name">{g.label}<span className="viz-meta">{g.count} 笔 · {compact(g.amountLabel)}</span></span>
+          <span className="viz-reclass-move"><span>{g.from}</span><span aria-label="改为">→</span>
+            <SubIcon name={g.to} slot={categorySlot(g.to)} size="sm" /><strong>{g.to}</strong></span>
+        </label></li>)}</ul>
+      {error && <p role="alert" className="records-error">{error}</p>}
+    </Sheet>}
+  </>;
+}
+
 export function LedgerPage() {
-  const [params, setParams] = useSearchParams();
-  const month = params.get('month') ?? '';
+  const { params, setParams, periodQuery, filters, setPeriod } = usePeriodParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const creating = useMatch('/ledger/new');
+  const editing = useMatch('/ledger/:txId/edit');
   const category = params.get('category') ?? '';
-  const filters = new URLSearchParams();
-  if (month) filters.set('month', month);
-  if (category) filters.set('category', category);
-  const list = useResource<Get<typeof ledger>>(ledger + query(filters));
-  const summary = useResource<Summary>('/v1/ledger/summary' + (month ? '?month=' + encodeURIComponent(month) : ''));
-  const suffix = query(filters);
+  const listFilters = new URLSearchParams(filters);
+  if (category) listFilters.set('category', category);
+  const suffix = query(listFilters);
+  const [pages, setPages] = useState(1);
+  useEffect(() => setPages(1), [suffix]);
+  const pageFilters = new URLSearchParams(listFilters);
+  if (pages > 1) pageFilters.set('limit', String(PAGE * pages));
+  const list = useResource<Get<typeof ledger>>(ledger + query(pageFilters));
+  const summary = useResource<Summary>('/v1/ledger/summary' + periodQuery);
+  const highlight = (location.state as { highlight?: string } | null)?.highlight;
   const setCategory = (value: string) => {
     const next = new URLSearchParams(params);
     if (value) next.set('category', value); else next.delete('category');
     setParams(next, { replace: true });
   };
-  const bills = useBillImport({ card: true, onViewLedger: () => { bills.reset(); setParams(new URLSearchParams(), { replace: true }); window.scrollTo?.({ top: 0 }); } });
-  const chipCats = [...(summary.data?.categories ?? []).map(c => ({ value: c.category, label: c.category, detail: compact(c.label.slice(c.category.length + 1)), slot: categorySlot(c.category) }))];
+  const bills = useBillImport({ card: true, onViewLedger: view => {
+    bills.reset();
+    if (view) setPeriod(view, next => next.delete('category')); else setParams(new URLSearchParams(), { replace: true });
+    window.scrollTo?.({ top: 0 });
+  } });
+  const s = summary.data;
+  const chipCats = (s?.categories ?? []).map(c => ({ value: c.category, label: c.category, detail: compact(c.label.slice(c.category.length + 1)), slot: categorySlot(c.category) }));
   if (category && !chipCats.some(c => c.value === category)) chipCats.push({ value: category, label: category, detail: '', slot: categorySlot(category) });
-  return <div className="records records-viz"><Heading title="账本" detail="账单明细"><MonthSelect month={month || list.data?.month || ''} /><ActionLink to={'/finance' + suffix}>财务概览</ActionLink><Button icon={FileUp} onClick={bills.pick}>导入月账单</Button><ActionLink primary to={'/ledger/new' + suffix}>记一笔</ActionLink></Heading>
+
+  const onBar = (b: Summary['buckets'][number]) => {
+    if (s?.bucketUnit === 'month') { setPeriod({ kind: 'month', key: b.key }); return; }
+    // Day or week: jump to the latest day of that span that has entries.
+    const days = Array.from(document.querySelectorAll<HTMLElement>('section.viz-day[id^="day-"]')).filter(el => { const d = el.id.slice(4); return d >= b.from && d <= b.to; });
+    days[0]?.scrollIntoView?.({ behavior: matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  };
+  const closeSheet = () => navigate(editing ? `/ledger/${editing.params.txId}${suffix}` : '/ledger' + suffix);
+  const afterSave = (tx: Tx, again: boolean) => {
+    if (again) return;
+    // Follow the row: the period that holds it (it may have moved), keeping the 月/季/年 choice.
+    const target = periodContaining(s?.period.kind ?? 'month', tx.date);
+    const next = new URLSearchParams();
+    next.set('period', target.kind); next.set('anchor', target.key);
+    if (editing) navigate(tx.href + '?' + next.toString());
+    else navigate('/ledger?' + next.toString(), { state: { highlight: tx.id } });
+  };
+
+  const today = s?.asOf ?? '';
+  return <div className="records records-viz"><Heading title="账本" detail="账单明细">
+    {s && <PeriodPicker value={{ kind: s.period.kind, key: s.period.key }} today={today} onChange={v => setPeriod(v)} />}
+    <ActionLink to={'/finance' + (s ? `?month=${s.month}` : '')}>财务概览</ActionLink>
+    <Button icon={FileUp} onClick={bills.pick}>导入账单</Button>
+    <ActionLink primary to={'/ledger/new' + suffix}>记一笔</ActionLink></Heading>
     <div className="viz-stack">
       {bills.view}
-      <Result resource={summary}>{s => <section className="viz-card viz-ledger-top" aria-label={s.monthLabel + '概况'}>
-        <MonthStatement s={s} compact>
+      <Result resource={summary}>{s => <section className="viz-card viz-ledger-top" aria-label={s.period.label + '概况'}>
+        <PeriodStatement s={s} compact onBar={onBar}>
           <dl className="viz-metrics viz-metrics--row"><div><dt>收入</dt><dd>{s.income.label}</dd></div><div><dt>笔数</dt><dd>{s.transactionCount}</dd></div></dl>
-        </MonthStatement>
+        </PeriodStatement>
         <div className="viz-ledger-filters">
           {chipCats.length > 0 && <ChipFilter label="按分类筛选" value={category} onChange={setCategory} options={[{ value: '', label: '全部分类' }, ...chipCats]} />}
         </div>
       </section>}</Result>
+      <ReclassifyHint />
       <Result resource={list}>{v => {
         const peak = Math.max(1, ...v.days.map(d => d.expenseCents));
-        return <section aria-label="账单明细">{!v.days.length && <EmptyState title="这里是空的" description={v.monthLabel + '暂无符合条件的账单。'} />}
+        return <section aria-label="账单明细">{!v.days.length && <EmptyState title="这里是空的" description={v.period.label + '暂无符合条件的账单。'} />}
           {v.days.map(d => <section className="viz-day" id={'day-' + d.date} key={d.date}>
             <div className="viz-day-head"><h2>{d.dateLabel}</h2>
               <svg className="viz-daybar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect className="viz-daybar-track" width="100" height="6" rx="3" /><rect className="viz-daybar-fill" width={(d.expenseCents / peak) * 100} height="6" rx="3" /></svg>
               <small>支出 {d.expenseLabel}</small></div>
-            {d.items.map(t => <Link className="viz-tx" key={t.id} to={t.href + suffix} aria-label={`${t.category} · ${t.title} ${t.amountYuanLabel} ${t.timeLabel}`}>
+            {d.items.map(t => <Link className={'viz-tx' + (t.id === highlight ? ' is-new' : '')} key={t.id} to={t.href + suffix} aria-label={`${t.category} · ${t.title} ${t.amountYuanLabel} ${t.timeLabel}`}>
               <SubIcon name={t.category} slot={categorySlot(t.category)} />
               <span><strong>{t.title}</strong><span className="viz-meta">{t.category} · {t.timeLabel.slice(t.timeLabel.lastIndexOf(' ') + 1)} · {t.sourceLabel}{t.account ? ` · ${t.account}` : ''}</span></span>
               <b className={t.type === 'income' ? 'is-income' : ''}>{t.amountLabel}</b></Link>)}
-          </section>)}</section>;
-      }}</Result></div></div>;
+          </section>)}
+          {v.nextCursor && <div className="viz-more"><Button onClick={() => setPages(n => n + 1)}>再显示 {Math.min(PAGE, v.totalCount - PAGE * pages)} 笔</Button>
+            <span className="viz-meta">共 {v.totalCount} 笔</span></div>}
+        </section>;
+      }}</Result></div>
+    {(creating || editing) && <QuickEntrySheet txId={editing?.params.txId} onClose={closeSheet} onSaved={afterSave} />}
+  </div>;
 }
 
 function MonthlySpending({ trend, month }: { trend: Trend; month: string }) {
@@ -180,24 +311,25 @@ function UpcomingRenewals({ today }: { today: string }) {
 
 export function FinancePage() {
   const navigate = useNavigate();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const month = params.get('month');
   const summary = useResource<Summary>('/v1/ledger/summary' + (month ? '?month=' + encodeURIComponent(month) : ''));
   const trend = useResource<Trend>('/v1/ledger/trend?months=12' + (month ? '&to=' + encodeURIComponent(month) : ''));
   const suffix = query(params);
-  return <div className="records records-viz"><Heading title="财务概览"><MonthSelect month={month || summary.data?.month || ''} /><ActionLink to={'/ledger' + suffix}>查看明细</ActionLink><ActionLink primary to={'/ledger/new' + suffix}>记一笔</ActionLink></Heading>
+  return <div className="records records-viz"><Heading title="财务概览">{summary.data && <PeriodPicker kinds={['month']} label="月份" value={{ kind: 'month', key: summary.data.month }} today={summary.data.asOf}
+      onChange={v => { const next = new URLSearchParams(params); next.set('month', v.key); setParams(next, { replace: true }); }} />}<ActionLink to={'/ledger' + suffix}>查看明细</ActionLink><ActionLink primary to={'/ledger/new' + suffix}>记一笔</ActionLink></Heading>
     <div className="viz-stack">
       <Result resource={summary}>{s => {
         const items: PackItem[] = s.categories.map(c => ({ key: c.category, name: c.category, value: c.cents, slot: categorySlot(c.category), amountLabel: compact(c.label.slice(c.category.length + 1)), aria: c.label }));
-        return <section className="viz-card viz-hero" aria-label={s.monthLabel + '概况'}>
-          <MonthStatement s={s}>
+        return <section className="viz-card viz-hero" aria-label={s.period.label + '概况'}>
+          <PeriodStatement s={s} onBar={b => navigate(`/ledger?month=${s.month}#day-${b.key}`)}>
             <dl className="viz-metrics">
               <div><dt>收入</dt><dd>{s.income.label}</dd></div>
               <div><dt>笔数</dt><dd>{s.transactionCount}</dd></div>
               <div><dt>花得最多</dt><dd>{s.categories[0]?.category ?? '—'}</dd></div>
               <div><dt>{s.previousMonth.monthLabel}支出</dt><dd>{s.previousMonth.expense.label}</dd></div>
             </dl>
-          </MonthStatement>
+          </PeriodStatement>
           {items.length
             ? <BubblePack items={items} label={s.monthLabel + '各分类支出'} idle="圆越大，这一类花得越多"
               caption={i => <><b>{i.name}</b> {s.categories.find(c => c.category === i.key)?.label.slice(i.name.length + 1)} · 占 {Math.round((s.categories.find(c => c.category === i.key)?.ratio ?? 0) * 100)}%</>}
@@ -219,51 +351,7 @@ export function TransactionDetailPage() {
     <ActionLink to={'/ledger' + search}>返回账本</ActionLink><ActionLink primary to={v.href + '/edit' + search}>编辑</ActionLink></Heading>
     <section className="records-detail"><strong className="records-value">{v.amountYuanLabel}</strong>
       <dl className="records-facts"><div><dt>分类</dt><dd>{v.category}</dd></div><div><dt>时间</dt><dd className="tabular">{v.timeLabel}</dd></div>
-        <div><dt>账户</dt><dd>{v.account || '未填写'}</dd></div><div><dt>来源</dt><dd>{v.sourceLabel}</dd></div>{v.note && <div><dt>备注</dt><dd>{v.note}</dd></div>}</dl></section></>}</Result></div>;
+        <div><dt>账户</dt><dd>{v.account || '未填写'}</dd></div><div><dt>来源</dt><dd>{v.sourceLabel}</dd></div>
+        {v.counterparty && <div><dt>交易对方</dt><dd>{v.counterparty}</dd></div>}{v.note && <div><dt>备注</dt><dd>{v.note}</dd></div>}</dl></section></>}</Result></div>;
 }
 
-function TxForm({ tx, cats, now }: { tx?: Tx; cats: Categories; now: string }) {
-  const navigate = useNavigate();
-  const [filters] = useSearchParams();
-  const [base] = useState(tx);
-  const [type, setType] = useState<Tx['type']>(tx?.type ?? 'expense');
-  const [category, setCategory] = useState(tx?.category ?? cats.expense[0]);
-  const [title, setTitle] = useState(tx?.title ?? '');
-  const [amount, setAmount] = useState(tx ? (tx.amountCents / 100).toFixed(2) : '');
-  const [time, setTime] = useState((tx?.occurredAt ?? now).slice(0,16));
-  const [account, setAccount] = useState(tx?.account ?? '');
-  const [note, setNote] = useState(tx?.note ?? '');
-  const submit = useSubmit();
-  const create = useCreate();
-  function save(e: FormEvent) {
-    e.preventDefault();
-    void submit.run(async () => {
-      const data = { type, amountCents: Math.round(Number(amount) * 100), category, title, account, note,
-        occurredAt: base && time === base.occurredAt.slice(0,16) ? base.occurredAt : time + ':00+08:00' };
-      const v = base ? await write<Tx>('PUT', ledger + '/' + base.id, data, { version: base.version }) : await create<Tx>(ledger, data);
-      const next = new URLSearchParams(filters); next.set('month', v.date.slice(0,7)); navigate(v.href + query(next));
-    });
-  }
-  return <div className="records narrow"><Heading title={tx ? '编辑账单' : '记一笔'} icon={Receipt}><ActionLink to={base ? base.href + query(filters) : '/ledger' + query(filters)}>返回</ActionLink></Heading>
-    <form className="card" onSubmit={save}><Field title="收支类型"><select className="select" value={type} onChange={e => { const value = e.target.value as Tx['type']; setType(value); setCategory(cats[value][0]); }}>
-      <option value="expense">支出</option><option value="income">收入</option></select></Field>
-      <div className="records-grid"><Field title="金额（元）"><input className="input" type="number" inputMode="decimal" min=".01" max="1000000" step=".01" required value={amount} onChange={e => setAmount(e.target.value)} /></Field>
-      <Field title="分类"><select className="select" value={category} onChange={e => setCategory(e.target.value)}>{cats[type].map(c => <option key={c}>{c}</option>)}</select></Field></div>
-      <Field title="标题"><input className="input" required maxLength={60} value={title} onChange={e => setTitle(e.target.value)} /></Field>
-      <Field title="日期与时间"><input className="input" type="datetime-local" required value={time} onChange={e => setTime(e.target.value)} /></Field>
-      <Field title="账户"><input className="input" value={account} maxLength={40} onChange={e => setAccount(e.target.value)} /></Field>
-      <Field title="备注"><textarea className="textarea" value={note} maxLength={500} onChange={e => setNote(e.target.value)} /></Field>
-      <ErrorText text={submit.error} />{submit.error && base && <ActionLink to={base.href + query(filters)}>核对当前账单</ActionLink>}
-      <button className="btn btn-primary" disabled={submit.busy}>保存</button>
-    </form></div>;
-}
-
-export function TransactionEditPage() {
-  const { txId } = useParams();
-  const cats = useResource<Categories>('/v1/ledger/categories');
-  const tx = useResource<Tx>(txId ? ledger + '/' + encodeURIComponent(txId) : null);
-  const clock = useResource<Get<'/v1/health'>>(txId ? null : '/v1/health');
-  return <Result resource={cats}>{categories => txId
-    ? <Result resource={tx}>{t => <TxForm key={t.id} cats={categories} tx={t} now={t.occurredAt} />}</Result>
-    : <Result resource={clock}>{c => <TxForm key="new" cats={categories} now={c.now} />}</Result>}</Result>;
-}

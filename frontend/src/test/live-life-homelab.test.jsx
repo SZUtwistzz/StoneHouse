@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { makeApp } from '../../../backend/test/helpers';
 import { LiveContext } from '../live/api';
-import { JournalPage, JournalEditPage, LedgerPage, TransactionDetailPage, TransactionEditPage, SubscriptionsPage, RenewalPage, FootprintsPage } from '../live/Life';
+import { JournalPage, JournalEditPage, LedgerPage, TransactionDetailPage, SubscriptionsPage, RenewalPage, FootprintsPage } from '../live/Life';
 import { AlertsPage, AppsPage, DeviceDetailPage, EventDetailPage, RoutesPage, TailscalePage } from '../live/Homelab';
 
 let server;
@@ -18,7 +18,7 @@ function optIn() {
 function open(path) {
   return render(<LiveContext value={{ownerId: 'owner-local', localSimulation: true}}><MemoryRouter initialEntries={[path]}><Routes>
     <Route path="/journal" element={<JournalPage />} /><Route path="/journal/:entryId/edit" element={<JournalEditPage />} />
-    <Route path="/footprints" element={<FootprintsPage />} /><Route path="/ledger" element={<LedgerPage />} /><Route path="/ledger/:txId/edit" element={<TransactionEditPage />} /><Route path="/ledger/:txId" element={<TransactionDetailPage />} />
+    <Route path="/footprints" element={<FootprintsPage />} /><Route path="/ledger" element={<LedgerPage />} /><Route path="/ledger/:txId/edit" element={<LedgerPage />} /><Route path="/ledger/new" element={<LedgerPage />} /><Route path="/ledger/:txId" element={<TransactionDetailPage />} />
     <Route path="/subscriptions" element={<SubscriptionsPage />} /><Route path="/subscriptions/:subId" element={<RenewalPage />} />
     <Route path="/tailscale" element={<TailscalePage />} /><Route path="/routes" element={<RoutesPage />} />
     <Route path="/devices/:deviceId" element={<DeviceDetailPage />} /><Route path="/apps" element={<AppsPage />} />
@@ -379,11 +379,14 @@ describe('生活、资产与告警的本地接口联调', () => {
     open('/ledger');
     fireEvent.click(await screen.findByRole('link', { name: /餐饮 · 午餐/ }));
     fireEvent.click(await screen.findByRole('link', { name: '编辑' }));
-    fireEvent.change(await screen.findByLabelText('日期与时间'), { target: { value: '2026-12-01T00:30' } });
-    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    const sheet = await screen.findByRole('dialog', { name: '编辑账单' });
+    fireEvent.click(await within(sheet).findByRole('button', { name: /更改时间/ }));
+    fireEvent.change(within(sheet).getByLabelText('精确时间'), { target: { value: '2026-12-01T00:30' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '编辑账单' })).toBeNull());
     expect(await screen.findByText(/12 月 1 日 00:30/)).toBeVisible();
     fireEvent.click(screen.getByRole('link', { name: '返回账本' }));
-    await waitFor(() => expect(screen.getByLabelText('账单月份')).toHaveValue('2026-12'));
+    expect(await screen.findByRole('button', { name: '2026 年 12 月' })).toBeInTheDocument();
     expect(await screen.findByText('¥18.00')).toBeVisible();
     const november = (await server.get('/v1/ledger/summary?month=2026-11')).body;
     expect(november.expense.cents).toBe(12400);

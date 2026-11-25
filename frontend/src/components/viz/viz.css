@@ -68,7 +68,6 @@
 .viz-cumulative svg { display: block; width: 100%; overflow: visible; }
 .viz-line { fill: none; stroke: currentColor; stroke-width: 1.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .viz-line--ahead { stroke-dasharray: 4 4; opacity: 0.55; }
-.viz-line--ghost { stroke: var(--text-muted); stroke-dasharray: 2 4; opacity: 0.7; }
 .viz-area { stroke: none; }
 .viz-fill-top { stop-color: currentColor; stop-opacity: 0.18; }
 .viz-fill-bottom { stop-color: currentColor; stop-opacity: 0; }
@@ -76,7 +75,27 @@
 .viz-axis-ends { display: flex; justify-content: space-between; margin-top: 6px; font-size: var(--text-micro); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .viz-legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 4px; font-size: var(--text-micro); color: var(--text-secondary); }
 .viz-legend i { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--viz-ink); vertical-align: middle; margin-right: 4px; }
-.viz-legend i.is-ghost { border-top: 2px dashed var(--text-muted); }
+.viz-legend i.is-bar { width: 8px; height: 10px; border: 0; border-radius: 2px 2px 0 0; background: var(--viz-ink); opacity: 0.86; }
+.viz-legend i.is-avg { border-top: 1.5px dashed var(--text-muted); }
+
+/* ---------- period statement ---------- */
+.viz-statement-line { margin: 2px 0 12px; font-size: var(--text-small); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.viz-statement-line .viz-delta { margin: 0 2px; }
+.viz-avg { stroke: var(--text-muted); stroke-width: 1.2; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; pointer-events: none; }
+.viz-bar.is-current .viz-bar-shape { opacity: 1; }
+.viz-bar.is-current .viz-bar-hit { fill: var(--bg-hover); }
+.viz-ledger-top .viz-bars { margin-top: 4px; }
+
+/* ---------- ledger: hint line, reclassify review, load more ---------- */
+.viz-hint { display: flex; align-items: center; gap: 8px; padding: 2px 0; font-size: var(--text-small); color: var(--text-secondary); }
+.viz-hint .ui-icon-btn { margin-left: auto; }
+.viz-reclass { list-style: none; margin: 12px 0 0; padding: 0; }
+.viz-reclass li + li { border-top: 1px solid var(--border-hairline); }
+.viz-reclass label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 48px; padding: 6px 0; cursor: pointer; }
+.viz-reclass-name { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.viz-reclass-move { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-small); color: var(--text-muted); white-space: nowrap; }
+.viz-reclass-move strong { color: var(--text-primary); font-weight: 600; }
+.viz-more { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 20px 0 4px; }
 
 /* ---------- monogram icon ---------- */
 .viz-icon { display: inline-grid; place-items: center; flex: none; background: var(--c, var(--viz-c11)); color: #fff; font-weight: 600; line-height: 1; user-select: none; }

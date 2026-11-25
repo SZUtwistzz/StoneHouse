@@ -31,7 +31,29 @@ interface Item {
 interface Secret { zip?: Uint8Array; candidates?: BillFile[]; payload?: Payload }
 
 const MAX_BILL_BYTES = 10 * 1024 * 1024;
-const MAX_ITEMS = 4;
+/** Twelve monthly exports make a year. */
+const MAX_ITEMS = 12;
+
+export interface LedgerView { period: 'month' | 'quarter' | 'year'; anchor: string; label: string }
+
+/** The smallest month / quarter / year that holds every imported file (each preview names its own). */
+export function coveringView(previews: Preview[]): LedgerView | null {
+  const spans = previews.map(p => p.coverage).filter((c): c is NonNullable<Preview['coverage']> => !!c);
+  if (!spans.length) return null;
+  const views = previews.map(p => p.suggestedView).filter((v): v is LedgerView => !!v);
+  if (views.length === spans.length && views.every(v => v.period === views[0]!.period && v.anchor === views[0]!.anchor)) return views[0]!;
+  const from = spans.map(c => c.from).sort()[0]!;
+  const to = spans.map(c => c.to).sort().at(-1)!;
+  const quarter = (d: string) => `${d.slice(0, 4)}-Q${Math.ceil(Number(d.slice(5, 7)) / 3)}`;
+  if (from.slice(0, 7) === to.slice(0, 7)) return { period: 'month', anchor: from.slice(0, 7), label: `${from.slice(0, 4)} 年 ${Number(from.slice(5, 7))} 月` };
+  if (quarter(from) === quarter(to)) return { period: 'quarter', anchor: quarter(to), label: `${to.slice(0, 4)} 年第 ${quarter(to).slice(6)} 季度` };
+  return { period: 'year', anchor: to.slice(0, 4), label: `${to.slice(0, 4)} 年` };
+}
+
+function coverageLine(c: NonNullable<Preview['coverage']>) {
+  const months = c.months.length > 1 && c.months.length <= 12 ? ' · ' + c.months.map(m => `${Number(m.month.slice(5))} 月 ${m.count} 笔`).join('，') : '';
+  return `账单时间：${c.label}${months}`;
+}
 export const BILL_ACCEPT = '.csv,.xlsx,.zip,text/csv,text/comma-separated-values,application/zip,application/x-zip-compressed,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 const official = (p: Preview | null) => !!p?.reconciliation?.hasOfficialSummary && p.reconciliation.matched;
@@ -80,10 +102,10 @@ function badge(item: Item): [string, BadgeTone] {
 }
 
 /**
- * Owner-initiated monthly bill import shared by the ledger page and the assistant panel. It only talks to the ledger
- * import endpoints: nothing here reaches the assistant conversation, the model or browser storage.
+ * Owner-initiated bill import (any span: a month, a quarter, a year) shared by the ledger page and the assistant panel.
+ * It only talks to the ledger import endpoints: nothing here reaches the assistant conversation, the model or browser storage.
  */
-export function useBillImport({ onViewLedger, card = false }: { onViewLedger: () => void; card?: boolean }) {
+export function useBillImport({ onViewLedger, card = false }: { onViewLedger: (view: LedgerView | null) => void; card?: boolean }) {
   const [items, setItems] = useState<Item[]>([]);
   const [confirming, setConfirming] = useState(false);
   const [notice, setNotice] = useState('');
@@ -292,21 +314,22 @@ export function useBillImport({ onViewLedger, card = false }: { onViewLedger: ()
   const awaiting = items.filter(item => item.stage === 'confirm_unknown' || item.stage === 'confirming').length;
   const remaining = items.length - done.length - awaiting;
   const busy = confirming || items.some(item => ['reading', 'unzipping', 'previewing', 'discarding'].includes(item.stage));
+  const landing = coveringView(done.map(item => item.preview!));
 
   const view: ReactNode = <>
     <label className="sr-only">账单文件
       <input ref={input} type="file" multiple accept={BILL_ACCEPT} tabIndex={-1}
         onChange={e => { const files = Array.from(e.target.files ?? []); e.target.value = ''; addFiles(files); }} />
     </label>
-    {items.length > 0 && <section className={'bill-import' + (card ? ' viz-card' : '')} aria-label="导入月账单">
+    {items.length > 0 && <section className={'bill-import' + (card ? ' viz-card' : '')} aria-label="导入账单">
       <div className="bill-import-head">
-        <h2 className="bill-import-title">导入月账单</h2>
+        <h2 className="bill-import-title">导入账单</h2>
         <div className="bill-import-tools">
           {items.length < MAX_ITEMS && <Button size="sm" variant="ghost" disabled={confirming} onClick={() => pick(true)}>再添加一份</Button>}
           <IconButton icon={X} size="sm" label="关闭导入" onClick={reset} />
         </div>
       </div>
-      <p className="bill-import-note">支持支付宝 CSV、微信支付 XLSX / CSV 与官方 ZIP。请直接选择原始文件，勿用 Excel 另存，以免长交易单号丢失精度。</p>
+      <p className="bill-import-note">支持支付宝 CSV、微信支付 XLSX / CSV 与官方 ZIP，一个月、一个季度或一整年都可以，一次最多 {MAX_ITEMS} 份。请直接选择原始文件，勿用 Excel 另存，以免长交易单号丢失精度。</p>
       {notice && <p className="bill-import-note" role="status">{notice}</p>}
       <ul className="bill-import-list">
         {items.map(item => <BillCard key={item.id} item={item} busy={confirming}
@@ -323,7 +346,7 @@ export function useBillImport({ onViewLedger, card = false }: { onViewLedger: ()
       {done.length > 0 && <div className="bill-import-receipt">
         <p>已导入 {done.length} 份{done.length === items.length ? '账单' : ''}{awaiting > 0 && `，${awaiting} 份结果待核对`}{remaining > 0 && `，另有 ${remaining} 份未导入`}：
           {done.map(item => `${item.preview!.sourceLabel}新增 ${item.preview!.newCount} 笔`).join('，')}</p>
-        <Button size="sm" onClick={onViewLedger}>查看账本</Button>
+        <Button size="sm" onClick={() => onViewLedger(landing)}>{landing ? `查看${landing.label}` : '查看账本'}</Button>
       </div>}
     </section>}
   </>;
@@ -386,6 +409,7 @@ function BillCard({ item, busy, onPassword, onChoose, onRetry, onDiscard, onPick
 
     {p && <>
       <p className="bill-import-meta">来源：{p.sourceLabel} · 识别 {p.totalRows} 笔</p>
+      {p.coverage && <p className="bill-import-meta" data-coverage>{coverageLine(p.coverage)}</p>}
       <p role="status">{p.status === 'confirmed' ? '已导入' : p.status === 'discarded' ? '已放弃' : '预计新增'} {p.newCount} 笔 · 重复 {p.duplicateCount} 笔</p>
       {showTotals && <p className="bill-import-meta">{totalPrefix}支出 {p.expenseLabel}{p.incomeLabel ? ` · ${totalPrefix}收入 ${p.incomeLabel}` : ''}</p>}
       {fileTotals && <p className="bill-import-meta">账单文件合计（官方汇总）：{fileTotals}</p>}

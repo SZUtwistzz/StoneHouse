@@ -156,8 +156,8 @@ export const AiAssistant: React.FC = () => {
   const docked = mode === 'docked';
   const present = usePresence(open, 200);
   const quickPrompts = useMemo(() => quickPromptsForRoute(location.pathname), [location.pathname]);
-  // Monthly bill import is a deterministic owner action: it works without a model and never enters the conversation.
-  const bills = useBillImport({ onViewLedger: () => { navigate('/ledger'); followLink(); } });
+  // Bill import is a deterministic owner action: it works without a model and never enters the conversation.
+  const bills = useBillImport({ onViewLedger: view => { navigate(view ? `/ledger?period=${view.period}&anchor=${view.anchor}` : '/ledger'); followLink(); } });
 
   useEffect(() => { shell?.setAvailable(available); }, [shell?.setAvailable, available]);
   useEffect(() => () => shell?.setAvailable(false), [shell?.setAvailable]);
@@ -487,7 +487,7 @@ export const AiAssistant: React.FC = () => {
       <div className="sr-only" aria-live="polite">{announce}</div>
 
       <div className="ai-tools">
-        <Button size="sm" variant="ghost" icon={FileUp} onClick={bills.pick}>导入月账单</Button>
+        <Button size="sm" variant="ghost" icon={FileUp} onClick={bills.pick}>导入账单</Button>
       </div>
       <form
         className="ai-composer"

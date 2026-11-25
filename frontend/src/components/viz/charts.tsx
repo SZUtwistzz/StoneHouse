@@ -84,15 +84,15 @@ export function ChipFilter<T extends string>({ label, options, value, onChange }
 }
 
 /**
- * Running total for a month. Solid up to `todayIndex`, dashed after (still to come); optional ghost line for the previous
- * period. Values are server cumulative cents; x is the day index.
+ * Running total for a month. Solid up to `todayIndex`, dashed after (still to come).
+ * Values are server cumulative cents; x is the day index.
  */
-export function CumulativeChart({ values, ghost, todayIndex, step = false, ahead: showAhead = true, height = 120, startLabel, endLabel, label }: {
-  values: number[]; ghost?: number[]; todayIndex?: number; step?: boolean; ahead?: boolean; height?: number; startLabel: string; endLabel: string; label: string;
+export function CumulativeChart({ values, todayIndex, step = false, ahead: showAhead = true, height = 120, startLabel, endLabel, label }: {
+  values: number[]; todayIndex?: number; step?: boolean; ahead?: boolean; height?: number; startLabel: string; endLabel: string; label: string;
 }) {
   const shown = useTween(values);
-  const span = Math.max(values.length, ghost?.length ?? 0, 2) - 1;
-  const max = Math.max(1, ...values, ...(ghost ?? [])) * 1.08;
+  const span = Math.max(values.length, 2) - 1;
+  const max = Math.max(1, ...values) * 1.08;
   const H = 100;
   const pt = (v: number, i: number): [number, number] => [(i / span) * 100, H - (v / max) * (H - 4)];
   // Straight segments: a running total never dips, and a smoothed curve would overshoot.
@@ -105,7 +105,6 @@ export function CumulativeChart({ values, ghost, todayIndex, step = false, ahead
   return <figure className="viz-cumulative">
     <svg viewBox={`0 0 100 ${H}`} preserveAspectRatio="none" height={height} role="img" aria-label={label}>
       <defs><linearGradient id="viz-cum-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" className="viz-fill-top" /><stop offset="1" className="viz-fill-bottom" /></linearGradient></defs>
-      {ghost && ghost.length > 1 && <path className="viz-line viz-line--ghost" d={draw(ghost.map(pt))} />}
       {area && <path className="viz-area" d={area} fill="url(#viz-cum-fill)" />}
       {past.length > 1 && <path className="viz-line" d={draw(past)} />}
       {showAhead && ahead.length > 1 && <path className="viz-line viz-line--ahead" d={draw(ahead)} />}
@@ -184,12 +183,16 @@ export function BubblePack<T extends PackItem>({ items, caption, idle, onOpen, l
 
 export interface BarDatum { key: string; label: string; short: string; value: number; valueLabel: string; future?: boolean }
 
-/** Monthly bars, one colour; the selected bar is highlighted and labelled. Click / Enter selects. */
-export function MonthBars({ data, selected, onSelect, height = 220, label, ticks }: {
+/**
+ * Period bars (days, weeks or months), one colour; the selected bar is highlighted and labelled. Click / Enter selects.
+ * Optional dashed average line, an outlined bar for "now", and sparse x labels via `xLabel` (return '' to hide one).
+ */
+export function MonthBars({ data, selected, onSelect, height = 220, label, ticks, average, currentKey, xLabel }: {
   data: BarDatum[]; selected?: string; onSelect?: (key: string) => void; height?: number; label: string; ticks: Array<{ value: number; label: string }>;
+  average?: number; currentKey?: string; xLabel?: (d: BarDatum, index: number) => string;
 }) {
   const shown = useTween(data.map(d => d.value));
-  const max = Math.max(1, ...data.map(d => d.value), ...ticks.map(t => t.value));
+  const max = Math.max(1, ...data.map(d => d.value), ...ticks.map(t => t.value), average ?? 0);
   const W = 1000, H = height, top = 22, bottom = 26;
   const plot = H - top - bottom;
   const band = W / Math.max(1, data.length);
@@ -204,7 +207,7 @@ export function MonthBars({ data, selected, onSelect, height = 220, label, ticks
         const v = shown[i] ?? d.value;
         const top0 = y(v);
         const isSel = d.key === selected;
-        return <g key={d.key} className={'viz-bar' + (isSel ? ' is-selected' : '') + (d.future ? ' is-future' : '')}
+        return <g key={d.key} className={'viz-bar' + (isSel ? ' is-selected' : '') + (d.future ? ' is-future' : '') + (d.key === currentKey ? ' is-current' : '')}
           role={onSelect ? 'button' : 'img'} tabIndex={onSelect ? 0 : undefined} aria-pressed={onSelect ? isSel : undefined}
           aria-label={`${d.label} ${d.valueLabel}`} onClick={() => onSelect?.(d.key)}
           onKeyDown={e => { if (onSelect && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onSelect(d.key); } }}>
@@ -212,8 +215,9 @@ export function MonthBars({ data, selected, onSelect, height = 220, label, ticks
           <path className="viz-bar-shape" d={roundedTop(x, top0, bar, top + plot - top0, Math.min(6, bar / 2))} />
         </g>;
       })}
+      {average !== undefined && average > 0 && <line className="viz-avg" x1="0" x2={W} y1={y(average)} y2={y(average)} />}
     </svg>
-    <div className="viz-bars-x" aria-hidden="true">{data.map(d => <span key={d.key} className={d.key === selected ? 'is-selected' : ''}>{d.short}</span>)}</div>
+    <div className="viz-bars-x" aria-hidden="true">{data.map((d, i) => <span key={d.key} className={d.key === selected || d.key === currentKey ? 'is-selected' : ''}>{xLabel ? xLabel(d, i) : d.short}</span>)}</div>
   </div>;
 }
 
