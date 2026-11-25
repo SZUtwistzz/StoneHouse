@@ -84,6 +84,8 @@
 .viz-avg { stroke: var(--text-muted); stroke-width: 1.2; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; pointer-events: none; }
 .viz-bar.is-current .viz-bar-shape { opacity: 1; }
 .viz-bar.is-current .viz-bar-hit { fill: var(--bg-hover); }
+/* 账本: today's bar is the card's one terracotta focus (the finance page keeps orange for its selected month). */
+.viz-ledger-top .viz-bar.is-current .viz-bar-shape { fill: var(--accent); }
 .viz-ledger-top .viz-bars { margin-top: 4px; }
 
 /* ---------- ledger: hint line, reclassify review, load more ---------- */
