@@ -1329,3 +1329,12 @@ test('validateTailscaleDerpConfig, normalizeTailnetPayload, sendTailnetStatus, a
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Windows reports installed GPUs and physical memory using native values', async () => {
+  const metrics = await collectHostMetrics({ cpu: false, hardware: true }, {
+    platform: 'win32', cpus: () => [{ model: 'Test CPU' }],
+    totalmem: () => 16 * 1024 ** 3, freemem: () => 5 * 1024 ** 3,
+    execFile: async () => ({ stdout: 'GPU A\r\nGPU B\r\n' }),
+  });
+  assert.deepEqual(metrics, { cpuModel: 'Test CPU', gpuModel: 'GPU A / GPU B', memTotalGb: 16, memUsedGb: 11 });
+});

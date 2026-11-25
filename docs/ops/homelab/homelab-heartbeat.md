@@ -172,3 +172,23 @@ node --test deploy/homelab-agent/collector.test.mjs
 另用 `--dry-run` 与原生工具做同机对数。1 秒采样时 CPU 为 23.2%，并行运行的 `top` 为 32.48%，相差 9.28 个百分点。将两侧窗口都设为 5 秒后，连续两次采集均为 12.8%，`top -l 2 -s 5 -n 0` 第二帧分别为 12.45%、12.49%。两次采集的已用内存均为 10.4 GiB，与 `vm_stat` 按本手册公式换算一致。打开临时目录所在卷的磁盘采样后，总量为 460.4 GiB，与 `df -k` 一致。详情口径的剩余量为 136.0 GiB，`df` 的可用量为 135.9 GiB。
 
 **证据等级**为本机 CLI → HTTP → SQLite → 详情 API 的端到端集成。设备离线段使用业务时钟推进。真实接入仍需所有者选定主机、应用、间隔与已有私有通路，并在桌面与 iPhone 上核对页面。11 月 24 日 14:09 的生产盘点中设备、应用均为 0。[生产盘点](../production-status.md)
+
+## 设备清单、硬件型号与手机网络状态
+
+通过私有入口向 `POST /v1/ingest/homelab/inventory` 提交 `{"devices":[{"key":"my-phone","name":"我的手机","kind":"phone"}]}`。使用仅含 `homelab` 范围的凭据。同一设备在清单、心跳和 Tailscale 映射中共用稳定的设备键。重复登记会保留上次真实心跳。仅登记的设备显示「未接入」。
+
+将采集器配置的 `metrics.hardware` 设为 `true` 可上报处理器和显卡型号。Linux 从 PCI 控制器列表读取，macOS 从系统显示报告读取，Windows 从 CIM 读取。云主机可能只公开虚拟显示控制器。概览展示 CPU 使用率、内存与系统卷用量，详情另列 CPU 和显卡型号。Windows 使用[只读 PowerShell 探针](../../../deploy/homelab-agent/windows-metrics.ps1)，从 CIM 读取当前硬件。
+
+手机可在 iOS 或 Android 安装 Tailscale，登录与采集主机相同的网络并允许 VPN 配置。优先通过稳定节点 ID 将已核实的手机映射至 `nodes[].deviceKey`，并开启 `allowOnlyMappedNodes`。先提交设备清单，再启动[私网观测采集器](tailscale-derp.md)。近五分钟有设备心跳时显示「在线」。仅有新鲜的网络观测时显示「网络在线」或「网络离线」。采集主机合盖、断网或退出 Tailscale 后，网络观测过期显示「网络状态待更新」。手机的单次心跳过期显示「最近未上报」。设备页仅在收到设备本机采样后展示性能值。[iOS 安装](https://tailscale.com/docs/install/ios) · [Android 安装](https://tailscale.com/docs/install/android)
+
+个人 Mac 的私有 SSH 转发监听 `127.0.0.1:5186`，采集配置位于 `~/.config/stonehouse-homelab/`。Windows 的[发送程序](../../../deploy/homelab-agent/report-windows.ps1)通过 Tailscale 将当前读数发给 Mac 的[专用接收器](../../../deploy/homelab-agent/windows-receiver.mjs)。接收器仅监听 Mac 的 Tailscale 地址，校验来源地址和稳定节点 ID，使用本机的上报凭据转发。只有正式版确认接纳一条心跳后才回复 HTTP 204。
+
+在 Windows 解压专用安装包，运行 `Start-Monitor.cmd`。[安装程序](../../../deploy/homelab-agent/install-windows-reporter.ps1)先发送真实样本，收到回执后将启动项加入当前用户的启动文件夹。Windows 登录后约每分钟发送一次。Mac 休眠、双方私网断开或工作台不可达期间会跳过采样，恢复后发送新读数。停用时从 `shell:startup` 移除 `Stone House Device Monitor` 快捷方式并注销，之后可删除 `%LOCALAPPDATA%\StoneHouse\DeviceMonitor`。早期 SSH 配对包添加的公钥可从 Windows 所用授权文件中按行尾注释 `stonehouse-hardware-readonly` 识别和移除。
+
+### iPhone 硬件采样
+
+iPhone 可在 a-Shell mini 中运行[本机采样程序](../../../deploy/homelab-agent/iphone-metrics.py)。在 Mac 上另起一份[私网接收器](../../../deploy/homelab-agent/windows-receiver.mjs)，将配置中的 `profile` 设为 `iphone`，使用独立端口，并将 `peerId`、`peerIp` 绑定至已核实的 iPhone。采样程序与接收器放在同一目录。接收器为这台手机提供 `GET /iphone.py` 下载和 `POST /iphone/metrics` 上报，收到正式版成功回执后返回 204。上报令牌只保存在 Mac。
+
+在 iPhone 的 a-Shell mini 中通过私网下载 `http://<Mac 私网地址>:<接收端口>/iphone.py` 并保存为 `stonephone.py`。每次运行 `python3 stonephone.py` 采一次。也可在 iOS 快捷指令的个人自动化中调用 a-Shell mini 的 Execute Command，使用脚本的实际保存路径，以充电等事件触发。采样频率取决于运行次数。
+
+CPU 利用率取一秒内系统 CPU 时间增量，内存用量按物理总量减去空闲页计算，存储取手机数据卷的文件系统容量与用量，容量单位为 GiB。GPU 名称来自 Metal，CPU 品牌字符串缺失时展示实测核心数。系统未提供的指标留空。网络在线状态由 Mac 的 Tailscale 采集器独立更新。手机硬件样本经 Mac 转发后保存在新加坡主加密卷。

@@ -16,6 +16,8 @@
       "lastSeenAt": "2026-11-19T14:30:00+08:00",
       "lastUpdatedLabel": "最近更新 14:30",
       "cpuPercent": 18,
+      "cpuModel": null,
+      "gpuModel": null,
       "memory": {
         "usedGb": 8.2,
         "totalGb": 32,

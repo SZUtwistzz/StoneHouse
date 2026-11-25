@@ -2171,3 +2171,28 @@ describe('Uptime Kuma Webhook（监测项掉线与恢复）', () => {
     })).statusCode).toBe(401);
   });
 });
+
+it('inventory registration never creates a heartbeat, and delayed samples preserve hardware identity', async () => {
+  const device = { key: 'lab-laptop', name: '测试笔记本', kind: 'laptop' };
+  const url = '/v1/ingest/homelab/inventory';
+  expect((await push(url, { devices: [device] })).statusCode).toBe(200);
+  const listed = async () => (await t.get('/v1/homelab/devices')).body.items.filter((d: any) => d.name === device.name);
+  expect(await listed()).toMatchObject([{ status: 'unknown', lastSeenAt: null, gpuModel: null }]);
+  const beat = '/v1/ingest/homelab/heartbeat';
+  await push(beat, { device, at: '2026-11-19T13:39:00+08:00', cpuModel: 'Chip A', gpuModel: 'Graphics B' });
+  await push(beat, { device, at: '2026-11-19T13:38:00+08:00', gpuModel: 'Old' });
+  await push(beat, { device, at: '2026-11-19T13:40:00+08:00', cpuPercent: 0 });
+  await push(url, { devices: [device] });
+  expect(await listed()).toMatchObject([{ status: 'online', cpuPercent: 0, cpuModel: 'Chip A', gpuModel: 'Graphics B' }]);
+});
+
+it('separates network-only availability from device measurements and expires the observer', async () => {
+  const device = { key: 'phone-a', name: '测试手机', kind: 'phone' };
+  await push('/v1/ingest/homelab/inventory', { devices: [device] });
+  const node = { key: 'peer-a', name: '测试手机', deviceKey: device.key, connection: 'direct' };
+  await push('/v1/ingest/homelab/network', { at: '2026-11-19T13:40:00+08:00', tailnet: [node] });
+  const read = async () => (await t.get('/v1/homelab/devices')).body.items.find((row: any) => row.name === device.name);
+  expect(await read()).toMatchObject({ status: 'online', statusLabel: '网络在线', lastSeenAt: null, cpuPercent: null });
+  t.ctx.clock.pin(Date.parse('2026-11-19T13:46:00+08:00'));
+  expect(await read()).toMatchObject({ status: 'unknown', statusLabel: '网络状态待更新' });
+});

@@ -18,6 +18,8 @@
           "lastSeenAt": "2026-11-19T14:30:00+08:00",
           "lastUpdatedLabel": "最近更新 14:30",
           "cpuPercent": 18,
+          "cpuModel": null,
+          "gpuModel": null,
           "memory": {
             "usedGb": 8.2,
             "totalGb": 32,
@@ -39,6 +41,8 @@
           "lastSeenAt": "2026-11-19T14:30:00+08:00",
           "lastUpdatedLabel": "最近更新 14:30",
           "cpuPercent": 12,
+          "cpuModel": null,
+          "gpuModel": null,
           "memory": {
             "usedGb": 9.4,
             "totalGb": 16,
@@ -60,6 +64,8 @@
           "lastSeenAt": "2026-11-19T14:28:00+08:00",
           "lastUpdatedLabel": "最近更新 14:28",
           "cpuPercent": 7,
+          "cpuModel": null,
+          "gpuModel": null,
           "memory": {
             "usedGb": 3.1,
             "totalGb": 8,
@@ -81,6 +87,8 @@
           "lastSeenAt": "2026-11-19T14:30:00+08:00",
           "lastUpdatedLabel": "最近更新 14:30",
           "cpuPercent": 24,
+          "cpuModel": null,
+          "gpuModel": null,
           "memory": {
             "usedGb": 6.8,
             "totalGb": 16,

@@ -986,4 +986,11 @@ CREATE TABLE ledger_category_rules (
 );
 `,
   },
+  {
+    id: 'homelab_device_hardware',
+    sql: `
+ALTER TABLE hl_devices ADD COLUMN cpu_model TEXT;
+ALTER TABLE hl_devices ADD COLUMN gpu_model TEXT;
+`,
+  },
 ];
