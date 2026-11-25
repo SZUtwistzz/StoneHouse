@@ -3,7 +3,8 @@ import type { AppContext } from '../../context.js';
 import { Errors } from '../../platform/errors.js';
 import { WEEKDAY_SHORT, WEEKDAY_LABEL, addDays, bjParts, daysBetween, hhmm, toBjIsoOrNull } from '../../platform/time.js';
 import { IsoTime, reminderLabel } from '../shared.js';
-import { AssignmentSummarySchema, listAssignmentRows, toAssignmentSummary } from './assignments.js';
+import { AssignmentSummarySchema, DeadlineSchema, listAssignmentRows, toAssignmentSummary, type AssignmentSummary } from './assignments.js';
+import { findConnectionByProvider } from '../connections/repo.js';
 
 export interface TermRow {
   id: string;
@@ -263,18 +264,200 @@ export function buildTimetableWeek(ctx: AppContext, ownerId: string, date: strin
   };
 }
 
+export const AssignmentCountsSchema = z.object({
+  total: z.number().int(),
+  pending: z.number().int(),
+  overdue: z.number().int(),
+  dueSoon: z.number().int(),
+  dueWithin7Days: z.number().int(),
+  submitted: z.number().int(),
+  unknown: z.number().int(),
+  noDeadline: z.number().int(),
+  handled: z.number().int(),
+});
+export type AssignmentCounts = z.infer<typeof AssignmentCountsSchema>;
+
+export const AssignmentCourseSummarySchema = z.object({
+  externalCourseId: z.string(),
+  courseId: z.string().nullable(),
+  name: z.string(),
+  sourceUrl: z.string().nullable(),
+  syncStatus: z.enum(['ok', 'failed']),
+  lastSuccessAt: IsoTime.nullable(),
+  counts: AssignmentCountsSchema,
+  nextDeadline: DeadlineSchema.nullable(),
+});
+export type AssignmentCourseSummary = z.infer<typeof AssignmentCourseSummarySchema>;
+
+export type AssignmentStatusFilter = 'pending' | 'overdue' | 'submitted' | 'unknown' | 'no_deadline';
+
+export function summarizeAssignmentItems(items: AssignmentSummary[]): AssignmentCounts {
+  let pending = 0;
+  let overdue = 0;
+  let dueSoon = 0;
+  let dueWithin7Days = 0;
+  let submitted = 0;
+  let unknown = 0;
+  let noDeadline = 0;
+  let handled = 0;
+  for (const item of items) {
+    if (item.platformStatus === 'pending') pending++;
+    if (item.displayStatus === 'overdue') overdue++;
+    if (item.urgency === 'soon') dueSoon++;
+    if (
+      item.platformStatus === 'pending' &&
+      !item.deadline.overdue &&
+      item.deadline.remainingMinutes !== null &&
+      item.deadline.remainingMinutes <= 7 * 24 * 60
+    ) {
+      dueWithin7Days++;
+    }
+    if (item.platformStatus === 'submitted') submitted++;
+    if (item.platformStatus === 'unknown') unknown++;
+    if (item.deadline.precision === 'none') noDeadline++;
+    if (item.personal.handled) handled++;
+  }
+  return { total: items.length, pending, overdue, dueSoon, dueWithin7Days, submitted, unknown, noDeadline, handled };
+}
+
+function matchesStatusFilter(item: AssignmentSummary, status?: AssignmentStatusFilter): boolean {
+  if (!status) return true;
+  if (status === 'no_deadline') return item.deadline.precision === 'none';
+  if (status === 'overdue') return item.displayStatus === 'overdue';
+  return item.platformStatus === status;
+}
+
+/** Assignment list + course breakdown for page 14, including zero-assignment and unlinked 畅课 courses. */
+export function buildAssignmentsOverview(
+  ctx: AppContext,
+  ownerId: string,
+  filter: { status?: AssignmentStatusFilter; courseId?: string; externalCourseId?: string },
+): { items: AssignmentSummary[]; summary: AssignmentCounts; courses: AssignmentCourseSummary[] } {
+  const rows = listAssignmentRows(ctx, ownerId);
+  const allSummaries = rows.map((a) => toAssignmentSummary(ctx, a));
+
+  const profileConn = ctx.db.get<{ connection_id: string }>(
+    'SELECT connection_id FROM szu_profile WHERE singleton = 1 AND owner_id = ?',
+    [ownerId],
+  );
+  const activeConnId = profileConn?.connection_id ?? findConnectionByProvider(ctx, ownerId, 'changke')?.id ?? null;
+
+  interface CourseBucket {
+    externalCourseId: string;
+    courseId: string | null;
+    name: string;
+    sourceUrl: string | null;
+    syncStatus: 'ok' | 'failed';
+    lastSuccessAt: string | null;
+    items: AssignmentSummary[];
+    earliestPendingMs: number;
+  }
+
+  const buckets = new Map<string, CourseBucket>();
+  if (activeConnId) {
+    const scopeRows = ctx.db.all<{
+      externalCourseId: string;
+      name: string;
+      courseId: string | null;
+      sourceUrl: string | null;
+      syncStatus: 'ok' | 'failed';
+      lastSuccessAt: number | null;
+    }>(
+      `SELECT s.scope_key AS externalCourseId,
+              s.scope_label AS name,
+              l.course_id AS courseId,
+              l.source_url AS sourceUrl,
+              CASE WHEN s.status = 'failed' THEN 'failed' ELSE 'ok' END AS syncStatus,
+              s.last_success_at AS lastSuccessAt
+         FROM sync_scopes s
+         LEFT JOIN course_links l
+           ON l.connection_id = s.connection_id AND l.external_course_id = s.scope_key
+        WHERE s.connection_id = ?
+        ORDER BY s.scope_label, s.scope_key`,
+      [activeConnId],
+    );
+    for (const s of scopeRows) {
+      buckets.set(s.externalCourseId, {
+        externalCourseId: s.externalCourseId,
+        courseId: s.courseId,
+        name: s.name,
+        sourceUrl: s.sourceUrl,
+        syncStatus: s.syncStatus,
+        lastSuccessAt: toBjIsoOrNull(s.lastSuccessAt),
+        items: [],
+        earliestPendingMs: Number.POSITIVE_INFINITY,
+      });
+    }
+  }
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]!;
+    const item = allSummaries[i]!;
+    let bucket = buckets.get(row.external_course_id);
+    if (!bucket) {
+      bucket = {
+        externalCourseId: row.external_course_id,
+        courseId: row.course_id,
+        name: row.course_name,
+        sourceUrl: null,
+        syncStatus: item.provenance.freshness === 'cached' ? 'failed' : 'ok',
+        lastSuccessAt: null,
+        items: [],
+        earliestPendingMs: Number.POSITIVE_INFINITY,
+      };
+      buckets.set(row.external_course_id, bucket);
+    }
+    if (!bucket.courseId && row.course_id) bucket.courseId = row.course_id;
+    bucket.items.push(item);
+    if (row.platform_status === 'pending' && row.deadline_at != null && row.deadline_at < bucket.earliestPendingMs) {
+      bucket.earliestPendingMs = row.deadline_at;
+    }
+  }
+
+  const courses: AssignmentCourseSummary[] = [...buckets.values()]
+    .map((b) => {
+      const counts = summarizeAssignmentItems(b.items);
+      const upcomingPending = b.items.find((a) => a.platformStatus === 'pending' && !a.deadline.overdue && a.deadline.at !== null);
+      const overduePending = b.items.find((a) => a.displayStatus === 'overdue' && a.deadline.at !== null);
+      return {
+        externalCourseId: b.externalCourseId,
+        courseId: b.courseId,
+        name: b.name,
+        sourceUrl: b.sourceUrl,
+        syncStatus: b.syncStatus,
+        lastSuccessAt: b.lastSuccessAt,
+        counts,
+        nextDeadline: upcomingPending?.deadline ?? overduePending?.deadline ?? null,
+        _sortPendingMs: b.earliestPendingMs,
+      };
+    })
+    .sort((a, b) => {
+      const rank = (c: { counts: AssignmentCounts }) => (c.counts.pending > 0 ? 0 : c.counts.total > 0 ? 1 : 2);
+      const diff = rank(a) - rank(b);
+      if (diff !== 0) return diff;
+      if (a.counts.pending > 0 && a._sortPendingMs !== b._sortPendingMs) return a._sortPendingMs - b._sortPendingMs;
+      return a.name.localeCompare(b.name, 'zh-CN');
+    })
+    .map(({ _sortPendingMs: _, ...course }) => course);
+
+  const scoped = allSummaries.filter((a) => {
+    if (filter.externalCourseId && a.course.externalCourseId !== filter.externalCourseId) return false;
+    if (filter.courseId && a.course.id !== filter.courseId) return false;
+    return true;
+  });
+
+  return {
+    items: scoped.filter((a) => matchesStatusFilter(a, filter.status)),
+    summary: summarizeAssignmentItems(scoped),
+    courses,
+  };
+}
+
 /** Assignment list for page 14, with coverage so the UI can say which course is missing. */
 export function listAssignmentsView(
   ctx: AppContext,
   ownerId: string,
-  filter: { status?: 'pending' | 'submitted' | 'unknown' | 'no_deadline'; courseId?: string },
+  filter: { status?: AssignmentStatusFilter; courseId?: string; externalCourseId?: string },
 ) {
-  return listAssignmentRows(ctx, ownerId)
-    .filter((a) => {
-      if (filter.courseId && a.course_id !== filter.courseId) return false;
-      if (filter.status === 'no_deadline') return a.deadline_precision === 'none';
-      if (filter.status) return a.platform_status === filter.status;
-      return true;
-    })
-    .map((a) => toAssignmentSummary(ctx, a));
+  return buildAssignmentsOverview(ctx, ownerId, filter).items;
 }

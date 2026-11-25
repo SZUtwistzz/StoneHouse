@@ -397,9 +397,19 @@ it('preserves cached assignments, course lastSuccessAt and coverage on single-co
   });
   await t.ctx.jobs.drain({ asOf: t2 });
 
-  const afterItems = (await request('GET', '/v1/campus/assignments')).body.items;
+  const afterBody = (await request('GET', '/v1/campus/assignments')).body;
+  const afterItems = afterBody.items;
   expect(afterItems.find((a: any) => a.title === '机器学习实验').provenance.freshness).toBe('cached');
   expect(afterItems.find((a: any) => a.title === '作业A1').provenance.freshness).toBe('live');
+  // Courses roster includes zero-assignment 形势与政策 (sorted last) and failed 机器学习 with preserved lastSuccessAt.
+  expect(afterBody.courses.map((c: any) => c.externalCourseId)).toEqual(['c-a', 'c-b', 'c-c']);
+  expect(afterBody.courses.find((c: any) => c.externalCourseId === 'c-c')).toMatchObject({
+    name: '形势与政策', sourceUrl: 'https://lms.szu.edu.cn/course/203/index',
+    syncStatus: 'ok', counts: { total: 0, pending: 0, submitted: 0 }, nextDeadline: null,
+  });
+  const zeroCourse = (await request('GET', '/v1/campus/assignments?externalCourseId=c-c')).body;
+  expect(zeroCourse.items).toEqual([]);
+  expect(zeroCourse.summary.total).toBe(0);
 
   const courses = (await request('GET', root + '/courses')).body.items;
   expect(courses).toHaveLength(3);
@@ -410,6 +420,40 @@ it('preserves cached assignments, course lastSuccessAt and coverage on single-co
   expect(sources.lms.coverage).toMatchObject({
     total: 3, ok: 2, label: '2/3 门课已同步',
     failed: [{ scopeKey: 'c-b', label: '机器学习', lastSuccessAt: '2026-11-21T09:00:00+08:00' }],
+  });
+
+  // Syncing a previously unknown assignment as submitted updates platformStatus without erasing personal flags.
+  const unknownItem = afterItems.find((a: any) => a.title === '日期精度作业');
+  await t.app.inject({
+    method: 'PUT', url: `/v1/campus/assignments/${unknownItem.id}/personal`,
+    headers: { authorization: 'Bearer ' + owner, 'idempotency-key': randomUUID() },
+    payload: { handled: true, reminderOffsetMinutes: 60 },
+  });
+  const t3 = Date.parse('2026-11-21T15:10:00+08:00');
+  nowSpy.mockReturnValue(t3);
+  browser.sync.mockResolvedValueOnce({
+    status: 'ok',
+    courses: [
+      {
+        externalCourseId: 'c-a', name: '算法设计', sourceUrl: 'https://lms.szu.edu.cn/course/201/index',
+        assignments: [
+          { externalId: 'c-a:1', externalCourseId: 'c-a', courseName: '算法设计', title: '作业A1', description: '', deadlineAt: sameMinute, deadlinePrecision: 'datetime', platformStatus: 'pending', attachments: [], sourceUrl: 'https://lms.szu.edu.cn/course/201/learning-activity#/1' },
+          { externalId: 'c-a:2', externalCourseId: 'c-a', courseName: '算法设计', title: '作业A2', description: '', deadlineAt: sameMinute, deadlinePrecision: 'datetime', platformStatus: 'pending', attachments: [], sourceUrl: 'https://lms.szu.edu.cn/course/201/learning-activity#/2' },
+          { externalId: 'c-a:3', externalCourseId: 'c-a', courseName: '算法设计', title: '日期精度作业', description: '', deadlineAt: Date.parse('2026-11-25T00:00:00+08:00'), deadlinePrecision: 'date', platformStatus: 'submitted', attachments: [], sourceUrl: 'https://lms.szu.edu.cn/course/201/learning-activity#/3' },
+          { externalId: 'c-a:4', externalCourseId: 'c-a', courseName: '算法设计', title: '无截止作业', description: '', deadlineAt: null, deadlinePrecision: 'none', platformStatus: 'unknown', attachments: [], sourceUrl: 'https://lms.szu.edu.cn/course/201/learning-activity#/4' },
+        ],
+      },
+      { externalCourseId: 'c-b', name: '机器学习', sourceUrl: 'https://lms.szu.edu.cn/course/202/index', assignments: null },
+      { externalCourseId: 'c-c', name: '形势与政策', sourceUrl: 'https://lms.szu.edu.cn/course/203/index', assignments: [] },
+    ],
+  });
+  await t.ctx.jobs.drain({ asOf: t3 });
+  const updatedUnknown = (await request('GET', `/v1/campus/assignments/${unknownItem.id}`)).body;
+  expect(updatedUnknown).toMatchObject({
+    platformStatus: 'submitted',
+    displayStatus: 'submitted',
+    displayStatusLabel: '已提交',
+    personal: { handled: true, reminderOffsetMinutes: 60 },
   });
 });
 

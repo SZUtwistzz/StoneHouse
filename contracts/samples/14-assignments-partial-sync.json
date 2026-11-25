@@ -9,10 +9,11 @@
     "body": {
       "items": [
         {
-          "id": "asg_01m89ajfyj035yn42cjv2gvzjf",
+          "id": "asg_01m89p8k4jdg6bx9mphyqp8pwz",
           "title": "数据库实验三",
           "course": {
             "id": "crs_db",
+            "externalCourseId": "lms-db",
             "name": "数据库系统"
           },
           "deadline": {
@@ -30,6 +31,9 @@
           },
           "platformStatus": "pending",
           "platformStatusLabel": "待提交",
+          "displayStatus": "pending",
+          "displayStatusLabel": "待提交",
+          "urgency": "soon",
           "personal": {
             "handled": false,
             "reminderOffsetMinutes": 120,
@@ -46,13 +50,14 @@
             "demo": true,
             "sourceUrl": "https://lms.szu.edu.cn/"
           },
-          "href": "/assignments/asg_01m89ajfyj035yn42cjv2gvzjf"
+          "href": "/assignments/asg_01m89p8k4jdg6bx9mphyqp8pwz"
         },
         {
-          "id": "asg_01m89ajfyj035yn42cjv2gvzjg",
+          "id": "asg_01m89p8k4jdg6bx9mphyqp8px0",
           "title": "网络实验报告",
           "course": {
             "id": "crs_cn",
+            "externalCourseId": "lms-cn",
             "name": "计算机网络"
           },
           "deadline": {
@@ -67,6 +72,9 @@
           "previousDeadline": null,
           "platformStatus": "pending",
           "platformStatusLabel": "待提交",
+          "displayStatus": "pending",
+          "displayStatusLabel": "待提交",
+          "urgency": "upcoming",
           "personal": {
             "handled": false,
             "reminderOffsetMinutes": 180,
@@ -83,13 +91,14 @@
             "demo": true,
             "sourceUrl": "https://lms.szu.edu.cn/"
           },
-          "href": "/assignments/asg_01m89ajfyj035yn42cjv2gvzjg"
+          "href": "/assignments/asg_01m89p8k4jdg6bx9mphyqp8px0"
         },
         {
-          "id": "asg_01m89ajfyj035yn42cjv2gvzjh",
+          "id": "asg_01m89p8k4kgf9101dw1dyj54m1",
           "title": "操作系统实验二",
           "course": {
             "id": null,
+            "externalCourseId": "lms-os",
             "name": "操作系统"
           },
           "deadline": {
@@ -104,6 +113,9 @@
           "previousDeadline": null,
           "platformStatus": "pending",
           "platformStatusLabel": "待提交",
+          "displayStatus": "pending",
+          "displayStatusLabel": "待提交",
+          "urgency": "upcoming",
           "personal": {
             "handled": false,
             "reminderOffsetMinutes": 1440,
@@ -120,13 +132,14 @@
             "demo": true,
             "sourceUrl": "https://lms.szu.edu.cn/"
           },
-          "href": "/assignments/asg_01m89ajfyj035yn42cjv2gvzjh"
+          "href": "/assignments/asg_01m89p8k4kgf9101dw1dyj54m1"
         },
         {
-          "id": "asg_01m89ajfyj035yn42cjv2gvzjj",
+          "id": "asg_01m89p8k4kgf9101dw1dyj54m2",
           "title": "编译原理作业四",
           "course": {
             "id": null,
+            "externalCourseId": "lms-compiler",
             "name": "编译原理"
           },
           "deadline": {
@@ -141,6 +154,9 @@
           "previousDeadline": null,
           "platformStatus": "pending",
           "platformStatusLabel": "待提交",
+          "displayStatus": "pending",
+          "displayStatusLabel": "待提交",
+          "urgency": "upcoming",
           "personal": {
             "handled": false,
             "reminderOffsetMinutes": 1440,
@@ -157,13 +173,14 @@
             "demo": true,
             "sourceUrl": "https://lms.szu.edu.cn/"
           },
-          "href": "/assignments/asg_01m89ajfyj035yn42cjv2gvzjj"
+          "href": "/assignments/asg_01m89p8k4kgf9101dw1dyj54m2"
         },
         {
-          "id": "asg_01m89ajfyj035yn42cjv2gvzjm",
+          "id": "asg_01m89p8k4kgf9101dw1dyj54m4",
           "title": "机器学习作业五",
           "course": {
             "id": "crs_ml",
+            "externalCourseId": "lms-ml",
             "name": "机器学习"
           },
           "deadline": {
@@ -178,6 +195,9 @@
           "previousDeadline": null,
           "platformStatus": "pending",
           "platformStatusLabel": "待提交",
+          "displayStatus": "pending",
+          "displayStatusLabel": "待提交",
+          "urgency": "upcoming",
           "personal": {
             "handled": false,
             "reminderOffsetMinutes": 1440,
@@ -194,13 +214,14 @@
             "demo": true,
             "sourceUrl": "https://lms.szu.edu.cn/"
           },
-          "href": "/assignments/asg_01m89ajfyj035yn42cjv2gvzjm"
+          "href": "/assignments/asg_01m89p8k4kgf9101dw1dyj54m4"
         },
         {
-          "id": "asg_01m89ajfyj035yn42cjv2gvzjk",
+          "id": "asg_01m89p8k4kgf9101dw1dyj54m3",
           "title": "软件工程小组报告",
           "course": {
             "id": null,
+            "externalCourseId": "lms-se",
             "name": "软件工程"
           },
           "deadline": {
@@ -215,6 +236,9 @@
           "previousDeadline": null,
           "platformStatus": "submitted",
           "platformStatusLabel": "已提交",
+          "displayStatus": "submitted",
+          "displayStatusLabel": "已提交",
+          "urgency": "none",
           "personal": {
             "handled": true,
             "reminderOffsetMinutes": null,
@@ -231,7 +255,175 @@
             "demo": true,
             "sourceUrl": "https://lms.szu.edu.cn/"
           },
-          "href": "/assignments/asg_01m89ajfyj035yn42cjv2gvzjk"
+          "href": "/assignments/asg_01m89p8k4kgf9101dw1dyj54m3"
+        }
+      ],
+      "summary": {
+        "total": 6,
+        "pending": 5,
+        "overdue": 0,
+        "dueSoon": 1,
+        "dueWithin7Days": 4,
+        "submitted": 1,
+        "unknown": 0,
+        "noDeadline": 1,
+        "handled": 1
+      },
+      "courses": [
+        {
+          "externalCourseId": "lms-db",
+          "courseId": "crs_db",
+          "name": "数据库系统",
+          "sourceUrl": null,
+          "syncStatus": "ok",
+          "lastSuccessAt": "2026-11-19T12:40:00+08:00",
+          "counts": {
+            "total": 1,
+            "pending": 1,
+            "overdue": 0,
+            "dueSoon": 1,
+            "dueWithin7Days": 1,
+            "submitted": 0,
+            "unknown": 0,
+            "noDeadline": 0,
+            "handled": 0
+          },
+          "nextDeadline": {
+            "at": "2026-11-19T23:59:00+08:00",
+            "precision": "datetime",
+            "label": "11 月 19 日 23:59",
+            "shortLabel": "今晚 23:59",
+            "remainingMinutes": 619,
+            "overdue": false
+          }
+        },
+        {
+          "externalCourseId": "lms-cn",
+          "courseId": "crs_cn",
+          "name": "计算机网络",
+          "sourceUrl": null,
+          "syncStatus": "ok",
+          "lastSuccessAt": "2026-11-19T12:40:00+08:00",
+          "counts": {
+            "total": 1,
+            "pending": 1,
+            "overdue": 0,
+            "dueSoon": 0,
+            "dueWithin7Days": 1,
+            "submitted": 0,
+            "unknown": 0,
+            "noDeadline": 0,
+            "handled": 0
+          },
+          "nextDeadline": {
+            "at": "2026-11-20T20:00:00+08:00",
+            "precision": "datetime",
+            "label": "11 月 20 日 20:00",
+            "shortLabel": "明天 20:00",
+            "remainingMinutes": 1820,
+            "overdue": false
+          }
+        },
+        {
+          "externalCourseId": "lms-os",
+          "courseId": null,
+          "name": "操作系统",
+          "sourceUrl": null,
+          "syncStatus": "ok",
+          "lastSuccessAt": "2026-11-19T12:40:00+08:00",
+          "counts": {
+            "total": 1,
+            "pending": 1,
+            "overdue": 0,
+            "dueSoon": 0,
+            "dueWithin7Days": 1,
+            "submitted": 0,
+            "unknown": 0,
+            "noDeadline": 0,
+            "handled": 0
+          },
+          "nextDeadline": {
+            "at": "2026-11-22T23:59:00+08:00",
+            "precision": "datetime",
+            "label": "11 月 22 日 23:59",
+            "shortLabel": "11 月 22 日 23:59",
+            "remainingMinutes": 4939,
+            "overdue": false
+          }
+        },
+        {
+          "externalCourseId": "lms-compiler",
+          "courseId": null,
+          "name": "编译原理",
+          "sourceUrl": null,
+          "syncStatus": "ok",
+          "lastSuccessAt": "2026-11-19T12:40:00+08:00",
+          "counts": {
+            "total": 1,
+            "pending": 1,
+            "overdue": 0,
+            "dueSoon": 0,
+            "dueWithin7Days": 1,
+            "submitted": 0,
+            "unknown": 0,
+            "noDeadline": 0,
+            "handled": 0
+          },
+          "nextDeadline": {
+            "at": "2026-11-24T23:59:00+08:00",
+            "precision": "datetime",
+            "label": "11 月 24 日 23:59",
+            "shortLabel": "11 月 24 日 23:59",
+            "remainingMinutes": 7819,
+            "overdue": false
+          }
+        },
+        {
+          "externalCourseId": "lms-ml",
+          "courseId": "crs_ml",
+          "name": "机器学习",
+          "sourceUrl": null,
+          "syncStatus": "failed",
+          "lastSuccessAt": "2026-11-19T11:47:00+08:00",
+          "counts": {
+            "total": 1,
+            "pending": 1,
+            "overdue": 0,
+            "dueSoon": 0,
+            "dueWithin7Days": 0,
+            "submitted": 0,
+            "unknown": 0,
+            "noDeadline": 0,
+            "handled": 0
+          },
+          "nextDeadline": {
+            "at": "2026-11-26T23:59:00+08:00",
+            "precision": "datetime",
+            "label": "11 月 26 日 23:59",
+            "shortLabel": "11 月 26 日 23:59",
+            "remainingMinutes": 10699,
+            "overdue": false
+          }
+        },
+        {
+          "externalCourseId": "lms-se",
+          "courseId": null,
+          "name": "软件工程",
+          "sourceUrl": null,
+          "syncStatus": "ok",
+          "lastSuccessAt": "2026-11-19T12:40:00+08:00",
+          "counts": {
+            "total": 1,
+            "pending": 0,
+            "overdue": 0,
+            "dueSoon": 0,
+            "dueWithin7Days": 0,
+            "submitted": 1,
+            "unknown": 0,
+            "noDeadline": 1,
+            "handled": 1
+          },
+          "nextDeadline": null
         }
       ],
       "source": {

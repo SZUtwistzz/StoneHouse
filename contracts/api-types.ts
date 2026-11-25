@@ -3685,6 +3685,7 @@ export interface paths {
                                 title: string;
                                 course: {
                                     id: string | null;
+                                    externalCourseId: string;
                                     name: string;
                                 };
                                 deadline: {
@@ -3710,6 +3711,17 @@ export interface paths {
                                  */
                                 platformStatus: "pending" | "submitted" | "unknown";
                                 platformStatusLabel: string;
+                                /**
+                                 * @description Server-derived status combining 畅课 submission state and overdue state.
+                                 * @enum {string}
+                                 */
+                                displayStatus: "pending" | "overdue" | "submitted" | "unknown";
+                                displayStatusLabel: string;
+                                /**
+                                 * @description Server-derived deadline urgency for pending assignments.
+                                 * @enum {string}
+                                 */
+                                urgency: "overdue" | "soon" | "upcoming" | "none";
                                 personal: {
                                     /** @description Personal 已处理 flag; independent of platformStatus */
                                     handled: boolean;
@@ -4031,6 +4043,7 @@ export interface paths {
                                 title: string;
                                 course: {
                                     id: string | null;
+                                    externalCourseId: string;
                                     name: string;
                                 };
                                 deadline: {
@@ -4056,6 +4069,17 @@ export interface paths {
                                  */
                                 platformStatus: "pending" | "submitted" | "unknown";
                                 platformStatusLabel: string;
+                                /**
+                                 * @description Server-derived status combining 畅课 submission state and overdue state.
+                                 * @enum {string}
+                                 */
+                                displayStatus: "pending" | "overdue" | "submitted" | "unknown";
+                                displayStatusLabel: string;
+                                /**
+                                 * @description Server-derived deadline urgency for pending assignments.
+                                 * @enum {string}
+                                 */
+                                urgency: "overdue" | "soon" | "upcoming" | "none";
                                 personal: {
                                     /** @description Personal 已处理 flag; independent of platformStatus */
                                     handled: boolean;
@@ -4312,12 +4336,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 畅课作业总览（14），按源截止升序，未设截止在最后 */
+        /** 畅课作业总览（14），按源截止升序，未设截止在最后，附课程分类与状态概况 */
         get: {
             parameters: {
                 query?: {
-                    status?: "pending" | "submitted" | "unknown" | "no_deadline";
+                    status?: "pending" | "overdue" | "submitted" | "unknown" | "no_deadline";
                     courseId?: string;
+                    externalCourseId?: string;
                 };
                 header?: never;
                 path?: never;
@@ -4337,6 +4362,7 @@ export interface paths {
                                 title: string;
                                 course: {
                                     id: string | null;
+                                    externalCourseId: string;
                                     name: string;
                                 };
                                 deadline: {
@@ -4362,6 +4388,17 @@ export interface paths {
                                  */
                                 platformStatus: "pending" | "submitted" | "unknown";
                                 platformStatusLabel: string;
+                                /**
+                                 * @description Server-derived status combining 畅课 submission state and overdue state.
+                                 * @enum {string}
+                                 */
+                                displayStatus: "pending" | "overdue" | "submitted" | "unknown";
+                                displayStatusLabel: string;
+                                /**
+                                 * @description Server-derived deadline urgency for pending assignments.
+                                 * @enum {string}
+                                 */
+                                urgency: "overdue" | "soon" | "upcoming" | "none";
                                 personal: {
                                     /** @description Personal 已处理 flag; independent of platformStatus */
                                     handled: boolean;
@@ -4387,6 +4424,51 @@ export interface paths {
                                     sourceUrl: string | null;
                                 };
                                 href: string;
+                            }[];
+                            /** @description Counts for the active course scope (before status filtering) */
+                            summary: {
+                                total: number;
+                                pending: number;
+                                overdue: number;
+                                dueSoon: number;
+                                dueWithin7Days: number;
+                                submitted: number;
+                                unknown: number;
+                                noDeadline: number;
+                                handled: number;
+                            };
+                            /** @description All synced 畅课 courses including zero-assignment courses */
+                            courses: {
+                                externalCourseId: string;
+                                courseId: string | null;
+                                name: string;
+                                sourceUrl: string | null;
+                                /** @enum {string} */
+                                syncStatus: "ok" | "failed";
+                                lastSuccessAt: string | null;
+                                counts: {
+                                    total: number;
+                                    pending: number;
+                                    overdue: number;
+                                    dueSoon: number;
+                                    dueWithin7Days: number;
+                                    submitted: number;
+                                    unknown: number;
+                                    noDeadline: number;
+                                    handled: number;
+                                };
+                                nextDeadline: {
+                                    /** @description Source platform deadline. For precision=date this is 23:59:59 of that day. */
+                                    at: string | null;
+                                    /** @enum {string} */
+                                    precision: "datetime" | "date" | "none";
+                                    /** @description 11 月 19 日 23:59 · 11 月 22 日 · 未设截止 */
+                                    label: string;
+                                    /** @description 今晚 23:59 · 今天 13:50 · 明天 20:00 · 未设截止 */
+                                    shortLabel: string;
+                                    remainingMinutes: number | null;
+                                    overdue: boolean;
+                                } | null;
                             }[];
                             /** @description 畅课 connection incl. coverage「5/6 门课已同步」and failed courses */
                             source: {
@@ -4673,6 +4755,7 @@ export interface paths {
                             title: string;
                             course: {
                                 id: string | null;
+                                externalCourseId: string;
                                 name: string;
                             };
                             deadline: {
@@ -4698,6 +4781,17 @@ export interface paths {
                              */
                             platformStatus: "pending" | "submitted" | "unknown";
                             platformStatusLabel: string;
+                            /**
+                             * @description Server-derived status combining 畅课 submission state and overdue state.
+                             * @enum {string}
+                             */
+                            displayStatus: "pending" | "overdue" | "submitted" | "unknown";
+                            displayStatusLabel: string;
+                            /**
+                             * @description Server-derived deadline urgency for pending assignments.
+                             * @enum {string}
+                             */
+                            urgency: "overdue" | "soon" | "upcoming" | "none";
                             personal: {
                                 /** @description Personal 已处理 flag; independent of platformStatus */
                                 handled: boolean;
@@ -4996,6 +5090,7 @@ export interface paths {
                             title: string;
                             course: {
                                 id: string | null;
+                                externalCourseId: string;
                                 name: string;
                             };
                             deadline: {
@@ -5021,6 +5116,17 @@ export interface paths {
                              */
                             platformStatus: "pending" | "submitted" | "unknown";
                             platformStatusLabel: string;
+                            /**
+                             * @description Server-derived status combining 畅课 submission state and overdue state.
+                             * @enum {string}
+                             */
+                            displayStatus: "pending" | "overdue" | "submitted" | "unknown";
+                            displayStatusLabel: string;
+                            /**
+                             * @description Server-derived deadline urgency for pending assignments.
+                             * @enum {string}
+                             */
+                            urgency: "overdue" | "soon" | "upcoming" | "none";
                             personal: {
                                 /** @description Personal 已处理 flag; independent of platformStatus */
                                 handled: boolean;
@@ -8269,6 +8375,7 @@ export interface paths {
                                 title: string;
                                 course: {
                                     id: string | null;
+                                    externalCourseId: string;
                                     name: string;
                                 };
                                 deadline: {
@@ -8294,6 +8401,17 @@ export interface paths {
                                  */
                                 platformStatus: "pending" | "submitted" | "unknown";
                                 platformStatusLabel: string;
+                                /**
+                                 * @description Server-derived status combining 畅课 submission state and overdue state.
+                                 * @enum {string}
+                                 */
+                                displayStatus: "pending" | "overdue" | "submitted" | "unknown";
+                                displayStatusLabel: string;
+                                /**
+                                 * @description Server-derived deadline urgency for pending assignments.
+                                 * @enum {string}
+                                 */
+                                urgency: "overdue" | "soon" | "upcoming" | "none";
                                 personal: {
                                     /** @description Personal 已处理 flag; independent of platformStatus */
                                     handled: boolean;

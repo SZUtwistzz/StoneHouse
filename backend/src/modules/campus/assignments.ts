@@ -47,6 +47,11 @@ interface HistoryRow {
 }
 
 export const PLATFORM_STATUS_LABEL = { pending: '待提交', submitted: '已提交', unknown: '提交状态未知' } as const;
+export const DISPLAY_STATUS_LABEL = { pending: '待提交', overdue: '逾期未交', submitted: '已提交', unknown: '提交状态未知' } as const;
+export const DisplayStatusSchema = z.enum(['pending', 'overdue', 'submitted', 'unknown']);
+export type DisplayStatus = z.infer<typeof DisplayStatusSchema>;
+export const UrgencySchema = z.enum(['overdue', 'soon', 'upcoming', 'none']);
+export type AssignmentUrgency = z.infer<typeof UrgencySchema>;
 
 export const DeadlineSchema = z.object({
   at: IsoTime.nullable().describe('Source platform deadline. For precision=date this is 23:59:59 of that day.'),
@@ -60,12 +65,15 @@ export const DeadlineSchema = z.object({
 export const AssignmentSummarySchema = z.object({
   id: z.string(),
   title: z.string(),
-  course: z.object({ id: z.string().nullable(), name: z.string() }),
+  course: z.object({ id: z.string().nullable(), externalCourseId: z.string(), name: z.string() }),
   deadline: DeadlineSchema,
   deadlineAdjusted: z.boolean(),
   previousDeadline: z.object({ at: IsoTime.nullable(), label: z.string() }).nullable(),
   platformStatus: z.enum(['pending', 'submitted', 'unknown']).describe('Truth from 畅课. Never changed by personal actions.'),
   platformStatusLabel: z.string(),
+  displayStatus: DisplayStatusSchema.describe('Server-derived status combining 畅课 submission state and overdue state.'),
+  displayStatusLabel: z.string(),
+  urgency: UrgencySchema.describe('Server-derived deadline urgency for pending assignments.'),
   personal: z.object({
     handled: z.boolean().describe('Personal 已处理 flag; independent of platformStatus'),
     reminderOffsetMinutes: z.number().int().nullable(),
@@ -142,6 +150,23 @@ export function assignmentProvenance(ctx: AppContext, row: AssignmentRow): Prove
   };
 }
 
+export function assignmentDisplayStatus(platformStatus: AssignmentRow['platform_status'], overdue: boolean): DisplayStatus {
+  if (platformStatus === 'submitted') return 'submitted';
+  if (platformStatus === 'pending') return overdue ? 'overdue' : 'pending';
+  return 'unknown';
+}
+
+export function assignmentUrgency(
+  platformStatus: AssignmentRow['platform_status'],
+  deadline: z.infer<typeof DeadlineSchema>,
+): AssignmentUrgency {
+  if (platformStatus !== 'pending') return 'none';
+  if (deadline.overdue) return 'overdue';
+  if (deadline.remainingMinutes !== null && deadline.remainingMinutes <= 24 * 60) return 'soon';
+  if (deadline.at !== null) return 'upcoming';
+  return 'none';
+}
+
 export function toAssignmentSummary(ctx: AppContext, row: AssignmentRow): AssignmentSummary {
   const now = ctx.clock.now();
   const personal = ctx.db.get<PersonalRow>('SELECT * FROM assignment_personal WHERE assignment_id = ?', [row.id]);
@@ -149,17 +174,22 @@ export function toAssignmentSummary(ctx: AppContext, row: AssignmentRow): Assign
     'SELECT * FROM assignment_deadline_history WHERE assignment_id = ? ORDER BY detected_at DESC, rowid DESC LIMIT 1',
     [row.id],
   );
+  const deadline = deadlineView(row.deadline_at, row.deadline_precision, now);
+  const displayStatus = assignmentDisplayStatus(row.platform_status, deadline.overdue);
   return {
     id: row.id,
     title: row.title,
-    course: { id: row.course_id, name: row.course_name },
-    deadline: deadlineView(row.deadline_at, row.deadline_precision, now),
+    course: { id: row.course_id, externalCourseId: row.external_course_id, name: row.course_name },
+    deadline,
     deadlineAdjusted: !!lastChange,
     previousDeadline: lastChange
       ? { at: toBjIsoOrNull(lastChange.previous_deadline_at), label: precisionLabel(lastChange.previous_deadline_at, lastChange.previous_precision) }
       : null,
     platformStatus: row.platform_status,
     platformStatusLabel: PLATFORM_STATUS_LABEL[row.platform_status],
+    displayStatus,
+    displayStatusLabel: DISPLAY_STATUS_LABEL[displayStatus],
+    urgency: assignmentUrgency(row.platform_status, deadline),
     personal: {
       handled: personal?.handled === 1,
       reminderOffsetMinutes: personal ? personal.reminder_offset_minutes : null,

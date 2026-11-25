@@ -27,6 +27,29 @@ class Deadlines(unittest.TestCase):
         self.assertEqual(a["deadlineAt"], other["deadlineAt"])
         self.assertEqual(other["platformStatus"], "unknown")
 
+    def test_submission_status_classification_and_precedence(self):
+        course = {"externalCourseId": "71", "name": "合成课程"}
+        url = svc.LMS + "/course/71/learning-activity#/9"
+        personal = {("71", "9"): svc.parse_deadline("截止时间：2026.11.20 13:50")}
+        self.assertEqual(svc.parse_submission_status(list_status="已提交"), "submitted")
+        self.assertEqual(svc.parse_submission_status(list_status="已批改"), "submitted")
+        self.assertEqual(svc.parse_submission_status(list_status="待批改"), "submitted")
+        self.assertEqual(svc.parse_submission_status(list_status="已补交"), "submitted")
+        self.assertEqual(svc.parse_submission_status(detail_status="重新提交"), "submitted")
+        self.assertEqual(svc.parse_submission_status(list_status="未提交"), "pending")
+        self.assertEqual(svc.parse_submission_status(detail_status="暂无提交"), "pending")
+        self.assertEqual(svc.parse_submission_status(list_status="已结束"), "unknown")
+        self.assertEqual(svc.parse_submission_status(list_status="已提交\n未提交"), "unknown")
+        # Detail submission confirmation wins; personal pending wins when detail has no submission signal.
+        self.assertEqual(svc.parse_submission_status(list_status="未提交", detail_status="已提交", in_personal=True), "submitted")
+        self.assertEqual(svc.parse_submission_status(list_status="已提交", detail_status="", in_personal=True), "pending")
+        sub = svc.assignment(course, "实验一", url.replace("#/9", "#/10"), "活动时间\n结束于 2026.11.10 23:59",
+                             personal, list_status="已交", detail_status="已批改")
+        self.assertEqual(sub["platformStatus"], "submitted")
+        unsub = svc.assignment(course, "实验二", url.replace("#/9", "#/11"), "活动时间\n结束于 2026.11.10 23:59",
+                               personal, list_status="未交", detail_status="未提交")
+        self.assertEqual(unsub["platformStatus"], "pending")
+
     def test_precision_is_from_the_page(self):
         self.assertEqual(svc.parse_deadline("截止时间：2026.02.10")[1], "date")
         self.assertEqual(svc.parse_deadline("活动时间\n未设截止"), (None, "none"))
@@ -277,7 +300,8 @@ class RenderedFixtures(unittest.TestCase):
         scripts = {
             "login": svc.FILL_AND_SUBMIT, "home": svc.LMS_GUARD+svc.HOME,
             "roster": svc.LMS_GUARD+svc.ROSTER, "work": svc.LMS_GUARD+svc.HOMEWORK,
-            "detail": svc.LMS_GUARD+svc.DETAIL_TIME, "filter": svc.LMS_GUARD+svc.FILTER,
+            "detail": svc.LMS_GUARD+svc.DETAIL_TIME, "detail_meta": svc.LMS_GUARD+svc.DETAIL_META,
+            "filter": svc.LMS_GUARD+svc.FILTER,
             "passive": svc.PASSIVE_STATE,
         }
         harness = r"""
@@ -351,7 +375,7 @@ const first=page('roster',r);
 outcomes.push(first.rows,first.next,first.page);
 document.querySelector('.next').classList.add('disabled');
 outcomes.push(page('roster',r).next);
-html('<section class=homework-section><div class=list-item><a class=shorten-title title=长标题的全文>长标...</a></div></section>');
+html('<section class=homework-section><div class=list-item><a class=shorten-title title=长标题的全文>长标...</a><span class=status>已提交</span></div></section>');
 outcomes.push(page('work',w).rows);
 html('<section class=homework-section>该课程还没有任何作业</section>');
 outcomes.push(page('work',w).rows);
@@ -363,7 +387,36 @@ outcomes.push(page('work',w));
             [{"url":u+"/course/21/learning-activity#/61", "deadline":"截止时间：2026.11.20 13:50"},
              {"url":u+"/course/21/learning-activity#/62", "deadline":"截止时间：2026.11.20 13:50"}], None,
             [{"externalCourseId":"21","name":"合成课","sourceUrl":u+"/course/21/index"}],
-            True,1,False,["长标题的全文"],[],None])
+            True,1,False,[{"title":"长标题的全文","statusText":"已提交"}],[],None])
+
+    def test_detail_meta_reads_submission_status_without_leaking_grades_or_prose(self):
+        results = self.browser(r"""
+const d=lms+'/course/21/learning-activity#/99';
+html(
+  '<div class=meta><div>活动时间</div><div>2026.10.01 08:00 - 2026.10.15 23:59</div></div>' +
+  '<span class=submission-status>提交状态：已批改</span>' +
+  '<div class=score>98分 老师评语：思路清晰</div>' +
+  '<div class=assignment-description>请务必按时提交作业，未提交按零分处理</div>' +
+  '<div class=attachments><a href=#>secret-attachment.pdf</a></div>' +
+  '<button>重新提交</button>'
+);
+outcomes.push(page('detail_meta',d));
+html(
+  '<div class=meta><div>活动时间</div><div>结束于 2026.11.01 23:59</div></div>' +
+  '<div role=tablist><button role=tab aria-selected=false>已提交</button><button role=tab aria-selected=true>我的提交</button></div>' +
+  '<span class=badge>未提交</span>' +
+  '<span>已提交 32/40</span>' +
+  '<button>提交作业</button>'
+);
+outcomes.push(page('detail_meta',d));
+""")
+        self.assertEqual(results[0]["statusText"], "已批改\n重新提交")
+        self.assertNotIn("98", json.dumps(results[0], ensure_ascii=False))
+        self.assertNotIn("评语", json.dumps(results[0], ensure_ascii=False))
+        self.assertNotIn("secret-attachment", json.dumps(results[0], ensure_ascii=False))
+        self.assertEqual(svc.parse_submission_status(detail_status=results[0]["statusText"]), "submitted")
+        self.assertEqual(results[1]["statusText"], "未提交\n提交作业")
+        self.assertEqual(svc.parse_submission_status(detail_status=results[1]["statusText"]), "pending")
 
 
 if __name__ == "__main__":

@@ -185,8 +185,25 @@ if (!visible(section) || busy(section)) return null;
 const titles = all('.list-item .shorten-title[title]', section);
 const items = all('.list-item',section);
 if (items.some(item => !titles.some(title => item.contains(title)))) return null;
-const names=titles.map(el=>el.title.trim());
-if (names.some(name=>!name)) return null;
+const statusTokenRe = /(?:^|[\s:：·•|()（）【】\[\]/])(已提交|已交|已补交|已批改|待批改|批改中|已评分|已互评|待互评|未提交|未交|待提交|尚未提交|暂未提交|暂无提交|未交作业)(?:$|[\s:：·•|()（）【】\[\]/])/;
+const workRows = items.map(item => {
+    const titleEl = titles.find(t => item.contains(t));
+    const title = titleEl ? titleEl.title.trim() : '';
+    const signals = [];
+    for (const el of all('*', item)) {
+        if (el === titleEl || titleEl?.contains(el) || el.contains(titleEl)) continue;
+        if ([...el.children].some(visible)) continue;
+        const raw = text(el);
+        if (!raw || raw.length > 80) continue;
+        for (const line of raw.split(/\n/).map(x => x.trim()).filter(Boolean)) {
+            if (line.length > 32 || /\d+\s*\/\s*\d+|共\s*\d+\s*人/.test(line)) continue;
+            const match = statusTokenRe.exec(line);
+            if (match && !signals.includes(match[1])) signals.push(match[1]);
+        }
+    }
+    return {title, statusText: signals.join('\n').slice(0, 160)};
+});
+if (workRows.some(row=>!row.title)) return null;
 const empty=text(section).split(/\n/).some(s=>/^该课程还没有任何作业[。！!]?$/.test(s.trim()));
 """
 DETAIL_TIME = r"""
@@ -200,6 +217,52 @@ for (let i=0;i<lines.length;i++) {
     }
 }
 return null;
+"""
+DETAIL_META = r"""
+// Read only the activity-time lines plus whitelisted submission-status tokens.
+// Instructions, descriptions, grades, comments, and attachments never leave the page.
+const lines=text(document.body).split(/\n/).map(x=>x.trim()).filter(Boolean);
+const timeLineRe=/^(?:活动时间|结束于|开始于|结束时间|截止时间|未设截止(?:时间)?|无截止时间|不限时|\d{4}[./-]\d{1,2}[./-]\d{1,2}|[-—~～至])/;
+let timeText=null;
+for (let i=0;i<lines.length;i++) {
+    if (/^活动时间(?:\s*[:：]|\s+(?:结束于|开始于|\d{4})|$)/.test(lines[i])) {
+        const picked=[lines[i]];
+        for (const nextLine of lines.slice(i+1, i+5)) {
+            if (!timeLineRe.test(nextLine)) break;
+            picked.push(nextLine);
+        }
+        timeText=picked.join('\n').slice(0,300);
+        break;
+    }
+}
+if (!timeText) return null;
+const ignored='header,nav,.description,.assignment-description,.homework-description,.activity-description,.content-description,.rich-text,.ueditor,.ql-editor,.markdown-body,.attachments,.attachment-list';
+const statusTokenRe=/(?:^|[\s:：·•|()（）【】\[\]/])(已提交|已交|已补交|已批改|待批改|批改中|已评分|已互评|待互评|未提交|未交|待提交|尚未提交|暂未提交|暂无提交|未交作业)(?:$|[\s:：·•|()（）【】\[\]/])/;
+const actionTokenRe=/^(重新提交|修改提交|查看提交|提交作业|去提交)$/;
+const signals=[];
+const push=token=>{ if (token && !signals.includes(token)) signals.push(token); };
+for (const el of all('button,a,[role=button],[role=tab],[class*="status"],[class*="state"],[class*="badge"],[class*="tag"],[class*="submit"],span,div,p,li,dt,dd')) {
+    if (el.closest(ignored)) continue;
+    const tab=el.closest('[role=tab]');
+    if (tab && tab.getAttribute('aria-selected')!=='true' && !tab.classList.contains('active')) continue;
+    if ([...el.children].some(visible)) continue;
+    const raw=text(el);
+    if (!raw || raw.length>80) continue;
+    const isAction=!!el.closest('button,a,[role=button]');
+    for (const line of raw.split(/\n/).map(x=>x.trim()).filter(Boolean)) {
+        if (line.length>32 || /\d+\s*\/\s*\d+|共\s*\d+\s*人/.test(line)) continue;
+        const header=/^(?:提交状态|作业状态|我的提交|我的作业状态)\s*[:：]?\s*(.*)$/.exec(line);
+        const candidate=header ? header[1].trim() : line;
+        if (!candidate) continue;
+        const sm=statusTokenRe.exec(candidate);
+        if (sm && candidate.length<=24) { push(sm[1]); continue; }
+        if (isAction) {
+            const am=actionTokenRe.exec(candidate);
+            if (am) push(am[1]);
+        }
+    }
+}
+return {timeText, statusText: signals.join('\n').slice(0,160)};
 """
 
 
@@ -216,7 +279,7 @@ return {rows, page:pager.page, next:!!pager.action,
 
 ROSTER = page_script(ROSTER_PAGE, "[...courses.values()]")
 HOME = page_script(HOME_PAGE, "[...records.values()]")
-HOMEWORK = page_script(WORK_PAGE, "names")
+HOMEWORK = page_script(WORK_PAGE, "workRows")
 
 
 def activity_ids(url):
@@ -269,15 +332,56 @@ def parse_deadline(label):
     return int(value.timestamp()*1000), "datetime" if len(parts)>3 else "date"
 
 
-def assignment(course, title, url, detail_label, personal):
+SUBMITTED_STATUS_TOKENS = frozenset({
+    "已提交", "已交", "已补交", "已批改", "待批改", "批改中", "已评分",
+    "已互评", "待互评", "重新提交", "修改提交", "查看提交",
+})
+PENDING_STATUS_TOKENS = frozenset({
+    "未提交", "未交", "待提交", "尚未提交", "暂未提交", "暂无提交",
+    "未交作业", "提交作业", "去提交",
+})
+STATUS_TOKEN_PATTERN = re.compile(
+    "|".join(sorted(SUBMITTED_STATUS_TOKENS | PENDING_STATUS_TOKENS, key=len, reverse=True))
+)
+
+
+def classify_status_text(raw):
+    if not raw or not isinstance(raw, str):
+        return None
+    found = set(STATUS_TOKEN_PATTERN.findall(raw))
+    has_submitted = bool(found & SUBMITTED_STATUS_TOKENS)
+    has_pending = bool(found & PENDING_STATUS_TOKENS)
+    if has_submitted and not has_pending:
+        return "submitted"
+    if has_pending and not has_submitted:
+        return "pending"
+    return None
+
+
+def parse_submission_status(list_status="", detail_status="", in_personal=False):
+    detail_verdict = classify_status_text(detail_status)
+    list_verdict = classify_status_text(list_status)
+    if detail_verdict == "submitted":
+        return "submitted"
+    if in_personal:
+        return "pending"
+    if detail_verdict == "pending":
+        return "pending"
+    if list_verdict is not None:
+        return list_verdict
+    return "unknown"
+
+
+def assignment(course, title, url, detail_label, personal, list_status="", detail_status=""):
     cid, aid = activity_ids(url)
     if cid != course["externalCourseId"]:
         raise Incomplete()
     pending = (cid, aid) in personal
     when, precision = personal[(cid, aid)] if pending else parse_deadline(detail_label or "")
+    status = parse_submission_status(list_status=list_status, detail_status=detail_status, in_personal=pending)
     return {"externalId": cid+":"+aid, "externalCourseId": cid, "courseName": course["name"],
             "title": title, "description": "", "deadlineAt": when, "deadlinePrecision": precision,
-            "platformStatus": "pending" if pending else "unknown", "attachments": [],
+            "platformStatus": status, "attachments": [],
             "sourceUrl": f"{LMS}/course/{cid}/learning-activity#/{aid}"}
 
 
@@ -459,15 +563,18 @@ menu.click(); return true;
         rows = []
         seen = set()
         for index, page in enumerate(self.pages(HOMEWORK)):
-            for pos, name in enumerate(page["rows"]):
+            expected_titles = [row["title"] for row in page["rows"]]
+            for pos, row in enumerate(page["rows"]):
+                name = row["title"]
+                list_status = row.get("statusText", "")
                 # Never use a title as the ID. Open the exact row, including duplicate titles.
                 old_handle = self.command("GET", "/window")
                 old_handles = set(self.command("GET", "/window/handles"))
                 click = WORK_PAGE + """
-if (names.length!==arguments[0].length || names.some((n,i)=>n!==arguments[0][i])) return null;
+if (workRows.length!==arguments[0].length || workRows.some((r,i)=>r.title!==arguments[0][i])) return null;
 titles[arguments[1]].click(); return true;
 """
-                if not self.read(click, page["rows"], pos):
+                if not self.read(click, expected_titles, pos):
                     raise Incomplete()
                 switched = False
 
@@ -495,8 +602,13 @@ titles[arguments[1]].click(); return true;
                     ids = activity_ids(url)
                     if ids in seen:
                         raise Incomplete()
-                    label = "" if ids in personal else wait(lambda: self.read(DETAIL_TIME))
-                    rows.append(assignment(course, name, url, label, personal))
+                    if ids in personal:
+                        label, detail_status = "", ""
+                    else:
+                        meta = wait(lambda: self.read(DETAIL_META))
+                        label = meta["timeText"]
+                        detail_status = meta.get("statusText", "")
+                    rows.append(assignment(course, name, url, label, personal, list_status=list_status, detail_status=detail_status))
                     seen.add(ids)
                 except AuthInterrupted:
                     interrupted = True

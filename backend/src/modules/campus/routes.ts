@@ -14,7 +14,18 @@ import {
   toAssignmentDetail,
   updatePersonal,
 } from './assignments.js';
-import { findCurrentTerm, type TermRow, CourseDetailSchema, TimetableWeekSchema, buildTimetableWeek, getCourseRow, listAssignmentsView, toCourseDetail } from './courses.js';
+import {
+  AssignmentCountsSchema,
+  AssignmentCourseSummarySchema,
+  CourseDetailSchema,
+  TimetableWeekSchema,
+  type TermRow,
+  buildAssignmentsOverview,
+  buildTimetableWeek,
+  findCurrentTerm,
+  getCourseRow,
+  toCourseDetail,
+} from './courses.js';
 import { CreateImportSchema, ImportViewSchema, confirmImport, createImportPreview, discardImport, getImport } from './import.js';
 import { newId } from '../../platform/ids.js';
 import { toBjIsoOrNull } from '../../platform/time.js';
@@ -103,14 +114,17 @@ export function registerCampusRoutes(app: FastifyInstance, ctx: AppContext): voi
   r.get('/v1/campus/assignments', {
     schema: {
       tags: ['campus'],
-      summary: '畅课作业总览（14），按源截止升序，未设截止在最后',
+      summary: '畅课作业总览（14），按源截止升序，未设截止在最后，附课程分类与状态概况',
       querystring: z.object({
-        status: z.enum(['pending', 'submitted', 'unknown', 'no_deadline']).optional(),
+        status: z.enum(['pending', 'overdue', 'submitted', 'unknown', 'no_deadline']).optional(),
         courseId: z.string().optional(),
+        externalCourseId: z.string().optional(),
       }),
       response: {
         200: z.object({
           items: z.array(AssignmentSummarySchema),
+          summary: AssignmentCountsSchema.describe('Counts for the active course scope (before status filtering)'),
+          courses: z.array(AssignmentCourseSummarySchema).describe('All synced 畅课 courses including zero-assignment courses'),
           source: ConnectionViewSchema.nullable().describe('畅课 connection incl. coverage「5/6 门课已同步」and failed courses'),
         }),
         ...errorResponses,
@@ -118,7 +132,8 @@ export function registerCampusRoutes(app: FastifyInstance, ctx: AppContext): voi
     },
     handler: async (req) => {
       const conn = findConnectionByProvider(ctx, req.ownerId, 'changke');
-      return { items: listAssignmentsView(ctx, req.ownerId, req.query), source: conn ? toConnectionView(ctx, conn) : null };
+      const overview = buildAssignmentsOverview(ctx, req.ownerId, req.query);
+      return { ...overview, source: conn ? toConnectionView(ctx, conn) : null };
     },
   });
 
