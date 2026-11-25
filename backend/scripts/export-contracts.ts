@@ -213,6 +213,15 @@ await sample('07-qq-read-through', '确认第二条为止，之后到达的第�
 await sample('07-qq-from-unread', '回到打开时第一条未读，继续向下阅读时传 afterMessageId=newerCursor', 'GET',
   qqUrl+'?limit=1&fromMessageId='+firstMessageId+'&unreadThroughMessageId='+throughMessageId);
 
+const importUrl = '/v1/ledger/imports';
+const monthly = await sample('30-import-monthly-preview', '单文件预览。官方合计与明细相符，等待本人确认。', 'POST', importUrl, {
+  source: 'auto', fileName: '示例月账单.csv', contentBase64: Buffer.from('共1笔记录\n支出：1笔 15.50元\n' + wx).toString('base64'),
+});
+await sample('30-import-monthly-confirm', '本人确认该文件后的实际入账回执。', 'POST', `${importUrl}/${monthly.body.id}/confirm`);
+const oversized = await call('POST', importUrl, { fileName: '示例.csv', contentBase64: Buffer.alloc(10 * 1024 * 1024 + 1).toString('base64') });
+save('30-import-too-large', { method: 'POST', url: importUrl }, oversized, '以 10,485,761 字节合成文件实调。为控制样例体积省略请求正文。');
+await sample('30-import-unreadable', '文件内容编码无效，未创建预览。', 'POST', importUrl, { source: 'auto', fileName: '示例.csv', contentBase64: '?' });
+
 await built.close();
 
 execFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'node_modules', '.bin', 'openapi-typescript'), [join(root, 'openapi.json'), '-o', join(root, 'api-types.ts')], { stdio: 'inherit' });

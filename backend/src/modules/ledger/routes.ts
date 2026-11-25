@@ -8,7 +8,7 @@ import { newId } from '../../platform/ids.js';
 import { bjParts, dateTimeLabel, toBjIso } from '../../platform/time.js';
 import { IdParams, IsoTime } from '../shared.js';
 import { registerSearchResolver } from '../search/routes.js';
-import { BILL_MISMATCH_LABEL, BillParseError, parseBillBuffer, type BillReconciliation, type ParsedBillRow } from './csv.js';
+import { BILL_MISMATCH_LABEL, BillParseError, BillSizeError, parseBillBuffer, type BillReconciliation, type OffsetRefund, type ParsedBillRow } from './csv.js';
 
 export const EXPENSE_CATEGORIES = ['餐饮', '交通', '订阅', '购物', '日用', '学习', '娱乐', '医疗', '其他'] as const;
 export const INCOME_CATEGORIES = ['生活费', '工资', '奖学金', '红包', '退款', '其他收入'] as const;
@@ -164,6 +164,34 @@ const TxInputSchema = z
     path: ['category'],
   });
 
+const MAX_BILL_BYTES = 10 * 1024 * 1024;
+const MAX_BASE64_LENGTH = 4 * Math.ceil(MAX_BILL_BYTES / 3);
+const billTooLarge = (message: string) => new AppError(413, 'BILL_TOO_LARGE', message, { nextAction: { kind: 'fix_input' } });
+const uploadLimitMessage = '单份账单上限为 10 MiB，请缩小导出账期后重试';
+
+function decodeUpload(encoded: string): Buffer {
+  if (!encoded.length) throw new BillParseError('账单文件为空');
+  if (encoded.length > MAX_BASE64_LENGTH) throw billTooLarge(uploadLimitMessage);
+  const padding = encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0;
+  const data = encoded.slice(0, encoded.length - padding);
+  if (encoded.length % 4 || /[^A-Za-z0-9+/]/.test(data) ||
+    (padding === 2 && !/[AQgw]$/.test(data)) || (padding === 1 && !/[AEIMQUYcgkosw048]$/.test(data))) {
+    throw new BillParseError('账单内容不是有效的 Base64，请重新选择原文件');
+  }
+  const bytes = Buffer.from(encoded, 'base64');
+  if (bytes.length > MAX_BILL_BYTES) throw billTooLarge(uploadLimitMessage);
+  return bytes;
+}
+
+function billErrorSchema<T extends string>(code: T) {
+  return ErrorEnvelopeSchema.extend({
+    error: ErrorEnvelopeSchema.shape.error.extend({
+      code: z.literal(code), retryable: z.literal(false),
+      nextAction: z.object({ kind: z.literal('fix_input') }),
+    }),
+  });
+}
+
 interface ImportRow {
   id: string;
   owner_id: string;
@@ -223,13 +251,13 @@ const ImportViewSchema = z.object({
   status: z.enum(['previewed', 'confirmed', 'discarded']),
   totalRows: z.number().int(),
   newCount: z.number().int().describe('previewed: would be added now; confirmed: actually added'),
-  duplicateCount: z.number().int().describe('already in the ledger (same 交易单号)'),
+  duplicateCount: z.number().int().describe('本文件内或本人同平台账本中重复的交易。确认回执记录实际重复数。'),
   skipped: z.array(z.object({ reason: z.string(), count: z.number().int() })),
-  expenseCents: z.number().int(),
+  expenseCents: z.number().int().describe('本批新增支出（分），预览为预计值，确认为实际值'),
   expenseLabel: z.string(),
-  incomeCents: z.number().int(),
+  incomeCents: z.number().int().describe('本批新增收入（分），已重复的交易不计入'),
   incomeLabel: z.string(),
-  reconciliation: BillReconciliationSchema.optional(),
+  reconciliation: BillReconciliationSchema.optional().describe('整份文件的官方汇总与解析结果。缺官方汇总或旧预览缺此字段时，由本人核对后确认。'),
   sample: z.array(z.object({ occurredAt: IsoTime, title: z.string(), category: z.string(), amountLabel: z.string(), duplicate: z.boolean() })),
 });
 
@@ -238,29 +266,111 @@ interface AppliedImport {
   duplicates: number;
   expenseCents?: number;
   incomeCents?: number;
+  sampleDuplicates?: boolean[];
 }
 
 interface StoredImport {
+  offsetRefunds?: OffsetRefund[];
   rows: ParsedBillRow[];
   skipped: Array<{ reason: string; count: number }>;
   reconciliation?: BillReconciliation;
 }
 
+// Some Alipay exports reuse a payment number for several partial refunds. Resolve
+// those keys against the original imported facts, including keys assigned by older versions.
+function resolveOrderRefunds(ctx: AppContext, imp: ImportRow, rows: ParsedBillRow[]) {
+  if (imp.source !== 'alipay') return;
+  const refunds = rows.filter(row => row.type === 'income' && row.externalRef.includes('#refund'));
+  if (!refunds.length) return;
+  const keys = refunds.map(row => {
+    const base = row.externalRef.replace(/@\d+(?::\d+)?$/, '');
+    return [base, `${base}@${row.occurredAt}`, `${base}@${row.occurredAt}:${row.amountCents}`] as const;
+  });
+  const existing = ctx.db.all<{ ref: string; signature: string }>(`
+    WITH matches AS MATERIALIZED (
+      SELECT external_ref, import_id FROM transactions
+      WHERE owner_id=? AND source='alipay' AND external_ref IN (SELECT value FROM json_each(?))
+    )
+    SELECT m.external_ref AS ref,
+           (d.value->>'occurredAt') || ':' || (d.value->>'amountCents') AS signature
+    FROM ledger_imports i, json_each(i.rows, '$.rows') d
+    JOIN matches m ON m.import_id=i.id AND m.external_ref=(d.value->>'externalRef')
+    WHERE i.id IN (SELECT import_id FROM matches)`, [imp.owner_id, JSON.stringify([...new Set(keys.flat())])]);
+  const signatures = new Map(existing.map(entry => [entry.ref, entry.signature]));
+  refunds.forEach((row, index) => {
+    const candidates = keys[index]!;
+    const signature = `${row.occurredAt}:${row.amountCents}`;
+    const previous = candidates.find(ref => signatures.get(ref) === signature);
+    row.externalRef = previous ?? (signatures.has(candidates[0]) ? candidates[2] : candidates[0]);
+    signatures.set(row.externalRef, signature);
+  });
+}
+
+// A short export can contain just one leg of a same-month full refund. Preserve
+// a prior offset, or book the missing leg if the other was already posted.
+function prepareImport(ctx: AppContext, imp: ImportRow, parsed: StoredImport): string[] {
+  const offsets = parsed.offsetRefunds ?? [];
+  resolveOrderRefunds(ctx, imp, [...parsed.rows, ...offsets.map(pair => pair.row)]);
+  const identity = (row: ParsedBillRow) => imp.source === 'alipay' && row.externalRef.includes('#refund')
+    ? JSON.stringify([row.externalRef.replace(/@\d+(?::\d+)?$/, ''), row.occurredAt, row.amountCents])
+    : row.externalRef;
+  const priorOffsets = new Set(ctx.db.all<{ ref: string }>(`
+    SELECT DISTINCT j.value AS ref FROM ledger_imports i, json_each(i.applied, '$.offsetRefs') j
+    WHERE i.owner_id=? AND i.source=? AND i.status='confirmed'
+      AND j.value IN (SELECT value FROM json_each(?))`,
+    [imp.owner_id, imp.source, JSON.stringify(parsed.rows.map(identity))]).map(r => r.ref));
+  if (!offsets.length && !priorOffsets.size) return [];
+
+  const posted = new Set(ctx.db.all<{ external_ref: string }>(`
+    SELECT external_ref FROM transactions WHERE owner_id=? AND source=?
+      AND external_ref IN (SELECT value FROM json_each(?))`,
+    [imp.owner_id, imp.source, JSON.stringify(offsets.map(p => p.row.externalRef))]).map(r => r.external_ref));
+  const openGroups = new Set(offsets.filter(p => posted.has(p.row.externalRef)).map(p => p.group));
+  const skipped = new Map(parsed.skipped.map(s => [s.reason, s.count]));
+  const offsetRefs = new Set<string>();
+  const rows: ParsedBillRow[] = [];
+  let offsetIndex = 0;
+  for (let i = 0; i <= parsed.rows.length; i++) {
+    while (offsetIndex < offsets.length && offsets[offsetIndex]!.beforeRow === i) {
+      const pair = offsets[offsetIndex++]!;
+      if (openGroups.has(pair.group)) {
+        rows.push(pair.row);
+        skipped.set(pair.reason, skipped.get(pair.reason)! - 1);
+      } else {
+        offsetRefs.add(identity(pair.row));
+      }
+    }
+    const row = parsed.rows[i];
+    if (!row) continue;
+    if (priorOffsets.has(identity(row))) {
+      const reason = '已全额退款（配对冲销）';
+      skipped.set(reason, (skipped.get(reason) ?? 0) + 1);
+    } else rows.push(row);
+  }
+  parsed.rows = rows;
+  parsed.skipped = [...skipped].filter(([, count]) => count > 0).map(([reason, count]) => ({ reason, count }));
+  delete parsed.offsetRefunds;
+  return [...offsetRefs];
+}
+
 function importView(ctx: AppContext, imp: ImportRow) {
   const parsed = JSON.parse(imp.rows) as StoredImport;
+  if (imp.status !== 'confirmed') prepareImport(ctx, imp, parsed);
   const existsInDb = (r: ParsedBillRow) => !!ctx.db.get('SELECT 1 FROM transactions WHERE owner_id = ? AND source = ? AND external_ref = ? AND (import_id IS NULL OR import_id <> ?)', [imp.owner_id, imp.source, r.externalRef, imp.id]);
   const applied = imp.applied ? (JSON.parse(imp.applied) as AppliedImport) : null;
   const seen = new Set<string>();
   const dupIdx = new Set<number>();
   const fresh: ParsedBillRow[] = [];
-  parsed.rows.forEach((r, idx) => {
-    if (seen.has(r.externalRef) || existsInDb(r)) {
-      dupIdx.add(idx);
-    } else {
-      seen.add(r.externalRef);
-      fresh.push(r);
-    }
-  });
+  if (!applied?.sampleDuplicates) {
+    parsed.rows.forEach((r, idx) => {
+      if (seen.has(r.externalRef) || existsInDb(r)) {
+        dupIdx.add(idx);
+      } else {
+        seen.add(r.externalRef);
+        fresh.push(r);
+      }
+    });
+  }
   const freshExpenseCents = fresh.filter((r) => r.type === 'expense').reduce((n, r) => n + r.amountCents, 0);
   const freshIncomeCents = fresh.filter((r) => r.type === 'income').reduce((n, r) => n + r.amountCents, 0);
   const expenseCents = applied?.expenseCents ?? freshExpenseCents;
@@ -285,7 +395,7 @@ function importView(ctx: AppContext, imp: ImportRow) {
       title: r.title,
       category: r.category,
       amountLabel: `${r.type === 'expense' ? '−' : '+'}${yuan(r.amountCents)}`,
-      duplicate: dupIdx.has(idx),
+      duplicate: applied?.sampleDuplicates?.[idx] ?? dupIdx.has(idx),
     })),
   };
 }
@@ -510,17 +620,29 @@ export function registerLedgerRoutes(app: FastifyInstance, ctx: AppContext): voi
 
   // ---------------- bill imports ----------------
   r.post('/v1/ledger/imports', {
+    bodyLimit: MAX_BASE64_LENGTH + 4096,
+    errorHandler(error) {
+      if (error.code === 'FST_ERR_CTP_BODY_TOO_LARGE') throw billTooLarge(uploadLimitMessage);
+      throw error;
+    },
     schema: {
       tags: ['ledger'],
-      summary: '导入支付宝 / 微信支付账单（CSV / XLSX）：先预览（不写入），按交易单号去重',
-      body: z.object({ source: z.enum(['auto', 'alipay', 'wechatpay']).default('auto'), fileName: z.string().min(1).max(200), contentBase64: z.string().min(1).max(14_000_000) }),
-      response: { 201: ImportViewSchema, ...errorResponses },
+      summary: '导入支付宝 / 微信支付账单（CSV / XLSX）：每份文件独立预览，确认前写入账本 0 笔',
+      body: z.object({
+        source: z.enum(['auto', 'alipay', 'wechatpay']).default('auto'),
+        fileName: z.string().min(1).max(200),
+        contentBase64: z.string()
+          .describe('标准 Base64，按需以 = 补齐。解码后 1 至 10,485,760 字节。外层 ZIP 请在客户端解压。')
+          .meta({ format: 'byte', minLength: 4, maxLength: MAX_BASE64_LENGTH }),
+      }),
+      response: { 201: ImportViewSchema, ...errorResponses, 413: billErrorSchema('BILL_TOO_LARGE'), 422: billErrorSchema('BILL_UNREADABLE') },
     },
     handler: async (req, reply) => {
       let parsed;
       try {
-        parsed = parseBillBuffer(Buffer.from(req.body.contentBase64, 'base64'), req.body.source);
+        parsed = parseBillBuffer(decodeUpload(req.body.contentBase64), req.body.source);
       } catch (err) {
+        if (err instanceof BillSizeError) throw billTooLarge(err.message);
         if (err instanceof BillParseError) throw new AppError(422, 'BILL_UNREADABLE', err.message, { nextAction: { kind: 'fix_input' } });
         throw err;
       }
@@ -530,7 +652,7 @@ export function registerLedgerRoutes(app: FastifyInstance, ctx: AppContext): voi
         req.ownerId,
         parsed.source,
         req.body.fileName,
-        JSON.stringify({ rows: parsed.rows, skipped: parsed.skipped, reconciliation: parsed.reconciliation }),
+        JSON.stringify({ rows: parsed.rows, skipped: parsed.skipped, reconciliation: parsed.reconciliation, offsetRefunds: parsed.offsetRefunds }),
         Date.now(),
       ]);
       return reply.status(201).send(importView(ctx, ctx.db.get<ImportRow>('SELECT * FROM ledger_imports WHERE id = ?', [id])!));
@@ -545,13 +667,7 @@ export function registerLedgerRoutes(app: FastifyInstance, ctx: AppContext): voi
       response: {
         200: ImportViewSchema,
         ...errorResponses,
-        422: ErrorEnvelopeSchema.extend({
-          error: ErrorEnvelopeSchema.shape.error.extend({
-            code: z.literal('BILL_RECONCILIATION_MISMATCH'),
-            retryable: z.literal(false),
-            nextAction: z.object({ kind: z.literal('fix_input') }),
-          }),
-        }),
+        422: billErrorSchema('BILL_RECONCILIATION_MISMATCH'),
       },
     },
     handler: async (req) =>
@@ -560,16 +676,21 @@ export function registerLedgerRoutes(app: FastifyInstance, ctx: AppContext): voi
         if (!imp) throw Errors.notFound('账单导入');
         if (imp.status === 'confirmed') return importView(ctx, imp);
         if (imp.status === 'discarded') throw Errors.conflict('IMPORT_DISCARDED', '这次导入已放弃');
-        const { rows, reconciliation } = JSON.parse(imp.rows) as StoredImport;
+        const parsed = JSON.parse(imp.rows) as StoredImport;
+        const { reconciliation } = parsed;
         if (reconciliation?.hasOfficialSummary && !reconciliation.matched) {
           throw new AppError(422, 'BILL_RECONCILIATION_MISMATCH', BILL_MISMATCH_LABEL, { nextAction: { kind: 'fix_input' } });
         }
+        const offsetRefs = prepareImport(ctx, imp, parsed);
         let inserted = 0;
         let duplicates = 0;
         let expenseCents = 0;
         let incomeCents = 0;
-        for (const row of rows) {
-          if (ctx.db.get('SELECT 1 FROM transactions WHERE owner_id = ? AND source = ? AND external_ref = ?', [req.ownerId, imp.source, row.externalRef])) {
+        const sampleDuplicates: boolean[] = [];
+        for (const row of parsed.rows) {
+          const duplicate = !!ctx.db.get('SELECT 1 FROM transactions WHERE owner_id = ? AND source = ? AND external_ref = ?', [req.ownerId, imp.source, row.externalRef]);
+          if (sampleDuplicates.length < 20) sampleDuplicates.push(duplicate);
+          if (duplicate) {
             duplicates++;
             continue;
           }
@@ -581,10 +702,11 @@ export function registerLedgerRoutes(app: FastifyInstance, ctx: AppContext): voi
           if (row.type === 'expense') expenseCents += row.amountCents;
           else incomeCents += row.amountCents;
         }
-        const appliedJson = JSON.stringify({ inserted, duplicates, expenseCents, incomeCents });
-        ctx.db.run(`UPDATE ledger_imports SET status = 'confirmed', applied = ?, confirmed_at = ? WHERE id = ?`, [appliedJson, Date.now(), imp.id]);
+        const appliedJson = JSON.stringify({ inserted, duplicates, expenseCents, incomeCents, sampleDuplicates, offsetRefs });
+        const storedRows = JSON.stringify(parsed);
+        ctx.db.run(`UPDATE ledger_imports SET status = 'confirmed', applied = ?, confirmed_at = ?, rows = ? WHERE id = ?`, [appliedJson, Date.now(), storedRows, imp.id]);
         ctx.events.record(req.ownerId, 'ledger.imported', 'ledger_import', imp.id, { inserted, duplicates });
-        return importView(ctx, { ...imp, status: 'confirmed', applied: appliedJson });
+        return importView(ctx, { ...imp, rows: storedRows, status: 'confirmed', applied: appliedJson });
       }),
   });
 

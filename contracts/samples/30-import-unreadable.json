@@ -1,0 +1,26 @@
+{
+  "note": "文件内容编码无效，未创建预览。",
+  "request": {
+    "method": "POST",
+    "url": "/v1/ledger/imports",
+    "body": {
+      "source": "auto",
+      "fileName": "示例.csv",
+      "contentBase64": "?"
+    }
+  },
+  "response": {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": "BILL_UNREADABLE",
+        "message": "账单内容不是有效的 Base64，请重新选择原文件",
+        "retryable": false,
+        "nextAction": {
+          "kind": "fix_input"
+        },
+        "requestId": "req_sample_0044"
+      }
+    }
+  }
+}

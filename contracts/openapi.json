@@ -96859,7 +96859,7 @@
     },
     "/v1/ledger/imports": {
       "post": {
-        "summary": "导入支付宝 / 微信支付账单（CSV / XLSX）：先预览（不写入），按交易单号去重",
+        "summary": "导入支付宝 / 微信支付账单（CSV / XLSX）：每份文件独立预览，确认前写入账本 0 笔",
         "tags": [
           "ledger"
         ],
@@ -96886,8 +96886,10 @@
                   },
                   "contentBase64": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 14000000
+                    "description": "标准 Base64，按需以 = 补齐。解码后 1 至 10,485,760 字节。外层 ZIP 请在客户端解压。",
+                    "format": "byte",
+                    "minLength": 4,
+                    "maxLength": 13981016
                   }
                 },
                 "required": [
@@ -96945,7 +96947,7 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991,
-                      "description": "already in the ledger (same 交易单号)"
+                      "description": "本文件内或本人同平台账本中重复的交易。确认回执记录实际重复数。"
                     },
                     "skipped": {
                       "type": "array",
@@ -96971,7 +96973,8 @@
                     "expenseCents": {
                       "type": "integer",
                       "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
+                      "maximum": 9007199254740991,
+                      "description": "本批新增支出（分），预览为预计值，确认为实际值"
                     },
                     "expenseLabel": {
                       "type": "string"
@@ -96979,12 +96982,14 @@
                     "incomeCents": {
                       "type": "integer",
                       "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
+                      "maximum": 9007199254740991,
+                      "description": "本批新增收入（分），已重复的交易不计入"
                     },
                     "incomeLabel": {
                       "type": "string"
                     },
                     "reconciliation": {
+                      "description": "整份文件的官方汇总与解析结果。缺官方汇总或旧预览缺此字段时，由本人核对后确认。",
                       "type": "object",
                       "properties": {
                         "hasOfficialSummary": {
@@ -97727,6 +97732,69 @@
               }
             }
           },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "BILL_TOO_LARGE"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean",
+                          "enum": [
+                            false
+                          ]
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "fix_input"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
           "422": {
             "description": "Default Response",
             "content": {
@@ -97738,13 +97806,19 @@
                       "type": "object",
                       "properties": {
                         "code": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "BILL_UNREADABLE"
+                          ]
                         },
                         "message": {
                           "type": "string"
                         },
                         "retryable": {
-                          "type": "boolean"
+                          "type": "boolean",
+                          "enum": [
+                            false
+                          ]
                         },
                         "nextAction": {
                           "type": "object",
@@ -97752,23 +97826,8 @@
                             "kind": {
                               "type": "string",
                               "enum": [
-                                "none",
-                                "retry",
-                                "retry_later",
-                                "refresh",
-                                "reconcile",
-                                "open_connection",
-                                "reauthorize",
-                                "login",
-                                "fix_input",
-                                "use_new_idempotency_key"
+                                "fix_input"
                               ]
-                            },
-                            "href": {
-                              "type": "string"
-                            },
-                            "label": {
-                              "type": "string"
                             }
                           },
                           "required": [
@@ -98011,7 +98070,7 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991,
-                      "description": "already in the ledger (same 交易单号)"
+                      "description": "本文件内或本人同平台账本中重复的交易。确认回执记录实际重复数。"
                     },
                     "skipped": {
                       "type": "array",
@@ -98037,7 +98096,8 @@
                     "expenseCents": {
                       "type": "integer",
                       "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
+                      "maximum": 9007199254740991,
+                      "description": "本批新增支出（分），预览为预计值，确认为实际值"
                     },
                     "expenseLabel": {
                       "type": "string"
@@ -98045,12 +98105,14 @@
                     "incomeCents": {
                       "type": "integer",
                       "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
+                      "maximum": 9007199254740991,
+                      "description": "本批新增收入（分），已重复的交易不计入"
                     },
                     "incomeLabel": {
                       "type": "string"
                     },
                     "reconciliation": {
+                      "description": "整份文件的官方汇总与解析结果。缺官方汇总或旧预览缺此字段时，由本人核对后确认。",
                       "type": "object",
                       "properties": {
                         "hasOfficialSummary": {
@@ -99067,7 +99129,7 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991,
-                      "description": "already in the ledger (same 交易单号)"
+                      "description": "本文件内或本人同平台账本中重复的交易。确认回执记录实际重复数。"
                     },
                     "skipped": {
                       "type": "array",
@@ -99093,7 +99155,8 @@
                     "expenseCents": {
                       "type": "integer",
                       "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
+                      "maximum": 9007199254740991,
+                      "description": "本批新增支出（分），预览为预计值，确认为实际值"
                     },
                     "expenseLabel": {
                       "type": "string"
@@ -99101,12 +99164,14 @@
                     "incomeCents": {
                       "type": "integer",
                       "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
+                      "maximum": 9007199254740991,
+                      "description": "本批新增收入（分），已重复的交易不计入"
                     },
                     "incomeLabel": {
                       "type": "string"
                     },
                     "reconciliation": {
+                      "description": "整份文件的官方汇总与解析结果。缺官方汇总或旧预览缺此字段时，由本人核对后确认。",
                       "type": "object",
                       "properties": {
                         "hasOfficialSummary": {

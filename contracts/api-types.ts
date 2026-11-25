@@ -31676,7 +31676,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 导入支付宝 / 微信支付账单（CSV / XLSX）：先预览（不写入），按交易单号去重 */
+        /** 导入支付宝 / 微信支付账单（CSV / XLSX）：每份文件独立预览，确认前写入账本 0 笔 */
         post: {
             parameters: {
                 query?: never;
@@ -31693,6 +31693,10 @@ export interface paths {
                          */
                         source?: "auto" | "alipay" | "wechatpay";
                         fileName: string;
+                        /**
+                         * Format: byte
+                         * @description 标准 Base64，按需以 = 补齐。解码后 1 至 10,485,760 字节。外层 ZIP 请在客户端解压。
+                         */
                         contentBase64: string;
                     };
                 };
@@ -31715,16 +31719,19 @@ export interface paths {
                             totalRows: number;
                             /** @description previewed: would be added now; confirmed: actually added */
                             newCount: number;
-                            /** @description already in the ledger (same 交易单号) */
+                            /** @description 本文件内或本人同平台账本中重复的交易。确认回执记录实际重复数。 */
                             duplicateCount: number;
                             skipped: {
                                 reason: string;
                                 count: number;
                             }[];
+                            /** @description 本批新增支出（分），预览为预计值，确认为实际值 */
                             expenseCents: number;
                             expenseLabel: string;
+                            /** @description 本批新增收入（分），已重复的交易不计入 */
                             incomeCents: number;
                             incomeLabel: string;
+                            /** @description 整份文件的官方汇总与解析结果。缺官方汇总或旧预览缺此字段时，由本人核对后确认。 */
                             reconciliation?: {
                                 hasOfficialSummary: boolean;
                                 matched: boolean;
@@ -31913,6 +31920,29 @@ export interface paths {
                     };
                 };
                 /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "BILL_TOO_LARGE";
+                                message: string;
+                                /** @enum {boolean} */
+                                retryable: false;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "fix_input";
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -31920,14 +31950,14 @@ export interface paths {
                     content: {
                         "application/json": {
                             error: {
-                                code: string;
+                                /** @enum {string} */
+                                code: "BILL_UNREADABLE";
                                 message: string;
-                                retryable: boolean;
+                                /** @enum {boolean} */
+                                retryable: false;
                                 nextAction: {
                                     /** @enum {string} */
-                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
-                                    href?: string;
-                                    label?: string;
+                                    kind: "fix_input";
                                 };
                                 requestId: string;
                                 details?: unknown;
@@ -32027,16 +32057,19 @@ export interface paths {
                             totalRows: number;
                             /** @description previewed: would be added now; confirmed: actually added */
                             newCount: number;
-                            /** @description already in the ledger (same 交易单号) */
+                            /** @description 本文件内或本人同平台账本中重复的交易。确认回执记录实际重复数。 */
                             duplicateCount: number;
                             skipped: {
                                 reason: string;
                                 count: number;
                             }[];
+                            /** @description 本批新增支出（分），预览为预计值，确认为实际值 */
                             expenseCents: number;
                             expenseLabel: string;
+                            /** @description 本批新增收入（分），已重复的交易不计入 */
                             incomeCents: number;
                             incomeLabel: string;
+                            /** @description 整份文件的官方汇总与解析结果。缺官方汇总或旧预览缺此字段时，由本人核对后确认。 */
                             reconciliation?: {
                                 hasOfficialSummary: boolean;
                                 matched: boolean;
@@ -32338,16 +32371,19 @@ export interface paths {
                             totalRows: number;
                             /** @description previewed: would be added now; confirmed: actually added */
                             newCount: number;
-                            /** @description already in the ledger (same 交易单号) */
+                            /** @description 本文件内或本人同平台账本中重复的交易。确认回执记录实际重复数。 */
                             duplicateCount: number;
                             skipped: {
                                 reason: string;
                                 count: number;
                             }[];
+                            /** @description 本批新增支出（分），预览为预计值，确认为实际值 */
                             expenseCents: number;
                             expenseLabel: string;
+                            /** @description 本批新增收入（分），已重复的交易不计入 */
                             incomeCents: number;
                             incomeLabel: string;
+                            /** @description 整份文件的官方汇总与解析结果。缺官方汇总或旧预览缺此字段时，由本人核对后确认。 */
                             reconciliation?: {
                                 hasOfficialSummary: boolean;
                                 matched: boolean;

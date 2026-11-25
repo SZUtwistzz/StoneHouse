@@ -23,7 +23,7 @@
 | 旧版单链接正文提取 | 向用户提供的公开 URL 请求 HTML，在可读范围提取正文或视频元信息。八类来源见总表。 | [获取页面](../../backend/src/connectors/web/fetcher.ts) · [来源映射](../../backend/src/modules/collections/url.ts) |
 | GitHub | 本地源码在个人及生产配置下选择公开仓库适配器 `github-public`（`GET /users/{username}`、`GET /users/{username}/repos` 分页）；本地模拟联调使用 `mock-github`。 | [GitHub 适配器](../../backend/src/connectors/github/public.ts) · [来源装配](../../backend/src/app.ts) |
 | Calends 订阅日历 | 经无状态只读 MCP 协议连接新加坡同机环回 `http://127.0.0.1:8787/mcp` 拉取订阅记录，与工作台个人续费提醒解耦。 | [Calends 客户端](../../backend/src/connectors/calends/client.ts) · [Calends 同步](../../backend/src/modules/ledger/calends.ts) |
-| 生活、账单、Homelab | 本人支付宝、微信支付跨商户全账单的通用官方 API 尚未在公开文档中查到，旧文件导入操作仅存档。iPhone 和设备向 ingest 路由上报。Alertmanager、Uptime Kuma 各有 Webhook，Tailscale 在采集端取状态。 | [支付官方接口核查](life-and-collections/bills-automation.md) · [上报路由](../../backend/src/modules/ingest/routes.ts) |
+| 生活、账单、Homelab | 本人支付宝、微信支付跨商户全账单的通用官方 API 尚未在公开文档中查到，支持本人按月选择官方导出文件及逐份对账。iPhone 和设备向 ingest 路由上报。Alertmanager、Uptime Kuma 各有 Webhook，Tailscale 在采集端取状态。 | [支付官方接口核查](life-and-collections/bills-automation.md) · [上报路由](../../backend/src/modules/ingest/routes.ts) |
 | 工作台故障推送 | 广州经 HTTPS 探测工作台，经私有隧道同步订阅，使用 VAPID 向设备的 Apple Web Push 端点提交加密通知。 | [探测与投递](../../deploy/monitor/monitor.mjs) · [已验状态](../ops/outage-alerts.md) |
 | DeepSeek / Anthropic | 支持 DeepSeek V4.1 Flash（工作台分级 AI 助手默认）与 Anthropic Claude（官方 SDK Messages 适配）。真实邮件与私聊严禁外发模型；个人生产部署默认关闭。 | [模型客户端](../../backend/src/connectors/ai/model.ts) · [AI 助手](../../backend/src/modules/ai/assistant.ts) · [评测](../../backend/scripts/ai-eval.ts) |
 
@@ -221,8 +221,8 @@
 | `GET` | `/v1/ledger/transactions/{id}` | 单笔账单（32） |
 | `PUT` | `/v1/ledger/transactions/{id}` | 编辑账单（33）。If-Match |
 | `DELETE` | `/v1/ledger/transactions/{id}` | 删除指定账目 |
-| `POST` | `/v1/ledger/imports` | 接收支付宝 CSV 或微信支付 CSV／XLSX，建立预览批次并返回对账结果；确认后写入账本 |
-| `POST` | `/v1/ledger/imports/{id}/confirm` | 官方汇总存在且有差额时返回 422 BILL_RECONCILIATION_MISMATCH。匹配后按来源和交易单号去重，重复确认返回首次结果 |
+| `POST` | `/v1/ledger/imports` | 单文件 CSV／XLSX（解码后 ≤ 10 MiB）。201 返回预览，413 超限，422 文件不可读。两份文件分别请求 |
+| `POST` | `/v1/ledger/imports/{id}/confirm` | 逐份确认。差 1 分或 1 笔返回 422 BILL_RECONCILIATION_MISMATCH。无官方汇总可人工核对确认。200 返回实际新增、重复及金额，回包丢失可按原 ID 和原键重试 |
 | `POST` | `/v1/ledger/imports/{id}/discard` | 放弃该次账单导入 |
 
 ## 订阅、个人提醒与 Calends 同步（10）
