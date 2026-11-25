@@ -35,9 +35,14 @@ export function colorSlots(names: Iterable<string>, size = PALETTE_SIZE): Map<st
   return out;
 }
 
-/** Fixed colours for the ledger's built-in categories so they never collide; others fall back to the hash. */
+/**
+ * Fixed colours for the ledger's built-in categories; others fall back to the hash. 15 expense categories share
+ * 12 colours, so the pairs that share are related or rarely large together (服饰美容/购物, 旅行/income, 通讯/医疗, 游戏/订阅);
+ * the monogram letter still tells them apart.
+ */
 const LEDGER_SLOTS: Record<string, number> = {
   餐饮: 3, 交通: 6, 订阅: 0, 购物: 5, 日用: 1, 学习: 8, 娱乐: 2, 医疗: 9, 其他: 11,
+  住房: 10, 人情转账: 7, 服饰美容: 5, 旅行: 4, 通讯: 9, 游戏: 0,
   生活费: 4, 工资: 4, 奖学金: 4, 红包: 4, 退款: 4, 其他收入: 4,
 };
 export const categorySlot = (category: string) => LEDGER_SLOTS[category] ?? hash(category) % PALETTE_SIZE;

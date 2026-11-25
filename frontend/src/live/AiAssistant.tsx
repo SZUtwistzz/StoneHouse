@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowUp, Check, CornerDownRight, PanelRightClose, Settings2, SquarePen, X } from 'lucide-react';
+import { AlertCircle, ArrowUp, Check, CornerDownRight, FileUp, PanelRightClose, Settings2, SquarePen, X } from 'lucide-react';
 import { ApiError, type Get, useLive, useOwnerId, useResource, write } from './api';
 import { PANEL_MAX, PANEL_MIN, useAssistant } from '../components/assistant';
 import { StoneHouseMark } from '../components/StoneHouseMark';
 import { Badge, Button, IconButton } from '../components/ui';
 import { greeting } from '../utils/greeting';
 import { AssistantMarkdown } from './assistantMarkdown';
+import { useBillImport } from './BillImport';
 import { useOwnerProfile } from './ownerProfile';
 import './AiAssistant.css';
 
@@ -155,6 +156,8 @@ export const AiAssistant: React.FC = () => {
   const docked = mode === 'docked';
   const present = usePresence(open, 200);
   const quickPrompts = useMemo(() => quickPromptsForRoute(location.pathname), [location.pathname]);
+  // Bill import is a deterministic owner action: it works without a model and never enters the conversation.
+  const bills = useBillImport({ onViewLedger: view => { navigate(view ? `/ledger?period=${view.period}&anchor=${view.anchor}` : '/ledger'); followLink(); } });
 
   useEffect(() => { shell?.setAvailable(available); }, [shell?.setAvailable, available]);
   useEffect(() => () => shell?.setAvailable(false), [shell?.setAvailable]);
@@ -179,7 +182,10 @@ export const AiAssistant: React.FC = () => {
 
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
-  }, [entries, sending, open]);
+  }, [entries, sending, open, bills.items]);
+
+  // Closing the panel drops picked files, archive contents and previews.
+  useEffect(() => { if (!open) bills.reset(); }, [open]);
 
   // Auto-grow the input between 1 and 8 lines.
   useEffect(() => {
@@ -366,7 +372,7 @@ export const AiAssistant: React.FC = () => {
       </div>}
 
       <div className="ai-messages" ref={listRef}>
-        {entries.length === 0 ? (
+        {entries.length === 0 && bills.active ? null : entries.length === 0 ? (
           <div className="ai-empty">
             <p className="ai-greeting">{greeting(displayName)}</p>
             <p className="ai-intro">我可以查你的课程、作业、账本和待办，修改前都会先给你看预览。</p>
@@ -470,6 +476,7 @@ export const AiAssistant: React.FC = () => {
             </div>
           );
         })}
+        {bills.view}
         {sending && (
           <div className="ai-waiting" role="status">
             <StoneHouseMark size={20} />
@@ -479,6 +486,9 @@ export const AiAssistant: React.FC = () => {
       </div>
       <div className="sr-only" aria-live="polite">{announce}</div>
 
+      <div className="ai-tools">
+        <Button size="sm" variant="ghost" icon={FileUp} onClick={bills.pick}>导入账单</Button>
+      </div>
       <form
         className="ai-composer"
         onSubmit={(e) => {

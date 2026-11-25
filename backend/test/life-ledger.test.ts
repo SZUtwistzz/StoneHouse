@@ -2,6 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { deflateRawSync } from 'node:zlib';
 import { Secret, TOTP } from 'otpauth';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createSession } from '../src/modules/auth/routes.js';
+import { DEMO_IDS } from '../src/scenarios/ids.js';
 import { makeApp, type TestApp } from './helpers.js';
 
 function crc32(buf: Buffer): number {
@@ -1337,6 +1339,221 @@ describe('账本（30–33）', () => {
       ]),
     );
     expect(pTr.body.reconciliation).toMatchObject({ matched: true, diff: { totalCount: 0, expenseCents: 0, incomeCents: 0 } });
+  });
+});
+
+describe('月账单单文件导入', () => {
+  const imports = '/v1/ledger/imports';
+  const aliHeader = '交易时间,交易分类,交易对方,商品说明,收/支,金额,交易状态,交易订单号,商家订单号';
+  const wxHeader = '交易时间,交易类型,交易对方,商品,收/支,金额(元),当前状态,交易单号,商户单号';
+  const purchase = '2026-10-31 23:59:59,餐饮美食,样例商店,午餐,支出,10.00,交易成功,T100,M100';
+  const wxPurchase = '2026-10-31 23:59:59,商户消费,样例商店,午餐,支出,10.00,支付成功,T100,M100';
+  const file = (...lines: string[]) => ({ source: 'auto', fileName: 'sample.csv', contentBase64: Buffer.from(lines.join('\n')).toString('base64') });
+  const eventCount = (id: string) => t.ctx.db.get("SELECT COUNT(*) AS n FROM domain_events WHERE type='ledger.imported' AND entity_id=?", [id]);
+
+  it('enforces the decoded and JSON limits on the listening HTTP route only', async () => {
+    const origin = await t.app.listen({ host: '127.0.0.1', port: 0 });
+    const post = (url: string, body: unknown, key: string) => fetch(origin + url, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': key }, body: JSON.stringify(body),
+    });
+    const max = 10 * 1024 * 1024;
+    const csv = Buffer.from([aliHeader, purchase, ''].join('\n'));
+    const padding = Buffer.from(' '.repeat(1023) + '\n');
+    for (const size of [2 * 1024 * 1024, max, max + 1]) {
+      const bytes = Buffer.alloc(size);
+      csv.copy(bytes);
+      bytes.fill(padding, csv.length);
+      const response = await post(imports, { fileName: 'synthetic.csv', contentBase64: bytes.toString('base64') }, 'upload-' + size);
+      const body = await response.json();
+      if (size <= max) {
+        expect(response.status).toBe(201);
+        expect(body).toMatchObject({ newCount: 1, status: 'previewed' });
+      } else {
+        expect(response.status).toBe(413);
+        expect(body.error).toMatchObject({ code: 'BILL_TOO_LARGE', nextAction: { kind: 'fix_input' } });
+      }
+    }
+    const body = { ...file(aliHeader, purchase), padding: ' '.repeat(14 * 1024 * 1024) };
+    const tooLarge = await t.send('POST', imports, body);
+    expect(tooLarge.status).toBe(413);
+    expect(tooLarge.body).toMatchObject({ error: { code: 'BILL_TOO_LARGE', message: expect.stringContaining('账期') } });
+    const other = await t.send('POST', '/v1/ledger/transactions', { note: ' '.repeat(2 * 1024 * 1024) });
+    expect(other.status).toBe(413);
+    expect(other.body).toMatchObject({ error: { code: 'FST_ERR_CTP_BODY_TOO_LARGE' } });
+    expect(t.ctx.db.get('SELECT COUNT(*) AS n FROM ledger_imports')).toEqual({ n: 2 });
+    expect(t.ctx.db.all('SELECT id FROM transactions WHERE import_id IS NOT NULL')).toEqual([]);
+  });
+
+  it('rejects empty or incorrectly encoded files before saving a preview', async () => {
+    const valid = file(aliHeader, purchase);
+    for (const contentBase64 of ['', '!', valid.contentBase64 + '*', '=AAA', 'YQ=a', 'YQ===']) {
+      expect(await t.send('POST', imports, { ...valid, contentBase64 })).toMatchObject({
+        status: 422, body: { error: { code: 'BILL_UNREADABLE', nextAction: { kind: 'fix_input' } } },
+      });
+    }
+    expect(t.ctx.db.all('SELECT id FROM ledger_imports')).toEqual([]);
+  });
+
+  it('applies the XLSX expanded worksheet limit before creating a preview', async () => {
+    const zip = buildZip([{ name: 'xl/worksheets/sheet1.xml', data: Buffer.alloc(32 * 1024 * 1024 + 1, 32), deflate: true }]);
+    expect(zip.length).toBeLessThan(10 * 1024 * 1024);
+    expect(await t.send('POST', imports, { fileName: 'sheet.xlsx', contentBase64: zip.toString('base64') }))
+      .toMatchObject({ status: 413, body: { error: { code: 'BILL_TOO_LARGE' } } });
+    expect(t.ctx.db.all('SELECT id FROM ledger_imports')).toEqual([]);
+  });
+
+  it.each(['支出：1笔 10.01元', '共2笔记录'])('keeps the successful receipt when the other file disagrees with %s', async (official) => {
+    const [a, w] = await Promise.all([
+      t.send('POST', imports, file('支出：1笔 10.00元', aliHeader, purchase)),
+      t.send('POST', imports, file(official, wxHeader, wxPurchase)),
+    ]);
+    expect(a).toMatchObject({ status: 201, body: { source: 'alipay', reconciliation: { matched: true } } });
+    expect(w).toMatchObject({ status: 201, body: { source: 'wechatpay', reconciliation: { mode: 'mismatch' } } });
+    expect(a.body.id).not.toBe(w.body.id);
+    const confirmed = await t.send('POST', imports + '/' + a.body.id + '/confirm');
+    expect(confirmed).toMatchObject({ status: 200, body: { newCount: 1, expenseCents: 1000 } });
+    expect(await t.send('POST', imports + '/' + w.body.id + '/confirm')).toMatchObject({ status: 422, body: { error: { code: 'BILL_RECONCILIATION_MISMATCH' } } });
+    expect(t.ctx.db.all('SELECT source, import_id, amount_cents FROM transactions WHERE import_id IS NOT NULL')).toEqual([
+      { source: 'alipay', import_id: a.body.id, amount_cents: 1000 },
+    ]);
+    expect(t.ctx.db.get('SELECT status FROM ledger_imports WHERE id=?', [w.body.id])).toEqual({ status: 'previewed' });
+    expect(eventCount(a.body.id)).toEqual({ n: 1 });
+    expect(eventCount(w.body.id)).toEqual({ n: 0 });
+  });
+
+  it('replays a lost confirmation and returns the first receipt across sessions and later ledger edits', async () => {
+    t.ctx.config.devAutoLogin = false;
+    const session = (name: string) => ({ cookie: 'sh_session=' + createSession(t.ctx, DEMO_IDS.owner, 'cookie', name).token });
+    const first = session('desktop');
+    const second = session('phone');
+    const data = file(aliHeader, purchase);
+    const preview = await t.send('POST', imports, data, first);
+    expect(preview.body.reconciliation.hasOfficialSummary).toBe(false);
+    const id = preview.body.id;
+    const confirm = imports + '/' + id + '/confirm';
+    const firstHeaders = { ...first, 'idempotency-key': 'desktop-confirm' };
+    const [a, b] = await Promise.all([t.send('POST', confirm, undefined, firstHeaders), t.send('POST', confirm, undefined, second)]);
+    expect(a).toMatchObject({ status: 200, body: { newCount: 1, expenseCents: 1000 } });
+    expect(b.body).toEqual(a.body);
+    const retry = await t.send('POST', confirm, undefined, firstHeaders);
+    expect(retry.headers['idempotent-replayed']).toBe('true');
+    expect(retry.body).toEqual(a.body);
+    const duplicate = await t.send('POST', imports, data, second);
+    expect(duplicate.body).toMatchObject({ newCount: 0, duplicateCount: 1 });
+    const duplicateUrl = imports + '/' + duplicate.body.id + '/confirm';
+    const duplicateReceipt = await t.send('POST', duplicateUrl, undefined, second);
+    expect(duplicateReceipt.body).toMatchObject({ status: 'confirmed', expenseCents: 0, sample: [{ duplicate: true }] });
+    expect(eventCount(id)).toEqual({ n: 1 });
+    expect(eventCount(duplicate.body.id)).toEqual({ n: 1 });
+    const rows = t.ctx.db.all<{ id: string; import_id: string }>('SELECT id, import_id FROM transactions WHERE import_id IS NOT NULL');
+    expect(rows).toEqual([{ id: expect.any(String), import_id: id }]);
+    expect((await t.send('DELETE', '/v1/ledger/transactions/' + rows[0]!.id, undefined, first)).status).toBe(200);
+    expect((await t.send('POST', duplicateUrl, undefined, second)).body).toEqual(duplicateReceipt.body);
+  });
+
+  it('requires an owner session and scopes confirm and discard to the owner of the preview', async () => {
+    const device = await t.send('POST', '/v1/ingest-tokens', { name: 'sample', scopes: ['health'] });
+    expect(device.status).toBe(201);
+    t.ctx.config.devAutoLogin = false;
+    const owner = { cookie: 'sh_session=' + createSession(t.ctx, DEMO_IDS.owner, 'cookie', 'test').token };
+    const data = file(aliHeader, purchase);
+    const preview = await t.send('POST', imports, data, owner);
+    expect(preview.status).toBe(201);
+    t.ctx.db.run("INSERT INTO owners(id,display_name,created_at) VALUES ('other','Sample',0)");
+    const other = { cookie: 'sh_session=' + createSession(t.ctx, 'other', 'cookie', 'test').token };
+    for (const headers of [{}, { authorization: 'Bearer ' + device.body.token }] as Record<string,string>[]) {
+      expect((await t.send('POST', imports, data, headers)).status).toBe(401);
+      for (const action of ['confirm', 'discard']) {
+        expect((await t.send('POST', imports + '/' + preview.body.id + '/' + action, undefined, headers)).status).toBe(401);
+      }
+    }
+    for (const action of ['confirm', 'discard']) {
+      expect((await t.send('POST', imports + '/' + preview.body.id + '/' + action, undefined, other)).status).toBe(404);
+    }
+    expect(t.ctx.db.get('SELECT status FROM ledger_imports WHERE id=?', [preview.body.id])).toEqual({ status: 'previewed' });
+    expect(eventCount(preview.body.id)).toEqual({ n: 0 });
+  });
+
+  it.each([true, false])('keeps the same net when a shorter export overlaps a fully refunded pair (paid first: %s)', async paidFirst => {
+    const paid = wxPurchase.replace('10-31', '11-01');
+    const reversed = paid.replace('支付成功', '已全额退款');
+    const refund = '2026-11-02 08:00:00,商户消费-退款,样例商店,午餐,收入,10.00,已退款,R100,M100';
+    const preview = (...lines: string[]) => t.send('POST', imports, file(wxHeader, ...lines));
+    const confirm = (id: string) => t.send('POST', imports + '/' + id + '/confirm');
+    const overlap = await preview(reversed, refund);
+    expect(overlap.body.newCount).toBe(0);
+    if (paidFirst) {
+      const first = await preview(paid);
+      expect((await confirm(first.body.id)).body.newCount).toBe(1);
+      expect((await confirm(overlap.body.id)).body).toMatchObject({ newCount: 1, duplicateCount: 1, incomeCents: 1000 });
+    } else {
+      expect((await confirm(overlap.body.id)).body.newCount).toBe(0);
+      for (const line of [paid, refund]) {
+        const shorter = await preview(line);
+        expect(shorter.body.newCount).toBe(0);
+        expect((await confirm(shorter.body.id)).body.newCount).toBe(0);
+      }
+    }
+    expect(t.ctx.db.get("SELECT COALESCE(SUM(CASE type WHEN 'expense' THEN amount_cents ELSE -amount_cents END),0) AS net FROM transactions WHERE import_id IS NOT NULL")).toEqual({ net: 0 });
+  });
+
+  it('counts a repeated partial refund once when deciding whether an order was fully refunded', async () => {
+    const paid = purchase.replace('10-31', '11-01').replace('交易成功', '退款成功');
+    const refund = '2026-11-02 08:00:00,退款,样例商店,退款,收入,5.00,退款成功,T100_R1,M100';
+    const preview = await t.send('POST', imports, file(aliHeader, paid, refund, refund));
+    expect(preview.body).toMatchObject({ newCount: 2, duplicateCount: 1, expenseCents: 1000, incomeCents: 500 });
+    const confirmed = await t.send('POST', imports + '/' + preview.body.id + '/confirm');
+    expect(confirmed.body).toMatchObject({ newCount: 2, duplicateCount: 1, expenseCents: 1000, incomeCents: 500 });
+  });
+
+  it('identifies separate Alipay refunds of the same order across overlapping and reordered downloads', async () => {
+    const refund = (day: number, amount: string) => `2026-11-${day} 09:00:00,退款,样例商店,退差额,收入,${amount},退款成功,T100,M100`;
+    const early = refund(10, '1.00');
+    const late = refund(12, '2.00');
+    const extra = refund(12, '0.50');
+    const post = async (...lines: string[]) => {
+      const preview = await t.send('POST', imports, file(aliHeader, ...lines));
+      expect(preview.status).toBe(201);
+      const confirmed = await t.send('POST', imports + '/' + preview.body.id + '/confirm');
+      expect(confirmed.status).toBe(200);
+      expect(confirmed.body.newCount).toBe(preview.body.newCount);
+      return confirmed.body;
+    };
+    await post(early);
+    expect(await post(late, early)).toMatchObject({ newCount: 1, duplicateCount: 1, incomeCents: 200 });
+    // Earlier releases used @time for the second distinct refund on a reused order.
+    const previous = t.ctx.db.get<{ id: string; external_ref: string; import_id: string }>(
+      'SELECT id, external_ref, import_id FROM transactions WHERE source=? AND amount_cents=200', ['alipay'])!;
+    const oldRef = previous.external_ref.replace(/:200$/, '');
+    t.ctx.db.run('UPDATE transactions SET external_ref=?, note=? WHERE id=?', [oldRef, '本人留存', previous.id]);
+    t.ctx.db.run("UPDATE ledger_imports SET rows=replace(rows,?,?) WHERE id=?", [previous.external_ref, oldRef, previous.import_id]);
+    expect(await post(extra, late, early)).toMatchObject({ newCount: 1, duplicateCount: 2, incomeCents: 50 });
+    expect(await post(extra, early, late)).toMatchObject({ newCount: 0, duplicateCount: 3, incomeCents: 0 });
+    expect(t.ctx.db.get('SELECT SUM(amount_cents) AS total FROM transactions WHERE import_id IS NOT NULL')).toEqual({ total: 350 });
+  });
+
+  it.each([
+    [aliHeader, purchase.replace('交易成功', '退款成功'), '2026-11-01 00:01:00,退款,样例商店,退款,收入,3.00,退款成功,T100_R1,M100', 300],
+    [wxHeader, wxPurchase.replace('支付成功', '已全额退款'), '2026-11-01 00:01:00,商户消费-退款,样例商店,退款,收入,10.00,已退款,R100,M100', 1000],
+  ] as const)('preserves dated cash flows across monthly and overlapping exports for %s', async (header, payment, refund, cents) => {
+    const months = ['2026-10', '2026-11'];
+    const summaries = () => Promise.all(months.map(async month => (await t.get('/v1/ledger/summary?month=' + month)).body));
+    const before = await summaries();
+    const post = async (...lines: string[]) => {
+      const p = await t.send('POST', imports, file(header, ...lines));
+      expect(p.status).toBe(201);
+      return (await t.send('POST', imports + '/' + p.body.id + '/confirm')).body;
+    };
+    expect(await post(payment)).toMatchObject({ newCount: 1, expenseCents: 1000 });
+    const tx = t.ctx.db.get<{ id: string; source: string }>('SELECT id, source FROM transactions WHERE import_id IS NOT NULL')!;
+    t.ctx.db.run('UPDATE transactions SET note=? WHERE id=?', ['本人的备注', tx.id]);
+    expect(await post(refund)).toMatchObject({ newCount: 1, incomeCents: cents });
+    expect(await post(payment, refund)).toMatchObject({ newCount: 0, duplicateCount: 2 });
+    expect(t.ctx.db.get('SELECT source,note FROM transactions WHERE id=?', [tx.id])).toEqual({ source: tx.source, note: '本人的备注' });
+    const after = await summaries();
+    const changes = after.map((s, i) => ({ expense: s.expense.cents - before[i].expense.cents, income: s.income.cents - before[i].income.cents }));
+    expect(changes).toEqual([{ expense: 1000, income: 0 }, { expense: 0, income: cents }]);
+    expect(changes.reduce((net, m) => net + m.expense - m.income, 0)).toBe(1000 - cents);
   });
 });
 

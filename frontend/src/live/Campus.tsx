@@ -50,6 +50,32 @@ function Coverage({ source }: { source: Source | null }) {
   </div>;
 }
 
+function EmptyAssignments({ source }: { source: Source | null }) {
+  const awaitingFirstRead = !source?.demo && !source?.lastSuccessAt;
+  const setup = useResource<Get<'/v1/campus/changke'>>(awaitingFirstRead ? '/v1/campus/changke' : null);
+  const connectionLink = <Link className="link-muted" to="/campus">查看畅课连接</Link>;
+  if (awaitingFirstRead) {
+    const state = setup.data;
+    let title = '尚未读到畅课作业';
+    let description = '可在校园来源查看读取进度。';
+    if (state?.status === 'pending') {
+      title = '等待首份作业列表';
+      description = state.nextReadAt ? '下次最早读取时间 · ' + beijingTime(state.nextReadAt) : '读取完成后，这里会显示作业和截止时间。';
+    } else if (state?.status === 'needs_verification') {
+      description = '请在校园来源完成学校验证。';
+    } else if (state?.status === 'credentials_rejected') {
+      description = '请在校园来源更新深大登录信息。';
+    } else if (state?.status === 'unconfigured') {
+      description = '连接深大畅课后，可以在这里查看作业和截止时间。';
+    }
+    return <EmptyState title={title} description={description} action={connectionLink} />;
+  }
+  if (source?.coverage?.failed.length || source?.status !== 'ok') {
+    return <EmptyState title="已读取的作业中没有匹配项" action={connectionLink} />;
+  }
+  return <EmptyState title="这里是空的" description="当前筛选下没有作业。" />;
+}
+
 export function LiveAssignmentsPage() {
   const [params, setParams] = useSearchParams();
   const filters = [['', '全部课程'], ['pending','待提交'], ['submitted','已提交'], ['no_deadline','未设截止']] as const;
@@ -65,7 +91,7 @@ export function LiveAssignmentsPage() {
       {!!data.source?.coverage?.failed.length && <p className="campus-issue-line"><span className="campus-issue-dot" aria-hidden="true" />
         {data.source.coverage.failed.length} 门课的作业暂未更新 <Link className="link-muted" to="/campus">查看</Link></p>}
       <div className="campus-lines">{data.items.map(item => <AssignmentRow key={item.id} item={item} />)}</div>
-      {!data.items.length && <EmptyState title="这里是空的" description="当前筛选下没有作业。" />}
+      {!data.items.length && <EmptyAssignments source={data.source} />}
       {data.source && <SourceLine source={data.source.displayName} updatedLabel={data.source.lastSuccessLabel ?? undefined}
         permission={data.source.readScope} extra={<Link className="ui-source-pop-link" to="/campus">查看校园来源</Link>} />}
     </div>}

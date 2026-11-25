@@ -11,7 +11,7 @@
   "response": {
     "status": 201,
     "body": {
-      "id": "limp_01m89ajg84fm7f3v4bqh4kcnsq",
+      "id": "limp_01m89czrp6z1tyn712wjcxbpnq",
       "source": "wechatpay",
       "sourceLabel": "微信支付",
       "fileName": "微信支付差额样例.csv",
@@ -71,7 +71,26 @@
           "amountLabel": "−15.50",
           "duplicate": false
         }
-      ]
+      ],
+      "coverage": {
+        "from": "2026-11-18",
+        "to": "2026-11-18",
+        "label": "2026 年 11 月 18–18 日",
+        "months": [
+          {
+            "month": "2026-11",
+            "label": "2026 年 11 月",
+            "count": 1,
+            "expenseCents": 1550,
+            "expenseLabel": "¥15.50"
+          }
+        ]
+      },
+      "suggestedView": {
+        "period": "month",
+        "anchor": "2026-11",
+        "label": "2026 年 11 月"
+      }
     }
   }
 }

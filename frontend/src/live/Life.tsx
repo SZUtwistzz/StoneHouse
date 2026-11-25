@@ -5,7 +5,7 @@ import { ActionLink, ErrorText, Field, Heading, Result, useCreate, useSubmit } f
 import { Badge, EmptyState, StatTile } from '../components/ui';
 
 export { JournalPage, JournalEditPage } from './LifeJournal';
-export { LedgerPage, FinancePage, TransactionEditPage, TransactionDetailPage } from './LifeFinance';
+export { LedgerPage, FinancePage, TransactionDetailPage } from './LifeFinance';
 export { SubscriptionsPage, RenewalPage } from './LifeSubscriptions';
 
 export function FootprintsPage() {

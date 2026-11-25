@@ -64,7 +64,9 @@ describe('订阅与账单可视化（本地接口联调）', () => {
   it('财务概览：¥142.00、较上月、按分类与月份查看都来自服务端汇总', async () => {
     open('/finance');
     expect(await screen.findAllByText('¥142.00')).not.toHaveLength(0);
-    expect(screen.getByText('+¥132.00')).toBeVisible();
+    // Compared with the same days of October (nothing then), not with all of October.
+    expect(screen.getByText(/10 月同期（1–19 日）没有支出记录/)).toBeVisible();
+    expect(screen.getByRole('group', { name: /2026 年 11 月每日支出，日均/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '餐饮 ¥96.00' })).toBeInTheDocument();
     const bars = await screen.findByRole('group', { name: '每月支出' });
     expect(within(bars).getAllByRole('button')).toHaveLength(12);
@@ -84,6 +86,6 @@ describe('订阅与账单可视化（本地接口联调）', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^交通/ }));
     await waitFor(() => expect(screen.queryByRole('link', { name: /餐饮 · 午餐/ })).not.toBeInTheDocument());
     expect(screen.getByRole('link', { name: /交通 · 地铁/ })).toBeInTheDocument();
-    expect(screen.getByLabelText('账单月份')).toHaveValue('2026-11');
+    expect(screen.getByRole('button', { name: '2026 年 11 月' })).toHaveAttribute('aria-haspopup', 'dialog');
   });
 });

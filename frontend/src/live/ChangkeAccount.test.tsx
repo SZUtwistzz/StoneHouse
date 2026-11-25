@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import sample from '../../../contracts/samples/16-campus-sources.json';
-import { LiveCampusAccountPage } from './Campus';
+import { LiveAssignmentsPage, LiveCampusAccountPage } from './Campus';
 import { invalidate, LiveContext } from './api';
 
 const base = '/v1/campus/changke';
@@ -25,6 +25,28 @@ function openPage(handler: (path: string, init: RequestInit) => Response | Promi
 }
 
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it('空作业列表在首次读取前显示排期，收到成功的空列表后才显示没有作业', async () => {
+  let synced = false;
+  const nextReadAt = '2026-11-25T18:56:54+08:00';
+  const fetch = vi.fn(async (path: string, init: RequestInit) => {
+    expect(init.method).toBe('GET');
+    if (path === '/v1/campus/assignments') return json({items: [], source: {
+      ...sample.response.body.lms, demo: false, status: synced ? 'ok' : 'unverified',
+      lastSuccessAt: synced ? nextReadAt : null, coverage: {total: 1, ok: synced ? 1 : 0, failed: []},
+    }});
+    if (path === base) return json({...setup, connected: true, status: 'pending', nextReadAt});
+    throw Error('unexpected path');
+  });
+  vi.stubGlobal('fetch', fetch);
+  render(<MemoryRouter><LiveAssignmentsPage /></MemoryRouter>);
+  expect(await screen.findByText(/最早.*18:56/)).toBeVisible();
+  expect(screen.queryByText('当前筛选下没有作业。')).toBeNull();
+  expect(screen.getByRole('link', {name: '查看畅课连接'})).toHaveAttribute('href', '/campus');
+  synced = true;
+  act(() => invalidate());
+  expect(await screen.findByText('当前筛选下没有作业。')).toBeVisible();
+});
 
 it('说明新加坡保存和学校手机验证，仅在本人确认后发出凭据，并立即清空输入', async () => {
   let state = { ...setup };
