@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeApp, type TestApp } from './helpers.js';
+import { DEMO_IDS } from '../src/scenarios/ids.js';
 import { seedFinanceShowcase } from '../src/scenarios/finance-showcase.js';
 
 let t: TestApp;
@@ -136,5 +137,52 @@ describe('可视化契约的服务端事实', () => {
       expect(days.some((d: any) => d.expenseCents > 0)).toBe(true);
       for (const day of days) expect(day.expenseLabel).toBe(`¥${(day.expenseCents / 100).toFixed(2)}`);
     }
+  });
+});
+
+describe('订阅列表的提醒读取', () => {
+  it('reads subscriptions and reminders once per request regardless of library size', async () => {
+    async function reads(url: string) {
+      const get = vi.spyOn(t.ctx.db, 'get');
+      const all = vi.spyOn(t.ctx.db, 'all');
+      try {
+        expect((await t.get(url)).status).toBe(200);
+        return [...get.mock.calls, ...all.mock.calls].filter(([sql]) => /\b(subscriptions|subscription_reminders)\b/i.test(sql)).length;
+      } finally {
+        get.mockRestore();
+        all.mockRestore();
+      }
+    }
+    for (const size of ['demo', 'showcase']) {
+      if (size === 'showcase') seedFinanceShowcase(t.ctx, DEMO_IDS.owner);
+      for (const url of ['/v1/subscriptions', '/v1/subscriptions/charges', '/v1/today']) {
+        expect(await reads(url), `${size} ${url}`).toBe(1);
+      }
+    }
+  });
+
+  it('keeps subscriptions with a missing reminder and distinguishes disabled and same-day reminders', async () => {
+    const ids: string[] = [];
+    for (const reminderDays of [null, 0, 3]) {
+      const created = await t.send('POST', '/v1/subscriptions', {
+        name: `提醒 ${reminderDays}`, amountCents: 1200, cycle: 'monthly', nextRenewalDate: '2026-11-19', reminderDays,
+      });
+      expect(created.status).toBe(201);
+      ids.push(created.body.id);
+    }
+    const [disabled, sameDay, missing] = ids;
+    t.ctx.db.run('DELETE FROM subscription_reminders WHERE subscription_id = ?', [missing!]);
+    const list = (await t.get('/v1/subscriptions')).body;
+    for (const [id, reminder] of [
+      [disabled, { offsetDays: null, label: '不提醒', version: 1, dueToday: false }],
+      [sameDay, { offsetDays: 0, label: '当天提醒', version: 1, dueToday: true }],
+      [missing, { offsetDays: null, label: '不提醒', version: 0, dueToday: false }],
+    ] as const) {
+      const detail = (await t.get(`/v1/subscriptions/${id}`)).body;
+      expect(detail.reminder).toEqual(reminder);
+      expect(list.items).toContainEqual(detail);
+    }
+    const renewals = (await t.get('/v1/today')).body.renewals;
+    expect(renewals.map((item: { id: string }) => item.id).filter((id: string) => ids.includes(id))).toEqual([sameDay]);
   });
 });

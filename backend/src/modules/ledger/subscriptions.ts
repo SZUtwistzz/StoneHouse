@@ -95,15 +95,9 @@ function pendingConversion(label: string | null | undefined): boolean {
   return label?.endsWith('（待汇率折算）') === true;
 }
 
-export function subscriptionView(ctx: AppContext, s: SubRow, listTotal?: number): SubscriptionView {
-  const monthlyTotal = listTotal ?? activeMonthlyTotal(ctx.db.all<MonthlyPrice>(
-    'SELECT active, amount_cents, cycle, monthly_equivalent_cents FROM subscriptions WHERE owner_id = ? AND active = 1', [s.owner_id],
-  ));
-  const today = bjParts(ctx.clock.now()).date;
+function renderSubscription(s: SubRow, today: string, monthlyTotal: number, offset: number | null, reminderVersion: number): SubscriptionView {
   const source: 'manual' | 'calends' = s.source === 'calends' ? 'calends' : 'manual';
   const next = source === 'calends' ? s.next_renewal_date : effectiveRenewal(s, today);
-  const rem = ctx.db.get<{ offset_days: number | null; version: number }>('SELECT offset_days, version FROM subscription_reminders WHERE subscription_id = ?', [s.id]);
-  const offset = rem ? rem.offset_days : null;
   const until = daysBetween(today, next);
   const cycleLabel = s.cycle_label && s.cycle_label.trim() ? s.cycle_label : s.cycle === 'monthly' ? '每月' : '每年';
   const monthlyEquivalentCents = monthlyCents(s);
@@ -127,7 +121,7 @@ export function subscriptionView(ctx: AppContext, s: SubRow, listTotal?: number)
     category: s.category,
     note: s.note,
     active: s.active === 1,
-    reminder: { offsetDays: offset, label: reminderLabel(offset), version: rem?.version ?? 0, dueToday: s.active === 1 && offset != null && until >= 0 && until <= offset },
+    reminder: { offsetDays: offset, label: reminderLabel(offset), version: reminderVersion, dueToday: s.active === 1 && offset != null && until >= 0 && until <= offset },
     source,
     sourceLabel: source === 'calends' ? 'Calends 同步' : '手工记录',
     editable: source === 'manual',
@@ -139,6 +133,15 @@ export function subscriptionView(ctx: AppContext, s: SubRow, listTotal?: number)
   };
 }
 
+export function subscriptionView(ctx: AppContext, s: SubRow, listTotal?: number): SubscriptionView {
+  const monthlyTotal = listTotal ?? activeMonthlyTotal(ctx.db.all<MonthlyPrice>(
+    'SELECT active, amount_cents, cycle, monthly_equivalent_cents FROM subscriptions WHERE owner_id = ? AND active = 1', [s.owner_id],
+  ));
+  const today = bjParts(ctx.clock.now()).date;
+  const rem = ctx.db.get<{ offset_days: number | null; version: number }>('SELECT offset_days, version FROM subscription_reminders WHERE subscription_id = ?', [s.id]);
+  return renderSubscription(s, today, monthlyTotal, rem?.offset_days ?? null, rem?.version ?? 0);
+}
+
 function getSub(ctx: AppContext, ownerId: string, id: string): SubRow {
   const s = ctx.db.get<SubRow>('SELECT * FROM subscriptions WHERE id = ? AND owner_id = ?', [id, ownerId]);
   if (!s) throw Errors.notFound('订阅');
@@ -146,9 +149,14 @@ function getSub(ctx: AppContext, ownerId: string, id: string): SubRow {
 }
 
 export function listSubscriptions(ctx: AppContext, ownerId: string): SubscriptionView[] {
-  const rows = ctx.db.all<SubRow>('SELECT * FROM subscriptions WHERE owner_id = ?', [ownerId]);
+  const rows = ctx.db.all<SubRow & { offset_days: number | null; reminder_version: number | null }>(
+    `SELECT s.*, r.offset_days, r.version AS reminder_version FROM subscriptions s
+       LEFT JOIN subscription_reminders r ON r.subscription_id = s.id
+      WHERE s.owner_id = ?`, [ownerId],
+  );
   const monthlyTotal = activeMonthlyTotal(rows);
-  return rows.map((s) => subscriptionView(ctx, s, monthlyTotal))
+  const today = bjParts(ctx.clock.now()).date;
+  return rows.map((s) => renderSubscription(s, today, monthlyTotal, s.offset_days, s.reminder_version ?? 0))
     .sort((a, b) => Number(b.active) - Number(a.active) || a.nextRenewalDate.localeCompare(b.nextRenewalDate));
 }
 
