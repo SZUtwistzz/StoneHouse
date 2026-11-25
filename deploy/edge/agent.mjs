@@ -48,6 +48,14 @@ export function segmentsToText(segments, selfId) {
 }
 
 const QQ_ID = /^[1-9][0-9]{4,11}$/;
+function directlyMentions(segments, accountId) {
+  if (!QQ_ID.test(accountId) || !Array.isArray(segments)) return false;
+  return segments.some(segment => {
+    const target = segment?.data?.qq;
+    return segment?.type === 'at' && (target === accountId || (Number.isSafeInteger(target) && String(target) === accountId));
+  });
+}
+
 const MEDIA_BYTES = 8 * 1024 * 1024;
 const MEDIA_QUEUE = 64;
 const RASTER_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
@@ -109,6 +117,7 @@ export function eventToItem(ev, names) {
       text,
       sentAt,
       mentionsMe: !mine && mentionsMe,
+      ...(!mine && directlyMentions(ev.message, self) ? { directMention: true } : {}),
     };
   }
   if (ev.message_type === 'private') {
@@ -123,6 +132,7 @@ export function eventToItem(ev, names) {
       authorName: mine ? '我' : title,
       text,
       sentAt,
+      ...(!mine && directlyMentions(ev.message, self) ? { directMention: true } : {}),
     };
   }
   return null;
@@ -247,10 +257,7 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
     if (!filterGroups || event.message_type === 'private') return true;
     if (event.message_type !== 'group' || event.group_id == null) return false;
     if (fullGroups.has(String(event.group_id))) return true;
-    return Array.isArray(event.message) && event.message.some(segment => {
-      const target = segment?.data?.qq;
-      return segment?.type === 'at' && (target === pinned || (Number.isSafeInteger(target) && String(target) === pinned));
-    });
+    return directlyMentions(event.message, pinned);
   }
 
   // Signed descriptors are bounded, in-memory sidecars. Neither inbound DTOs nor logs carry them.
@@ -285,8 +292,7 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
     // Old plain text containing a literal [图片] needs an explicit text part to resolve a historical job.
     if (layout && (historical || layout.images.length)) item.parts = layout.parts;
     // Recheck the same exact mention/group rule at transfer time without retaining the original event.
-    const mention = event.message_type === 'group' && Array.isArray(event.message)
-      && event.message.some(s => s?.type === 'at' && String(s.data?.qq) === pinned);
+    const mention = event.message_type === 'group' && directlyMentions(event.message, pinned);
     const scope = { message_type: event.message_type, group_id: event.group_id,
       message: mention ? [{ type: 'at', data: { qq: pinned } }] : [] };
     remember(descriptors, item, { images: layout?.images ?? [], sender, scope }, MEDIA_QUEUE);

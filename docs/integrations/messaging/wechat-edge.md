@@ -20,6 +20,7 @@
 
 ## 行为要点
 
+- 收件箱只接收当前入站消息元数据 `msgsource/atuserlist` 明确列出已绑定 wxid 的提醒。普通私聊、群聊和全体提醒留在原会话。旧节点缺少 `directMention` 时照常收信。收件箱摘要统一显示「打开原会话查看。」。
 - **入站**：驱动事件 → `normalize()` → 写入 `wechat-state/outbox.jsonl` 并 fsync → 推送 `/v1/bridge/inbound` → 工作台确认后从发件箱删除。断网、重启后续传；超过 24 小时未送达的条目丢弃，并在连接页如实显示缺口。
 - **只转发已授权小号**：`STONEHOUSE_WECHAT_WXID` 与驱动当前登录账号不一致时，消息不入发件箱、不转发，连接页显示「请核对已授权的微信小号绑定」。
 - **64 位 ID**：`newMsgId` 全程按十进制字符串处理（`parseJsonBig`）；已经失真的 Number 型 ID 直接拒收。

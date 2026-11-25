@@ -51,9 +51,9 @@ it('syncs new direct and group messages and persists a topic reply across two si
   let codeChallenge = '';
   const transport = vi.fn<typeof fetch>(async (input, init) => {
     const url = new URL(String(input));
-    if (url.href === 'https://accounts.feishu.cn/oauth/v3/token') {
-      expect(new Headers(init?.headers).get('content-type')).toBe('application/x-www-form-urlencoded');
-      const form = Object.fromEntries(new URLSearchParams(String(init?.body)));
+    if (url.href === 'https://open.feishu.cn/open-apis/authen/v2/oauth/token') {
+      expect(new Headers(init?.headers).get('content-type')).toBe('application/json; charset=utf-8');
+      const form = JSON.parse(String(init?.body));
       expect(form.code).toBe('synthetic-code');
       expect(form.redirect_uri).toBe(appConfig.callbackUrl);
       expect(form.code_verifier).toMatch(/^[A-Za-z0-9._~-]{43,128}$/);
@@ -105,6 +105,7 @@ it('syncs new direct and group messages and persists a topic reply across two si
   try {
     built = await buildApp(config, deps);
     built.ctx.clock.pin(startAt);
+    built.ctx.db.run("UPDATE schema_migrations SET applied_at=? WHERE id='015_priority_inbox'", [startAt]);
     built.ctx.db.run('INSERT INTO owners(id,display_name,created_at) VALUES(?,?,?)', [owner, '测试工作台本人', startAt]);
     await setOwnerPassword(built.ctx, owner, password);
     async function login(deviceName: string) {
@@ -159,6 +160,11 @@ it('syncs new direct and group messages and persists a topic reply across two si
       conversation: { unreadCount: 1, mentionsMe: true }, messages: [{ text: '@测试本人 请看设计稿', canReplyInThread: true }],
       permission: { accountLabel: '测试本人', canSendAsSelf: true },
     });
+    const inbox = (await desk.get('/v1/inbox')).json();
+    expect(inbox.items).toHaveLength(1);
+    expect(inbox.items[0].source).toMatchObject({ type: 'message', messageId: groupThread.messages[0].id,
+      conversationId: groupThread.conversation.id, connectionId: groupThread.permission.connectionId });
+    expect((await phone.get('/v1/inbox')).json()).toEqual(inbox);
 
     const send = { clientMessageId: randomUUID(), text: '我会更新设计稿。', draftVersion: 1, replyToMessageId: groupThread.messages[0].id };
     const saved = await desk.write('PUT', groupPath + '/draft', { text: send.text, baseVersion: 0, replyToMessageId: send.replyToMessageId });
@@ -175,6 +181,7 @@ it('syncs new direct and group messages and persists a topic reply across two si
     await built.close();
     built = undefined;
     built = await buildApp(config, deps);
+    expect((await phone.get('/v1/inbox')).json().items.map((item: { id: string }) => item.id)).toEqual([inbox.items[0].id]);
     const receiptPath = groupPath + '/messages/' + send.clientMessageId;
     const receipt = (await phone.get(receiptPath)).json();
     expect(receipt).toMatchObject({ id: sent.json().id, mine: true, status: 'sent', confirmedAt: toBjIso(acceptedAt) });
@@ -249,7 +256,7 @@ it('covers direct/group/topic sends, timeout reconciliation preserving draft B o
 
   const transport = vi.fn<typeof fetch>(async (input, init) => {
     const url = new URL(String(input));
-    if (url.href === 'https://accounts.feishu.cn/oauth/v3/token') {
+    if (url.href === 'https://open.feishu.cn/open-apis/authen/v2/oauth/token') {
       return Response.json({
         code: 0,
         access_token: token,

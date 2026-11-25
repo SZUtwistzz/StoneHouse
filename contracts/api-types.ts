@@ -15058,7 +15058,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 收件箱（02）：按来源混排待分拣通知。稍后处理到期后自动回到待分拣 */
+        /** 收件箱（02）：按时间列出新邮件、直接 @我的消息及手动保留的提醒。稍后处理到期后自动回到待分拣 */
         get: {
             parameters: {
                 query?: {
@@ -47746,6 +47746,8 @@ export interface paths {
                             /** Format: date-time */
                             sentAt: string;
                             mentionsMe?: boolean;
+                            /** @description 节点确认本条消息的结构化提及目标包含已绑定本人；仅 @ 全体不计 */
+                            directMention?: boolean;
                             /**
                              * @description QQ 断线后从平台历史补录，保留原有未读与提醒
                              * @enum {boolean}

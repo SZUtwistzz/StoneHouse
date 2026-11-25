@@ -97,6 +97,14 @@ export function segmentsToText(segments, selfId) {
 }
 
 const QQ_ID = /^[1-9][0-9]{4,11}$/;
+function directlyMentions(segments, accountId) {
+  if (!QQ_ID.test(accountId) || !Array.isArray(segments)) return false;
+  return segments.some(segment => {
+    const target = segment?.data?.qq;
+    return segment?.type === 'at' && (target === accountId || (Number.isSafeInteger(target) && String(target) === accountId));
+  });
+}
+
 const MEDIA_BYTES = 8 * 1024 * 1024;
 const MEDIA_QUEUE = 64;
 const RASTER_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
@@ -158,6 +166,7 @@ export function eventToItem(ev, names) {
       text,
       sentAt,
       mentionsMe: !mine && mentionsMe,
+      ...(!mine && directlyMentions(ev.message, self) ? { directMention: true } : {}),
     };
   }
   if (ev.message_type === 'private') {
@@ -172,6 +181,7 @@ export function eventToItem(ev, names) {
       authorName: mine ? '我' : title,
       text,
       sentAt,
+      ...(!mine && directlyMentions(ev.message, self) ? { directMention: true } : {}),
     };
   }
   return null;
@@ -296,10 +306,7 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
     if (!filterGroups || event.message_type === 'private') return true;
     if (event.message_type !== 'group' || event.group_id == null) return false;
     if (fullGroups.has(String(event.group_id))) return true;
-    return Array.isArray(event.message) && event.message.some(segment => {
-      const target = segment?.data?.qq;
-      return segment?.type === 'at' && (target === pinned || (Number.isSafeInteger(target) && String(target) === pinned));
-    });
+    return directlyMentions(event.message, pinned);
   }
 
   // Signed descriptors are bounded, in-memory sidecars. Neither inbound DTOs nor logs carry them.
@@ -307,6 +314,7 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
   const waitingMedia = [], scheduledMedia = new Map(), activeMedia = new Map();
   const recalls = new Map(), avatarSuccess = new Map(), avatarPending = new Map();
   let budgetStart = Date.now(), bytesRead = 0;
+  let foregroundTurns = 0, supportsVisibleMedia = false;
 
   function remember(map, key, value, limit) {
     map.delete(key);
@@ -333,8 +341,7 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
     // Old plain text containing a literal [图片] needs an explicit text part to resolve a historical job.
     if (layout && (historical || layout.images.length)) item.parts = layout.parts;
     // Recheck the same exact mention/group rule at transfer time without retaining the original event.
-    const mention = event.message_type === 'group' && Array.isArray(event.message)
-      && event.message.some(s => s?.type === 'at' && String(s.data?.qq) === pinned);
+    const mention = event.message_type === 'group' && directlyMentions(event.message, pinned);
     const scope = { message_type: event.message_type, group_id: event.group_id,
       message: mention ? [{ type: 'at', data: { qq: pinned } }] : [] };
     remember(descriptors, item, { images: layout?.images ?? [], sender, scope }, MEDIA_QUEUE);
@@ -532,7 +539,10 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
           const item = m.self_id != null && m.message_type === (group ? 'group' : 'private')
             && (group ? m.group_id != null : senderMatchesHistoryPeer(m, user, scope.externalId))
             ? prepareItem(event) : eventToItem(event, names);
-          if (item) recovered.push({item, seq: Number(m.message_seq) || 0});
+          if (item) {
+            item.historyBackfill = true;
+            recovered.push({item, seq: Number(m.message_seq) || 0});
+          }
           else partial = true;
         }
       } catch {
@@ -615,7 +625,8 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
           descriptors.delete(item);
           if (!descriptor.images.length && avatarFresh(descriptor.sender)) return;
           const ref = mediaRef(item);
-          void scheduleMedia(ref, (epoch, signal) => transferMedia(ref, descriptor, epoch, signal));
+          const foreground = !item.historyBackfill && descriptor.images.length > 0;
+          void scheduleMedia(ref, foreground, (epoch, signal) => transferMedia(ref, descriptor, epoch, signal));
         });
         const completed = new Set(items.filter(item => !retry.includes(item)).map(keyOf));
         for (let j = queue.length - 1; j >= 0; j--) if (completed.has(keyOf(queue[j]))) queue.splice(j, 1);
@@ -656,34 +667,63 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
     return recalls.has(mediaKey(ref)) || (ref.chatType === 'direct' && recalls.has(JSON.stringify(['direct', ref.messageExternalId])));
   }
 
-  function scheduleMedia(ref, work) {
+  function scheduleMedia(ref, foreground, work) {
     const key = mediaKey(ref);
-    if (scheduledMedia.has(key)) return scheduledMedia.get(key);
+    const prior = scheduledMedia.get(key);
+    if (prior) {
+      if (foreground && !prior.avatarOnly) prior.foreground = true;
+      return prior.completed;
+    }
+    // Reserve places for both classes even during a continuous burst of arrivals.
     if (scheduledMedia.size >= MEDIA_QUEUE || mainReadOnly || !verifiedLogin || !onebot.connected) return;
+    if (scheduledMedia.size >= MEDIA_QUEUE - 8 &&
+        [...scheduledMedia.values()].filter(t => t.foreground === foreground).length >= MEDIA_QUEUE - 8) return;
     const epoch = generation;
-    let done;
-    const completed = new Promise(resolve => { done = resolve; });
-    scheduledMedia.set(key, completed);
-    waitingMedia.push(async () => {
-      const ctl = new AbortController();
-      activeMedia.set(key, ctl);
-      try {
-        assertMediaAccount(epoch, ctl.signal);
-        await work(epoch, ctl.signal);
-      } catch { /* Only the durable workbench job will retry. Never log SDK errors containing signed URLs. */ }
-      finally {
-        activeMedia.delete(key);
-        scheduledMedia.delete(key);
-        done();
-        startMediaWorkers();
-      }
-    });
+    const ctl = new AbortController();
+    let finish;
+    const completed = new Promise(resolve => { finish = resolve; });
+    const task = { key, epoch, ctl, foreground, completed, finish, iterator: work(epoch, ctl.signal), avatarOnly: false };
+    scheduledMedia.set(key, task);
+    waitingMedia.push(task);
     startMediaWorkers();
     return completed;
   }
 
+  async function advanceMedia(task) {
+    activeMedia.set(task.key, task.ctl);
+    let finished = true;
+    try {
+      assertMediaAccount(task.epoch, task.ctl.signal);
+      const result = await task.iterator.next();
+      finished = result.done;
+      if (!finished) {
+        if (result.value === 'avatar') {
+          task.foreground = false;
+          task.avatarOnly = true;
+        }
+        waitingMedia.push(task);
+      }
+    } catch { /* The durable workbench job retries. SDK errors can contain signed URLs. */ }
+    finally {
+      activeMedia.delete(task.key);
+      if (finished) {
+        scheduledMedia.delete(task.key);
+        task.finish();
+      }
+      startMediaWorkers();
+    }
+  }
+
   function startMediaWorkers() {
-    while (waitingMedia.length && activeMedia.size < 2) void waitingMedia.shift()();
+    while (waitingMedia.length && activeMedia.size < 2) {
+      let next = waitingMedia.findIndex(task => task.foreground);
+      const background = waitingMedia.findIndex(task => !task.foreground);
+      // Count individual image slots, including those from a single multi-image message.
+      if (next < 0 || (foregroundTurns >= 4 && background >= 0)) next = background;
+      const [task] = waitingMedia.splice(next, 1);
+      foregroundTurns = task.foreground && background >= 0 ? foregroundTurns + 1 : 0;
+      void advanceMedia(task);
+    }
   }
 
   // A null result is permanently unusable for this source. Exceptions leave the durable job retryable.
@@ -720,7 +760,7 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
     }
   }
 
-  async function transferMedia(ref, descriptor, epoch, signal, imageIndexes) {
+  async function* transferMedia(ref, descriptor, epoch, signal, imageIndexes) {
     const body = { accountId: pinned, ...ref };
     function guard() {
       assertMediaAccount(epoch, signal);
@@ -738,8 +778,11 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
       return true;
     }
     let missing = false, transient = false;
+    let firstImage = true;
     for (const [index, url] of descriptor.images.entries()) {
       if (imageIndexes && !imageIndexes.has(index)) continue;
+      if (!firstImage) yield 'image';
+      firstImage = false;
       try { if (!await upload(url, 'image', index)) missing = true; }
       catch (error) {
         guard();
@@ -748,6 +791,7 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
       }
     }
     const sender = descriptor.sender;
+    if (!avatarFresh(sender)) yield 'avatar';
     if (!avatarFresh(sender)) {
       let pending = avatarPending.get(sender);
       if (!pending) {
@@ -768,7 +812,7 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
     return missing && !transient;
   }
 
-  async function historicalMedia(ref, epoch, signal, imageIndexes) {
+  async function* historicalMedia(ref, epoch, signal, imageIndexes) {
     const group = ref.chatType === 'group';
     const id = ref.messageExternalId;
     const cid = ref.conversationExternalId;
@@ -817,14 +861,21 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
     // Historical jobs always refer to an existing row. Only an acknowledged duplicate permits attachment.
     const r = await api('POST', '/v1/bridge/inbound', { items: [item], qqAccountId: pinned, mediaReplayOnly: true }, 10_000, signal);
     if (r?.duplicates !== 1 || r.accepted !== 0 || r.matchedSends !== 0 || r.rejected?.length !== 0) return;
-    if (await transferMedia(ref, descriptor, epoch, signal, imageIndexes)) await unavailable();
+    if (yield* transferMedia(ref, descriptor, epoch, signal, imageIndexes)) await unavailable();
   }
 
-  async function pollMediaOnce() {
-    if (mainReadOnly || !pinned || !verifiedLogin || !onebot.connected || scheduledMedia.size > MEDIA_QUEUE - 8) return;
+  async function pollMediaOnce(visibleOnly = false, waitForCompletion = true, waitMs = 0) {
+    if (mainReadOnly || !pinned || !verifiedLogin || !onebot.connected || (!visibleOnly && scheduledMedia.size > MEDIA_QUEUE - 8) || scheduledMedia.size >= MEDIA_QUEUE) return;
     const epoch = generation;
-    const result = await api('POST', '/v1/bridge/qq/media/jobs', { accountId: pinned }, 10_000);
+    const path = '/v1/bridge/qq/media/jobs' + (visibleOnly ? '?visibleOnly=1' + (waitMs ? '&waitMs=' + waitMs : '') : '');
+    const result = await api('POST', path, { accountId: pinned }, 10_000 + waitMs);
     if (epoch !== generation || !Array.isArray(result?.jobs)) return;
+    if (!visibleOnly) supportsVisibleMedia = Array.isArray(result.visible);
+    const visible = new Set((Array.isArray(result.visible) ? result.visible : []).slice(0, 120).map(mediaKey));
+    for (const key of visible) {
+      const task = scheduledMedia.get(key);
+      if (task && !task.avatarOnly) task.foreground = true;
+    }
     const jobs = [];
     for (const job of result.jobs.slice(0, 8)) {
       if (!['direct','group'].includes(job?.chatType) || !QQ_ID.test(job.conversationExternalId)
@@ -833,16 +884,21 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
       if (job.imageIndexes !== undefined && (!Array.isArray(job.imageIndexes) || job.imageIndexes.length > 32
         || job.imageIndexes.some(i => !Number.isInteger(i) || i < 0 || i >= 32))) continue;
       const imageIndexes = job.imageIndexes === undefined ? undefined : new Set(job.imageIndexes);
-      jobs.push(scheduleMedia(ref, (e, signal) => historicalMedia(ref, e, signal, imageIndexes)));
+      jobs.push(scheduleMedia(ref, visible.has(mediaKey(ref)), (e, signal) => historicalMedia(ref, e, signal, imageIndexes)));
     }
-    await Promise.all(jobs);
+    if (waitForCompletion) await Promise.all(jobs);
   }
 
-  async function mediaLoop() {
+  async function mediaLoop(visibleOnly) {
     for (;;) {
-      try { await pollMediaOnce(); }
-      catch { /* Preserve text delivery during media disk, tunnel or account outages. */ }
-      await sleep(15_000);
+      try {
+        if (visibleOnly) {
+          if (supportsVisibleMedia) await pollMediaOnce(true, false, 25_000);
+        } else if (waitingMedia.filter(t => !t.foreground).length < 8) {
+          await pollMediaOnce(false, false);
+        }
+      } catch { /* Preserve text delivery during media disk, tunnel or account outages. */ }
+      await sleep(visibleOnly ? 1000 : 15_000);
     }
   }
 
@@ -983,7 +1039,10 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
       void onebot.run();
       void flushLoop();
       void commandLoop();
-      if (!mainReadOnly) void mediaLoop();
+      if (!mainReadOnly) {
+        void mediaLoop(false);
+        void mediaLoop(true);
+      }
       setInterval(() => void checkLogin(), 30_000);
     },
   };

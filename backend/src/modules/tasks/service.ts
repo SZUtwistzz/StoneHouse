@@ -114,7 +114,8 @@ export function taskFromSource(ctx: AppContext, ownerId: string, input: z.infer<
       created = true;
     }
     // Any inbox item about the same original is now handled by this task.
-    ctx.db.run(`UPDATE inbox_items SET task_id = ?, status = 'done', version = version + 1 WHERE owner_id = ? AND source_key = ? AND (task_id IS NULL OR status <> 'done')`, [
+    ctx.db.run(`UPDATE inbox_items SET task_id = ?, status = 'done', version = version + 1 WHERE owner_id = ? AND source_key = ? AND EXISTS (SELECT 1 FROM priority_inbox_items p WHERE p.id = inbox_items.id)
+       AND (task_id IS NULL OR status <> 'done')`, [
       taskId, ownerId, src.key,
     ]);
     return { task: toTaskView(ctx, getTaskRow(ctx, ownerId, taskId)), created };

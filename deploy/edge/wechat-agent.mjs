@@ -127,6 +127,38 @@ function atList(msgSource) {
   return raw ? raw.split(',').map((s) => s.trim()).filter(Boolean) : [];
 }
 
+// Only /msgsource/atuserlist belongs to the current message. A forwarded payload,
+// quoted CDATA or XML comment may itself contain a complete atuserlist.
+function directlyMentions(msgSource, self) {
+  if (typeof msgSource !== 'string' || !self) return false;
+  const xml = msgSource.trim().replace(/^<\?xml\s[^?]*\?>\s*/, '');
+  const token = /<!\[CDATA\[([\s\S]*?)\]\]>|<!--[\s\S]*?-->|<\/([\w.:-]+)\s*>|<([\w.:-]+)(?:\s+[\w.:-]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*\s*(\/?)>|([^<]+)/gy;
+  const stack = [];
+  let list = null;
+  while (token.lastIndex < xml.length) {
+    const match = token.exec(xml);
+    if (!match) return false;
+    const [raw, cdata, closing, opening, empty, text] = match;
+    const inList = stack.length === 2 && stack[1] === 'atuserlist';
+    if (opening) {
+      if (inList || (!stack.length && opening !== 'msgsource')) return false;
+      if (stack.length === 1 && opening === 'atuserlist') {
+        if (list !== null) return false;
+        list = '';
+      }
+      if (!empty) stack.push(opening);
+    } else if (closing) {
+      if (stack.pop() !== closing) return false;
+      if (!stack.length && token.lastIndex !== xml.length) return false;
+    } else if (!stack.length) {
+      return false;
+    } else if (inList && !raw.startsWith('<!--')) {
+      list += cdata ?? decodeXml(text);
+    }
+  }
+  return stack.length === 0 && list !== null && list.split(',').some(id => id.trim() === self);
+}
+
 /**
  * 驱动无关的原始事件（RawEvent，驱动适配器负责从服务商载荷映射）：
  *   { newMsgId, msgType, from, to, content, createTime(秒), msgSource?, senderName? }
@@ -191,10 +223,12 @@ export function normalize(raw, { self, names }) {
 
   const ats = group && !mine ? atList(raw.msgSource) : [];
   const mentionsMe = ats.includes(self) || ats.includes('notify@all');
+  const directMention = !mine && sender !== self && to === self && directlyMentions(raw.msgSource, self);
   return {
     kind: 'message',
     unsupported,
-    item: { channel: 'wechat', conversation, externalId: id, direction: mine ? 'out' : 'in', authorName, text, sentAt, ...(mentionsMe ? { mentionsMe: true } : {}) },
+    item: { channel: 'wechat', conversation, externalId: id, direction: mine ? 'out' : 'in', authorName, text, sentAt,
+      ...(mentionsMe ? { mentionsMe: true } : {}), ...(directMention ? { directMention: true } : {}) },
   };
 }
 

@@ -1,3 +1,4 @@
+import { expireInboxSources, inboxAtTime } from '../inbox/query.js';
 import { aiCollectionById, aiCollectionRows } from './collection-privacy.js';
 import { z } from 'zod';
 import type { AppContext } from '../../context.js';
@@ -15,7 +16,6 @@ import { insertFootprint } from '../life/routes.js';
 import { ensureDefaultCategories, patchItem, toSummary, type ItemRow } from '../collections/service.js';
 import { deviceView, eventSummary, getEventRow, type DeviceRow, type EventRow } from '../homelab/service.js';
 import { getConversationRow, getDraft, saveDraft } from '../messaging/service.js';
-import { expireMail } from '../mail/retention.js';
 
 export type PermissionTier = 'L0' | 'L1' | 'L2' | 'L3';
 
@@ -166,7 +166,8 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
       const schedule = buildTodaySchedule(ctx, ownerId);
       const tasks = listTasks(ctx, ownerId).filter((t) => !t.completed);
       const todayOrOverdue = tasks.filter((t) => t.due.bucket === 'overdue' || t.due.bucket === 'today');
-      const inboxCount = ctx.db.get<{ c: number }>(`SELECT COUNT(*) AS c FROM inbox_items WHERE owner_id = ? AND status = 'pending'`, [ownerId])?.c ?? 0;
+      expireInboxSources(ctx, ownerId);
+      const inboxCount = ctx.db.get<{ c: number }>(`SELECT COUNT(*) AS c FROM ${inboxAtTime} WHERE owner_id = ? AND effective_status = 'pending'`, [ctx.clock.now(), ownerId])?.c ?? 0;
       const subs = listSubscriptions(ctx, ownerId).filter((s) => s.active && s.daysUntilRenewal <= 7);
       const firingEvents = ctx.db
         .all<EventRow>(`SELECT * FROM hl_events WHERE owner_id = ? AND status = 'firing' ORDER BY started_at DESC LIMIT 5`, [ownerId])
@@ -223,7 +224,7 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
     }
 
     case 'list_inbox': {
-      expireMail(ctx, ownerId);
+      expireInboxSources(ctx, ownerId);
       const status = typeof rawArgs.status === 'string' ? rawArgs.status : 'pending';
       const rows = ctx.db.all<{
         id: string;
@@ -234,9 +235,12 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
         status: 'pending' | 'snoozed' | 'done';
         received_at: number;
         version: number;
-      }>(`SELECT id, title, subtitle, body_preview, source, status, received_at, version FROM inbox_items WHERE owner_id = ? ORDER BY received_at DESC LIMIT 30`, [ownerId]);
-      const filtered = status === 'all' ? rows : rows.filter((r) => r.status === status);
-      const safeItems = filtered.slice(0, 20).map((r) => {
+        total: number;
+      }>(`SELECT id, title, subtitle, body_preview, source, effective_status AS status, received_at, version, COUNT(*) OVER () AS total
+          FROM ${inboxAtTime} WHERE owner_id = ? AND (? = 'all' OR effective_status = ?)
+          ORDER BY received_at DESC LIMIT 20`, [ctx.clock.now(), ownerId, status, status]);
+      const total = rows[0]?.total ?? 0;
+      const safeItems = rows.map((r) => {
         const ref = parseJson<{ type?: string; connectionId?: string; label?: string; href?: string }>(r.source, {});
         // Privacy boundary: strip preview text for real (non-demo) email/message sources
         let preview = r.body_preview;
@@ -259,8 +263,8 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
         };
       });
       return {
-        data: { total: filtered.length, items: safeItems },
-        citations: [{ label: '收件箱', href: '/inbox', meta: `${filtered.length} 条` }],
+        data: { total, items: safeItems },
+        citations: [{ label: '收件箱', href: '/inbox', meta: `${total} 条` }],
       };
     }
 
@@ -662,13 +666,13 @@ export function dryRunWriteTool(ctx: AppContext, ownerId: string, toolName: stri
     }
 
     case 'triage_inbox_item': {
-      expireMail(ctx, ownerId);
+      expireInboxSources(ctx, ownerId);
       const action = z.enum(['done', 'snooze', 'to_task']).parse(rawArgs.action);
       const id = typeof rawArgs.inboxItemId === 'string' ? rawArgs.inboxItemId : '';
       const titleQuery = typeof rawArgs.titleQuery === 'string' ? rawArgs.titleQuery.trim().toLowerCase() : '';
       const row = id
-        ? ctx.db.get<{ id: string; title: string; status: string; version: number }>('SELECT id, title, status, version FROM inbox_items WHERE id = ? AND owner_id = ?', [id, ownerId])
-        : ctx.db.all<{ id: string; title: string; status: string; version: number }>(`SELECT id, title, status, version FROM inbox_items WHERE owner_id = ? AND status = 'pending' ORDER BY received_at DESC`, [ownerId]).find((x) => titleQuery && x.title.toLowerCase().includes(titleQuery));
+        ? ctx.db.get<{ id: string; title: string; status: string; version: number }>('SELECT id, title, status, version FROM priority_inbox_items WHERE id = ? AND owner_id = ?', [id, ownerId])
+        : ctx.db.all<{ id: string; title: string; status: string; version: number }>(`SELECT id, title, status, version FROM ${inboxAtTime} WHERE owner_id = ? AND effective_status = 'pending' ORDER BY received_at DESC`, [ctx.clock.now(), ownerId]).find((x) => titleQuery && x.title.toLowerCase().includes(titleQuery));
       if (!row) throw Errors.notFound('收件箱条目');
       const snoozeHours = typeof rawArgs.snoozeHours === 'number' && rawArgs.snoozeHours > 0 ? Math.min(168, rawArgs.snoozeHours) : 3;
       const taskTitle = typeof rawArgs.taskTitle === 'string' && rawArgs.taskTitle.trim() ? rawArgs.taskTitle.trim().slice(0, 200) : row.title;
@@ -969,17 +973,17 @@ export function dryRunWriteTool(ctx: AppContext, ownerId: string, toolName: stri
     }
 
     case 'batch_triage_inbox': {
-      expireMail(ctx, ownerId);
+      expireInboxSources(ctx, ownerId);
       const action = rawArgs.action === 'snooze' ? 'snooze' : 'done';
       const requestedIds = Array.isArray(rawArgs.ids) ? rawArgs.ids.map((x) => String(x)).filter(Boolean) : [];
       const rows = requestedIds.length
         ? ctx.db.all<{ id: string; title: string; status: string; version: number }>(
-            `SELECT id, title, status, version FROM inbox_items WHERE owner_id = ? AND id IN (${requestedIds.map(() => '?').join(',')})`,
+            `SELECT id, title, status, version FROM priority_inbox_items WHERE owner_id = ? AND id IN (${requestedIds.map(() => '?').join(',')})`,
             [ownerId, ...requestedIds],
           )
         : ctx.db.all<{ id: string; title: string; status: string; version: number }>(
-            `SELECT id, title, status, version FROM inbox_items WHERE owner_id = ? AND status = 'pending' ORDER BY received_at DESC LIMIT 20`,
-            [ownerId],
+            `SELECT id, title, status, version FROM ${inboxAtTime} WHERE owner_id = ? AND effective_status = 'pending' ORDER BY received_at DESC LIMIT 20`,
+            [ctx.clock.now(), ownerId],
           );
       if (!rows.length) throw new AppError(400, 'NO_CHANGES', '当前没有可批量处理的收件箱条目。');
       const baseVersions: Record<string, number> = {};
@@ -1074,7 +1078,7 @@ export function commitWriteTool(
       return ctx.db.tx(() => {
         const inboxItemId = String(payload.inboxItemId);
         const cur = ctx.db.get<{ id: string; title: string; status: string; snoozed_until: number | null; task_id: string | null; version: number }>(
-          'SELECT id, title, status, snoozed_until, task_id, version FROM inbox_items WHERE id = ? AND owner_id = ?',
+          'SELECT id, title, status, snoozed_until, task_id, version FROM priority_inbox_items WHERE id = ? AND owner_id = ?',
           [inboxItemId, ownerId],
         );
         if (!cur) throw Errors.notFound('收件箱条目');
@@ -1339,7 +1343,7 @@ export function commitWriteTool(
         const beforeRows: Array<{ id: string; status: string; snoozed_until: number | null; version: number }> = [];
         for (const id of ids) {
           const cur = ctx.db.get<{ id: string; status: string; snoozed_until: number | null; version: number }>(
-            'SELECT id, status, snoozed_until, version FROM inbox_items WHERE id = ? AND owner_id = ?',
+            'SELECT id, status, snoozed_until, version FROM priority_inbox_items WHERE id = ? AND owner_id = ?',
             [id, ownerId],
           );
           if (!cur) throw Errors.notFound('收件箱条目');

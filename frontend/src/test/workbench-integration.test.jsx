@@ -34,7 +34,8 @@ it('收件箱稍后处理、邮件原文转待办、两会话并发修改与删�
     await clickButton('进入模拟工作台');
     await screen.findByRole('heading', { name: '收件箱' });
     const inbox = (await getJson('/v1/inbox')).items;
-    const item = inbox.find(entry => entry.source.type === 'email');
+    expect(inbox.map(entry => entry.source.type)).toEqual(['message', 'email', 'email']);
+    const item = inbox.find(entry => entry.source.label === '课程资料已更新 · Gmail');
     await clickButton(new RegExp(item.title));
     await clickButton('稍后处理（3 小时）');
     await clickButton('稍后处理 1');

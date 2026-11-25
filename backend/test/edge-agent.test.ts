@@ -73,6 +73,22 @@ describe('消息转换', () => {
     });
     expect(eventToItem({ ...base, post_type: 'message_sent', message_type: 'private', user_id: SELF, target_id: SELF, message_id: 4 }, names)).toBeNull();
   });
+
+  it('uses only top-level structured self mentions for inbox admission', () => {
+    const group = { post_type: 'message', message_type: 'group', self_id: SELF, time: now,
+      group_id: 20002, user_id: 10001, message_id: 1 };
+    const at = (target: unknown) => ({ type: 'at', data: { qq: target } });
+    const normalize = (message: unknown, override = {}) => eventToItem({ ...group, ...override, message }, names);
+    expect(normalize([at(SELF)])).toMatchObject({ mentionsMe: true, directMention: true });
+    expect(normalize([at(String(SELF))], { message_type: 'private' }).directMention).toBe(true);
+    expect(normalize([at('all')]).mentionsMe).toBe(true);
+    for (const message of [[at('all')], [at(10002)], [at([SELF])], '@我', `[CQ:at,qq=${SELF}]`,
+      [{ type: 'text', data: { text: '@我' } }], [{ type: 'forward', data: { content: [at(SELF)] } }],
+      [{ type: 'reply', data: { content: [at(SELF)] } }]]) {
+      expect(normalize(message).directMention).toBeUndefined();
+    }
+    expect(normalize([at(SELF)], { user_id: SELF }).directMention).toBeUndefined();
+  });
 });
 
 describe('发送与核对', () => {

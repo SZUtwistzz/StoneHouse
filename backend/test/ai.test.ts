@@ -107,10 +107,12 @@ describe('收件箱分拣（02）· 旧通知与新截止冲突', () => {
     const r = await t.send('POST', '/v1/ai/inbox-triage');
     expect(r.body.status).toBe('ok');
     const lab = r.body.result.items.find((i: any) => i.taskTitle === '提交数据库实验三');
-    expect(lab).toMatchObject({ dueAt: '2026-11-19T13:50:00+08:00', dueLabel: '11 月 19 日 13:50', source: { type: 'assignment' } });
+    const mailId = t.ctx.db.get<{ id: string }>("SELECT id FROM mail_messages WHERE external_id = 'gm-lab3'")!.id;
+    expect(lab).toMatchObject({ dueAt: '2026-11-19T13:50:00+08:00', dueLabel: '11 月 19 日 13:50', source: { type: 'email', href: '/email/' + mailId } });
     expect(r.body.result.items).toHaveLength(3); // i9 dropped
     // The prompt puts the current value first and marks it authoritative.
     expect(model.calls[0]!.user).toContain('当前截止（以此为准）：11 月 19 日 13:50');
+    expect(model.calls[0]!.user).toContain('23:59');
 
     // Applying uses the normal, de-duplicated path.
     const a = await t.send('POST', '/v1/tasks/from-source', { source: { type: 'inbox', id: lab.inboxItemId }, title: lab.taskTitle, dueAt: lab.dueAt });
@@ -220,9 +222,9 @@ describe('privacy & edge-case hardening', () => {
     // Clear demo inbox items so only real private inbox items remain pending.
     t.ctx.db.run(`DELETE FROM inbox_items`);
     t.ctx.db.run(
-      `INSERT INTO inbox_items (id, owner_id, source_key, source, title, subtitle, body_preview, status, received_at)
-       VALUES ('inb_qq_real', 'own_demo', 'msg:qq:conn_qq_real:ext-qq-real:qq-1', ?, '私有群', 'QQ', 'SECRET_QQ_BODY', 'pending', ?),
-              ('inb_163_real', 'own_demo', 'mail:netease:conn_163_real:163-1', ?, 'SECRET_163_SUBJ', '网易 163', 'SECRET_163_PREV', 'pending', ?)`,
+      `INSERT INTO inbox_items (id, owner_id, source_key, source, title, subtitle, body_preview, status, received_at, priority_eligible)
+       VALUES ('inb_qq_real', 'own_demo', 'msg:qq:conn_qq_real:ext-qq-real:qq-1', ?, 'QQ群聊 · @我 新消息', 'QQ', 'SECRET_QQ_BODY', 'pending', ?, 1),
+              ('inb_163_real', 'own_demo', 'mail:netease:conn_163_real:163-1', ?, 'SECRET_163_SUBJ', '网易 163', 'SECRET_163_PREV', 'pending', ?, 1)`,
       [
         JSON.stringify({ type: 'message', connectionId: 'conn_qq_real', connectionName: 'QQ 小号', conversationId: 'conv_qq_real', messageId: 'msg_qq_real', mailId: null, assignmentId: null, label: 'QQ原消息', href: '/messages/conv_qq_real' }),
         now,
@@ -231,6 +233,7 @@ describe('privacy & edge-case hardening', () => {
       ],
     );
 
+    expect((await t.get('/v1/inbox')).body.counts.pending).toBe(2);
     const rep = await t.send('POST', '/v1/ai/reply-suggestions', { conversationId: 'conv_qq_real' });
     expect(rep.body).toMatchObject({ status: 'unavailable', errorCode: 'CHAT_PRIVATE', result: null });
     const msgTask = await t.send('POST', '/v1/ai/task-suggestions', { source: { type: 'message', id: 'msg_qq_real' } });
