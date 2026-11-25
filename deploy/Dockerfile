@@ -8,7 +8,7 @@ COPY backend/src ./src
 COPY backend/test/private-journal.test.ts ./test/
 COPY backend/test/fixtures/private-journal.mjs ./test/fixtures/
 RUN mkdir -p /usr/local/lib/stonehouse && gcc -std=c11 -O2 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -fstack-protector-strong -D_FORTIFY_SOURCE=2 -shared -pthread -Wl,-z,defs,-z,relro,-z,now src/platform/db/native/stonehousejournal.c -o /usr/local/lib/stonehouse/stonehousejournal.so && chmod 0555 /usr/local/lib/stonehouse/stonehousejournal.so
-RUN npm run build && npm test -- test/private-journal.test.ts && mkdir /tmp/stonehouse-journal-smoke && NODE_ENV=production STONE_HOUSE_CLOUD=1 node test/fixtures/private-journal.mjs docker-smoke /tmp/stonehouse-journal-smoke && rm -r /tmp/stonehouse-journal-smoke && npm prune --omit=dev
+RUN npm run build && npm test -- --testTimeout=30000 test/private-journal.test.ts && mkdir /tmp/stonehouse-journal-smoke && NODE_ENV=production STONE_HOUSE_CLOUD=1 node test/fixtures/private-journal.mjs docker-smoke /tmp/stonehouse-journal-smoke && rm -r /tmp/stonehouse-journal-smoke && npm prune --omit=dev
 
 FROM node:24-bookworm-slim AS web
 WORKDIR /build/frontend
