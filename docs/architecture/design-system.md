@@ -15,7 +15,7 @@ Stone House 的界面辨识度来自三件事：**衬线标题与阅读排版**�
   - 常规主按钮统一采用**墨色**（近黑底配白字，满足 WCAG AA $\ge 4.5:1$）；
   - **陶土橙**（品牌色 `#D97757` 及可达标的发送专用色 `--btn-send-*`）每屏最多用于一处核心焦点：品牌标志、消息/AI 发送动作、或当天最紧急的截止状态（如 `13:50` 临近截止）。
 - **两处有意设计的局部视觉例外**：
-  1. **财务、账本与订阅可视化**（`/subscriptions`、`/subscriptions/:id`、`/finance`、`/ledger`）：暖纸底之上采用白卡 `.viz-card` 承载手写 SVG 图表（`frontend/src/components/viz/`），订阅与分类使用 12 色饱和色板 `--viz-c0…c11`，柱图与累计线保持墨色单色。
+  1. **财务、账本与订阅可视化**（`/subscriptions`、`/subscriptions/:id`、`/finance`、`/ledger`）：暖纸底之上采用白卡 `.viz-card` 承载手写 SVG 图表（`frontend/src/components/viz/`），订阅与分类使用 12 色饱和色板 `--viz-c0…c11`，柱图与累计线保持墨色单色。账本概况图按周期画「每日 / 每周 / 每月支出」柱与虚线均值，并配一句与上一周期**同期**（相同天数）对比的话，不画难以读懂的累计对比曲线。
   2. **收藏库顶部知识星图**（`/collection`）：顶部采用深色夜空卡（`--sky-*`，浅/深主题一致），按需懒加载 WebGL 3D `StarMap3D`，在 `prefers-reduced-motion` 或无 WebGL 环境自动平滑降级为同布局 2D `StarMap2D`。
 
 ### 1.2 字体与版宽阶梯
@@ -37,6 +37,7 @@ Stone House 的界面辨识度来自三件事：**衬线标题与阅读排版**�
 | `Button` · `IconButton` · `Badge` · `Segmented` | 标准按钮（手机端自动满足 `44pt` 触控高度）；`IconButton` **必填** `aria-label` 与 Tooltip；状态标签 ≤ 4 字；分段筛选器 |
 | `EmptyState` · `Skeleton` · `StatTile` | 衬线空态引导（一句说明 + 唯一主动作）；带 `role="status"` 读屏文本的骨架屏（禁止裸写「正在读取…」文字）；等宽数字指标卡 |
 | `SourceLine` · `Menu` · `Kbd` · `Tooltip` | 来源与时间溯源浮层、侧栏账户菜单、快捷键提示胶囊 |
+| `PeriodPicker` · `Sheet` | 月 / 季 / 年统计周期切换（‹ › 翻页 + 点选网格，不让用户手输日期，未来周期置灰）；页内模态浮层（桌面居中、iPhone 底部弹层，`Esc` 经快捷键注册表以 `sheet` 优先级关闭并归还焦点） |
 
 ### 2.2 三列应用外壳与全局快捷键协议
 - **三列非模态外壳**（[AppShell.tsx](../../frontend/src/components/AppShell.tsx)）：桌面窗口 $\ge 1180\text{px}$ 时采用 `可折叠侧栏 (56px/展开) | 主内容区 | 右侧停靠式 AI 助手面板 (360–560px 可拖拽)`，打开助手并点击引用跳转原记录时**不关闭面板**，支持边看原文边追问；窄窗口与 `/messages` 宽度不足时自动切换为轻遮罩覆盖抽屉，iPhone 端采用 `92dvh` 底部可下滑弹层。

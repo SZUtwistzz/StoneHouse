@@ -212,7 +212,8 @@ export function MonthBars({ data, selected, onSelect, height = 220, label, ticks
           aria-label={`${d.label} ${d.valueLabel}`} onClick={() => onSelect?.(d.key)}
           onKeyDown={e => { if (onSelect && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onSelect(d.key); } }}>
           <rect className="viz-bar-hit" x={band * i} y={top} width={band} height={plot} />
-          <path className="viz-bar-shape" d={roundedTop(x, top0, bar, top + plot - top0, Math.min(6, bar / 2))} />
+          {/* Dense charts (days, weeks) leave empty buckets blank; a row of hairlines reads like another dashed line. */}
+          {(d.value > 0 || data.length <= 14) && <path className="viz-bar-shape" d={roundedTop(x, top0, bar, top + plot - top0, Math.min(6, bar / 2))} />}
         </g>;
       })}
       {average !== undefined && average > 0 && <line className="viz-avg" x1="0" x2={W} y1={y(average)} y2={y(average)} />}

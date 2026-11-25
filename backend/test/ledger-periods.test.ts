@@ -80,7 +80,7 @@ describe('summary by period', () => {
     expect(q.expense.label).toBe('¥152.00');
     expect(q.bucketUnit).toBe('week');
     expect(q.buckets.reduce((n: number, b: any) => n + b.expenseCents, 0)).toBe(15200);
-    expect(q.comparison).toMatchObject({ toDate: true, spanLabel: '10 月 1 日–11 月 19 日', previous: { key: '2026-Q3', shortLabel: '第 3 季度' } });
+    expect(q.comparison).toMatchObject({ toDate: true, spanLabel: '前 50 天', previous: { key: '2026-Q3', shortLabel: '第 3 季度' } });
     const y = (await t.get('/v1/ledger/summary?period=year')).body;
     expect(y.period.key).toBe('2026');
     expect(y.buckets.map((b: any) => b.expenseCents).slice(9, 11)).toEqual([1000, 14200]);

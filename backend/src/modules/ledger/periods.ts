@@ -120,9 +120,13 @@ export function periodBuckets(p: Period): Bucket[] {
 /** Whole days from `from` to `to`, inclusive. */
 export const dayCount = (from: string, to: string) => Math.round((dayStart(to) - dayStart(from)) / DAY) + 1;
 
-/** Readable inclusive span inside one period: 「1–25 日」「10 月 1 日–11 月 25 日」「1–11 月」. */
+/**
+ * The elapsed part of a period, worded so it also reads right for the previous one:
+ * month 「1–25 日」, quarter 「前 56 天」 (quarters start on different dates), year 「1 月 1 日–11 月 25 日」.
+ */
 export function spanLabel(p: Period, from: string, to: string): string {
   if (p.kind === 'month') return from === to ? `${Number(from.slice(8))} 日` : `${Number(from.slice(8))}–${Number(to.slice(8))} 日`;
+  if (p.kind === 'quarter') return `前 ${dayCount(from, to)} 天`;
   return from === to ? dayLabel(from) : `${dayLabel(from)}–${dayLabel(to)}`;
 }
 
