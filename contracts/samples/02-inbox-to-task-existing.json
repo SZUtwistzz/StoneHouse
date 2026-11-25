@@ -6,7 +6,7 @@
     "body": {
       "source": {
         "type": "inbox",
-        "id": "inb_01m88sswhze33s4a96da3y1f78"
+        "id": "inb_01m8945jsmrr80mzdjcynm43w7"
       }
     }
   },
@@ -14,7 +14,7 @@
     "status": 200,
     "body": {
       "task": {
-        "id": "tsk_01m88sswhx9vegqsh3pbj7erc3",
+        "id": "tsk_01m8945jskg8dzcs3gq25t3z9z",
         "title": "看新版首页稿",
         "notes": "核对桌面与 iPhone 首屏层级和回复入口。",
         "due": {
@@ -32,14 +32,14 @@
           "connectionId": "conn_feishu",
           "connectionName": "飞书",
           "conversationId": "conv_design",
-          "messageId": "msg_01m88sswhw9njemha00rq8qwvv",
+          "messageId": "msg_01m8945jsjh6c470dwkjj0ptr9",
           "mailId": null,
           "assignmentId": null,
           "label": "设计评审 · @你 新版首页稿看一下",
-          "href": "/messages/conv_design?highlightMessage=msg_01m88sswhw9njemha00rq8qwvv"
+          "href": "/messages/conv_design?highlightMessage=msg_01m8945jsjh6c470dwkjj0ptr9"
         },
         "version": 1,
-        "href": "/tasks/tsk_01m88sswhx9vegqsh3pbj7erc3/edit"
+        "href": "/tasks/tsk_01m8945jskg8dzcs3gq25t3z9z/edit"
       },
       "created": false
     }

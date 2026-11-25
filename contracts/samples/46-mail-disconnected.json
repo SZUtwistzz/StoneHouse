@@ -2,13 +2,13 @@
   "note": "本机凭据已移除，服务商授权可在官方入口撤销",
   "request": {
     "method": "POST",
-    "url": "/v1/mail/accounts/conn_01m86w23fmx8m1v45vdyyzhbbp/disconnect"
+    "url": "/v1/mail/accounts/conn_01m8945k1ppsjndxpnjbg2pncf/disconnect"
   },
   "response": {
     "status": 200,
     "body": {
       "connection": {
-        "id": "conn_01m86w23fmx8m1v45vdyyzhbbp",
+        "id": "conn_01m8945k1ppsjndxpnjbg2pncf",
         "provider": "netease",
         "category": "email",
         "displayName": "网易 163 邮箱 · stonehouse-fixture@163.com",
@@ -20,9 +20,9 @@
         "readScope": "读取收件箱",
         "replyScope": "在原邮箱回复",
         "note": "本机已停止同步。可前往邮箱管理授权，核对或撤销服务商的授权。",
-        "lastSuccessAt": "2026-11-24T21:31:25+08:00",
+        "lastSuccessAt": "2026-11-25T18:31:37+08:00",
         "lastSuccessLabel": "刚刚",
-        "lastVerifiedAt": "2026-11-24T21:31:25+08:00",
+        "lastVerifiedAt": "2026-11-25T18:31:37+08:00",
         "lastErrorCode": null,
         "demo": false,
         "coverage": null,

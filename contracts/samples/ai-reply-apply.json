@@ -2,7 +2,7 @@
   "note": "采纳建议 → 写入草稿（同样的 baseVersion 校验，不会发送）（示例由模拟模型生成）",
   "request": {
     "method": "POST",
-    "url": "/v1/ai/reply-suggestions/ai_01m86w23kbtqbcgefmjyq4n5zx/apply",
+    "url": "/v1/ai/reply-suggestions/ai_01m8945k56s998h0dw1rcbk8d9/apply",
     "body": {
       "baseVersion": 1
     }

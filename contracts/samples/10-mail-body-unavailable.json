@@ -2,7 +2,7 @@
   "note": "示例邮箱离线，未缓存的正文仍可重试",
   "request": {
     "method": "GET",
-    "url": "/v1/mail/mail_01m86w23fp1h6kfc1jxqczgpeb/body"
+    "url": "/v1/mail/mail_01m8945k1q5vt10wkbp0xqa8ym/body"
   },
   "response": {
     "status": 503,
@@ -14,7 +14,7 @@
         "nextAction": {
           "kind": "retry"
         },
-        "requestId": "req_01m86w23fre5v96mrnfdp37b8h"
+        "requestId": "req_01m8945k1s9rkfg71kebnw3qay"
       }
     }
   }

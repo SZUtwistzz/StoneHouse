@@ -2,7 +2,7 @@
   "note": "改个人提醒并勾选已处理：platformStatus 仍为 pending，源截止不变",
   "request": {
     "method": "PUT",
-    "url": "/v1/campus/assignments/asg_01m86w236rt2ph5gdp8g5ykjdx/personal",
+    "url": "/v1/campus/assignments/asg_01m8945jsgp6dkhxdtdhcgvp9s/personal",
     "body": {
       "handled": true,
       "reminderOffsetMinutes": 30
@@ -14,7 +14,7 @@
   "response": {
     "status": 200,
     "body": {
-      "id": "asg_01m86w236rt2ph5gdp8g5ykjdx",
+      "id": "asg_01m8945jsgp6dkhxdtdhcgvp9s",
       "title": "数据库实验三",
       "course": {
         "id": "crs_db",
@@ -51,7 +51,7 @@
         "demo": true,
         "sourceUrl": "https://lms.szu.edu.cn/"
       },
-      "href": "/assignments/asg_01m86w236rt2ph5gdp8g5ykjdx",
+      "href": "/assignments/asg_01m8945jsgp6dkhxdtdhcgvp9s",
       "sourceExternalId": "lms-a-db-lab3",
       "description": "基于课程所学的关系型数据库，完成指定的实验内容，包括数据库设计、数据表创建、B+ 树索引性能对比、数据查询与事务操作，并在畅课提交实验报告与 SQL 脚本。",
       "attachments": [

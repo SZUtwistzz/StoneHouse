@@ -2,7 +2,7 @@
   "note": "结果未知时不允许重试",
   "request": {
     "method": "POST",
-    "url": "/v1/messages/msg_01m86w23ea6r9vjfqfa0p9ybfv/retry"
+    "url": "/v1/messages/msg_01m8945k0b041z1rn24v9stw8k/retry"
   },
   "response": {
     "status": 409,
@@ -13,7 +13,7 @@
         "retryable": false,
         "nextAction": {
           "kind": "reconcile",
-          "href": "/v1/messages/msg_01m86w23ea6r9vjfqfa0p9ybfv/reconcile"
+          "href": "/v1/messages/msg_01m8945k0b041z1rn24v9stw8k/reconcile"
         },
         "requestId": "req_sample_0013"
       }

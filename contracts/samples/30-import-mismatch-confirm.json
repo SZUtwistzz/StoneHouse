@@ -2,7 +2,7 @@
   "note": "确认同一份差额预览返回 422，可放弃或重新导出账单。",
   "request": {
     "method": "POST",
-    "url": "/v1/ledger/imports/limp_01m86w23gkmj12jntrepr542v9/confirm"
+    "url": "/v1/ledger/imports/limp_01m8945k2jctpmec8shta0xzqn/confirm"
   },
   "response": {
     "status": 422,

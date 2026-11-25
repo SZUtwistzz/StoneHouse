@@ -2,12 +2,12 @@
   "note": "确认导入：写入课表，返回实际差量；重复确认返回同一结果",
   "request": {
     "method": "POST",
-    "url": "/v1/campus/timetable-imports/imp_01m86w23dq3zmkg71bwg0bxmby/confirm"
+    "url": "/v1/campus/timetable-imports/imp_01m8945jzq3f0b79jy46yy78wq/confirm"
   },
   "response": {
     "status": 200,
     "body": {
-      "id": "imp_01m86w23dq3zmkg71bwg0bxmby",
+      "id": "imp_01m8945jzq3f0b79jy46yy78wq",
       "fileName": "秋季学期.ics",
       "term": {
         "id": "trm_2026_autumn",

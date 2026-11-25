@@ -9,31 +9,31 @@
     "body": {
       "items": [
         {
-          "id": "cat_01m86w236xt1h69ps4331ms2s7",
+          "id": "cat_01m8945jsmrr80mzdjcynm43wa",
           "name": "娱乐",
           "count": 1,
           "isSystem": false
         },
         {
-          "id": "cat_01m86w236xt1h69ps4331ms2s8",
+          "id": "cat_01m8945jsmrr80mzdjcynm43wb",
           "name": "技术",
           "count": 4,
           "isSystem": false
         },
         {
-          "id": "cat_01m86w236xt1h69ps4331ms2s9",
+          "id": "cat_01m8945jsmrr80mzdjcynm43wc",
           "name": "AI",
           "count": 2,
           "isSystem": false
         },
         {
-          "id": "cat_01m86w236xt1h69ps4331ms2sa",
+          "id": "cat_01m8945jsmrr80mzdjcynm43wd",
           "name": "理财",
           "count": 1,
           "isSystem": false
         },
         {
-          "id": "cat_01m86w236xt1h69ps4331ms2sb",
+          "id": "cat_01m8945jsmrr80mzdjcynm43we",
           "name": "未分类",
           "count": 0,
           "isSystem": true

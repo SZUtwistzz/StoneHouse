@@ -11,6 +11,7 @@ import {
   rememberChat,
 } from './store.js';
 import { getConnectionRow } from '../connections/repo.js';
+import { chatAvatarFresh, decodeRasterBytes, upsertChatAvatar, type DecodedRaster } from '../bridge/chat-media-store.js';
 import { AppError } from '../../platform/errors.js';
 
 export { setupFeishuChatStore, rememberChat, ingestFeishuMessage, expireFeishuChat, feishuCoverage } from './store.js';
@@ -343,13 +344,27 @@ async function processScope(ctx: AppContext, owner: string, scope: Scope, initia
     const result = await withFeishuAccount(ctx, owner, scope.connection_id, async (token, account) => {
       if (account.epoch !== expectedEpoch) throw new AppError(409, 'FEISHU_AUTH_CHANGED', '飞书授权已变更');
       const result = await readPage(ctx, owner, scope, token, account, start, end);
-      return { ...result, self: account.openId };
+      const avatars: Array<{ chatId: string; decoded: DecodedRaster }> = [];
+      for (const c of result.chats) {
+        if (!c.avatarUrl || avatars.length >= 3) continue;
+        if (chatAvatarFresh(ctx, scope.connection_id, 'feishu:chat:' + c.id, now)) continue;
+        try {
+          const raw = await ctx.feishu!.downloadAvatar(c.avatarUrl);
+          if (raw) avatars.push({ chatId: c.id, decoded: await decodeRasterBytes(raw, 'avatar') });
+        } catch {
+          // Best-effort avatar cache; never block message synchronization.
+        }
+      }
+      return { ...result, avatars, self: account.openId };
     });
     db.tx(() => {
       ensureEpoch(ctx, scope, expectedEpoch);
       const listScope = scope.kind === 'list_sweep' || scope.kind === 'list_recent';
       const modeProven = listScope || scope.kind === 'chat';
       for (const c of result.chats) rememberChat(ctx, owner, scope.connection_id, c, undefined, undefined, modeProven);
+      for (const item of result.avatars) {
+        upsertChatAvatar(ctx, scope.connection_id, 'feishu:chat:' + item.chatId, item.decoded, now);
+      }
       // A type-filtered search result can be displayed immediately. Confirm its source
       // through history before enabling a send to this newly discovered audience.
       if (scope.kind === 'chat')

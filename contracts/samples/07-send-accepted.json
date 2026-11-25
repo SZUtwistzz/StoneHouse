@@ -12,7 +12,7 @@
   "response": {
     "status": 201,
     "body": {
-      "id": "msg_01m86w23e2f7fnesgry0bsfem3",
+      "id": "msg_01m8945k02ym1yv00hxadxdhxn",
       "conversationId": "conv_mom",
       "direction": "out",
       "mine": true,
@@ -32,7 +32,7 @@
       "linkedEventId": null,
       "canReplyInThread": false,
       "authorType": null,
-      "href": "/messages/conv_mom?highlightMessage=msg_01m86w23e2f7fnesgry0bsfem3"
+      "href": "/messages/conv_mom?highlightMessage=msg_01m8945k02ym1yv00hxadxdhxn"
     }
   }
 }

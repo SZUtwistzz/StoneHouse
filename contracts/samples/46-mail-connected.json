@@ -2,12 +2,12 @@
   "note": "已验证的只读邮箱连接，使用虚构账号和测试服务商",
   "request": {
     "method": "GET",
-    "url": "/v1/connections/conn_01m86w23fmx8m1v45vdyyzhbbp"
+    "url": "/v1/connections/conn_01m8945k1ppsjndxpnjbg2pncf"
   },
   "response": {
     "status": 200,
     "body": {
-      "id": "conn_01m86w23fmx8m1v45vdyyzhbbp",
+      "id": "conn_01m8945k1ppsjndxpnjbg2pncf",
       "provider": "netease",
       "category": "email",
       "displayName": "网易 163 邮箱 · stonehouse-fixture@163.com",
@@ -19,9 +19,9 @@
       "readScope": "读取收件箱",
       "replyScope": "在原邮箱回复",
       "note": "最近 30 天的收件箱，打开邮件时读取正文。",
-      "lastSuccessAt": "2026-11-24T21:31:25+08:00",
+      "lastSuccessAt": "2026-11-25T18:31:37+08:00",
       "lastSuccessLabel": "刚刚",
-      "lastVerifiedAt": "2026-11-24T21:31:25+08:00",
+      "lastVerifiedAt": "2026-11-25T18:31:37+08:00",
       "lastErrorCode": null,
       "demo": false,
       "coverage": null,

@@ -6,11 +6,13 @@ import { AppError } from '../../platform/errors.js';
 import { toBjIsoOrNull } from '../../platform/time.js';
 import type { MessageRow } from '../messaging/service.js';
 import { retractPendingMention, upsertInboxItem } from '../inbox/projection.js';
+import { ensureSharedChatMediaTables } from '../bridge/store.js';
 
 export const CHAT_RETENTION = 30 * 86_400_000;
 
 export function setupFeishuChatStore(db: Db): void {
   if (!db.chatStorageReady) return;
+  ensureSharedChatMediaTables(db);
   const t = (name: string) => db.chatTable(name);
   db.exec(`
     CREATE TABLE IF NOT EXISTS ${t('feishu_chat_meta')} (
@@ -457,8 +459,8 @@ export function expireFeishuChat(ctx: AppContext): void {
     }
     // A former direct contact's display name can come from chat search. Remove stale
     // labels too, retaining only non-content identifiers and monotonic draft versions.
-    const stale = db.all<{ id: string; chat_type: string }>(
-      `SELECT c.id,c.chat_type FROM conversations c
+    const stale = db.all<{ id: string; connection_id: string; chat_type: string; chat_id: string }>(
+      `SELECT c.id,c.connection_id,c.chat_type,x.chat_id FROM conversations c
       JOIN ${db.chatTable('feishu_chat_meta')} x ON x.conversation_id=c.id WHERE x.seen_at>0 AND x.seen_at<=?
        `,
       [cutoff],
@@ -467,6 +469,10 @@ export function expireFeishuChat(ctx: AppContext): void {
       const title = c.chat_type === 'direct' ? '飞书单聊' : '飞书群聊';
       db.run(`UPDATE ${db.chatTable('conversations')} SET title=?,avatar_char='飞' WHERE id=?`, [title, c.id]);
       db.run(`UPDATE ${db.chatTable('feishu_chat_meta')} SET chat_title=?,seen_at=0 WHERE conversation_id=?`, [title, c.id]);
+      db.run(`DELETE FROM ${db.chatTable('chat_avatars')} WHERE connection_id=? AND entity_key=?`, [
+        c.connection_id,
+        'feishu:chat:' + c.chat_id,
+      ]);
     }
   });
 }

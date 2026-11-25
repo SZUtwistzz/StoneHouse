@@ -14,7 +14,7 @@
   "response": {
     "status": 201,
     "body": {
-      "id": "col_01m86w23g2x2dk4ehacet2b9yw",
+      "id": "col_01m8945k22wzmeqgpz75wbpgns",
       "title": "example.org",
       "url": "https://example.org/new-post",
       "canonicalUrl": "https://example.org/new-post",
@@ -43,7 +43,7 @@
       },
       "readingProgress": null,
       "version": 1,
-      "href": "/collection/link/col_01m86w23g2x2dk4ehacet2b9yw",
+      "href": "/collection/link/col_01m8945k22wzmeqgpz75wbpgns",
       "blocks": [],
       "readingPosition": null,
       "extractedAt": null

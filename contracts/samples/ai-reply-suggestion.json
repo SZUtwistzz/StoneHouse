@@ -10,17 +10,17 @@
   "response": {
     "status": 200,
     "body": {
-      "id": "ai_01m86w23kbtqbcgefmjyq4n5zx",
+      "id": "ai_01m8945k56s998h0dw1rcbk8d9",
       "status": "ok",
       "reason": null,
       "errorCode": null,
       "model": "scripted",
-      "latencyMs": 1,
+      "latencyMs": 0,
       "result": {
         "conversationId": "conv_design",
         "text": "收到，我今天下午看完给你反馈。",
         "basedOnMessageIds": [
-          "msg_01m86w23hkszx6yqg34f3x1pkj"
+          "msg_01m8945k3hc9a1e4jbw43wy2x7"
         ],
         "missingInfo": null,
         "canSendAsSelf": true

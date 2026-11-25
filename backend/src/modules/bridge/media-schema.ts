@@ -43,3 +43,16 @@ export const MediaUpload = MediaTarget.extend({
     .min(1)
     .max(4 * Math.ceil(MAX_MEDIA_BYTES / 3)),
 });
+export const AvatarJobTarget = z.strictObject({
+  kind: z.enum(['group', 'user', 'self']),
+  targetId: QqId,
+});
+export const AvatarUpload = z.strictObject({
+  accountId: QqId,
+  kind: z.enum(['group', 'user', 'self']),
+  targetId: QqId,
+  data: z
+    .string()
+    .min(1)
+    .max(4 * Math.ceil(MAX_MEDIA_BYTES / 3)),
+});

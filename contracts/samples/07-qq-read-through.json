@@ -4,7 +4,7 @@
     "method": "POST",
     "url": "/v1/conversations/conv_qq_sample/read",
     "body": {
-      "throughMessageId": "msg_01m86w23kfvzgjvve3f2x0r0jd"
+      "throughMessageId": "msg_01m8945k5avde3rncct5ed26bc"
     }
   },
   "response": {
