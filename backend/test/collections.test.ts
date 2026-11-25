@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { PublicGithubAdapter } from '../src/connectors/github/public.js';
 import { FetchBlockedError, HttpContentFetcher, isForbiddenAddress, StaticContentFetcher } from '../src/connectors/web/fetcher.js';
+import { toSummary, type ItemRow } from '../src/modules/collections/service.js';
+import { DEMO_IDS } from '../src/scenarios/ids.js';
+import { seedCollectionShowcase } from '../src/scenarios/collection-showcase.js';
 import { canonicalUrl, stripTrackingParams } from '../src/modules/collections/url.js';
 import { makeApp, type TestApp } from './helpers.js';
 
@@ -28,6 +31,64 @@ describe('收藏库（18–23）', () => {
     expect(both.body.facets.categories.find((c: any) => c.name === '技术').count).toBe(3);
     const video = both.body.items[1];
     expect(video).toMatchObject({ format: 'video', durationLabel: '18:37', description: '从 08:20 开始讲分词合并。', href: '/collection/video/col_tokenizer_video' });
+  });
+
+  it('returns the same ordered showcase summaries and full-library facets for every filter', async () => {
+    seedCollectionShowcase(t.ctx, DEMO_IDS.owner);
+    const rows = t.ctx.db.all<ItemRow>('SELECT * FROM collection_items WHERE owner_id = ? ORDER BY saved_at DESC', [DEMO_IDS.owner]);
+    const expected = rows.map((row) => toSummary(t.ctx, row));
+    const all = await t.get('/v1/collections');
+    expect(all.status).toBe(200);
+    expect(all.body.items).toEqual(expected);
+
+    const query = new URLSearchParams({ categories: '技术,AI', format: 'video', platform: 'bilibili' });
+    const matches = expected.filter((item) => item.categories.includes('技术') && item.categories.includes('AI')
+      && item.format === 'video' && item.platform === 'bilibili');
+    expect(matches.length).toBeGreaterThan(0);
+    const filtered = await t.get(`/v1/collections?${query}`);
+    expect(filtered.body).toEqual({ items: matches, facets: all.body.facets });
+    const empty = await t.get('/v1/collections?categories=missing-category');
+    expect(empty.body).toEqual({ items: [], facets: all.body.facets });
+  });
+
+  it('uses at most six collection reads for both the five-item demo and the 64-item showcase', async () => {
+    async function measure(expectedItems: number) {
+      const get = vi.spyOn(t.ctx.db, 'get');
+      const all = vi.spyOn(t.ctx.db, 'all');
+      try {
+        const response = await t.get('/v1/collections');
+        expect(response.status).toBe(200);
+        expect(response.body.items).toHaveLength(expectedItems);
+        const tables = /\b(collection_items|collection_item_categories|collection_categories|reading_positions|saved_managed_items|saved_members)\b/i;
+        return [...get.mock.calls, ...all.mock.calls].filter(([sql]) => tables.test(sql)).length;
+      } finally {
+        get.mockRestore();
+        all.mockRestore();
+      }
+    }
+    const demoReads = await measure(5);
+    seedCollectionShowcase(t.ctx, DEMO_IDS.owner);
+    const showcaseReads = await measure(64);
+    expect(showcaseReads).toBe(demoReads);
+    expect(demoReads).toBeLessThanOrEqual(6);
+  });
+
+  it('distinguishes zero progress from missing positions and respects both kinds of synced ownership', async () => {
+    const db = t.ctx.db;
+    db.run("UPDATE reading_positions SET progress = 0 WHERE item_id = 'col_bpe'");
+    db.run("UPDATE collection_items SET extraction_status = 'failed' WHERE id IN ('col_bpe', 'col_tokenizer_video')");
+    db.run("INSERT INTO saved_managed_items(item_id) VALUES ('col_bpe')");
+    db.run(`INSERT INTO saved_accounts(owner_id, provider, external_id, account_name, credentials_enc)
+            VALUES (?, 'youtube', 'demo', 'demo', '')`, [DEMO_IDS.owner]);
+    db.run(`INSERT INTO saved_members(owner_id, provider, target_id, entry_id, item_id)
+            VALUES (?, 'youtube', 'demo', 'video', 'col_tokenizer_video')`, [DEMO_IDS.owner]);
+
+    const { items } = (await t.get('/v1/collections')).body;
+    expect(items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'col_bpe', readingProgress: 0, extraction: expect.objectContaining({ canRetry: false }) }),
+      expect.objectContaining({ id: 'col_tokenizer_video', readingProgress: null, extraction: expect.objectContaining({ canRetry: false }) }),
+      expect.objectContaining({ id: 'col_db_index', extraction: expect.objectContaining({ canRetry: true }) }),
+    ]));
   });
 
   it('article detail has native blocks and a resumable paragraph position; restricted link has no fake text', async () => {
