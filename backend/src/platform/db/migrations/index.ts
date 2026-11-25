@@ -931,4 +931,26 @@ CREATE TABLE ai_action_audit (
 CREATE INDEX ai_action_audit_owner ON ai_action_audit(owner_id, created_at DESC);
 `,
   },
+  {
+    id: '015_priority_inbox',
+    sql: `
+ALTER TABLE inbox_items ADD COLUMN priority_eligible INTEGER CHECK (priority_eligible IN (0, 1));
+
+-- NULL is a pre-upgrade projection. Only match the bridge's generated mention
+-- titles, never user-authored message text. Manual triage always wins.
+UPDATE inbox_items SET priority_eligible = 1
+ WHERE owner_id = 'own_demo' AND json_extract(source, '$.conversationId') = 'conv_design'
+   AND title = '设计评审 · 新版首页稿看一下';
+CREATE VIEW priority_inbox_items AS
+SELECT * FROM inbox_items
+WHERE status IN ('snoozed', 'done')
+   OR priority_eligible = 1
+   OR (priority_eligible IS NULL AND (
+        json_extract(source, '$.type') = 'email'
+        OR (json_extract(source, '$.type') = 'message' AND
+            title IN ('QQ群聊 · @我 新消息', 'QQ私聊 · @我 新消息',
+                      '微信群聊 · @我 新消息', '微信私聊 · @我 新消息'))
+   ));
+`,
+  },
 ];

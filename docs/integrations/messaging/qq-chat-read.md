@@ -81,7 +81,7 @@
    - 私聊与群聊（含 `@我` / `@全体成员` 识别及媒体占位 `[图片]`/`[语音]` 等）转换完整；`message_sent` / `user_id === self_id` 统一映射为 `direction: 'out'`、`authorName: '我'` 并忽略自聊；`edge-0.2.0` 断线重连后按新加坡游标补读最多 32 个会话、各最近 50 条。
 2. **修复双入口转待办缺口（`backend/src/modules/bridge/service.ts`）**
    - 此前 `ingestEdgeBatch` 仅调用 `ingestInbound` 写入 `chat_data.messages`，未写入 `inbox_items`，导致真实 QQ 入站消息不会出现在 `/inbox` 待分拣列表中。
-   - 现已在 `ingestEdgeBatch` 中对新入站消息（`direction === 'in'` 且 `created === true`，并尊重晚到历史补读规则）调用 `upsertInboxItem`，写入**脱敏中性占位文案**（如 `QQ私聊新消息` / `QQ群聊 · @我 新消息`，正文提示打开原会话查看），确保 `system.db`（`main.inbox_items`）**零字节落盘聊天正文、联系人昵称或群名**。
+   - 接收器对比当前消息顶层 `at` 段的 `data.qq` 与已绑定账号，匹配时上报 `directMention: true`。新入站消息满足这一条件并通过原有补读、去重检查后，工作台创建收件箱提醒，摘要为「打开原会话查看。」。普通私聊、指定群日常消息、单独的全体提醒及仅在转发或引用中出现的提及仍可在原会话查看。旧节点缺少该字段时正常收信，群聊原有的 `mentionsMe` 标记仍可表示全体提醒。
    - 手机 QQ 本人手动回复（`direction === 'out'`）经 `ingestOwnMessage` 写入 `direction: 'out'`、`author_name: '我'`（接口返回 `mine: true`），清除会话 `unread_count`、`mentions_me` 与 `needs_attention`，且**不创建** `inbox_items` 待处理条目。
    - `/messages`（`{ type: 'message', id }`）与 `/inbox`（`{ type: 'inbox', id }`）通过同一 `source_key`（`msg:qq:<connId>:<convExtId>:<msgExtId>`）汇合到同一条待办；同会话两条不同 QQ 消息生成两条独立待办，各自 `source.href` 精确指向 `/messages/<convId>?highlightMessage=<msgId>`。
 3. **新增只读观察期汇总函数（`summarizeQqObservation`）**
@@ -122,8 +122,8 @@
 | 核对项 | 操作步骤（在 iPhone 真机与 Mac 桌面分别确认） | 通过标准 | 结果 |
 | --- | --- | --- | --- |
 | 重复入站去重 | 核对上述 4 条消息在工作台与新加坡库中的条数 | 每条精确 1 份，无重复气泡、无重复收件箱条目 | [ ] |
-| 双入口转同一待办 | 对「私聊 1」先在 `/messages` 点「转待办」，再去 `/inbox` 找到同条点「转待办」（或反向） | 得到**同一条待办 ID**，收件箱条目自动转为已处理并关联该待办 | [ ] |
-| 同会话两条独立待办 | 对同私聊的「私聊 2」在 `/messages` 或 `/inbox` 点「转待办」 | 生成**第二条独立待办**，两条待办各自「QQ原消息」链接定位到不同高亮气泡 | [ ] |
+| 双入口转同一待办 | 对群内直接 `@我` 的消息先在 `/messages` 点「转待办」，再去 `/inbox` 找到同条点「转待办」（或反向） | 得到**同一条待办 ID**，收件箱条目自动转为已处理并关联该待办 | [ ] |
+| 同会话两条独立待办 | 在 `/messages` 分别对「私聊 1」和「私聊 2」点「转待办」 | 两条待办各自的「QQ原消息」链接定位到对应气泡 | [ ] |
 | 定位原文与返回恢复 | 从 `/inbox` 与 `/tasks` 点击「查看原文 / QQ原消息」跳入 `/messages/<id>?highlightMessage=<msgId>`，再点返回 | 目标气泡滚动居中并显示「已定位来源消息」；返回后恢复原 Tab/筛选、选中项与阅读位置 | [ ] |
 | 只读与草稿保护 | 在 QQ 会话输入框输入草稿文字，检查「发送」按钮状态 | 「发送」按钮禁用，顶部提示「QQ当前为只读，不能以本人身份回复」，草稿保留，不产生任何 QQ 发出消息 | [ ] |
 

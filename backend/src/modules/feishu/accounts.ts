@@ -48,6 +48,7 @@ type Metadata = {
   readEnabled: boolean;
   sendEnabled: boolean;
   organizationConsentAt: number;
+  inboxSince?: number;
   pendingSendDisable?: boolean;
 };
 type AccountAccess = {
@@ -259,6 +260,7 @@ function bind(ctx: AppContext, owner: string, session: string, state: State, ide
       readEnabled: old?.readEnabled ?? true,
       sendEnabled: previousFence ? !!previousFence.send_enabled : (old?.sendEnabled ?? true),
       organizationConsentAt: state.consent_at,
+      inboxSince: ctx.clock.now(),
     };
     const caps = granted(config);
     ctx.db.run(

@@ -64,11 +64,30 @@ describe('微信消息归一化', () => {
       msgType: 1, from: ROOM, to: SELF, content: 'wxid_member:\n@我 交一下实验报告',
       msgSource: `<msgsource><atuserlist><![CDATA[,${SELF}]]></atuserlist></msgsource>`,
     });
-    expect(g).toMatchObject({ kind: 'message', item: { conversation: { externalId: ROOM, title: '脱敏测试群', chatType: 'group' }, authorName: '群成员甲', text: '@我 交一下实验报告', mentionsMe: true } });
+    expect(g).toMatchObject({ kind: 'message', item: { conversation: { externalId: ROOM, title: '脱敏测试群', chatType: 'group' }, authorName: '群成员甲', text: '@我 交一下实验报告', mentionsMe: true, directMention: true } });
     expect(norm({ msgType: 1, from: ROOM, to: SELF, content: 'wxid_x:\n全体注意', msgSource: '<msgsource><atuserlist>notify@all</atuserlist></msgsource>' }).item.mentionsMe).toBe(true);
     expect(norm({ msgType: 1, from: ROOM, to: SELF, content: 'wxid_x:\n普通消息' }).item).not.toMatchObject({ mentionsMe: true });
     expect(norm({ msgType: 1, from: ROOM, to: SELF, content: 'wxid_x:\n嗯', senderName: '群昵称乙' }).item.authorName).toBe('群昵称乙');
     expect(norm({ msgType: 1, from: SELF, to: ROOM, content: '我在群里发的' })).toMatchObject({ item: { direction: 'out', authorName: '我', text: '我在群里发的' } });
+  });
+
+  it('reads direct mentions from the current message metadata only', () => {
+    const list = '<atuserlist>' + SELF + '</atuserlist>';
+    const source = (content: string) => '<msgsource>' + content + '</msgsource>';
+    const mention = (msgSource: string, extra = {}) => norm({
+      msgType: 1, from: ROOM, to: SELF, content: 'wxid_member:\n@我 ' + list, msgSource, ...extra,
+    }).item.directMention;
+    expect(mention(source('<metadata><extra/></metadata>' + list))).toBe(true);
+    expect(mention(source(list), { from: PEER })).toBe(true);
+    for (const metadata of ['', '<atuserlist>notify@all</atuserlist>', '<atuserlist>wxid_other</atuserlist>',
+      '<refermsg>' + list + '</refermsg>', '<forward>' + list + '</forward>', '<!--' + list + '-->',
+      '<![CDATA[' + list + ']]>', '<atuserlist><target>' + SELF + '</target></atuserlist>']) {
+      expect(mention(source(metadata))).toBeUndefined();
+    }
+    expect(mention('', { msgType: 49, content: '<msg><appmsg><refermsg>' + list + '</refermsg></appmsg></msg>' })).toBeUndefined();
+    expect(mention(source(list), { from: SELF, to: ROOM })).toBeUndefined();
+    expect(mention(source(list), { content: SELF + ':\n@我' })).toBeUndefined();
+    expect(mention(source(list), { to: 'wxid_other' })).toBeUndefined();
   });
 
   it('skips non-personal chats, internal events and malformed input', () => {
@@ -83,6 +102,7 @@ describe('微信消息归一化', () => {
   });
 
   it('turns media and app messages into placeholders without amounts or action links', () => {
+    // impeccable-disable-next-line broken-image -- Synthetic WeChat XML, parsed as message data.
     expect(norm({ msgType: 3, from: PEER, to: SELF, content: '<msg><img/></msg>' }).item.text).toBe('[图片]');
     expect(norm({ msgType: 34, from: PEER, to: SELF, content: '' }).item.text).toBe('[语音]');
     expect(norm({ msgType: 47, from: PEER, to: SELF, content: '' }).item.text).toBe('[表情]');

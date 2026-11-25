@@ -1,3 +1,4 @@
+import { expireInboxSources, inboxAtTime } from '../inbox/query.js';
 import { isPrivateCollection } from './collection-privacy.js';
 import { privateCollectionReason } from '../collections/saved-store.js';
 import { z } from 'zod';
@@ -250,21 +251,26 @@ export const TriageSchema = z.object({
 });
 
 export async function triageInbox(ctx: AppContext, ownerId: string) {
+  expireInboxSources(ctx, ownerId);
   const rows = ctx.db.all<{ id: string; title: string; subtitle: string; body_preview: string; source: string; source_key: string }>(
-    `SELECT id, title, subtitle, body_preview, source, source_key FROM inbox_items i WHERE owner_id = ? AND status = 'pending'
+    `SELECT id, title, subtitle, body_preview, source, source_key FROM ${inboxAtTime} i WHERE owner_id = ? AND effective_status = 'pending'
        AND (json_extract(i.source, '$.type') NOT IN ('email','message') OR EXISTS (
          SELECT 1 FROM connections c WHERE c.id = json_extract(i.source, '$.connectionId')
            AND c.owner_id = i.owner_id AND c.category IN ('email','chat') AND c.is_demo = 1
        )) ORDER BY received_at DESC LIMIT 20`,
-    [ownerId],
+    [ctx.clock.now(), ownerId],
   );
   const subject = { type: 'inbox', id: 'pending' };
   if (!rows.length) return unavailable<z.infer<typeof TriageSchema>>(ctx, ownerId, 'triage', subject, 'NOT_ENOUGH_CONTEXT');
   const facts = rows.map((r) => {
-    const ref = JSON.parse(r.source) as { type: string; assignmentId: string | null; label: string; href: string };
+    const ref = JSON.parse(r.source) as { type: string; mailId: string | null; assignmentId: string | null; label: string; href: string };
     let due: { at: string | null; label: string | null } = { at: null, label: null };
-    if (ref.type === 'assignment' && ref.assignmentId) {
-      const a = toAssignmentSummary(ctx, getAssignmentRow(ctx, ownerId, ref.assignmentId));
+    const assignmentId = ref.type === 'email'
+      ? ctx.db.get<{ id: string }>(`SELECT a.id FROM mail_messages m JOIN assignments a ON a.id = m.linked_assignment_id
+          WHERE m.id = ? AND m.owner_id = ? AND a.owner_id = m.owner_id`, [ref.mailId, ownerId])?.id
+      : ref.assignmentId;
+    if (assignmentId) {
+      const a = toAssignmentSummary(ctx, getAssignmentRow(ctx, ownerId, assignmentId));
       due = { at: a.deadline.at, label: a.deadline.label };
     }
     return { row: r, ref, due };

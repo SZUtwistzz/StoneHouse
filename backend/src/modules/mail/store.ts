@@ -3,7 +3,7 @@ import type { MailHeader } from '../../connectors/mail/types.js';
 import { sha256 } from '../../platform/crypto.js';
 import { newId } from '../../platform/ids.js';
 import type { ConnectionRow } from '../connections/repo.js';
-import { upsertInboxItem } from '../inbox/routes.js';
+import { upsertInboxItem } from '../inbox/projection.js';
 
 export interface MailRow {
   id: string;

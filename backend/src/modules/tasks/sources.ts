@@ -110,7 +110,7 @@ export function resolveSource(ctx: AppContext, ownerId: string, input: z.infer<t
       };
     }
     case 'inbox': {
-      const item = ctx.db.get<{ source: string }>('SELECT source FROM inbox_items WHERE id = ? AND owner_id = ?', [input.id, ownerId]);
+      const item = ctx.db.get<{ source: string }>('SELECT source FROM priority_inbox_items WHERE id = ? AND owner_id = ?', [input.id, ownerId]);
       if (!item) throw Errors.notFound('收件箱条目');
       const ref = JSON.parse(item.source) as SourceRef;
       const id = ref.messageId ?? ref.mailId ?? ref.assignmentId;

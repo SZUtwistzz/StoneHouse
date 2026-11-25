@@ -9,8 +9,8 @@
     "body": {
       "items": [
         {
-          "id": "inb_01m86w236w4pzeeav5r0nethtm",
-          "title": "设计评审 · 新版首页稿看一下",
+          "id": "inb_01m88sswhze33s4a96da3y1f78",
+          "title": "设计评审 · @我 新版首页稿看一下",
           "subtitle": "团队协作 · 飞书群聊",
           "bodyPreview": "新版首页的设计稿已更新，主要调整了信息层级和导航，请抽空看一下并给出评审意见。",
           "attachmentLabel": "新版首页设计稿",
@@ -18,44 +18,44 @@
           "timeLabel": "13:28",
           "status": "pending",
           "snoozedUntil": null,
-          "taskId": "tsk_01m86w236vqm09natnp4gvffzr",
+          "taskId": "tsk_01m88sswhx9vegqsh3pbj7erc3",
           "source": {
             "type": "message",
             "connectionId": "conn_feishu",
             "connectionName": "飞书",
             "conversationId": "conv_design",
-            "messageId": "msg_01m86w236tc7edh3cj2xz10rmh",
+            "messageId": "msg_01m88sswhw9njemha00rq8qwvv",
             "mailId": null,
             "assignmentId": null,
             "label": "设计评审 · @你 新版首页稿看一下",
-            "href": "/messages/conv_design?highlightMessage=msg_01m86w236tc7edh3cj2xz10rmh"
+            "href": "/messages/conv_design?highlightMessage=msg_01m88sswhw9njemha00rq8qwvv"
           }
         },
         {
-          "id": "inb_01m86w236w4pzeeav5r0nethtn",
-          "title": "数据库实验三 · 截止已调整",
-          "subtitle": "课程 · 畅课教学平台",
-          "bodyPreview": "任课教师已将「数据库实验三」截止时间调整为北京时间 11 月 19 日 23:59，请在截止前完成畅课提交。",
-          "attachmentLabel": null,
-          "receivedAt": "2026-11-19T11:47:00+08:00",
-          "timeLabel": "11:47",
+          "id": "inb_01m88sswhze33s4a96da3y1f79",
+          "title": "实验提交说明 · Gmail",
+          "subtitle": "课程助教 · Gmail",
+          "bodyPreview": "请在畅课提交数据库实验三，附上实验记录与索引测试截图。本次截止时间为北京时间 11 月 19 日 23:59。",
+          "attachmentLabel": "实验说明.pdf",
+          "receivedAt": "2026-11-19T10:24:00+08:00",
+          "timeLabel": "10:24",
           "status": "pending",
           "snoozedUntil": null,
           "taskId": null,
           "source": {
-            "type": "assignment",
-            "connectionId": "conn_changke",
-            "connectionName": "深圳大学畅课",
+            "type": "email",
+            "connectionId": "conn_gmail",
+            "connectionName": "Gmail",
             "conversationId": null,
             "messageId": null,
-            "mailId": null,
-            "assignmentId": "asg_01m86w236rt2ph5gdp8g5ykjdx",
-            "label": "数据库实验三 · 数据库系统",
-            "href": "/assignments/asg_01m86w236rt2ph5gdp8g5ykjdx"
+            "mailId": "mail_01m88sswhw9njemha00rq8qww1",
+            "assignmentId": null,
+            "label": "实验提交说明 · Gmail",
+            "href": "/email/mail_01m88sswhw9njemha00rq8qww1"
           }
         },
         {
-          "id": "inb_01m86w236w4pzeeav5r0nethtp",
+          "id": "inb_01m88sswhze33s4a96da3y1f7a",
           "title": "课程资料已更新 · Gmail",
           "subtitle": "邮件 · Gmail",
           "bodyPreview": "第 12 周 B+ 树索引与事务隔离级别讲义已上传，建议配合数据库实验三阅读。",
@@ -71,10 +71,10 @@
             "connectionName": "Gmail",
             "conversationId": null,
             "messageId": null,
-            "mailId": "mail_01m86w236vqm09natnp4gvffzn",
+            "mailId": "mail_01m88sswhx9vegqsh3pbj7erc0",
             "assignmentId": null,
             "label": "课程资料已更新 · Gmail",
-            "href": "/email/mail_01m86w236vqm09natnp4gvffzn"
+            "href": "/email/mail_01m88sswhx9vegqsh3pbj7erc0"
           }
         }
       ],

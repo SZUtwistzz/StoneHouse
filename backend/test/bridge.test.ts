@@ -9,6 +9,8 @@ import { setupFeishuAccountStore } from '../src/modules/feishu/accounts.js';
 import { setupFeishuChatStore } from '../src/modules/feishu/sync.js';
 import { approveSecondaryQqPrivateReplies, edgeTiming, summarizeQqObservation, sweepEdges } from '../src/modules/bridge/service.js';
 import { setupEdgeChatStore } from '../src/modules/bridge/store.js';
+import type { ConnectionRow } from '../src/modules/connections/repo.js';
+import { saveHeader } from '../src/modules/mail/store.js';
 import { makeApp, type TestApp } from './helpers.js';
 
 /**
@@ -219,6 +221,59 @@ describe('QQ 大号独立只读', () => {
 });
 
 describe('收消息', () => {
+  it.each(['qq', 'wechat'] as const)('keeps 100 ordinary %s group messages in chat and admits one explicit self mention once', async (channel) => {
+    const { edgeId, conns } = await setupEdge();
+    const issued = await t.send('POST', `/v1/bridge/edges/${edgeId}/token`);
+    const auth = { authorization: `Bearer ${issued.body.token}` };
+    const account = channel === 'qq' ? { qqAccountId: '99999' } : {};
+    if (channel === 'qq') {
+      expect((await t.send('POST', '/v1/bridge/qq/recovery', { accountId: '99999', gap: 'restart' }, auth)).status).toBe(200);
+    }
+    const push = (items: unknown[]) => t.send('POST', '/v1/bridge/inbound', { ...account, items }, auth);
+    const totalPending = async () => (await t.get('/v1/inbox?status=pending')).body.counts.pending;
+    const initialCount = await totalPending();
+    const pending = async () => (await t.get('/v1/inbox?status=pending')).body.items.filter(
+      (item: any) => item.source.connectionId === conns[channel]);
+    const room = channel === 'qq' ? '20002' : '20002@chatroom';
+    const group = { externalId: room, chatType: 'group', title: '合成群' };
+    const message = (id: string, extra = {}) => inMsg({ channel, externalId: id, conversation: group,
+      text: '合成文字 @我', sentAt: iso(Date.now() + 2000), ...extra });
+    const rollout = Date.now() + 1000;
+    t.ctx.db.run("UPDATE schema_migrations SET applied_at=? WHERE id='015_priority_inbox'", [rollout]);
+    expect((await push([message('pre-rollout', { directMention: true, sentAt: iso(rollout - 1),
+      conversation: { externalId: '10002', chatType: 'direct', title: '历史私聊' } })])).body.accepted).toBe(1);
+    expect(await totalPending()).toBe(initialCount);
+    const ordinary = Array.from({ length: 100 }, (_, i) => message(String(i), i === 0 ? { mentionsMe: true } : {}));
+    expect((await push(ordinary)).body).toMatchObject({ accepted: 100, duplicates: 0, rejected: [] });
+    const conversation = convByExternal(conns[channel], room);
+    expect(conversation.unread_count).toBe(100);
+    expect(t.ctx.db.get('SELECT COUNT(*) AS count FROM messages WHERE conversation_id=?', [conversation.id])).toEqual({ count: 100 });
+    expect(await pending()).toHaveLength(0);
+    expect(await totalPending()).toBe(initialCount);
+
+    const mail = t.ctx.db.get<ConnectionRow>("SELECT * FROM connections WHERE provider='gmail'")!;
+    const header = { externalId: 'synthetic-new-mail', fromName: '合成发件人', fromEmail: 'test@example.invalid',
+      subject: '新的合成邮件', preview: '合成摘要', receivedAt: Math.max(t.ctx.clock.now(), mail.created_at + 1),
+      unread: true, attachments: [] };
+    t.ctx.db.tx(() => { saveHeader(t.ctx, mail, header); saveHeader(t.ctx, mail, header); });
+    const direct = message('explicit', { directMention: true, mentionsMe: true });
+    expect((await push([direct, direct])).body).toMatchObject({ accepted: 1, duplicates: 1, rejected: [] });
+    const original = t.ctx.db.get<{ id: string }>('SELECT id FROM messages WHERE conversation_id=? AND external_id=?', [conversation.id, 'explicit'])!;
+    expect(await pending()).toMatchObject([{ bodyPreview: '打开原会话查看。', source: { messageId: original.id, conversationId: conversation.id } }]);
+    expect(await totalPending()).toBe(initialCount + 2);
+    expect(convByExternal(conns[channel], room).unread_count).toBe(101);
+
+    const events = [message('dm', { conversation: { externalId: '10001', chatType: 'direct', title: '合成私聊' } }),
+      message('own', { direction: 'out', directMention: true })];
+    if (channel === 'qq') events.push(message('backfill', { directMention: true, historyBackfill: true }));
+    expect((await push(events)).body.accepted).toBe(events.length);
+    expect(await pending()).toHaveLength(1);
+    const recall = message('recall', { recallOf: 'explicit' });
+    expect((await push([recall, recall])).body).toMatchObject({ accepted: 1, duplicates: 1 });
+    expect(await pending()).toHaveLength(0);
+    expect(await totalPending()).toBe(initialCount + 1);
+  });
+
   it('creates the conversation, deduplicates replays, and keeps two accounts apart', async () => {
     const { edge, conns } = await setupEdge();
     const first = await edge.inbound([inMsg(), inMsg({ externalId: 'q-2', text: '@杨斯宇 记得带U盘', mentionsMe: true })]);
@@ -862,10 +917,11 @@ describe('QQ 小号 iPhone / 桌面只读收信、双入口转待办回源与观
     const groupMarker = 'synthetic-qq-iphone-group-at-8813';
     const replyMarker = 'synthetic-qq-iphone-phone-reply-8814';
 
-    // 1. Inbound direct chat (2 messages in the same conversation) + group @我 message.
+    // A private explicit mention, an ordinary private message and a group explicit mention.
     const batch1 = await push([
       inMsg({
         externalId: 'qq-dm-1',
+        directMention: true,
         text: `私聊测试1 ${directMarkerA}`,
         sentAt: iso(baseMs),
       }),
@@ -879,6 +935,7 @@ describe('QQ 小号 iPhone / 桌面只读收信、双入口转待办回源与观
         externalId: 'qq-grp-1',
         authorName: '课程助教',
         text: `@我 群内提及测试 ${groupMarker}`,
+        directMention: true,
         mentionsMe: true,
         sentAt: iso(baseMs + 2_000),
       }),
@@ -894,6 +951,7 @@ describe('QQ 小号 iPhone / 桌面只读收信、双入口转待办回源与观
         externalId: 'qq-grp-1',
         authorName: '课程助教',
         text: `@我 群内提及测试 ${groupMarker}`,
+        directMention: true,
         mentionsMe: true,
         sentAt: iso(baseMs + 2_000),
       }),
@@ -914,16 +972,16 @@ describe('QQ 小号 iPhone / 桌面只读收信、双入口转待办回源与观
     expect(dmMsg2.mine).toBe(false);
     expect(grpMsg1.mine).toBe(false);
 
-    // 3. All 3 inbound messages appear in /v1/inbox with privacy-safe neutral previews and exact deep-links.
+    // Only the explicit mentions appear in the inbox with neutral previews and exact deep links.
     const pendingInbox = (await t.get('/v1/inbox?status=pending')).body.items.filter(
       (i: any) => i.source.connectionId === conns.qq,
     );
-    expect(pendingInbox).toHaveLength(3);
+    expect(pendingInbox).toHaveLength(2);
     const inboxDm1 = pendingInbox.find((i: any) => i.source.messageId === dmMsg1.id);
     const inboxDm2 = pendingInbox.find((i: any) => i.source.messageId === dmMsg2.id);
     const inboxGrp1 = pendingInbox.find((i: any) => i.source.messageId === grpMsg1.id);
     expect(inboxDm1.source.href).toBe(`/messages/${directConv.id}?highlightMessage=${dmMsg1.id}`);
-    expect(inboxDm2.source.href).toBe(`/messages/${directConv.id}?highlightMessage=${dmMsg2.id}`);
+    expect(inboxDm2).toBeUndefined();
     expect(inboxGrp1.source.href).toBe(`/messages/${groupConv.id}?highlightMessage=${grpMsg1.id}`);
     expect(inboxGrp1.title).toContain('@我');
 
