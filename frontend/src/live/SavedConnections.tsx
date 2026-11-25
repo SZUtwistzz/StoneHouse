@@ -155,6 +155,12 @@ function SavedAccount({ source, current, notify }: { source: Source; current: bo
       window.location.assign(url);
     }, onError);
   }
+  function syncNow() {
+    if (!account) return;
+    void run('sync now', key =>
+      write<{ ok: true; queued: true }>('POST', path + '/sync', undefined, { key, version: account.revision, refresh: false }),
+    () => changed({ text: '已开始同步 ' + name + '，稍后可在收藏库查看最新标题与内容。' }), onError);
+  }
   function disconnect() {
     if (!account) return;
     void run('disconnect', key => write<Disconnect>('DELETE', path, undefined,
@@ -180,7 +186,10 @@ function SavedAccount({ source, current, notify }: { source: Source; current: bo
     {!configured && <p>此工作台尚未配置{name}收藏连接。</p>}
     {!panel && <div className="records-row">
       {account && (configured && account.status !== 'needs_reauth'
-        ? <Button disabled={disabled} onClick={choose}>选择清单</Button>
+        ? <>
+            <Button disabled={disabled} onClick={choose}>选择清单</Button>
+            {account.targets.length > 0 && <Button disabled={disabled} onClick={syncNow}>立即同步</Button>}
+          </>
         : account.targets.length > 0 && <Button disabled={disabled} onClick={editExisting}>管理已选清单</Button>)}
       {configured && <Button disabled={disabled} onClick={() => open('authorize')}>{account ? '重新授权' : '连接' + name}</Button>}
       {account && <Button variant="ghost" disabled={disabled} onClick={() => open('disconnect')}>断开连接</Button>}

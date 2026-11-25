@@ -76,10 +76,11 @@ export function useRequestKey() {
   };
 }
 
-export function TopicPicker({ categories, selected, toggle }: {
-  categories: Category[]; selected: string[]; toggle: (name: string) => void;
+export function TopicPicker({ categories, selected, toggle, labelFor }: {
+  categories: Category[]; selected: string[]; toggle: (name: string) => void; labelFor?: (name: string) => string;
 }) {
   return <div className="filter-bar">{categories.map(({ id, name }) =>
     <button key={id} type="button" className={'filter-chip' + (selected.includes(name) ? ' active' : '')}
+      aria-label={labelFor ? labelFor(name) : undefined}
       aria-pressed={selected.includes(name)} onClick={() => toggle(name)}>{name}</button>)}</div>;
 }
