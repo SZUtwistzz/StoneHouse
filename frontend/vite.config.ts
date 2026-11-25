@@ -51,7 +51,11 @@ export default defineConfig({
     },
     { name: 'stone-house-local-api', configureServer: serveWorkbench, configurePreviewServer: serveWorkbench },
   ],
-  build: { manifest: true },
+  build: {
+    manifest: true,
+    // Subscription brand logos stay separate hashed files, fetched only when a matching subscription is on screen.
+    assetsInlineLimit: (file: string) => (file.includes('/assets/brands/') ? false : undefined),
+  },
   server: { host: '127.0.0.1', port: 5173 },
   test: { environment: 'jsdom', setupFiles: ['./src/test/setup.ts'], globals: true },
 });

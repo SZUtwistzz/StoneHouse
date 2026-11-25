@@ -6,7 +6,7 @@
 
 ## 1. 核心美学与排版语言
 
-Stone House 的界面辨识度来自三件事：**衬线标题与阅读排版**、**用留白与 1px 细线分组替代卡片堆叠**、**极度克制的陶土橙强调色**（不使用商业闭源字体，不挪用第三方商标资产）。
+Stone House 的界面辨识度来自三件事：**衬线标题与阅读排版**、**用留白与 1px 细线分组替代卡片堆叠**、**极度克制的陶土橙强调色**（不使用商业闭源字体，不挪用第三方商标资产；唯一例外是订阅服务的识别图标，见 1.1）。
 
 ### 1.1 色彩与表面令牌（`frontend/src/styles/tokens.css`）
 - **画布与文字**：浅色采用暖纸底 `#FAF9F5`、墨色正文 `#1F1E1B`、浮起输入与浮层底 `#FFFFFF`（`--bg-raised`）、`1px` 极细分隔线 `rgba(31,30,27,.08)`（`--border-hairline`）；同时提供完整的 `[data-theme="dark"]` 深色映射。
@@ -16,6 +16,7 @@ Stone House 的界面辨识度来自三件事：**衬线标题与阅读排版**�
   - **陶土橙**（品牌色 `#D97757` 及可达标的发送专用色 `--btn-send-*`）每屏最多用于一处核心焦点：品牌标志、消息/AI 发送动作、或当天最紧急的截止状态（如 `13:50` 临近截止）。
 - **两处有意设计的局部视觉例外**：
   1. **财务、账本与订阅可视化**（`/subscriptions`、`/subscriptions/:id`、`/finance`、`/ledger`）：暖纸底之上采用白卡 `.viz-card` 承载手写 SVG 图表（`frontend/src/components/viz/`），订阅与分类使用 12 色饱和色板 `--viz-c0…c11`，柱图与累计线保持墨色单色。
+     - **订阅品牌图标例外**：订阅页（卡片、列表、月历、气泡、续费时间线、详情）可以显示对应服务的官方 App 图标，**仅用于识别是哪个服务**。图标按订阅名在前端本地匹配（[brands.ts](../../frontend/src/components/viz/brands.ts)），随前端一起打包，不在运行时请求外站；识别出品牌时，卡片和气泡改用品牌色（[brands.css](../../frontend/src/components/viz/brands.css)）。Claude 的品牌色与陶土强调色太接近，所以单独调淡，不和强调色抢视线。识别不到的服务，以及账本分类图标，仍然用首字母色块。素材来源记录在 [frontend/src/assets/brands/README.md](../../frontend/src/assets/brands/README.md)。
   2. **收藏库顶部知识星图**（`/collection`）：顶部采用深色夜空卡（`--sky-*`，浅/深主题一致），按需懒加载 WebGL 3D `StarMap3D`，在 `prefers-reduced-motion` 或无 WebGL 环境自动平滑降级为同布局 2D `StarMap2D`。
 
 ### 1.2 字体与版宽阶梯

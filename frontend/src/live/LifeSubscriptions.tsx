@@ -8,6 +8,7 @@ import { Badge, EmptyState, IconButton, Segmented, SourceLine } from '../compone
 import {
   Amount, BubblePack, CalendarMonth, ChipFilter, CumulativeChart, MonthBars, RenewalTimeline, SubIcon, type TimelineEntry,
 } from '../components/viz/charts';
+import { subscriptionBrand } from '../components/viz/brands';
 import { centsLabel, colorSlots, dayDiff, monthEnd, niceTicks, shiftDate, shiftMonth, untilLabel } from '../components/viz/geometry';
 
 const subs = '/v1/subscriptions';
@@ -25,9 +26,21 @@ const compact = (label: string) => label.replace(/\.00(?=\D*$)/, '');
 const monthName = (month: string) => `${Number(month.slice(5))} 月`;
 const dayName = (date: string) => `${Number(date.slice(5, 7))} 月 ${Number(date.slice(8))} 日`;
 
-/** One colour per subscription name, shared by every subscription view. */
-function useSlots(list: SubList | null) {
-  return useMemo(() => colorSlots((list?.items ?? []).map(s => s.name)), [list]);
+interface Visuals { slot: (name: string) => number; brand: (name: string) => string | null }
+
+/** Palette slot and recognised brand per subscription name, shared by every subscription view. */
+function useVisuals(list: SubList | null): Visuals {
+  return useMemo(() => {
+    const slots = colorSlots((list?.items ?? []).map(s => s.name));
+    const brands = new Map<string, string | null>();
+    return {
+      slot: name => slots.get(name) ?? 0,
+      brand: name => {
+        if (!brands.has(name)) brands.set(name, subscriptionBrand(name));
+        return brands.get(name)!;
+      },
+    };
+  }, [list]);
 }
 
 function SubForm({ existing, onDone }: { existing?: Sub; onDone: (s: Sub) => void }) {
@@ -53,7 +66,7 @@ function SubForm({ existing, onDone }: { existing?: Sub; onDone: (s: Sub) => voi
     <ErrorText text={submit.error} /><button className="btn btn-primary" disabled={submit.busy}>保存订阅记录</button></form>;
 }
 
-function Statement({ list, month, slots }: { list: SubList; month: Charges; slots: Map<string, number> }) {
+function Statement({ list, month, v }: { list: SubList; month: Charges; v: Visuals }) {
   const navigate = useNavigate();
   const active = list.items.filter(s => s.active);
   const todayIndex = month.days.findIndex(d => d.date === month.today);
@@ -61,7 +74,7 @@ function Statement({ list, month, slots }: { list: SubList; month: Charges; slot
   const up = delta.cents > 0;
   const down = delta.cents < 0;
   const items = active.map(s => ({
-    key: s.id, name: s.name, value: s.monthlyEquivalentCents, slot: slots.get(s.name) ?? 0,
+    key: s.id, name: s.name, value: s.monthlyEquivalentCents, slot: v.slot(s.name), brand: v.brand(s.name),
     amountLabel: compact(s.monthlyEquivalentLabel), monthlyLabel: s.monthlyEquivalentLabel, share: s.monthlyShare,
     aria: `${s.name}，每月约 ${s.monthlyEquivalentLabel}，${s.priceLabel}`,
   }));
@@ -88,7 +101,7 @@ function Statement({ list, month, slots }: { list: SubList; month: Charges; slot
   </section>;
 }
 
-function Timeline({ today, slots }: { today: string; slots: Map<string, number> }) {
+function Timeline({ today, v }: { today: string; v: Visuals }) {
   const navigate = useNavigate();
   const from = shiftDate(today, -60);
   const to = shiftDate(today, 300);
@@ -96,7 +109,7 @@ function Timeline({ today, slots }: { today: string; slots: Map<string, number> 
   const past = useResource<Charges>(charges(shiftDate(today, -29), today));
   const [active, setActive] = useState<TimelineEntry | null>(null);
   const entries: TimelineEntry[] = (range.data?.items ?? []).map(c => ({
-    key: `${c.subscriptionId}-${c.date}`, date: c.date, dateLabel: c.dateLabel, name: c.name, slot: slots.get(c.name) ?? 0,
+    key: `${c.subscriptionId}-${c.date}`, date: c.date, dateLabel: c.dateLabel, name: c.name, slot: v.slot(c.name), brand: v.brand(c.name),
     amountLabel: c.amountLabel, past: c.status === 'past', href: c.href,
   }));
   return <section className="viz-card" aria-labelledby="sub-tl-title">
@@ -109,11 +122,12 @@ function Timeline({ today, slots }: { today: string; slots: Map<string, number> 
   </section>;
 }
 
-function SubCard({ item, slot }: { item: SubList['items'][number]; slot: number }) {
+function SubCard({ item, v }: { item: SubList['items'][number]; v: Visuals }) {
   const soon = item.active && item.daysUntilRenewal <= 3;
-  return <Link className={'viz-subcard' + (item.active ? '' : ' viz-inactive')} data-c={slot} to={item.href}>
-    <div className="viz-subcard-head"><SubIcon name={item.name} slot={slot} size="lg" />
-      <div className="viz-subcard-name"><strong>{item.name}</strong>{item.category && <span className="viz-tag" data-c={slot}>{item.category}</span>}</div>
+  const slot = v.slot(item.name), brand = v.brand(item.name);
+  return <Link className={'viz-subcard' + (item.active ? '' : ' viz-inactive')} data-c={slot} data-brand={brand ?? undefined} to={item.href}>
+    <div className="viz-subcard-head"><SubIcon name={item.name} slot={slot} brand={brand} size="lg" />
+      <div className="viz-subcard-name"><strong>{item.name}</strong>{item.category && <span className="viz-tag" data-c={slot} data-brand={brand ?? undefined}>{item.category}</span>}</div>
       {item.sourceLabel && item.source !== 'manual' && <span className="records-source-icon" role="img" aria-label={'来源：' + item.sourceLabel} title={item.sourceLabel}><Link2 size={13} aria-hidden="true" /></span>}
     </div>
     <div><Amount className="viz-subcard-price" label={item.priceLabel} />
@@ -123,16 +137,16 @@ function SubCard({ item, slot }: { item: SubList['items'][number]; slot: number 
   </Link>;
 }
 
-function SubRow({ item, slot }: { item: SubList['items'][number]; slot: number }) {
+function SubRow({ item, v }: { item: SubList['items'][number]; v: Visuals }) {
   return <Link className={'viz-subrow' + (item.active ? '' : ' viz-inactive')} to={item.href}>
-    <SubIcon name={item.name} slot={slot} />
+    <SubIcon name={item.name} slot={v.slot(item.name)} brand={v.brand(item.name)} />
     <span><strong>{item.name}</strong><span className="viz-meta">下次续费 {item.nextRenewalLabel} · {item.reminder.label}{item.category ? ` · ${item.category}` : ''}{item.originalPriceLabel ? ` · ${item.originalPriceLabel}` : ''}</span></span>
     <span className={'viz-until' + (item.active && item.daysUntilRenewal <= 3 ? ' is-soon' : '')}>{item.active ? untilLabel(item.daysUntilRenewal) : '已停用'}</span>
     <b>{item.priceLabel}</b>
   </Link>;
 }
 
-function SubscriptionCalendar({ today, slots }: { today: string; slots: Map<string, number> }) {
+function SubscriptionCalendar({ today, v }: { today: string; v: Visuals }) {
   const [month, setMonth] = useState(today.slice(0, 7));
   const one = useResource<Charges>(charges(`${month}-01`, monthEnd(month)));
   const six = useResource<Charges>(charges(`${shiftMonth(month, -4)}-01`, monthEnd(shiftMonth(month, 1))));
@@ -156,7 +170,7 @@ function SubscriptionCalendar({ today, slots }: { today: string; slots: Map<stri
         const list = byDay.get(d) ?? [];
         return list.length ? <>
           <span className="viz-cal-amt">{compact(dayLabels.get(d) ?? '')}</span>
-          <span className="viz-cal-icons">{list.slice(0, 3).map(c => <Link key={c.subscriptionId} to={c.href} aria-label={`${c.dateLabel} ${c.name} ${c.amountLabel}`}><SubIcon name={c.name} slot={slots.get(c.name) ?? 0} size="sm" /></Link>)}
+          <span className="viz-cal-icons">{list.slice(0, 3).map(c => <Link key={c.subscriptionId} to={c.href} aria-label={`${c.dateLabel} ${c.name} ${c.amountLabel}`}><SubIcon name={c.name} slot={v.slot(c.name)} brand={v.brand(c.name)} size="sm" /></Link>)}
             {list.length > 3 && <span className="viz-cal-more">+{list.length - 3}</span>}</span>
         </> : null;
       }} />}</Result>
@@ -170,7 +184,7 @@ function SubscriptionCalendar({ today, slots }: { today: string; slots: Map<stri
         ticks={niceTicks(max, 2).map(v => ({ value: v, label: compact(centsLabel(v)) }))} onSelect={setMonth} />}
       <h3 className="viz-card-title viz-cal-list-title">本月全部续费</h3>
       <div className="viz-sublist">{(one.data?.items ?? []).map(c => <Link key={`${c.subscriptionId}-${c.date}`} className="viz-subrow" to={c.href}>
-        <SubIcon name={c.name} slot={slots.get(c.name) ?? 0} size="sm" />
+        <SubIcon name={c.name} slot={v.slot(c.name)} brand={v.brand(c.name)} size="sm" />
         <span><strong>{c.name}</strong><span className="viz-meta">{c.dateLabel}{c.status === 'past' ? ' · 按周期推算' : ''}</span></span>
         <span />
         <b>{c.amountLabel}</b>
@@ -184,7 +198,7 @@ export function SubscriptionsPage() {
   const month = useResource<Charges>(subs + '/charges');
   // Same status read the page made before the Calends card moved to /connections; only exceptions surface here.
   const calends = useResource<CalendsStatus>(calendsUrl);
-  const slots = useSlots(list.data);
+  const v = useVisuals(list.data);
   const [adding, setAdding] = useState(false);
   const [view, setViewState] = useState<View>(readView);
   const [cat, setCat] = useState('');
@@ -204,16 +218,16 @@ export function SubscriptionsPage() {
     <div className="viz-stack">
       <Result resource={list}>{l => l.items.length === 0
         ? <EmptyState title="还没有订阅" description="记下按月或按年付费的服务，续费前会提醒你。" />
-        : month.data ? <Statement list={l} month={month.data} slots={slots} /> : null}</Result>
-      {today && items.length > 0 && <Timeline today={today} slots={slots} />}
+        : month.data ? <Statement list={l} month={month.data} v={v} /> : null}</Result>
+      {today && items.length > 0 && <Timeline today={today} v={v} />}
       {items.length > 0 && view !== 'calendar' && <section className="viz-card" aria-label="全部订阅">
         {cats.length > 1 && <div className="viz-card-head"><ChipFilter label="按分类筛选" value={cat} onChange={setCat}
           options={[{ value: '', label: '全部', detail: String(items.length) }, ...cats.map(c => ({ value: c, label: c, detail: String(items.filter(s => s.category === c).length) }))]} /></div>}
         {view === 'cards'
-          ? <div className="viz-subgrid">{shown.map(s => <SubCard key={s.id} item={s} slot={slots.get(s.name) ?? 0} />)}</div>
-          : <div className="viz-sublist">{shown.map(s => <SubRow key={s.id} item={s} slot={slots.get(s.name) ?? 0} />)}</div>}
+          ? <div className="viz-subgrid">{shown.map(s => <SubCard key={s.id} item={s} v={v} />)}</div>
+          : <div className="viz-sublist">{shown.map(s => <SubRow key={s.id} item={s} v={v} />)}</div>}
       </section>}
-      {today && items.length > 0 && view === 'calendar' && <SubscriptionCalendar today={today} slots={slots} />}
+      {today && items.length > 0 && view === 'calendar' && <SubscriptionCalendar today={today} v={v} />}
       <ActionLink to="/finance">财务概览</ActionLink>
     </div></div>;
 }
@@ -261,17 +275,17 @@ export function RenewalPage() {
   const { subId } = useParams();
   const result = useResource<Sub>(subs + '/' + encodeURIComponent(subId ?? ''));
   const list = useResource<SubList>(subs);
-  const slots = useSlots(list.data);
+  const v = useVisuals(list.data);
   const [editing, setEditing] = useState(false);
   return <Result resource={result}>{s => {
-    const slot = slots.get(s.name) ?? 0;
+    const slot = v.slot(s.name), brand = v.brand(s.name);
     const share = s.monthlyShare;
     return <div className="records records-viz narrow"><Heading title={s.name}><ActionLink to="/subscriptions">返回订阅</ActionLink></Heading>
       <div className="viz-stack">
-        <section className="viz-card viz-subdetail" data-c={slot}>
-          <div className="viz-subcard-head"><SubIcon name={s.name} slot={slot} size="xl" />
+        <section className="viz-card viz-subdetail" data-c={slot} data-brand={brand ?? undefined}>
+          <div className="viz-subcard-head"><SubIcon name={s.name} slot={slot} brand={brand} size="xl" />
             <div><Amount className="viz-big" label={s.priceLabel} cents={s.amountCents} />
-              <div className="viz-toolbar"><Badge>{s.cycleLabel}</Badge>{s.category && <span className="viz-tag" data-c={slot}>{s.category}</span>}{!s.active && <Badge>已停用</Badge>}</div></div></div>
+              <div className="viz-toolbar"><Badge>{s.cycleLabel}</Badge>{s.category && <span className="viz-tag" data-c={slot} data-brand={brand ?? undefined}>{s.category}</span>}{!s.active && <Badge>已停用</Badge>}</div></div></div>
           {s.originalPriceLabel && <p className="viz-card-sub">{s.originalPriceLabel}</p>}
           <dl className="viz-metrics">
             <div><dt>下次续费</dt><dd>{s.nextRenewalLabel}</dd></div>
