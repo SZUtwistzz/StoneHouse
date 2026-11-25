@@ -388,4 +388,51 @@ describe('联调消息与授权', () => {
     expect(permissionRequest).toMatchObject({headers:{'If-Match':`"${feishu.version}"`},body:'{"canSendAsSelf":true}'});
     act(() => invalidate());
   });
+
+  it('按渠道分段切换 QQ / 飞书 / 微信，首次优先落在有未读渠道，未接入渠道展示引导空态', async () => {
+    const base = listFixture.response.body.items[0]!;
+    const qqItem = { ...base, id: 'conv_qq_1', href: '/messages/conv_qq_1', channel: 'qq', channelLabel: 'QQ', title: '1746', unreadCount: 3, mentionsMe: false, needsAttention: true };
+    const feishuItem = { ...base, id: 'conv_fs_1', href: '/messages/conv_fs_1', channel: 'feishu', channelLabel: '飞书', title: '开发者小助手', unreadCount: 0, mentionsMe: false, needsAttention: false };
+    const counts = { attention: 1, all: 2, unread: 1, mentions: 0, direct: 1, group: 1 };
+    const channelCounts = {
+      all: { all: 2, unread: 3, attention: 1, mentions: 0 },
+      qq: { all: 1, unread: 3, attention: 1, mentions: 0 },
+      feishu: { all: 1, unread: 0, attention: 0, mentions: 0 },
+      wechat: { all: 0, unread: 0, attention: 0, mentions: 0 },
+    };
+    const channels = [
+      { connectionId: 'conn_qq', channel: 'qq', historyNote: '仅保留接入后消息', name: 'QQ', status: 'ok', statusLabel: '正常', accountLabel: '小号', lastSuccessLabel: '刚刚', lastSuccessAt: null, coverage: null, canSendAsSelf: false },
+      { connectionId: 'conn_fs', channel: 'feishu', name: '飞书', status: 'ok', statusLabel: '正常', accountLabel: 'OwnWay', lastSuccessLabel: '刚刚', lastSuccessAt: null, coverage: null, canSendAsSelf: false },
+    ];
+    const requestedUrls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      requestedUrls.push(url);
+      if (url.startsWith('/v1/conversations?')) {
+        const q = new URL(url, 'http://local').searchParams;
+        const ch = q.get('channel');
+        const items = ch === 'qq' ? [qqItem] : ch === 'feishu' ? [feishuItem] : ch === 'wechat' ? [] : [qqItem, feishuItem];
+        return reply({ ...listFixture.response.body, filter: q.get('filter') ?? 'attention', ...(ch ? { channel: ch } : {}), items, counts, channelCounts, channels });
+      }
+      if (url === '/v1/chat/activity' || url.endsWith('/ai/status')) return reply({ enabled: false, queued: false });
+      return reply({ ...threadFixture.response.body, conversation: qqItem, messages: [] });
+    }));
+
+    page('/messages?filter=all', false);
+    const channelGroup = await screen.findByRole('group', { name: '消息渠道' });
+    await waitFor(() => expect(within(channelGroup).getByRole('button', { name: /QQ/ })).toHaveAttribute('aria-pressed', 'true'));
+    expect(within(channelGroup).getByRole('button', { name: /QQ/ })).toHaveTextContent('3');
+    expect(screen.getByText(/历史可能不完整/)).toBeInTheDocument();
+
+    fireEvent.click(within(channelGroup).getByRole('button', { name: /飞书/ }));
+    await waitFor(() => expect(within(channelGroup).getByRole('button', { name: /飞书/ })).toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.queryByText(/历史可能不完整/)).toBeNull();
+    expect(requestedUrls.some(u => u.includes('channel=feishu'))).toBe(true);
+
+    fireEvent.click(within(channelGroup).getByRole('button', { name: /微信/ }));
+    expect(await screen.findByText('微信暂未接入')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '前往连接管理' })).toHaveAttribute('href', '/connections?focus=conn_wechat');
+
+    fireEvent.click(within(channelGroup).getByRole('button', { name: /全部/ }));
+    await waitFor(() => expect(within(channelGroup).getByRole('button', { name: /全部/ })).toHaveAttribute('aria-pressed', 'true'));
+  });
 });

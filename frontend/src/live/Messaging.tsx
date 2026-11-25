@@ -4,26 +4,42 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { ArrowUp, Bell, ChevronLeft, Clock, ExternalLink, MoreHorizontal, Search, SlidersHorizontal, Wifi } from 'lucide-react';
 import type { paths } from '../../../contracts/api-types';
 import { ChatAvatarImage } from '../components/ChatMediaImage';
-import { FeishuAttachments, observePendingQqImages, QqMessageParts } from './MessagingMedia';
-import { AvatarWithChannel } from '../components/ChannelBadge';
+import { FeishuAttachments, MessageParts, observePendingImages } from './MessagingMedia';
+import { AvatarWithChannel, ChannelDotIcon } from '../components/ChannelBadge';
 import { actionKey, ApiError, invalidateQqRead, read, useLocalSimulation, useOwnerId, useResource, write, type Get } from './api';
 import { DraftSession, PrivateDrafts, bufferKey, errorMessage, loadBuffer, type Message, type PendingSend, type SendRequest, type Thread } from './MessagingDraft';
 import { AddMailButton, MailAccountActions, MailCallbackNotice, MailConnectionForm, mailFilterLabel, mailProviderName, supportsMail, type MailEditor } from './MailConnections';
 import { AddFeishuButton, ChatCallbackNotice, FeishuAccountActions, FeishuAccountDetails, FeishuConnectionForm, FeishuReadScope, FeishuReplyScope, officialFeishuConversation, type ChatEditor, type ChatSetup } from './ChatConnections';
 import { AssistantHeaderButton } from '../components/assistant';
-import { Badge, PageHeader, Skeleton, SourceLine } from '../components/ui';
+import { Badge, EmptyState, PageHeader, Segmented, Skeleton, SourceLine } from '../components/ui';
 import { CalendsConnection } from './CalendsConnection';
 import { SavedConnections } from './SavedConnections';
 import './Messaging.css';
 
 type List = Get<'/v1/conversations'>;
 type Filter = List['filter'];
+type ChannelTab = 'all' | 'qq' | 'feishu' | 'wechat';
+type SingleChannel = Exclude<ChannelTab, 'all'>;
 type Connection = Get<'/v1/connections/{id}'>;
 type Suggestion = paths['/v1/ai/reply-suggestions']['post']['responses'][200]['content']['application/json'];
 type Conversion = paths['/v1/tasks/from-source']['post']['responses'][200]['content']['application/json'];
 const filters: Record<Filter, string> = { attention: '需要看', all: '全部', unread: '未读', mentions: '@我', direct: '私聊', group: '群聊' };
+const channelTabs: ReadonlyArray<{ value: ChannelTab; label: string }> = [
+  { value: 'all', label: '全部' },
+  { value: 'qq', label: 'QQ' },
+  { value: 'feishu', label: '飞书' },
+  { value: 'wechat', label: '微信' },
+];
+const channelLabelMap: Record<SingleChannel, string> = { qq: 'QQ', feishu: '飞书', wechat: '微信' };
+const parseChannelTab = (raw: string | null): ChannelTab | null =>
+  raw === 'all' || raw === 'qq' || raw === 'feishu' || raw === 'wechat' ? raw : null;
 const channelIcon = (s: string) => s === 'wechat' || s === 'feishu' || s === 'qq' ? s : undefined;
 const unavailableChats = [{ id: 'conn_wechat', name: '微信', channel: 'wechat' }, { id: 'conn_qq', name: 'QQ', channel: 'qq' }] as const;
+const channelConnectHref: Record<SingleChannel, string> = {
+  feishu: '/connections?add=feishu',
+  qq: '/connections?focus=conn_qq',
+  wechat: '/connections?focus=conn_wechat',
+};
 
 function useChatActivity(conversationId: string | undefined) {
   const simulation = useLocalSimulation();
@@ -36,7 +52,7 @@ function useChatActivity(conversationId: string | undefined) {
     let last = '';
     let debounce: number | undefined;
     const pictures = workspace.current && typeof IntersectionObserver === 'function'
-      ? observePendingQqImages(workspace.current, schedule) : null;
+      ? observePendingImages(workspace.current, schedule) : null;
     const activity = () => pictures?.activity(conversationId) ?? (conversationId ? {conversationId} : {});
     function schedule() {
       window.clearTimeout(debounce);
@@ -100,70 +116,137 @@ function MessageWorkspace({ owner }: { owner: string }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const simulation = useLocalSimulation();
-  const {online, workspace} = useChatActivity(threadId);
   const sessionDrafts = useContext(PrivateDrafts);
   const [localDrafts] = useState(() => new Map<string, DraftSession>());
   const privateDrafts = sessionDrafts ?? localDrafts;
   const listKey = `stone-house.msg-list.${encodeURIComponent(owner)}`;
+  const channelKey = `stonehouse.ui.msg.channel.${encodeURIComponent(owner)}`;
   const [savedFilter, setFilter] = useState<Filter>(() => {
     const saved = sessionStorage.getItem(`${listKey}.filter`);
     return saved && Object.hasOwn(filters, saved) ? saved as Filter : 'attention';
   });
+  const [savedChannel, setSavedChannel] = useState<ChannelTab | null>(() => parseChannelTab(sessionStorage.getItem(channelKey)));
+  const [autoChannel, setAutoChannel] = useState<ChannelTab | null>(null);
   const requestedFilter = params.get('filter');
+  const requestedChannel = parseChannelTab(params.get('channel'));
   const filter = requestedFilter && Object.hasOwn(filters, requestedFilter) ? requestedFilter as Filter : savedFilter;
+  const channel: ChannelTab = requestedChannel ?? savedChannel ?? (autoChannel ?? 'all');
   useEffect(() => {
     if (requestedFilter === filter) { sessionStorage.setItem(`${listKey}.filter`, filter); setFilter(filter); }
   }, [requestedFilter, filter, listKey]);
-  const list = useResource<List>(`/v1/conversations?filter=${filter}`);
+  useEffect(() => {
+    if (requestedChannel) { sessionStorage.setItem(channelKey, requestedChannel); setSavedChannel(requestedChannel); }
+  }, [requestedChannel, channelKey]);
+  const listUrl = channel === 'all' ? `/v1/conversations?filter=${filter}` : `/v1/conversations?filter=${filter}&channel=${channel}`;
+  const list = useResource<List>(listUrl);
+  const lastList = useRef<List | null>(null);
+  if (list.data) lastList.current = list.data;
+  // Avoid unmounting already-loaded rows during the brief transition from initial 'all' to the auto-selected channel.
+  const listData: List | null = list.data ?? (
+    lastList.current && lastList.current.filter === filter && !lastList.current.channel && channel !== 'all'
+      ? { ...lastList.current, channel, items: lastList.current.items.filter(item => item.channel === channel) }
+      : null
+  );
+  useEffect(() => {
+    if (threadId || requestedChannel || savedChannel !== null || autoChannel !== null || !list.data?.channelCounts) return;
+    const cc = list.data.channelCounts;
+    const rememberedId = sessionStorage.getItem(`${listKey}.selected`);
+    const remembered = rememberedId ? list.data.items.find(c => c.id === rememberedId) : undefined;
+    const rememberedCh = remembered ? channelIcon(remembered.channel) : undefined;
+    const unconfirmedCh = channelIcon(list.data.items.find(c => c.hasUnconfirmedSend)?.channel ?? '');
+    const order: SingleChannel[] = ['qq', 'feishu', 'wechat'];
+    const mentionPick = (['feishu', 'qq', 'wechat'] as SingleChannel[]).find(ch => cc[ch].mentions > 0);
+    const unreadPick = order.find(ch => cc[ch].unread > 0);
+    const activePick = order.find(ch => cc[ch].all > 0);
+    const picked = rememberedCh ?? unconfirmedCh ?? mentionPick ?? unreadPick ?? activePick;
+    if (picked) setAutoChannel(picked);
+  }, [threadId, requestedChannel, savedChannel, autoChannel, listKey, list.data?.channelCounts, list.data?.items]);
   const [mobileFilters, setMobileFilters] = useState(false);
   const filterTrigger = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const firstSelection = list.data?.items.find(c => c.id === sessionStorage.getItem(`${listKey}.selected`)) ?? list.data?.items.find(c => c.mentionsMe) ?? list.data?.items[0];
+  const firstSelection = listData?.items.find(c => c.id === sessionStorage.getItem(`${listKey}.selected`)) ?? listData?.items.find(c => c.mentionsMe) ?? listData?.items[0];
   const selected = threadId ?? firstSelection?.id;
-  const realQq = list.data?.channels.filter(ch => ch.channel === 'qq' && 'historyNote' in ch && typeof ch.historyNote === 'string') ?? [];
+  const {online, workspace} = useChatActivity(selected);
+  const realQq = listData?.channels.filter(ch => ch.channel === 'qq' && 'historyNote' in ch && typeof ch.historyNote === 'string') ?? [];
   const focusMessage = params.get('highlightMessage');
-  const selectedSummary = list.data?.items.find(c => c.id === selected);
+  const selectedSummary = listData?.items.find(c => c.id === selected);
   const thread = useResource<Thread>(selected ? `/v1/conversations/${encodeURIComponent(selected)}?limit=30` : null, {viewKey:location.key, skipQqRead:true});
   const active = thread.data?.conversation.id === selected ? thread.data : null;
   const unavailableDraft = !active && selected && (simulation ? loadBuffer(bufferKey(owner, selected)) : privateDrafts.get(selected)?.state);
-  const scrollKey = `${listKey}.scroll.${filter}`;
+  const scrollKey = `${listKey}.scroll.${channel}.${filter}`;
   useLayoutEffect(() => {
-    if (listRef.current && list.data?.filter === filter) listRef.current.scrollTop = Number(sessionStorage.getItem(scrollKey)) || 0;
-  }, [scrollKey, list.data?.filter, filter, Boolean(threadId)]);
+    if (listRef.current && listData?.filter === filter) listRef.current.scrollTop = Number(sessionStorage.getItem(scrollKey)) || 0;
+  }, [scrollKey, listData?.filter, filter, Boolean(threadId)]);
   useEffect(() => {
     if (threadId && active) sessionStorage.setItem(`${listKey}.selected`, threadId);
   }, [threadId, active?.conversation.id, listKey]);
 
   // §6.3: channels only speak up when something is wrong; normal status lives in each thread's source details.
-  const shownChannels = list.data?.channels.filter(ch => simulation ? ch.channel !== 'qq' || ch.status !== 'unverified' || list.data?.items.some(item => item.channel === 'qq') : ch.channel === 'feishu' || realQq.includes(ch)) ?? [];
-  const channelIssues = shownChannels.flatMap(ch => {
+  const shownChannels = listData?.channels.filter(ch => simulation ? ch.channel !== 'qq' || ch.status !== 'unverified' || listData?.items.some(item => item.channel === 'qq') : ch.channel === 'feishu' || realQq.includes(ch)) ?? [];
+  const allChannelIssues = shownChannels.flatMap(ch => {
     const name = ch.name + (ch.accountLabel ? ` · ${ch.accountLabel}` : '');
     if (ch.status !== 'ok') return [{ ch, text: `${name}：${ch.statusLabel}` }];
     if (ch.coverage?.failed.length) return [{ ch, text: `${name}：部分会话暂未更新` }];
     if (!simulation && realQq.includes(ch)) return [{ ch, text: `${name}：历史可能不完整` }];
     return [];
   });
-  const notConnected = simulation || !list.data ? [] : [
-    ...(!list.data.channels.some(ch => ch.channel === 'feishu') ? [{ id: 'feishu', name: '飞书', href: '/connections?add=feishu' }] : []),
-    ...unavailableChats.filter(ch => ch.channel !== 'qq' || !realQq.length).map(ch => ({ id: ch.id, name: ch.name, href: `/connections?focus=${ch.id}` })),
-  ];
-  const threadChannel = active ? list.data?.channels.find(ch => ch.connectionId === active.permission.connectionId) : undefined;
+  const channelIssues = channel === 'all' ? allChannelIssues : allChannelIssues.filter(issue => issue.ch.channel === channel);
+  const channelConnected = (ch: SingleChannel) => {
+    if (!listData) return true;
+    if (simulation) return ch !== 'qq' || listData.channels.some(item => item.channel === 'qq' && item.status === 'ok') || (listData.channelCounts?.qq.all ?? 0) > 0;
+    if (ch === 'qq') return realQq.length > 0;
+    return listData.channels.some(item => item.channel === ch);
+  };
+  const threadChannel = active ? listData?.channels.find(ch => ch.connectionId === active.permission.connectionId) : undefined;
+
+  function buildListHref(nextFilter: Filter, nextChannel: ChannelTab) {
+    const nextParams = new URLSearchParams({ filter: nextFilter });
+    if (nextChannel !== 'all') nextParams.set('channel', nextChannel);
+    return `/messages?${nextParams}`;
+  }
+
+  function chooseChannel(value: ChannelTab) {
+    setSavedChannel(value);
+    sessionStorage.setItem(channelKey, value);
+    navigate(buildListHref(filter, value), { replace: !threadId });
+  }
 
   function chooseFilter(value: Filter) {
     if (mobileFilters) filterTrigger.current?.focus();
     setMobileFilters(false);
     setFilter(value);
     sessionStorage.setItem(`${listKey}.filter`, value);
-    navigate(`/messages?filter=${value}`, { replace: !threadId });
+    navigate(buildListHref(value, channel), { replace: !threadId });
   }
+
+  const singleUnconnected = channel !== 'all' && listData && !channelConnected(channel) && listData.items.length === 0;
 
   return <div className="msg-workspace" ref={workspace}>
     <header className={`msg-page-head ${threadId ? 'desktop-only' : ''}`}>
       <div className="msg-title"><h1 className="ui-page-title">消息</h1><div className="msg-title-actions mobile-only"><AssistantHeaderButton /><Link to="/search" className="touch-target-btn" aria-label="搜索"><Search size={20}/></Link></div></div>
+      <div className="msg-channel-bar">
+        <Segmented
+          label="消息渠道"
+          size="sm"
+          value={channel}
+          onChange={chooseChannel}
+          options={channelTabs.map(tab => {
+            const unread = listData?.channelCounts?.[tab.value]?.unread ?? 0;
+            const hasAlert = tab.value !== 'all' && allChannelIssues.some(i => i.ch.channel === tab.value && i.ch.status !== 'ok');
+            return {
+              value: tab.value,
+              label: <span className="msg-channel-tab">{tab.value !== 'all' && <ChannelDotIcon channel={tab.value} size={14} />}<span>{tab.label}</span></span>,
+              count: unread > 0 ? unread : undefined,
+              alert: hasAlert,
+              alertLabel: hasAlert ? `${tab.label}连接异常` : undefined,
+            };
+          })}
+        />
+      </div>
       <nav className="filter-bar msg-filters" aria-label="消息筛选" onKeyDown={e => {
         if (mobileFilters && e.key === 'Escape') { setMobileFilters(false); filterTrigger.current?.focus(); }
       }}>
-        {(Object.keys(filters) as Filter[]).map(f => <button key={f} aria-pressed={filter === f} className={`filter-chip ${filter === f ? 'active' : ''} ${['all','direct','group'].includes(f) ? 'msg-advanced-filter' : ''} ${mobileFilters ? 'msg-filter-open' : ''}`} onClick={() => chooseFilter(f)}>{filters[f]} {list.data && (f === 'attention' || f === 'mentions' || f === 'unread') && <span className="tabular">{list.data.counts[f]}</span>}</button>)}
+        {(Object.keys(filters) as Filter[]).map(f => <button key={f} aria-pressed={filter === f} className={`filter-chip ${filter === f ? 'active' : ''} ${['all','direct','group'].includes(f) ? 'msg-advanced-filter' : ''} ${mobileFilters ? 'msg-filter-open' : ''}`} onClick={() => chooseFilter(f)}>{filters[f]} {listData && (f === 'attention' || f === 'mentions' || f === 'unread') && <span className="tabular">{listData.counts[f]}</span>}</button>)}
         <Link className={`filter-chip msg-advanced-filter ${mobileFilters ? 'msg-filter-open' : ''}`} to="/messages/alerts"><Bell size={15}/>线上告警</Link>
         <button className="touch-target-btn msg-filter-trigger" ref={filterTrigger} aria-expanded={mobileFilters} onClick={() => setMobileFilters(!mobileFilters)}><SlidersHorizontal size={16}/>{!mobileFilters && ['all','direct','group'].includes(filter) ? filters[filter] : '筛选'}</button>
       </nav>
@@ -172,21 +255,25 @@ function MessageWorkspace({ owner }: { owner: string }) {
           <i className="msg-dot-warn" aria-hidden="true"/><span>{text}</span><span className="msg-source-action">查看</span>
         </Link>)}</div>}
     </header>
-    {!simulation && !online && <div className="msg-notice" role="status">{list.data || active ? '已离线，显示的是刚才的内容' : '已离线'}</div>}
+    {!simulation && !online && <div className="msg-notice" role="status">{listData || active ? '已离线，显示的是刚才的内容' : '已离线'}</div>}
     <div className="split-pane">
       <div ref={listRef} className={`split-list msg-list ${threadId ? 'desktop-only' : ''}`} onScroll={e => sessionStorage.setItem(scrollKey, String(e.currentTarget.scrollTop))}>
         {list.error && <RetryNotice error={list.error} retry={list.reload}/>}
-        {!list.data && list.loading && <Skeleton label="正在读取会话…" lines={5} />}
-        {list.data?.items.length === 0 && <div className="msg-empty"><p>当前筛选没有会话</p>{!simulation && <Link className="btn btn-sm" to="/connections">查看连接状态</Link>}</div>}
-        {list.data?.items.map(c => <div key={c.id} className={`msg-row ${selected === c.id ? 'conv-row-selected-desktop' : ''}`}>
+        {!listData && list.loading && <Skeleton label="正在读取会话…" lines={5} />}
+        {singleUnconnected && <EmptyState
+          title={`${channelLabelMap[channel]}暂未接入`}
+          description={`完成接入后，即可在这里查看${channelLabelMap[channel]}会话与图片。`}
+          action={<Link className="btn btn-primary btn-sm" to={channelConnectHref[channel]}>前往连接管理</Link>}
+        />}
+        {!singleUnconnected && listData?.items.length === 0 && <div className="msg-empty"><p>{channel === 'all' ? '当前筛选没有会话' : `${channelLabelMap[channel]}当前筛选没有会话`}</p>{!simulation && <Link className="btn btn-sm" to="/connections">查看连接状态</Link>}</div>}
+        {listData?.items.map(c => <div key={c.id} className={`msg-row ${selected === c.id ? 'conv-row-selected-desktop' : ''}`}>
           <Link className="msg-row-main" to={c.href}>
-            <AvatarWithChannel avatarUrl={c.channel === 'qq' ? c.avatarUrl : undefined} char={c.avatarChar} color={c.avatarColor} channel={channelIcon(c.channel)} size={46}/>
+            <AvatarWithChannel avatarUrl={c.avatarUrl} char={c.avatarChar} color={c.avatarColor} channel={channelIcon(c.channel)} size={46}/>
             <div className="msg-row-text"><div><strong>{c.title}</strong><time>{c.timeLabel}</time></div><p>{c.connectionLabel && `${c.connectionLabel} · `}{c.thread && (c.chatTitle ? `话题 · ${c.chatTitle} · ` : '话题 · ')}{c.preview}</p></div>
           </Link>
           {c.canSendAsSelf && c.mentionsMe && <Link aria-label={`回复 ${c.title}`} className="mobile-only touch-target-btn" to={`${c.href}?compose=1`}>回复</Link>}
           {c.hasUnconfirmedSend ? <Clock size={16} aria-label="发送待确认"/> : c.unreadCount > 0 && <span className="msg-unread" aria-label={`未读 ${c.unreadCount} 条`}>{c.unreadCount}</span>}
         </div>)}
-        {notConnected.length > 0 && <p className="msg-list-foot">还没接入：{notConnected.map((ch, i) => <span key={ch.id}>{i > 0 && '、'}<Link to={ch.href}>{ch.name}</Link></span>)}</p>}
       </div>
       <section className={`split-detail ${threadId ? '' : 'desktop-only'}`} aria-label="会话详情">
         {thread.error && <RetryNotice error={thread.error} retry={thread.reload}/>}
@@ -463,7 +550,7 @@ function ThreadPane({ owner, thread, explicit, highlight, focusEditor, reload, o
 
   return <div className="msg-thread" ref={pane}>
     <header className="msg-thread-head">{explicit && <Link to="/messages" aria-label="返回消息列表" className="mobile-only touch-target-btn"><ChevronLeft size={20}/></Link>}
-      <AvatarWithChannel avatarUrl={c.channel === 'qq' ? c.avatarUrl : undefined} char={c.avatarChar} color={c.avatarColor} channel={channelIcon(c.channel)} size={42}/><div><h2 tabIndex={-1} ref={heading}>{c.title}</h2><p>{c.thread ? `话题${c.chatTitle ? ` · ${c.chatTitle}` : ''}` : c.chatTypeLabel}</p>
+      <AvatarWithChannel avatarUrl={c.avatarUrl} char={c.avatarChar} color={c.avatarColor} channel={channelIcon(c.channel)} size={42}/><div><h2 tabIndex={-1} ref={heading}>{c.title}</h2><p>{c.thread ? `话题${c.chatTitle ? ` · ${c.chatTitle}` : ''}` : c.chatTypeLabel}</p>
         <SourceLine source={c.channelLabel} updatedAt={channel?.lastSuccessAt} updatedLabel={channel?.lastSuccessLabel ?? undefined}
           permission={permission.canSendAsSelf ? `可以本人回复${permission.accountLabel ? `（${permission.accountLabel}）` : ''}` : '只能查看'}
           openHref={platformUrl} openLabel="在飞书中打开" /></div>
@@ -489,32 +576,37 @@ function ThreadPane({ owner, thread, explicit, highlight, focusEditor, reload, o
       {olderCursor && <button ref={historyButton} type="button" className="btn btn-sm" aria-disabled={busy} onClick={loadOlder}>加载更早消息</button>}
       {highlight && !inThread && !older && !anchor.loading && <p role="status">{anchor.error || '在此会话中找不到来源消息'}</p>}
       {!visible.length && <p>此会话还没有消息</p>}
-      {visible.map(m => <article key={m.id} id={`live-msg-${m.id}`} tabIndex={-1} data-message-id={m.id} data-client-message-id={m.clientMessageId ?? undefined} data-sender={m.mine ? 'me' : 'other'} data-status={m.status} className={`msg-item ${m.mine ? 'msg-mine' : ''} ${m.mine && c.channel === 'qq' ? 'msg-mine-avatar' : ''}`}>
-        {m.id === unreadId && !hideDivider && <span className="msg-unread-divider">以下为进入前未读</span>}
-        {(!m.mine || c.channel === 'qq') && <span className="msg-author-avatar" aria-hidden="true"><ChatAvatarImage
-          url={c.channel === 'qq' ? m.authorAvatarUrl : undefined} fallback={Array.from(m.authorName)[0] || '我'}/></span>}
-        <div className="msg-author">{m.authorName} · {m.timeLabel}
-          {m.authorType === 'app' && <span className="pill">应用消息</span>}
-          {draft.privateDraft && m.mine && m.clientMessageId && m.status === 'sent' && m.confirmedAt && <span className="pill">应用代发</span>}
-          {m.id === highlight && <span className="pill pill-accent">已定位来源消息</span>}
-        </div>
-        <div className={`${c.channel === 'qq' && m.parts?.length ? 'msg-parts' : 'msg-bubble'} ${m.id === highlight ? 'message-bubble-highlighted' : ''}`}>
-          {c.channel === 'qq' && m.parts?.length
-            ? <QqMessageParts message={m} paginated={!recentIds.has(m.id) && m.id !== older?.id} updateHistoricalMessage={updateHistoricalMessage}/>
-            : m.text}
-          {c.channel === 'feishu' && m.feishuAttachments?.length ? <FeishuAttachments message={m} platformUrl={platformUrl}/> : null}
-        </div>
-        <div className="msg-actions">{m.status && <span>{m.statusLabel}{m.canReconcile && (draft.privateDraft ? ' · 请在飞书核对' : ' · 正在核对原会话')}</span>}
-          {m.canReconcile && <button className="btn btn-sm" disabled={busy} onClick={() => void act(() => checkOrRetry(m, 'reconcile'))}>{draft.privateDraft ? '刷新发送状态' : '核对原会话'}</button>}
-          {m.canRetry && <button className="btn btn-sm" disabled={busy || !permission.canSendAsSelf} onClick={() => void act(() => checkOrRetry(m, 'retry'))}>重试发送</button>}
-          {m.canReplyInThread && permission.canSendAsSelf && <button className="link-muted" disabled={busy || !!draft.conflict} onClick={() => {
-            draft.setReplyTarget(m.id);
-            textarea.current?.focus();
-          }}>在话题中回复</button>}
-          {m.sourceKey && <button className="link-muted" disabled={busy} onClick={() => convert(m)}>转待办</button>}
-          {m.linkedEventId && <Link className="link-muted" to={`/events/${encodeURIComponent(m.linkedEventId)}`}>查看告警原文</Link>}
-        </div>{m.failure && <small>{m.failure.message}</small>}
-      </article>)}
+      {visible.map(m => {
+        const hasParts = Boolean(m.parts?.length);
+        const hasInlineImages = Boolean(m.parts?.some(p => p.type === 'image'));
+        const showMineAvatar = m.mine && (Boolean(m.authorAvatarUrl) || c.channel === 'qq');
+        return <article key={m.id} id={`live-msg-${m.id}`} tabIndex={-1} data-message-id={m.id} data-client-message-id={m.clientMessageId ?? undefined} data-sender={m.mine ? 'me' : 'other'} data-status={m.status} className={`msg-item ${m.mine ? 'msg-mine' : ''} ${showMineAvatar ? 'msg-mine-avatar' : ''}`}>
+          {m.id === unreadId && !hideDivider && <span className="msg-unread-divider">以下为进入前未读</span>}
+          {(!m.mine || showMineAvatar) && <span className="msg-author-avatar" aria-hidden="true"><ChatAvatarImage
+            url={m.authorAvatarUrl} fallback={Array.from(m.authorName)[0] || '我'}/></span>}
+          <div className="msg-author">{m.authorName} · {m.timeLabel}
+            {m.authorType === 'app' && <span className="pill">应用消息</span>}
+            {draft.privateDraft && m.mine && m.clientMessageId && m.status === 'sent' && m.confirmedAt && <span className="pill">应用代发</span>}
+            {m.id === highlight && <span className="pill pill-accent">已定位来源消息</span>}
+          </div>
+          <div className={`${hasParts ? 'msg-parts' : 'msg-bubble'} ${m.id === highlight ? 'message-bubble-highlighted' : ''}`}>
+            {hasParts
+              ? <MessageParts message={m} channel={c.channel} platformUrl={platformUrl} paginated={!recentIds.has(m.id) && m.id !== older?.id} updateHistoricalMessage={updateHistoricalMessage}/>
+              : m.text}
+            {c.channel === 'feishu' && m.feishuAttachments?.length ? <FeishuAttachments message={m} platformUrl={platformUrl} skipImages={hasInlineImages}/> : null}
+          </div>
+          <div className="msg-actions">{m.status && <span>{m.statusLabel}{m.canReconcile && (draft.privateDraft ? ' · 请在飞书核对' : ' · 正在核对原会话')}</span>}
+            {m.canReconcile && <button className="btn btn-sm" disabled={busy} onClick={() => void act(() => checkOrRetry(m, 'reconcile'))}>{draft.privateDraft ? '刷新发送状态' : '核对原会话'}</button>}
+            {m.canRetry && <button className="btn btn-sm" disabled={busy || !permission.canSendAsSelf} onClick={() => void act(() => checkOrRetry(m, 'retry'))}>重试发送</button>}
+            {m.canReplyInThread && permission.canSendAsSelf && <button className="link-muted" disabled={busy || !!draft.conflict} onClick={() => {
+              draft.setReplyTarget(m.id);
+              textarea.current?.focus();
+            }}>在话题中回复</button>}
+            {m.sourceKey && <button className="link-muted" disabled={busy} onClick={() => convert(m)}>转待办</button>}
+            {m.linkedEventId && <Link className="link-muted" to={`/events/${encodeURIComponent(m.linkedEventId)}`}>查看告警原文</Link>}
+          </div>{m.failure && <small>{m.failure.message}</small>}
+        </article>;
+      })}
       {draft.state.sends.filter(s => !messages.some(m => m.clientMessageId === s.clientMessageId)).map(s => <article className="msg-item msg-mine" key={s.clientMessageId}>{s.text && <p className="msg-bubble">{s.text}</p>}<div className="msg-actions"><span>{s.replyToMessageId && '话题回复 · '}发送请求待核对</span><button disabled={busy} className="btn btn-sm" onClick={() => void act(() => recoverSend(s))}>核对此次请求</button></div></article>)}
       {newerCursor && <button type="button" className="btn btn-sm" aria-disabled={busy} onClick={loadNewer}>加载后续消息</button>}
     </div></div>
