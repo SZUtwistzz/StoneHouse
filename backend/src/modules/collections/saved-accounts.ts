@@ -11,7 +11,7 @@ import type { Migration } from '../../platform/db/db.js';
 import { AppError, Errors } from '../../platform/errors.js';
 import { errorResponses, resolveSession, SESSION_COOKIE } from '../../platform/http.js';
 import { toBjIsoOrNull } from '../../platform/time.js';
-import { readSaved, pruneSavedMembership } from './saved-sync.js';
+import { maintainSavedCollections, readSaved, pruneSavedMembership } from './saved-sync.js';
 
 export const savedOAuthMigration: Migration = {
   id: 'saved_collection_oauth_sessions_v1',
@@ -310,6 +310,40 @@ export function registerSavedAccountRoutes(app: FastifyInstance, ctx: AppContext
       trackRevision(ctx, user.owner_id, provider, revision + 1);
     });
     return { ok: true as const };
+  });
+
+  r.post(base + '/:provider/sync', {
+    config: management,
+    schema: {
+      tags,
+      params,
+      headers: matchHeaders,
+      summary: '立即触发该来源的收藏同步（原地刷新标题与摘要）',
+      response: { 200: z.object({ ok: z.literal(true), queued: z.literal(true) }), ...errorResponses },
+    },
+  }, async req => {
+    const user = session(ctx, req);
+    const provider = req.params.provider;
+    const revision = Number(req.headers['if-match'].slice(1, -1));
+    source(ctx, provider);
+    ctx.db.tx(() => {
+      requireLiveSession(ctx, user.owner_id, user.id);
+      checkRevision(ctx, user.owner_id, provider, revision);
+      const row = account(ctx, user.owner_id, provider);
+      if (!row) throw Errors.notFound('收藏账号');
+      if (row.status === 'needs_reauth') throw Errors.conflict('SAVED_REAUTHORIZE', '请重新连接此来源');
+      const targets = target.array().parse(JSON.parse(row.targets_json));
+      if (!targets.length) throw Errors.validation('请先选择至少一个同步清单');
+      ctx.db.run('DELETE FROM saved_scans WHERE owner_id=? AND provider=?', [user.owner_id, provider]);
+      ctx.db.run('UPDATE saved_accounts SET next_sync_at=?,last_error=NULL WHERE owner_id=? AND provider=?', [
+        Date.now(),
+        user.owner_id,
+        provider,
+      ]);
+      ctx.events.record(user.owner_id, 'connection.updated', 'saved_account', provider, { syncRequested: true });
+    });
+    maintainSavedCollections(ctx);
+    return { ok: true as const, queued: true as const };
   });
 
   r.delete(base + '/:provider', {

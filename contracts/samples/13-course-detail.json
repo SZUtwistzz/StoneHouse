@@ -17,7 +17,7 @@
       },
       "meetings": [
         {
-          "id": "mtg_01m86w236q0khmzv7wwankrqjz",
+          "id": "mtg_01m89ajfyhb8wkxmgs5b0v7n4m",
           "weekday": 4,
           "weekdayLabel": "周四",
           "startTime": "14:00",
@@ -39,7 +39,7 @@
       },
       "assignments": [
         {
-          "id": "asg_01m86w236rt2ph5gdp8g5ykjdy",
+          "id": "asg_01m89ajfyj035yn42cjv2gvzjg",
           "title": "网络实验报告",
           "course": {
             "id": "crs_cn",
@@ -73,12 +73,12 @@
             "demo": true,
             "sourceUrl": "https://lms.szu.edu.cn/"
           },
-          "href": "/assignments/asg_01m86w236rt2ph5gdp8g5ykjdy"
+          "href": "/assignments/asg_01m89ajfyj035yn42cjv2gvzjg"
         }
       ],
       "origin": "demo",
       "originLabel": "演示数据",
-      "updatedAt": "2026-11-24T21:31:25+08:00"
+      "updatedAt": "2026-11-25T20:23:31+08:00"
     }
   }
 }

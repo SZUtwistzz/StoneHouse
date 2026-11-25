@@ -12,8 +12,21 @@ const Grant = z.object({
   refresh_token: z.string().min(1).optional(),
   scope: z.string().optional(),
 });
+const XAuthor = z.object({
+  id: XId,
+  name: z.string().optional(),
+  username: z.string().optional(),
+  protected: z.boolean().optional(),
+});
+const XPost = z.object({
+  id: XId,
+  text: z.string().optional(),
+  author_id: XId.optional(),
+  note_tweet: z.object({ text: z.string().optional() }).optional(),
+});
 const Bookmarks = z.object({
-  data: z.array(z.object({ id: XId })).optional(),
+  data: z.array(XPost).optional(),
+  includes: z.object({ users: z.array(XAuthor).optional() }).optional(),
   meta: z.object({
     next_token: z.string().min(1).optional(),
     result_count: z.number().int().nonnegative().optional(),
@@ -24,6 +37,52 @@ const Bookmarks = z.object({
     resource_id: XId,
   })).optional(),
 });
+
+function cleanTweetText(raw: string): string {
+  const normalized = raw.replace(/\r\n/g, '\n').trim();
+  if (!normalized) return '';
+  const withoutTrailingTco = normalized.replace(/(?:\s*https?:\/\/t\.co\/[A-Za-z0-9]+)+\s*$/g, '').trim();
+  return withoutTrailingTco;
+}
+
+function formatXBookmarkAuthor(author: z.infer<typeof XAuthor>): { display: string | null; short: string | null } {
+  const name = author.name?.replace(/\s+/g, ' ').trim() || null;
+  const handle = author.username?.trim() ? `@${author.username.trim().replace(/^@+/, '')}` : null;
+  if (name && handle) {
+    const display = name.toLowerCase() === handle.slice(1).toLowerCase() ? name : `${name} (${handle})`;
+    return { display, short: name };
+  }
+  const single = name ?? handle;
+  return { display: single, short: single };
+}
+
+function buildXBookmarkEntry(post: z.infer<typeof XPost>, usersById: Map<string, z.infer<typeof XAuthor>>) {
+  const url = 'https://x.com/i/status/' + post.id;
+  const fallback = { id: post.id, url, title: 'X 帖文 ' + post.id };
+  const author = post.author_id ? usersById.get(post.author_id) : undefined;
+  // Fail closed: only index post text when X explicitly confirms the author account is public (protected === false).
+  if (!author || author.protected !== false) return fallback;
+  const { display, short } = formatXBookmarkAuthor(author);
+  const rawText = post.note_tweet?.text ?? post.text ?? '';
+  const cleaned = cleanTweetText(rawText);
+  if (!cleaned) {
+    return {
+      id: post.id,
+      url,
+      title: short ? `${short} 的 X 帖文` : fallback.title,
+      author: display,
+      summary: '',
+    };
+  }
+  const firstLine = cleaned.split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).find(Boolean) ?? cleaned.replace(/\s+/g, ' ');
+  const firstChars = [...firstLine];
+  const snippet = firstChars.length > 60 ? `${firstChars.slice(0, 60).join('').trimEnd()}…` : firstLine;
+  const title = short ? `${short}：${snippet}` : snippet;
+  const flat = cleaned.replace(/\s+/g, ' ').trim();
+  const flatChars = [...flat];
+  const summary = flatChars.length > 600 ? `${flatChars.slice(0, 600).join('').trimEnd()}…` : flat;
+  return { id: post.id, url, title, author: display, summary };
+}
 
 function rateLimitDelay(headers: Headers): number | undefined {
   const now = Date.now();
@@ -109,10 +168,13 @@ export class XSavedAdapter implements SavedAdapter {
     if (!XId.safeParse(target).success) throw new SavedSourceError('target');
     const url = new URL(API + '/users/' + target + '/bookmarks');
     url.searchParams.set('max_results', '100');
+    url.searchParams.set('expansions', 'author_id');
+    url.searchParams.set('tweet.fields', 'author_id,note_tweet');
+    url.searchParams.set('user.fields', 'name,username,protected');
     if (cursor !== null) url.searchParams.set('pagination_token', cursor);
     const parsed = Bookmarks.safeParse(await this.get(url.toString(), accessToken));
     if (!parsed.success) throw new SavedSourceError('temporary');
-    const { data, meta, errors } = parsed.data;
+    const { data, includes, meta, errors } = parsed.data;
     // X can omit individual unavailable Posts from a successful page. Other errors leave the scan incomplete.
     for (const error of errors ?? []) {
       const post = error.resource_type === 'tweet' || error.resource_type === 'post';
@@ -124,8 +186,9 @@ export class XSavedAdapter implements SavedAdapter {
     const posts = data ?? [];
     if (count !== undefined && count !== posts.length) throw new SavedSourceError('temporary');
     if (meta?.next_token && meta.next_token === cursor) throw new SavedSourceError('target');
+    const usersById = new Map((includes?.users ?? []).map((u) => [u.id, u]));
     return {
-      items: posts.map(({ id }) => ({ id, url: 'https://x.com/i/status/' + id, title: 'X 帖文 ' + id })),
+      items: posts.map((post) => buildXBookmarkEntry(post, usersById)),
       next: meta?.next_token ?? null,
     };
   }

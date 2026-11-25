@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { FileText, Link2, Play, Plus, Tag } from 'lucide-react';
-import { useResource, write, type Get } from './api';
+import { FileText, Link2, Play, Plus, Sparkles, Tag } from 'lucide-react';
+import { actionKey, useResource, write, type Get } from './api';
 import {
   BackLink, collectionPath, ResourceStatus, SourceLink, TopicPicker, useCollectionOrigin,
   useMutation, useRequestKey, type Category, type Collection, type CollectionList,
@@ -16,6 +16,7 @@ export { LivePortfolioPage, LiveProjectDetailPage, LiveProjectNewPage } from './
 
 type Summary = CollectionList['items'][number];
 type Preview = paths['/v1/collections/preview']['post']['responses'][200]['content']['application/json'];
+type AutoOrganizeResult = paths['/v1/collections/auto-organize']['post']['responses'][200]['content']['application/json'];
 const categoriesPath = '/v1/collections/categories';
 
 export const PENDING_SHARE_STORAGE_KEY = 'stonehouse:pending-collection-share';
@@ -163,6 +164,9 @@ export function LiveCollectionPage() {
   if (platform) query.set('platform', platform);
   const list = useResource<CollectionList>('/v1/collections' + (query.size ? '?' + query : ''));
   const overviewItems = useResource<CollectionList>('/v1/collections');
+  const organizeMutation = useMutation();
+  const quickTopicMutation = useMutation();
+  const [organizeNotice, setOrganizeNotice] = useState('');
   useLayoutEffect(() => {
     if (list.data && !restored.current) {
       restored.current = true;
@@ -171,6 +175,11 @@ export function LiveCollectionPage() {
     }
   }, [list.data, location.state]);
   const selected = list.data?.items.find(i => i.id === params.get('selected')) || list.data?.items[0];
+  const allItems = overviewItems.data?.items ?? list.data?.items ?? [];
+  const needsOrganizeCount = allItems.filter(
+    i => (i.categories.length === 0 || i.categories.every(c => c === '未分类')) || (!i.description && !i.aiDescription),
+  ).length;
+  const editableCategories = (list.data?.facets.categories ?? []).filter(c => !c.isSystem);
   const update = (field: string, value: string) => {
     const next = new URLSearchParams(params);
     if (value) next.set(field, value); else next.delete(field);
@@ -187,14 +196,47 @@ export function LiveCollectionPage() {
     navigate(source.list, { replace: true, state: { scroll: source.scroll }, preventScrollReset: true });
     navigate(item.href, { state: source });
   }
+  function triggerOrganize() {
+    setOrganizeNotice('');
+    void organizeMutation.run(async () => {
+      const res = await write<AutoOrganizeResult>('POST', '/v1/collections/auto-organize', undefined, { key: actionKey() });
+      if (res.queued > 0) {
+        const extra = res.skippedProtected > 0 ? `；另有 ${res.skippedProtected} 条仅存编号的 X 帖文可先在连接页立即同步。` : '。';
+        setOrganizeNotice(`已开始后台整理 ${res.queued} 条收藏，完成后会自动更新${extra}`);
+      } else if (res.skippedProtected > 0) {
+        setOrganizeNotice(`当前 ${res.skippedProtected} 条 X 帖文仅有编号，请先前往连接页点击「立即同步」。`);
+      } else {
+        setOrganizeNotice('当前收藏都已整理完成。');
+      }
+    });
+  }
+  function toggleSelectedCategory(item: Summary, name: string) {
+    const currentReal = item.categories.filter(c => c !== '未分类');
+    const nextCategories = currentReal.includes(name)
+      ? currentReal.filter(c => c !== name)
+      : [...currentReal, name];
+    void quickTopicMutation.run(async () => {
+      await write<Collection>('PATCH', collectionPath(item.id), { categories: nextCategories }, {
+        version: item.version,
+        key: actionKey(),
+      });
+    });
+  }
   return <div ref={root} className="collection-live collection-library">
     <header className="page-header">
       <h1 className="ui-page-title">收藏库</h1>
       <div className="page-header-actions">
+        {needsOrganizeCount > 0 && (
+          <button type="button" className="btn" disabled={organizeMutation.busy} onClick={triggerOrganize}>
+            <Sparkles size={15} />{organizeMutation.busy ? '整理中…' : '整理未分类'}
+          </button>
+        )}
         <Link className="btn desktop-only" to="/collection/categories" state={state()}><Tag size={15} />管理分类</Link>
         <Link className="btn btn-primary" to="/collection/new" state={state()}><Plus size={15} />添加收藏</Link>
       </div>
     </header>
+    {organizeNotice && <p role="status" className="collection-organize-notice">{organizeNotice}</p>}
+    {organizeMutation.error && <p role="alert" className="collection-organize-notice">{organizeMutation.error}</p>}
     <CollectionOverview focusTopic={categories.length === 1 ? categories[0]! : null}
       onTopic={name => { const next = new URLSearchParams(params); next.delete('topic'); next.delete('selected'); if (name) next.append('topic', name); setParams(next, { replace: true }); }}
       onOpen={id => { const item = overviewItems.data?.items.find(i => i.id === id); if (item) open(item); }} />
@@ -227,14 +269,31 @@ export function LiveCollectionPage() {
             onClick={() => { if (window.innerWidth < 900) open(item); else update('selected', item.id); }}>
             <Icon size={18} className="collection-row-icon" aria-hidden="true" />
             <span className="collection-row-label"><strong>{item.title}</strong>
-              <small>{[item.formatLabel, item.sourceName, item.durationLabel].filter(Boolean).join(' · ')}</small>
+              <small>{[item.formatLabel, item.sourceName, item.author, item.durationLabel].filter(Boolean).join(' · ')}</small>
+              {item.displayDescription && <span className="collection-row-desc">{item.displayDescription}</span>}
               <span className="collection-tags">{item.categories.map(name => <span className="pill" key={name}>{name}</span>)}</span>
             </span><small className="desktop-only collection-date">{item.savedLabel}</small>
           </button>;
         })}</div>
         <section className="desktop-only collection-preview"><h2>{selected.title}</h2>
           <p className="page-subtitle">{[selected.sourceName, selected.author, selected.savedLabel, selected.extraction.label].filter(Boolean).join(' · ')}</p>
-          <p>{selected.summary}</p>{selected.personalNote && <p className="card-subtle">个人备注 · {selected.personalNote}</p>}
+          {selected.displayDescription && <p className="collection-preview-desc">{selected.displayDescription}</p>}
+          {selected.summary && selected.summary !== selected.displayDescription && (
+            <p className="collection-preview-excerpt">{selected.summary}</p>
+          )}
+          {selected.personalNote && <p className="card-subtle">个人备注 · {selected.personalNote}</p>}
+          {editableCategories.length > 0 && (
+            <div className="collection-preview-topics" role="group" aria-label="快捷分类">
+              <span className="collection-preview-topics-label">主题分类</span>
+              <TopicPicker
+                categories={editableCategories}
+                selected={selected.categories.filter(c => c !== '未分类')}
+                labelFor={name => '调整主题 ' + name}
+                toggle={name => { if (!quickTopicMutation.busy) toggleSelectedCategory(selected, name); }}
+              />
+              {quickTopicMutation.error && <p role="alert" className="collection-preview-error">{quickTopicMutation.error}</p>}
+            </div>
+          )}
           <div className="collection-actions"><button className="btn btn-primary" onClick={() => open(selected)}>
             {selected.format === 'video' ? '打开视频详情' : selected.extraction.status === 'ok' ? '打开阅读器' : '查看链接详情'}
           </button><Link className="btn" to={'/collection/' + selected.id + '/edit'} state={state(selected.id)}>编辑收藏</Link>
@@ -426,8 +485,16 @@ function CaptureForm({
     </select></label>
     <div className="field"><span className="field-label">主题分类（可多选）</span><TopicPicker categories={topics} selected={categories}
       toggle={name => setCategories(prev => prev.includes(name) ? prev.filter(v => v !== name) : [...prev, name])} /></div>
-    {(format === 'video' || description) && <label className="field"><span className="field-label">视频描述</span><textarea className="textarea"
-      value={description} maxLength={500} onChange={e => setDescription(e.target.value)} /></label>}
+    <label className="field">
+      <span className="field-label">{format === 'video' ? '视频描述' : '一句话描述'}</span>
+      <textarea
+        className="textarea"
+        value={description}
+        maxLength={500}
+        placeholder={base?.aiDescription ? `当前自动简介：${base.aiDescription}` : '留空将自动提炼一句简介'}
+        onChange={e => setDescription(e.target.value)}
+      />
+    </label>
     <label className="field"><span className="field-label">个人备注</span><textarea className="textarea" value={note}
       maxLength={5000} onChange={e => setNote(e.target.value)} /></label>
     {(mutation.error || shareError) && <p role="alert">{mutation.error || shareError}</p>}

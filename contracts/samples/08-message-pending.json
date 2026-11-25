@@ -2,12 +2,12 @@
   "note": "超时：pending_confirmation，canReconcile=true，canRetry=false，草稿保留",
   "request": {
     "method": "GET",
-    "url": "/v1/messages/msg_01m86w23ea6r9vjfqfa0p9ybfv"
+    "url": "/v1/messages/msg_01m89ajg58gp2a3cbchx7c7qsp"
   },
   "response": {
     "status": 200,
     "body": {
-      "id": "msg_01m86w23ea6r9vjfqfa0p9ybfv",
+      "id": "msg_01m89ajg58gp2a3cbchx7c7qsp",
       "conversationId": "conv_design",
       "direction": "out",
       "mine": true,
@@ -27,7 +27,7 @@
       "linkedEventId": null,
       "canReplyInThread": false,
       "authorType": null,
-      "href": "/messages/conv_design?highlightMessage=msg_01m86w23ea6r9vjfqfa0p9ybfv"
+      "href": "/messages/conv_design?highlightMessage=msg_01m89ajg58gp2a3cbchx7c7qsp"
     }
   }
 }

@@ -1033,16 +1033,34 @@ exports[`preserves the full pre-batching showcase overview, including array orde
       "name": "理财",
     },
     {
+      "count": 10,
+      "id": "产品",
+      "isSystem": false,
+      "name": "产品",
+    },
+    {
       "count": 12,
       "id": "设计",
       "isSystem": false,
       "name": "设计",
     },
     {
-      "count": 10,
-      "id": "数据库",
+      "count": 0,
+      "id": "商业",
       "isSystem": false,
-      "name": "数据库",
+      "name": "商业",
+    },
+    {
+      "count": 0,
+      "id": "成长",
+      "isSystem": false,
+      "name": "成长",
+    },
+    {
+      "count": 0,
+      "id": "学习",
+      "isSystem": false,
+      "name": "学习",
     },
     {
       "count": 8,
@@ -1051,10 +1069,16 @@ exports[`preserves the full pre-batching showcase overview, including array orde
       "name": "健康",
     },
     {
-      "count": 10,
-      "id": "产品",
+      "count": 0,
+      "id": "生活",
       "isSystem": false,
-      "name": "产品",
+      "name": "生活",
+    },
+    {
+      "count": 10,
+      "id": "数据库",
+      "isSystem": false,
+      "name": "数据库",
     },
     {
       "count": 3,

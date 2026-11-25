@@ -191,11 +191,15 @@ export function LiveCollectionDetailPage() {
       <p>{item.categories.map(name => <span className="pill" key={name}>{name}</span>)}</p>
       <div className="collection-actions"><SourceLink url={item.url}>{item.format === 'video' ? '在原平台观看' : '查看原文'}</SourceLink>
         <Link className="btn" to={'/collection/' + item.id + '/edit'} state={state}>编辑收藏</Link></div>
-      {item.format === 'video' ? <section><h2>视频描述</h2><p>{item.description || item.descriptionHint || item.summary}</p>
-        {item.summary && item.description && <p>{item.summary}</p>}</section> :
-      item.extraction.status === 'ok' ? <Reader key={item.id} item={item} /> :
+      {item.format === 'video' ? <section><h2>视频描述</h2><p>{item.displayDescription || item.descriptionHint}</p>
+        {item.summary && item.summary !== item.displayDescription && <p className="collection-preview-excerpt">{item.summary}</p>}</section> :
+      item.extraction.status === 'ok' ? <>
+        {(item.description || item.aiDescription) && <p className="collection-preview-desc">{item.description || item.aiDescription}</p>}
+        <Reader key={item.id} item={item} />
+      </> :
       <section><h2>{item.extraction.label}</h2>{item.extraction.reason && <p>{item.extraction.reason}</p>}
-        {item.summary && <p>{item.summary}</p>}{item.extraction.canRetry &&
+        {item.displayDescription && <p className="collection-preview-desc">{item.displayDescription}</p>}
+        {item.summary && item.summary !== item.displayDescription && <p className="collection-preview-excerpt">{item.summary}</p>}{item.extraction.canRetry &&
           <button className="btn" disabled={mutation.busy} onClick={() => void mutation.run(async () => {
             await write('POST', collectionPath(item.id) + '/extract');
           })}>重新读取正文</button>}

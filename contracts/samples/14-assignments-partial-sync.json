@@ -9,7 +9,7 @@
     "body": {
       "items": [
         {
-          "id": "asg_01m86w236rt2ph5gdp8g5ykjdx",
+          "id": "asg_01m89ajfyj035yn42cjv2gvzjf",
           "title": "数据库实验三",
           "course": {
             "id": "crs_db",
@@ -46,10 +46,10 @@
             "demo": true,
             "sourceUrl": "https://lms.szu.edu.cn/"
           },
-          "href": "/assignments/asg_01m86w236rt2ph5gdp8g5ykjdx"
+          "href": "/assignments/asg_01m89ajfyj035yn42cjv2gvzjf"
         },
         {
-          "id": "asg_01m86w236rt2ph5gdp8g5ykjdy",
+          "id": "asg_01m89ajfyj035yn42cjv2gvzjg",
           "title": "网络实验报告",
           "course": {
             "id": "crs_cn",
@@ -83,10 +83,10 @@
             "demo": true,
             "sourceUrl": "https://lms.szu.edu.cn/"
           },
-          "href": "/assignments/asg_01m86w236rt2ph5gdp8g5ykjdy"
+          "href": "/assignments/asg_01m89ajfyj035yn42cjv2gvzjg"
         },
         {
-          "id": "asg_01m86w236rt2ph5gdp8g5ykjdz",
+          "id": "asg_01m89ajfyj035yn42cjv2gvzjh",
           "title": "操作系统实验二",
           "course": {
             "id": null,
@@ -120,10 +120,10 @@
             "demo": true,
             "sourceUrl": "https://lms.szu.edu.cn/"
           },
-          "href": "/assignments/asg_01m86w236rt2ph5gdp8g5ykjdz"
+          "href": "/assignments/asg_01m89ajfyj035yn42cjv2gvzjh"
         },
         {
-          "id": "asg_01m86w236sjjcpfh799mzcmber",
+          "id": "asg_01m89ajfyj035yn42cjv2gvzjj",
           "title": "编译原理作业四",
           "course": {
             "id": null,
@@ -157,10 +157,10 @@
             "demo": true,
             "sourceUrl": "https://lms.szu.edu.cn/"
           },
-          "href": "/assignments/asg_01m86w236sjjcpfh799mzcmber"
+          "href": "/assignments/asg_01m89ajfyj035yn42cjv2gvzjj"
         },
         {
-          "id": "asg_01m86w236sjjcpfh799mzcmbet",
+          "id": "asg_01m89ajfyj035yn42cjv2gvzjm",
           "title": "机器学习作业五",
           "course": {
             "id": "crs_ml",
@@ -194,10 +194,10 @@
             "demo": true,
             "sourceUrl": "https://lms.szu.edu.cn/"
           },
-          "href": "/assignments/asg_01m86w236sjjcpfh799mzcmbet"
+          "href": "/assignments/asg_01m89ajfyj035yn42cjv2gvzjm"
         },
         {
-          "id": "asg_01m86w236sjjcpfh799mzcmbes",
+          "id": "asg_01m89ajfyj035yn42cjv2gvzjk",
           "title": "软件工程小组报告",
           "course": {
             "id": null,
@@ -231,7 +231,7 @@
             "demo": true,
             "sourceUrl": "https://lms.szu.edu.cn/"
           },
-          "href": "/assignments/asg_01m86w236sjjcpfh799mzcmbes"
+          "href": "/assignments/asg_01m89ajfyj035yn42cjv2gvzjk"
         }
       ],
       "source": {

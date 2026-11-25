@@ -597,4 +597,39 @@ describe('收藏与作品集 · 本地 SQLite 接口', () => {
     expect(await screen.findByText(/example\.org · https:\/\/example\.org\/reauth-article/)).toBeInTheDocument();
     recoveredPage.unmount();
   });
+
+  it('列表展示条目简介、右侧预览可快捷调整主题，并支持一键整理未分类', async () => {
+    const page = openAt('/collection');
+    // Left list shows displayDescription (from summary/description)
+    expect((await screen.findAllByText(/一步步实现字节对编码/)).length).toBeGreaterThanOrEqual(1);
+    // Click 「整理未分类」 button
+    const organizeBtn = await screen.findByRole('button', { name: '整理未分类' });
+    fireEvent.click(organizeBtn);
+    await waitFor(() => expect(writes.some(w => w.path === '/v1/collections/auto-organize' && w.method === 'POST')).toBe(true));
+
+    // Quick category toggle in right preview pane sends PATCH with If-Match
+    const previewGroup = await screen.findByRole('group', { name: '快捷分类' });
+    const designChip = previewGroup.querySelector('button[aria-pressed="false"]');
+    expect(designChip).toBeTruthy();
+    const targetTopic = designChip.textContent;
+    fireEvent.click(designChip);
+    await waitFor(() => expect(writes.some(w => w.method === 'PATCH' && w.path.startsWith('/v1/collections/'))).toBe(true));
+    const patchCall = writes.find(w => w.method === 'PATCH' && w.path.startsWith('/v1/collections/'));
+    expect(patchCall.headers['if-match']).toMatch(/^"\d+"$/);
+    await waitFor(() => {
+      const updated = screen.getByRole('group', { name: '快捷分类' }).querySelectorAll('button[aria-pressed="true"]');
+      expect(Array.from(updated).map(b => b.textContent)).toContain(targetTopic);
+    });
+    page.unmount();
+  });
+
+  it('非视频条目在添加/编辑表单也开放「一句话描述」并同步回列表展示', async () => {
+    const page = openAt('/collection/col_bpe/edit');
+    const descInput = await screen.findByLabelText('一句话描述');
+    fireEvent.change(descInput, { target: { value: '手写的一句话核心要点' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存收藏' }));
+    await waitFor(() => expect(writes.some(w => w.method === 'PATCH' && w.path === '/v1/collections/col_bpe')).toBe(true));
+    expect((await backend.get('/v1/collections/col_bpe')).body.displayDescription).toBe('手写的一句话核心要点');
+    page.unmount();
+  });
 });

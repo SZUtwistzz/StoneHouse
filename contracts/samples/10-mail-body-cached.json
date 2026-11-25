@@ -2,7 +2,7 @@
   "note": "显式打开后的纯文本及附件名称",
   "request": {
     "method": "GET",
-    "url": "/v1/mail/mail_01m86w23fp1h6kfc1jxqczgpeb/body"
+    "url": "/v1/mail/mail_01m89ajg6nngwd95yjyr7syfcb/body"
   },
   "response": {
     "status": 200,
