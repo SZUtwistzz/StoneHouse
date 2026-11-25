@@ -52,7 +52,7 @@ export function DevicesPage() {
   return <div className="records"><Heading title="设备概览" icon={Monitor}><ActionLink to="/apps">查看应用</ActionLink><ActionLink to="/messages/alerts">线上告警</ActionLink></Heading>
     <Result resource={list}>{d => <div className="records-grid">{!d.items.length && <EmptyState title="还没有设备" description="设备上报后会出现在这里。" />}{d.items.map(v => <Link key={v.id} className="ui-surface records-item records-device" to={v.href}>
       <div className="records-row"><h2>{v.name}</h2><Status good={v.status === 'online'} label={v.statusLabel} /></div><p className="records-meta">{v.kindLabel} · {v.lastUpdatedLabel || '暂无更新'}</p>
-      <dl className="records-device-stats"><div><dt>处理器</dt><dd className="tabular">{v.cpuPercent == null ? '—' : v.cpuPercent + '%'}</dd></div><div><dt>内存</dt><dd className="tabular">{v.memory?.label ?? '—'}</dd></div></dl>
+      <dl className="records-device-stats"><div><dt>处理器</dt><dd className="tabular">{v.cpuPercent == null ? '—' : v.cpuPercent + '%'}</dd></div><div><dt>内存</dt><dd className="tabular">{v.memory?.label ?? '—'}</dd></div><div><dt>存储</dt><dd className="tabular">{v.disk?.label ?? '—'}</dd></div></dl>
       {v.pendingEvents > 0 && <p className="records-device-alert">{v.pendingEvents} 条待处理告警</p>}
     </Link>)}</div>}</Result></div>;
 }
@@ -76,8 +76,10 @@ export function DeviceDetailPage() {
   const { deviceId } = useParams();
   const result = useResource<Get<'/v1/homelab/devices/{id}'>>(devices + '/' + encodeURIComponent(deviceId ?? ''));
   return <div className="records"><Result resource={result}>{d => <><Heading title={d.name} icon={Monitor} detail={<><Status good={d.status === 'online'} label={d.statusLabel} />{d.lastUpdatedLabel}</>}><ActionLink to="/devices">设备概览</ActionLink></Heading>
-    <div className="records-stack"><div className="records-grid"><section className="ui-surface"><h2>处理器</h2><strong className="records-value">{d.cpuPercent == null ? '暂无数据' : d.cpuPercent + '%'}</strong><Trend title="近一小时处理器利用率" unit="%" points={d.cpuSeries} upper={100} /></section>
-      <section className="ui-surface"><h2>内存</h2><strong className="records-value">{d.memory?.label ?? '暂无数据'}</strong><Trend title="内存使用量" unit="GB" points={d.memorySeries} upper={d.memory?.totalGb} />{d.disk && <p>磁盘 {d.disk.label} · {d.disk.freeLabel}</p>}</section></div>
+    <div className="records-stack"><div className="records-grid"><section className="ui-surface"><h2>处理器</h2>{d.cpuModel && <p>{d.cpuModel}</p>}<strong className="records-value">{d.cpuPercent == null ? '暂无数据' : d.cpuPercent + '%'}</strong><Trend title="近一小时处理器利用率" unit="%" points={d.cpuSeries} upper={100} /></section>
+      <section className="ui-surface"><h2>内存</h2><strong className="records-value">{d.memory?.label ?? '暂无数据'}</strong><Trend title="内存使用量" unit="GB" points={d.memorySeries} upper={d.memory?.totalGb} /></section>
+      <section className="ui-surface"><h2>存储</h2><strong className="records-value">{d.disk?.label ?? '暂无数据'}</strong>{d.disk && <p>{d.disk.freeLabel}</p>}</section>
+      <section className="ui-surface"><h2>显卡</h2><p>{d.gpuModel ?? '暂无型号'}</p></section></div>
       <div className="two-col records-sections"><section className="records-section"><h2>设备应用</h2>{!d.apps.length && <p>尚无应用记录。</p>}{d.apps.map(a => <Link to={appPath(a.id)} className="records-flat" key={a.id}>{a.name}<Status good={a.status === 'up'} label={a.statusLabel} /></Link>)}<ActionLink to={'/apps?device=' + d.id}>查看此设备的应用</ActionLink></section>
       <section className="records-section"><h2>最近事件</h2>{!d.recentEvents.length && <p>尚无事件。</p>}{d.recentEvents.map(e => <EventLink key={e.id} item={e} />)}<ActionLink to={'/events?device=' + d.id}>查看设备事件</ActionLink></section></div>
       {d.sourceNote && <SourceDetails>{d.sourceNote}</SourceDetails>}

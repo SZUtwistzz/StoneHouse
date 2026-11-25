@@ -172,3 +172,13 @@ node --test deploy/homelab-agent/collector.test.mjs
 另用 `--dry-run` 与原生工具做同机对数。1 秒采样时 CPU 为 23.2%，并行运行的 `top` 为 32.48%，相差 9.28 个百分点。将两侧窗口都设为 5 秒后，连续两次采集均为 12.8%，`top -l 2 -s 5 -n 0` 第二帧分别为 12.45%、12.49%。两次采集的已用内存均为 10.4 GiB，与 `vm_stat` 按本手册公式换算一致。打开临时目录所在卷的磁盘采样后，总量为 460.4 GiB，与 `df -k` 一致。详情口径的剩余量为 136.0 GiB，`df` 的可用量为 135.9 GiB。
 
 **证据等级**为本机 CLI → HTTP → SQLite → 详情 API 的端到端集成。设备离线段使用业务时钟推进。真实接入仍需所有者选定主机、应用、间隔与已有私有通路，并在桌面与 iPhone 上核对页面。11 月 24 日 14:09 的生产盘点中设备、应用均为 0。[生产盘点](../production-status.md)
+
+## 设备清单、硬件型号与手机网络状态
+
+通过私有入口向 `POST /v1/ingest/homelab/inventory` 提交 `{"devices":[{"key":"my-phone","name":"我的手机","kind":"phone"}]}`。使用仅含 `homelab` 范围的凭据。同一设备在清单、心跳和 Tailscale 映射中共用稳定的设备键。重复登记会保留上次真实心跳。仅登记的设备显示「未接入」。
+
+将采集器配置的 `metrics.hardware` 设为 `true` 可上报处理器和显卡型号。Linux 从 PCI 控制器列表读取，macOS 从系统显示报告读取，Windows 从 CIM 读取。云主机可能只公开虚拟显示控制器。概览展示 CPU 使用率、内存与系统卷用量，详情另列 CPU 和显卡型号。Windows 也可使用[只读 PowerShell 探针](../../../deploy/homelab-agent/windows-metrics.ps1)，由已配对的采集主机经 SSH 读取结果。
+
+手机可在 iOS 或 Android 安装 Tailscale，登录与采集主机相同的网络并允许 VPN 配置。优先通过稳定节点 ID 将已核实的手机映射至 `nodes[].deviceKey`，并开启 `allowOnlyMappedNodes`。先提交设备清单，再启动[私网观测采集器](tailscale-derp.md)。近五分钟有设备心跳时显示「在线」。仅有新鲜的网络观测时显示「网络在线」或「网络离线」。采集主机合盖、断网或退出 Tailscale 后，网络观测过期显示「网络状态待更新」。手机的单次心跳过期显示「最近未上报」。设备页仅在收到设备本机采样后展示性能值。[iOS 安装](https://tailscale.com/docs/install/ios) · [Android 安装](https://tailscale.com/docs/install/android)
+
+在本次 Mac 安装中，私有 SSH 转发监听 `127.0.0.1:5186`，设备及私网观测配置位于 `~/.config/stonehouse-homelab/`。Mac 上三个采集任务均为每 60 秒运行的 LaunchAgent。Windows 的 SSH 配对包仅含专用公钥、采集脚本和本机安装命令。公钥限制来源为采集 Mac 的 Tailscale 地址，固定命令只返回硬件读数。停用 Windows 采集可卸载 `cn.stonehousedesk.homelab-windows` LaunchAgent，并从 Windows 所用的 `authorized_keys` 或 `administrators_authorized_keys` 中删除注释为 `stonehouse-hardware-readonly` 的那一行。SSH 配对密钥与工作台登录凭据分别管理。

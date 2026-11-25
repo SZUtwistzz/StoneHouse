@@ -149,10 +149,43 @@ export function collectDiskStats(diskPath, statfsFn = fs.statfsSync) {
   }
 }
 
+async function graphicsModel(platform, exec) {
+  const options = { timeout: 5000, maxBuffer: 512 * 1024 };
+  let models;
+  if (platform === 'darwin') {
+    const { stdout } = await exec('/usr/sbin/system_profiler', ['SPDisplaysDataType', '-json'], options);
+    models = JSON.parse(stdout).SPDisplaysDataType.map(gpu => gpu.sppci_model);
+  } else if (platform === 'win32') {
+    const { stdout } = await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+      '[Console]::OutputEncoding = [Text.UTF8Encoding]::new(); (Get-CimInstance Win32_VideoController).Name'], options);
+    models = stdout.split(/\r?\n/);
+  } else if (platform === 'linux') {
+    const { stdout } = await exec('lspci', [], { ...options, env: { ...process.env, LC_ALL: 'C' } });
+    models = stdout.split('\n').flatMap(line => {
+      const device = /(?:VGA compatible controller|3D controller|Display controller): (.+)/.exec(line);
+      return device ? [device[1]] : [];
+    });
+  } else {
+    return undefined;
+  }
+  return [...new Set(models.map(name => name?.trim()).filter(Boolean))].join(' / ').slice(0, 160) || undefined;
+}
+
 export async function collectHostMetrics(metricsConfig = {}, deps = {}) {
   const result = {};
   const platform = deps.platform ?? process.platform;
   const sampleMs = Math.max(50, Math.min(5000, Number(metricsConfig.cpuSampleMs ?? 500)));
+
+  if (metricsConfig.hardware === true) {
+    const cpuModel = (deps.cpus ?? os.cpus)()[0]?.model?.trim();
+    if (cpuModel) result.cpuModel = cpuModel.slice(0, 160);
+    try {
+      const model = await graphicsModel(platform, deps.execFile ?? execFileAsync);
+      if (model) result.gpuModel = model;
+    } catch {
+      // Graphics inventory is optional on headless hosts.
+    }
+  }
 
   if (metricsConfig.cpu !== false) {
     try {
@@ -171,7 +204,7 @@ export async function collectHostMetrics(metricsConfig = {}, deps = {}) {
   if (metricsConfig.memory !== false) {
     try {
       let mem = null;
-      if (platform === 'linux') {
+      if (platform === 'linux' || platform === 'android') {
         const readFile = deps.readFileSync ?? fs.readFileSync;
         mem = parseLinuxMeminfo(readFile('/proc/meminfo', 'utf8'));
       } else if (platform === 'darwin') {
@@ -179,6 +212,12 @@ export async function collectHostMetrics(metricsConfig = {}, deps = {}) {
         const totalBytes = (deps.totalmem ?? os.totalmem)();
         const { stdout } = await execFn('vm_stat', [], { timeout: 3000 });
         mem = parseMacVmStat(stdout, totalBytes);
+      } else if (platform === 'win32') {
+        const total = (deps.totalmem ?? os.totalmem)();
+        const free = (deps.freemem ?? os.freemem)();
+        if (total > 0 && free >= 0 && free <= total) {
+          mem = { memUsedGb: round1((total - free) / GIB), memTotalGb: round1(total / GIB) };
+        }
       }
       if (mem && mem.memTotalGb > 0) {
         result.memUsedGb = mem.memUsedGb;
@@ -1193,7 +1232,7 @@ export function convertTailscaleStatus(rawStatus, config = {}, fallbackMs = Date
     throw new Error('tailscale status --json output must be a JSON object');
   }
   const backendState = typeof rawStatus.BackendState === 'string' ? rawStatus.BackendState : 'Running';
-  const backendRunning = backendState === 'Running';
+  if (backendState !== 'Running') return { at: formatBeijingIso(fallbackMs), tailnet: [] };
   const configuredNodes = Array.isArray(config.nodes) ? config.nodes : [];
   const customRegions = config.derpRegions ?? {};
   const allowOnlyMapped = Boolean(config.allowOnlyMappedNodes);
@@ -1213,7 +1252,7 @@ export function convertTailscaleStatus(rawStatus, config = {}, fallbackMs = Date
     if (includeSelf || selfRule) {
       const key = selfRule?.key ?? stableNodeKey(rawStatus.Self, 'self');
       const name = selfRule?.name ?? safePeerDisplayName(rawStatus.Self, key);
-      const online = backendRunning && rawStatus.Self.Online !== false;
+      const online = rawStatus.Self.Online !== false;
       const entry = {
         key,
         name,
@@ -1232,7 +1271,7 @@ export function convertTailscaleStatus(rawStatus, config = {}, fallbackMs = Date
     if (allowOnlyMapped && !rule) continue;
     const key = rule?.key ?? stableNodeKey(peer, pubKey);
     const name = rule?.name ?? safePeerDisplayName(peer, key);
-    const online = backendRunning && peer.Online === true;
+    const online = peer.Online === true;
     const hasDirectAddr = typeof peer.CurAddr === 'string' && peer.CurAddr.trim().length > 0;
 
     let connection;

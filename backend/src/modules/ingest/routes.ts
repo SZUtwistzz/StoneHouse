@@ -25,6 +25,7 @@ type Scope = (typeof SCOPES)[number];
 
 const Time = z.string().datetime({ offset: true });
 const Key = z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/);
+const DeviceIdentity = z.object({ key: Key, name: z.string().max(60).optional(), kind: z.enum(['desktop', 'laptop', 'phone', 'server', 'other']).optional() });
 const SeriesKey = z.string().regex(/^(custom|app|device|path):[A-Za-z0-9_.:-]{1,120}$/);
 const SERIES_RE = /^(custom|app|device|path):[A-Za-z0-9_.:-]{1,120}$/;
 const DateStr = z.iso.date();
@@ -128,14 +129,34 @@ export function registerIngestRoutes(app: FastifyInstance, ctx: AppContext): voi
   });
 
   // ---------------- homelab ----------------
+  r.post('/v1/ingest/homelab/inventory', {
+    config: ingest,
+    schema: {
+      tags: ['ingest'],
+      summary: '登记设备清单，保留真实心跳与最后采样',
+      body: z.object({ devices: z.array(DeviceIdentity).min(1).max(100) }),
+      response: { 200: Ok, ...errorResponses },
+    },
+    handler: async (req) => {
+      const ownerId = authIngest(ctx, req, 'homelab');
+      ctx.db.tx(() => {
+        for (const device of req.body.devices) upsertDevice(ctx, ownerId, device.key, device);
+        ctx.events.record(ownerId, 'homelab.device', 'device', req.body.devices[0]!.key);
+      });
+      return { ok: true as const, accepted: req.body.devices.length };
+    },
+  });
+
   r.post('/v1/ingest/homelab/heartbeat', {
     config: ingest,
     schema: {
       tags: ['ingest'],
       summary: 'Agent 心跳：设备指标 + 本机应用状态。应用转为 down 会自动开启事件，恢复后自动关闭',
       body: z.object({
-        device: z.object({ key: Key, name: z.string().max(60).optional(), kind: z.enum(['desktop', 'laptop', 'phone', 'server', 'other']).optional() }),
+        device: DeviceIdentity,
         at: Time.optional(),
+        cpuModel: z.string().trim().min(1).max(160).optional(),
+        gpuModel: z.string().trim().min(1).max(160).optional(),
         cpuPercent: z.number().min(0).max(100).optional(),
         memUsedGb: z.number().min(0).optional(),
         memTotalGb: z.number().min(0).optional(),
@@ -162,8 +183,9 @@ export function registerIngestRoutes(app: FastifyInstance, ctx: AppContext): voi
           ctx.db.run(
             `UPDATE hl_devices SET last_seen_at = ?, cpu_percent = COALESCE(?, cpu_percent), mem_used_gb = COALESCE(?, mem_used_gb),
                mem_total_gb = COALESCE(?, mem_total_gb), disk_used_gb = COALESCE(?, disk_used_gb), disk_total_gb = COALESCE(?, disk_total_gb),
+               cpu_model = COALESCE(?, cpu_model), gpu_model = COALESCE(?, gpu_model),
                source_note = '本机 Agent 上报', is_demo = 0 WHERE id = ?`,
-            [t, b.cpuPercent ?? null, b.memUsedGb ?? null, b.memTotalGb ?? null, b.diskUsedGb ?? null, b.diskTotalGb ?? null, d.id],
+            [t, b.cpuPercent ?? null, b.memUsedGb ?? null, b.memTotalGb ?? null, b.diskUsedGb ?? null, b.diskTotalGb ?? null, b.cpuModel ?? null, b.gpuModel ?? null, d.id],
           );
           if (ctx.clock.now() - t <= OFFLINE_AFTER_MS) {
             applyEventSignal(ctx, ownerId, {

@@ -18,6 +18,8 @@ export interface DeviceRow {
   kind: 'desktop' | 'laptop' | 'phone' | 'server' | 'other';
   last_seen_at: number | null;
   cpu_percent: number | null;
+  cpu_model: string | null;
+  gpu_model: string | null;
   mem_used_gb: number | null;
   mem_total_gb: number | null;
   disk_used_gb: number | null;
@@ -101,6 +103,8 @@ export const DeviceViewSchema = z.object({
   lastSeenAt: IsoTime.nullable(),
   lastUpdatedLabel: z.string().nullable().describe('最近更新 14:30'),
   cpuPercent: z.number().nullable(),
+  cpuModel: z.string().nullable(),
+  gpuModel: z.string().nullable(),
   memory: z.object({ usedGb: z.number(), totalGb: z.number(), label: z.string() }).nullable(),
   disk: z.object({ usedGb: z.number(), totalGb: z.number(), label: z.string(), freeLabel: z.string() }).nullable(),
   pendingEvents: z.number().int(),
@@ -109,27 +113,48 @@ export const DeviceViewSchema = z.object({
   href: z.string(),
 });
 
+function devicePresence(ctx: AppContext, d: DeviceRow, now: number) {
+  if (d.last_seen_at != null && now - d.last_seen_at <= OFFLINE_AFTER_MS) {
+    return { status: 'online' as const, label: '在线', networkAt: null };
+  }
+  const peer = ctx.db.get<{ connection: string; updated_at: number }>(
+    'SELECT connection, updated_at FROM hl_tailnet_nodes WHERE owner_id = ? AND device_id = ? AND is_demo = 0 ORDER BY updated_at DESC LIMIT 1',
+    [d.owner_id, d.id],
+  );
+  if (peer && now - peer.updated_at <= OFFLINE_AFTER_MS) {
+    const online = peer.connection !== 'offline';
+    return { status: online ? 'online' as const : 'offline' as const, label: online ? '网络在线' : '网络离线', networkAt: peer.updated_at };
+  }
+  if (d.last_seen_at == null || d.kind === 'phone') {
+    const label = peer ? '网络状态待更新' : d.last_seen_at == null ? '未接入' : '最近未上报';
+    return { status: 'unknown' as const, label, networkAt: peer?.updated_at ?? null };
+  }
+  return { status: 'offline' as const, label: '离线', networkAt: null };
+}
+
 export function deviceView(ctx: AppContext, d: DeviceRow): z.infer<typeof DeviceViewSchema> {
   const now = ctx.clock.now();
-  const status = d.last_seen_at == null ? 'unknown' : now - d.last_seen_at > OFFLINE_AFTER_MS ? 'offline' : 'online';
+  const presence = devicePresence(ctx, d, now);
   const pending = ctx.db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM hl_events WHERE device_id = ? AND status = 'firing'`, [d.id])!.n;
   return {
     id: d.id,
     name: d.name,
     kind: d.kind,
     kindLabel: KIND_LABEL[d.kind],
-    status,
-    statusLabel: status === 'online' ? '在线' : status === 'offline' ? '离线' : '未接入',
+    status: presence.status,
+    statusLabel: presence.label,
     lastSeenAt: toBjIsoOrNull(d.last_seen_at),
-    lastUpdatedLabel: d.last_seen_at ? `最近更新 ${clock(d.last_seen_at, now)}` : null,
+    lastUpdatedLabel: presence.networkAt != null ? `网络观测 ${clock(presence.networkAt, now)}` : d.last_seen_at ? `最近更新 ${clock(d.last_seen_at, now)}` : null,
     cpuPercent: d.cpu_percent,
+    cpuModel: d.cpu_model,
+    gpuModel: d.gpu_model,
     memory: d.mem_used_gb != null && d.mem_total_gb ? { usedGb: d.mem_used_gb, totalGb: d.mem_total_gb, label: `${d.mem_used_gb} / ${d.mem_total_gb} GB` } : null,
     disk:
       d.disk_used_gb != null && d.disk_total_gb
         ? { usedGb: d.disk_used_gb, totalGb: d.disk_total_gb, label: `${d.disk_used_gb} / ${d.disk_total_gb} GB`, freeLabel: `剩余 ${Math.round((d.disk_total_gb - d.disk_used_gb) * 10) / 10} GB` }
         : null,
     pendingEvents: pending,
-    sourceNote: d.source_note || (d.last_seen_at ? '本机 Agent 上报' : '尚未接入采集，安装 Agent 或配置上报后显示'),
+    sourceNote: presence.networkAt != null ? '网络状态来自私有网络观测。' + (d.last_seen_at ? `性能数据最后上报于 ${toBjIsoOrNull(d.last_seen_at)}。` : '尚未收到本机性能数据。') : d.source_note || (d.last_seen_at ? '本机 Agent 上报' : '尚未接入采集，安装 Agent 或配置上报后显示'),
     demo: d.is_demo === 1,
     href: `/devices/${d.id}`,
   };
@@ -453,13 +478,14 @@ export function sweepHomelab(ctx: AppContext): void {
   const now = ctx.clock.now();
   ctx.db.tx(() => {
     for (const d of ctx.db.all<DeviceRow>('SELECT * FROM hl_devices WHERE is_demo = 0 AND last_seen_at IS NOT NULL')) {
-      const stale = now - d.last_seen_at! > OFFLINE_AFTER_MS;
+      const presence = devicePresence(ctx, d, now);
+      const stale = presence.status === 'offline';
       const fp = `device-offline:${d.id}`;
       const open = ctx.db.get('SELECT 1 FROM hl_events WHERE owner_id = ? AND fingerprint = ? AND status = ?', [d.owner_id, fp, 'firing']);
       if (stale && !open) {
         applyEventSignal(ctx, d.owner_id, { fingerprint: fp, source: 'sweeper', status: 'firing', at: d.last_seen_at! + OFFLINE_AFTER_MS, title: `${d.name} 离线`, service: 'agent', metric: '心跳', deviceId: d.id, summary: `超过 5 分钟没有收到 ${d.name} 的上报` });
-      } else if (!stale && open) {
-        applyEventSignal(ctx, d.owner_id, { fingerprint: fp, source: 'sweeper', status: 'resolved', at: d.last_seen_at!, title: `${d.name} 离线`, summary: `${d.name} 已恢复上报` });
+      } else if (presence.status === 'online' && open) {
+        applyEventSignal(ctx, d.owner_id, { fingerprint: fp, source: 'sweeper', status: 'resolved', at: presence.networkAt ?? d.last_seen_at!, title: `${d.name} 离线`, summary: `${d.name} 已恢复上报` });
       }
     }
     ctx.db.run('DELETE FROM hl_samples WHERE ts < ?', [now - SAMPLE_RETENTION_MS]);
