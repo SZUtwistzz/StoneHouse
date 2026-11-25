@@ -31,6 +31,10 @@
 .viz-grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .viz-grid-2 > .viz-card { margin-top: 0; }
 .viz-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* Section heading bar outside a card: its controls change the content directly below it. */
+.viz-section-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
+.viz-stack > .viz-section-bar { margin-top: 28px; }
+.viz-stack > .viz-section-bar + * { margin-top: 12px; }
 .viz-link { border: 0; background: none; padding: 4px 2px; color: var(--text-secondary); font-size: var(--text-small); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-strong); }
 .viz-link:hover { color: var(--text-primary); }
 
@@ -43,6 +47,17 @@
 .viz-delta { display: inline-flex; align-items: center; gap: 2px; padding: 1px 8px; border-radius: var(--radius-pill); font-weight: 600; font-variant-numeric: tabular-nums; background: var(--bg-subtle); color: var(--text-secondary); }
 .viz-delta.is-up { background: var(--status-danger-bg); color: var(--status-danger); }
 .viz-delta.is-down { background: var(--status-ok-bg); color: var(--status-ok); }
+.viz-hero-main { display: flex; flex-direction: column; min-width: 0; }
+/* Drill-down row at the foot of a hero's statement column: quiet, but on the first screen. */
+.viz-jump { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; padding: 14px 0 2px; border-top: 1px solid var(--border-hairline); color: var(--text-secondary); font-size: var(--text-small); text-decoration: none; }
+.viz-hero-main > .viz-metrics { margin-bottom: 18px; }
+.viz-jump-cta { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; color: var(--text-primary); white-space: nowrap; }
+.viz-jump-cta svg { transition: transform var(--dur-fast) var(--ease-out); }
+.viz-jump:hover .viz-jump-text { color: var(--text-primary); }
+.viz-jump:hover .viz-jump-cta svg { transform: translateX(2px); }
+.viz-jump:focus-visible { outline: 2px solid var(--focus-ring, var(--text-primary)); outline-offset: 4px; border-radius: 4px; }
+@media (prefers-reduced-motion: reduce) { .viz-jump-cta svg { transition: none; } }
+@media (max-width: 760px) { .viz-jump { min-height: 44px; } }
 .viz-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; margin: 16px 0 0; }
 .viz-metrics > div { display: grid; gap: 2px; min-width: 0; }
 .viz-metrics dt { font-size: var(--text-micro); color: var(--text-secondary); }

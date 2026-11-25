@@ -270,6 +270,8 @@ body.is-resizing .ai-panel--docked { transition: none; }
 }
 
 /* ---------- Composer ---------- */
+.ai-tools { flex-shrink: 0; display: flex; gap: 6px; padding: 6px 14px 0; }
+.ai-messages > .bill-import { padding: 14px; border: 1px solid var(--border-hairline); border-radius: var(--radius-lg); background: var(--bg-subtle); }
 .ai-composer { flex-shrink: 0; padding: 8px 14px 14px; }
 .ai-input {
   display: flex;

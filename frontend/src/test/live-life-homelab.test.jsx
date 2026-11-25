@@ -9,6 +9,12 @@ import { AlertsPage, AppsPage, DeviceDetailPage, EventDetailPage, RoutesPage, Ta
 
 let server;
 let writes;
+// Picking a bill previews it at once; a bill without an official summary is opted in only after its details are opened.
+const pickBill = (file) => fireEvent.change(screen.getByLabelText('账单文件'), { target: { files: [file] } });
+function optIn() {
+  fireEvent.click(screen.getByText(/查看明细/));
+  fireEvent.click(screen.getByRole('checkbox', { name: '选入本次导入' }));
+}
 function open(path) {
   return render(<LiveContext value={{ownerId: 'owner-local', localSimulation: true}}><MemoryRouter initialEntries={[path]}><Routes>
     <Route path="/journal" element={<JournalPage />} /><Route path="/journal/:entryId/edit" element={<JournalEditPage />} />
@@ -165,19 +171,18 @@ describe('生活、资产与告警的本地接口联调', () => {
     ];
     const file = new File([rows.join('\n')], '模拟微信账单.csv', { type: 'text/csv' });
     const view = open('/ledger');
-    const input = await screen.findByLabelText('账单文件');
-    fireEvent.click(screen.getByText('导入账单（CSV / XLSX）'));
-    fireEvent.change(input, { target: { files: [file] } });
-    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    await screen.findByLabelText('账单文件');
+    pickBill(file);
     expect(await screen.findByText('预计新增 1 笔 · 重复 0 笔')).toBeVisible();
     expect((await server.get('/v1/ledger/summary')).body.expense.cents).toBe(14200);
+    expect(screen.getByRole('button', { name: '确认导入' })).toBeDisabled();
+    optIn();
     fireEvent.click(screen.getByRole('button', { name: '确认导入' }));
     expect(await screen.findByText('已导入 1 笔 · 重复 0 笔')).toBeVisible();
     view.unmount();
     open('/ledger');
-    fireEvent.click(await screen.findByText('导入账单（CSV / XLSX）'));
-    fireEvent.change(screen.getByLabelText('账单文件'), { target: { files: [file] } });
-    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    await screen.findByLabelText('账单文件');
+    pickBill(file);
     expect(await screen.findByText('预计新增 0 笔 · 重复 1 笔')).toBeVisible();
     expect((await server.get('/v1/ledger/summary')).body.expense.cents).toBe(15750);
   });
@@ -189,10 +194,10 @@ describe('生活、资产与告警的本地接口联调', () => {
       '2026-11-18 10:00:00,商户消费,食堂,午餐,支出,10.00,零钱,支付成功,T100',
     ].join('\n');
     open('/ledger');
-    fireEvent.click(await screen.findByText('导入账单（CSV / XLSX）'));
-    fireEvent.change(screen.getByLabelText('账单文件'), { target: { files: [new File([csv], '微信支付.csv')] } });
-    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    await screen.findByLabelText('账单文件');
+    pickBill(new File([csv], '微信支付.csv'));
     expect(await screen.findByRole('alert')).toHaveTextContent('¥0.01');
+    expect(screen.getByRole('checkbox', { name: '选入本次导入' })).toBeDisabled();
     expect(screen.getByText(/午餐 · 餐饮/)).toBeVisible();
     expect(screen.getByRole('button', { name: '确认导入' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: '放弃导入' }));
@@ -210,18 +215,15 @@ describe('生活、资产与告警的本地接口联调', () => {
     ];
     const csvFile = new File([rows.join('\r\n')], '支付宝交易明细.csv', { type: 'text/csv' });
     open('/ledger');
-    fireEvent.click(await screen.findByText('导入账单（CSV / XLSX）'));
-    const input = screen.getByLabelText('账单文件');
+    await screen.findByLabelText('账单文件');
 
-    // Selecting a .zip file warns user to unzip first
+    // An unreadable .zip explains itself (official ZIPs are unpacked in the browser)
     const zipFile = new File(['PK\x03\x04'], 'alipay.zip', { type: 'application/zip' });
-    fireEvent.change(input, { target: { files: [zipFile] } });
-    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    pickBill(zipFile);
     expect(await screen.findByRole('alert')).toHaveTextContent('ZIP');
 
     // Preview Alipay CSV, inspect expense & income totals, then discard without touching ledger
-    fireEvent.change(input, { target: { files: [csvFile] } });
-    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    pickBill(csvFile);
     expect(await screen.findByText('来源：支付宝 · 识别 2 笔')).toBeVisible();
     expect(screen.getByText('预计新增 2 笔 · 重复 0 笔')).toBeVisible();
     expect(screen.getByText('预计支出 ¥36.45 · 预计收入 ¥25.00')).toBeVisible();
@@ -232,8 +234,9 @@ describe('生活、资产与告警的本地接口联调', () => {
     expect((await server.get('/v1/ledger/summary?month=2026-11')).body.expense.cents).toBe(14200);
 
     // Re-preview after discard, confirm, and verify ledger summary updates
-    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    pickBill(csvFile);
     expect(await screen.findByText('预计新增 2 笔 · 重复 0 笔')).toBeVisible();
+    optIn();
     fireEvent.click(screen.getByRole('button', { name: '确认导入' }));
     expect(await screen.findByText('已导入 2 笔 · 重复 0 笔')).toBeVisible();
     expect(screen.getByText('入账支出 ¥36.45 · 入账收入 ¥25.00')).toBeVisible();
@@ -242,7 +245,7 @@ describe('生活、资产与告警的本地接口联调', () => {
     expect(after.income.cents).toBe(2500);
 
     // Re-previewing the same file immediately shows 0 new and 2 duplicates
-    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    pickBill(csvFile);
     expect(await screen.findByText('预计新增 0 笔 · 重复 2 笔')).toBeVisible();
   });
 
@@ -309,19 +312,16 @@ describe('生活、资产与告警的本地接口联调', () => {
     });
 
     open('/ledger');
-    fireEvent.click(await screen.findByText('导入账单（CSV / XLSX）'));
-    const input = screen.getByLabelText('账单文件');
+    const input = await screen.findByLabelText('账单文件');
     expect(input).toHaveAttribute('accept', expect.stringContaining('.xlsx'));
 
     // Reject legacy .xls with clear guidance
     const xlsFile = new File([new Uint8Array([0xd0, 0xcf, 0x11, 0xe0])], 'legacy.xls', { type: 'application/vnd.ms-excel' });
-    fireEvent.change(input, { target: { files: [xlsFile] } });
-    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    pickBill(xlsFile);
     expect(await screen.findByRole('alert')).toHaveTextContent('.xls');
 
     // Preview WeChat Pay XLSX
-    fireEvent.change(input, { target: { files: [xlsxFile] } });
-    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    pickBill(xlsxFile);
     expect(await screen.findByText('来源：微信支付 · 识别 3 笔')).toBeVisible();
     expect(screen.getByText('预计新增 3 笔 · 重复 0 笔')).toBeVisible();
     expect(screen.getByText('预计支出 ¥33.00 · 预计收入 ¥12.00')).toBeVisible();
@@ -333,8 +333,9 @@ describe('生活、资产与告警的本地接口联调', () => {
     expect((await server.get('/v1/ledger/summary?month=2026-11')).body.expense.cents).toBe(14200);
 
     // Re-preview & confirm
-    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    pickBill(xlsxFile);
     expect(await screen.findByText('预计新增 3 笔 · 重复 0 笔')).toBeVisible();
+    optIn();
     fireEvent.click(screen.getByRole('button', { name: '确认导入' }));
     expect(await screen.findByText('已导入 3 笔 · 重复 0 笔')).toBeVisible();
     expect(screen.getByText('入账支出 ¥33.00 · 入账收入 ¥12.00')).toBeVisible();
@@ -343,7 +344,7 @@ describe('生活、资产与告警的本地接口联调', () => {
     expect(after.income.cents).toBe(1200);
 
     // Re-previewing same XLSX shows 0 new, 3 duplicates
-    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    pickBill(xlsxFile);
     expect(await screen.findByText('预计新增 0 笔 · 重复 3 笔')).toBeVisible();
   });
 
@@ -360,16 +361,14 @@ describe('生活、资产与告警的本地接口联调', () => {
     const mismatchRows = matchedRows.map((line) => line.replace('已支出：1笔 36.45元', '已支出：1笔 36.46元'));
 
     open('/ledger');
-    fireEvent.click(await screen.findByText('导入账单（CSV / XLSX）'));
-    const input = screen.getByLabelText('账单文件');
+    await screen.findByLabelText('账单文件');
 
-    fireEvent.change(input, { target: { files: [new File([matchedRows.join('\r\n')], 'alipay-matched.csv', { type: 'text/csv' })] } });
-    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    pickBill(new File([matchedRows.join('\r\n')], 'alipay-matched.csv', { type: 'text/csv' }));
     expect(await screen.findByText(/与官方账单头核对一致（差 ¥0\.00）/)).toBeVisible();
+    expect(screen.getByRole('checkbox', { name: '选入本次导入' })).toBeChecked();
     expect(screen.getByRole('button', { name: '确认导入' })).toBeEnabled();
 
-    fireEvent.change(input, { target: { files: [new File([mismatchRows.join('\r\n')], 'alipay-mismatch.csv', { type: 'text/csv' })] } });
-    fireEvent.click(screen.getByRole('button', { name: '预览账单' }));
+    pickBill(new File([mismatchRows.join('\r\n')], 'alipay-mismatch.csv', { type: 'text/csv' }));
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('与官方账单头存在差异');
     expect(alert).toHaveTextContent('¥0.01');

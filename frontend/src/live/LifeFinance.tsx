@@ -1,10 +1,10 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { Receipt } from 'lucide-react';
+import { FileUp, Receipt } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import type { paths } from '../../../contracts/api-types';
 import { useResource, write, type Get } from './api';
 import { ActionLink, ErrorText, Field, Heading, Result, useCreate, useSubmit } from './LifeUI';
-import { EmptyState, Segmented } from '../components/ui';
+import { Button, EmptyState, Segmented } from '../components/ui';
+import { useBillImport } from './BillImport';
 import { Amount, BubblePack, ChipFilter, CumulativeChart, MonthBars, StreamChart, SubIcon, type PackItem } from '../components/viz/charts';
 import { categorySlot, centsLabel, colorSlots, niceTicks, shiftDate, untilLabel } from '../components/viz/geometry';
 
@@ -17,64 +17,7 @@ type Categories = Get<'/v1/ledger/categories'>;
 type Summary = Get<'/v1/ledger/summary'>;
 type Trend = Get<'/v1/ledger/trend'>;
 type Charges = Get<'/v1/subscriptions/charges'>;
-type Preview = paths['/v1/ledger/imports']['post']['responses'][201]['content']['application/json'];
-const MAX_BILL_BYTES = 10 * 1024 * 1024;
 const query = (params: URLSearchParams) => params.size ? '?' + params.toString() : '';
-
-function BillImport() {
-  const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<Preview | null>(null);
-  const submit = useSubmit();
-  const create = useCreate();
-  const previewFile = async () => {
-    if (!file) return;
-    if (file.size === 0) throw new Error('账单文件为空，请重新选择');
-    if (file.size > MAX_BILL_BYTES) throw new Error('账单文件超过 10 MB，请缩小导出时间范围后重试');
-    const lowerName = file.name.toLowerCase();
-    if (lowerName.endsWith('.zip')) throw new Error('请先使用支付宝或微信支付提供的解压密码解压 ZIP 压缩包，再选择其中的 CSV 或 XLSX 文件');
-    if (lowerName.endsWith('.xls')) throw new Error('暂不支持旧版 .xls 文件，请直接导入微信支付原始导出的 .xlsx 或 .csv 账单');
-    const encoded = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const raw = typeof reader.result === 'string' ? reader.result : '';
-        const base64 = raw.includes(',') ? raw.slice(raw.indexOf(',') + 1) : '';
-        if (!base64) reject(new Error('账单文件为空或无法读取'));
-        else resolve(base64);
-      };
-      reader.onerror = () => reject(new Error('文件读取失败'));
-      reader.readAsDataURL(file);
-    });
-    setPreview(await create<Preview>('/v1/ledger/imports', { fileName: file.name, contentBase64: encoded }));
-  };
-  const showTotals = preview && (preview.status === 'previewed' || preview.status === 'confirmed');
-  const reconciliation = preview?.reconciliation;
-  const hasMismatch = reconciliation?.hasOfficialSummary && !reconciliation.matched;
-  const totalPrefix = preview?.status === 'confirmed' ? '入账' : '预计';
-  return <details className="records-tool"><summary>导入账单（CSV / XLSX）</summary><p className="records-meta">支持支付宝导出的原始 CSV 与微信支付导出的原始 XLSX / CSV（请勿用 Excel 另存，以免长交易单号丢失精度），先核对预览再入账。</p>
-    <Field title="账单文件"><input type="file" accept=".csv,.xlsx,text/csv,text/comma-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={submit.busy} onChange={e => { setFile(e.target.files?.[0] ?? null); setPreview(null); }} /></Field>
-    <button className="btn" disabled={submit.busy || !file || preview?.status === 'previewed'} onClick={() => submit.run(previewFile)}>预览账单</button>
-    {preview && <div><h3>{preview.fileName}</h3>
-      <p className="records-meta">来源：{preview.sourceLabel} · 识别 {preview.totalRows} 笔</p>
-      <p role="status">{preview.status === 'confirmed' ? '已导入' : preview.status === 'discarded' ? '已放弃' : '预计新增'} {preview.newCount} 笔 · 重复 {preview.duplicateCount} 笔</p>
-      {showTotals && <p className="records-meta">{totalPrefix}支出 {preview.expenseLabel}{preview.incomeLabel ? ` · ${totalPrefix}收入 ${preview.incomeLabel}` : ''}</p>}
-      {preview.reconciliation?.matched && <p className="records-meta" data-reconcile="matched">✓ {preview.reconciliation.summaryLabel}</p>}
-      {hasMismatch && (
-        <div className="card-subtle" role="alert" data-reconcile="mismatch">
-          <strong>⚠ {reconciliation.summaryLabel}</strong>
-          {reconciliation.discrepancies.length > 0 && (
-            <ul>{reconciliation.discrepancies.map((d, i) => <li key={i}>{d}</li>)}</ul>
-          )}
-        </div>
-      )}
-      {preview.reconciliation && !preview.reconciliation.hasOfficialSummary && (
-        <p className="records-meta" data-reconcile="unavailable">{preview.reconciliation.summaryLabel}</p>
-      )}
-      {preview.skipped.map(s => <p key={s.reason}>{s.reason} · {s.count} 笔</p>)}
-      {preview.status === 'previewed' && <><ul>{preview.sample.map((t, i) => <li key={i}>{t.title} · {t.category} · {t.amountLabel}{t.duplicate && ' · 重复'}</li>)}</ul>
-        <div className="records-actions">{(['confirm', 'discard'] as const).map(action => <button className="btn" disabled={submit.busy || (action === 'confirm' && hasMismatch)} key={action}
-          onClick={() => submit.run(async () => setPreview(await write<Preview>('POST', '/v1/ledger/imports/' + preview.id + '/' + action)))}>{action === 'confirm' ? '确认导入' : '放弃导入'}</button>)}</div>
-      </>}</div>}<ErrorText text={submit.error} /></details>;
-}
 
 const compact = (label: string) => label.replace(/\.00(?=\D*$)/, '');
 const dayName = (date: string) => `${Number(date.slice(5, 7))} 月 ${Number(date.slice(8))} 日`;
@@ -125,10 +68,12 @@ export function LedgerPage() {
     if (value) next.set('category', value); else next.delete('category');
     setParams(next, { replace: true });
   };
+  const bills = useBillImport({ card: true, onViewLedger: () => { bills.reset(); setParams(new URLSearchParams(), { replace: true }); window.scrollTo?.({ top: 0 }); } });
   const chipCats = [...(summary.data?.categories ?? []).map(c => ({ value: c.category, label: c.category, detail: compact(c.label.slice(c.category.length + 1)), slot: categorySlot(c.category) }))];
   if (category && !chipCats.some(c => c.value === category)) chipCats.push({ value: category, label: category, detail: '', slot: categorySlot(category) });
-  return <div className="records records-viz"><Heading title="账本" detail="账单明细"><MonthSelect month={month || list.data?.month || ''} /><ActionLink to={'/finance' + suffix}>财务概览</ActionLink><ActionLink primary to={'/ledger/new' + suffix}>记一笔</ActionLink></Heading>
+  return <div className="records records-viz"><Heading title="账本" detail="账单明细"><MonthSelect month={month || list.data?.month || ''} /><ActionLink to={'/finance' + suffix}>财务概览</ActionLink><Button icon={FileUp} onClick={bills.pick}>导入月账单</Button><ActionLink primary to={'/ledger/new' + suffix}>记一笔</ActionLink></Heading>
     <div className="viz-stack">
+      {bills.view}
       <Result resource={summary}>{s => <section className="viz-card viz-ledger-top" aria-label={s.monthLabel + '概况'}>
         <MonthStatement s={s} compact>
           <dl className="viz-metrics viz-metrics--row"><div><dt>收入</dt><dd>{s.income.label}</dd></div><div><dt>笔数</dt><dd>{s.transactionCount}</dd></div></dl>
@@ -149,8 +94,7 @@ export function LedgerPage() {
               <span><strong>{t.title}</strong><span className="viz-meta">{t.category} · {t.timeLabel.slice(t.timeLabel.lastIndexOf(' ') + 1)} · {t.sourceLabel}{t.account ? ` · ${t.account}` : ''}</span></span>
               <b className={t.type === 'income' ? 'is-income' : ''}>{t.amountLabel}</b></Link>)}
           </section>)}</section>;
-      }}</Result>
-      <BillImport /></div></div>;
+      }}</Result></div></div>;
 }
 
 function MonthlySpending({ trend, month }: { trend: Trend; month: string }) {

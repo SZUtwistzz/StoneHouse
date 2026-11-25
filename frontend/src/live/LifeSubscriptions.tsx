@@ -66,7 +66,7 @@ function Statement({ list, month, slots }: { list: SubList; month: Charges; slot
     aria: `${s.name}，每月约 ${s.monthlyEquivalentLabel}，${s.priceLabel}`,
   }));
   return <section className="viz-card viz-hero" aria-labelledby="sub-stmt-title">
-    <div>
+    <div className="viz-hero-main">
       <p className="viz-kicker" id="sub-stmt-title">{monthName(month.from.slice(0, 7))}订阅支出</p>
       <Amount className="viz-big" label={month.total.label} cents={month.total.cents} />
       <p className="viz-compare">
@@ -81,6 +81,10 @@ function Statement({ list, month, slots }: { list: SubList; month: Charges; slot
         <div><dt>每月折合</dt><dd>{list.monthlyTotalLabel.replace(' / 月', '')}</dd></div>
         <div><dt>进行中</dt><dd>{active.length}</dd></div>
       </dl>
+      <Link className="viz-jump" to="/finance" aria-label="财务概览：和账本放在一起看本月收支">
+        <span className="viz-jump-text">和账本放在一起看本月收支</span>
+        <span className="viz-jump-cta">财务概览<ChevronRight size={15} aria-hidden="true" /></span>
+      </Link>
     </div>
     <BubblePack items={items} label="每个订阅每月花费的占比" idle="圆越大，每月花得越多"
       caption={i => <><b>{i.name}</b> 每月约 {i.monthlyLabel}{i.share !== null && ` · 占 ${Math.round(i.share * 100)}%`}</>}
@@ -195,17 +199,24 @@ export function SubscriptionsPage() {
   const items = list.data?.items ?? [];
   const cats = [...new Set(items.map(s => s.category).filter(Boolean))];
   const shown = items.filter(s => !cat || s.category === cat);
-  return <div className="records records-viz"><Heading title="订阅">
-    <Segmented<View> label="订阅视图" size="sm" value={view} onChange={setView}
-      options={[{ value: 'cards', label: '卡片' }, { value: 'list', label: '列表' }, { value: 'calendar', label: '月历' }]} />
-    <button className="btn btn-primary" onClick={() => setAdding(!adding)}>{adding ? '取消添加' : '添加订阅'}</button></Heading>
+  const addButton = <button className="btn btn-primary" aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? '取消添加' : '添加订阅'}</button>;
+  return <div className="records records-viz"><Heading title="订阅" />
     {calendsIssue && <p className="records-issue"><span className="records-issue-dot" aria-hidden="true" />{calendsIssue} <Link className="link-muted" to="/connections?focus=calends">去处理</Link></p>}
-    {adding && <SubForm onDone={() => setAdding(false)} />}
     <div className="viz-stack">
       <Result resource={list}>{l => l.items.length === 0
-        ? <EmptyState title="还没有订阅" description="记下按月或按年付费的服务，续费前会提醒你。" />
+        ? <EmptyState title="还没有订阅" description="记下按月或按年付费的服务，续费前会提醒你。" action={addButton} />
         : month.data ? <Statement list={l} month={month.data} slots={slots} /> : null}</Result>
       {today && items.length > 0 && <Timeline today={today} slots={slots} />}
+      {/* View switch and add sit right above the list they change, so the effect shows without scrolling. */}
+      {items.length > 0 && <div className="viz-section-bar">
+        <h2 className="viz-card-title">全部订阅</h2>
+        <div className="viz-toolbar">
+          <Segmented<View> label="订阅视图" size="sm" value={view} onChange={setView}
+            options={[{ value: 'cards', label: '卡片' }, { value: 'list', label: '列表' }, { value: 'calendar', label: '月历' }]} />
+          {addButton}
+        </div>
+      </div>}
+      {adding && <SubForm onDone={() => setAdding(false)} />}
       {items.length > 0 && view !== 'calendar' && <section className="viz-card" aria-label="全部订阅">
         {cats.length > 1 && <div className="viz-card-head"><ChipFilter label="按分类筛选" value={cat} onChange={setCat}
           options={[{ value: '', label: '全部', detail: String(items.length) }, ...cats.map(c => ({ value: c, label: c, detail: String(items.filter(s => s.category === c).length) }))]} /></div>}
@@ -214,7 +225,6 @@ export function SubscriptionsPage() {
           : <div className="viz-sublist">{shown.map(s => <SubRow key={s.id} item={s} slot={slots.get(s.name) ?? 0} />)}</div>}
       </section>}
       {today && items.length > 0 && view === 'calendar' && <SubscriptionCalendar today={today} slots={slots} />}
-      <ActionLink to="/finance">财务概览</ActionLink>
     </div></div>;
 }
 
