@@ -18,7 +18,7 @@
 
 **遇到阻塞。** 飞书授权页出现 20027 时，请组织审核人核对已发布版本中对应的用户权限和本人可用范围。20029 需核对已登记的回调。工作台返回 PKCE 校验失败时，从连接页重新发起一次。若仍失败，让维护者核对换令牌阶段和 20049。[飞书授权说明](https://open.feishu.cn/document/common-capabilities/sso/api/obtain-oauth-code.md)
 
-**11 月 24 日本地 v3 迁移。** 授权页仍使用飞书 v1，携带 S256 challenge 和绑定当前工作台会话的一次性 state。授权码交换与刷新均向 `https://accounts.feishu.cn/oauth/v3/token` 提交 `application/x-www-form-urlencoded` 表单，两种请求都显式提交本次允许的 scope。交换时带上原回调和对应的 `code_verifier`。刷新时提交当前刷新令牌，权限上限取既有授权与当前配置的交集。工作台核对返回的 Bearer 类型及实际 scope，发现越权即终止。[v3 获取令牌](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/authentication-management/access-token/get-user-access-token-v3) · [v3 刷新令牌](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/authentication-management/access-token/refresh-user-access-token-v3)
+**授权码交换与续期。** 授权页使用飞书 v1，提交 S256 challenge 和绑定当前工作台会话的一次性 state。工作台向 v2 令牌接口提交 JSON，包含原回调、对应的 `code_verifier` 和本次请求的权限范围。续期沿用 v3 表单接口，权限上限取既有授权与当前配置的交集。两种响应都校验 Bearer 类型与实际权限。[授权码与 PKCE 配套说明](https://open.feishu.cn/document/common-capabilities/sso/api/obtain-oauth-code) · [v2 获取令牌](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/authentication-management/access-token/get-user-access-token) · [v3 刷新令牌](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/authentication-management/access-token/refresh-user-access-token-v3)
 
 已有 v2 连接在下一次到期刷新时会将现存令牌提交到 v3，真实令牌的接受结果待本人授权后核对。成功后工作台加密保存新令牌，后续刷新使用新值，已有 SQLite 连接无需迁移。遇到已撤销、已使用的令牌，或请求中断而刷新结果不明时，工作台停用原凭据，请本人从原连接重新授权。明确限流时等待后再试。本机已用合成 HTTP 响应和隔离 SQLite 核对旧令牌轮换、权限收窄及撤权后的停止读取。版本已部署，首次真实交换与刷新分开验收。[传输测试](../../../backend/test/feishu-provider.test.ts) · [旧令牌与撤权测试](../../../backend/test/feishu-accounts.test.ts)
 

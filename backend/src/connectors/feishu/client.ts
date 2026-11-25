@@ -212,7 +212,7 @@ function normalizeMessage(raw: unknown): FeishuMessage {
   };
 }
 const API = 'https://open.feishu.cn/open-apis/';
-const TOKEN_URL = 'https://accounts.feishu.cn/oauth/v3/token';
+const REFRESH_URL = 'https://accounts.feishu.cn/oauth/v3/token';
 function pagination(size: number, cursor?: string) {
   const query = new URLSearchParams({ page_size: String(size) });
   if (cursor) query.set('page_token', cursor);
@@ -276,15 +276,18 @@ export class FeishuClient {
   private async grant(config: FeishuAppConfig, fields: Record<string, string>, scopes: string[]): Promise<FeishuGrant> {
     const allowed = requestedScopes(config);
     if (!scopes.length || scopes.some((scope) => !allowed.includes(scope))) throw new FeishuApiError('permission', 20068);
-    const response = await this.json(TOKEN_URL, {
+    // Feishu's authorization-code endpoint pairs S256 with the v2 JSON exchange.
+    const exchangingCode = fields.grant_type === 'authorization_code';
+    const body = {
+      client_id: config.appId,
+      client_secret: config.appSecret,
+      ...fields,
+      scope: [...new Set(scopes)].join(' '),
+    };
+    const response = await this.json(exchangingCode ? API + 'authen/v2/oauth/token' : REFRESH_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: config.appId,
-        client_secret: config.appSecret,
-        ...fields,
-        scope: [...new Set(scopes)].join(' '),
-      }),
+      headers: { 'Content-Type': exchangingCode ? 'application/json; charset=utf-8' : 'application/x-www-form-urlencoded' },
+      body: exchangingCode ? JSON.stringify(body) : new URLSearchParams(body),
     });
     const parsed = tokenResponse.safeParse(response);
     if (!parsed.success) throw new FeishuApiError('invalid_response');

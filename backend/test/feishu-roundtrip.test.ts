@@ -51,9 +51,9 @@ it('syncs new direct and group messages and persists a topic reply across two si
   let codeChallenge = '';
   const transport = vi.fn<typeof fetch>(async (input, init) => {
     const url = new URL(String(input));
-    if (url.href === 'https://accounts.feishu.cn/oauth/v3/token') {
-      expect(new Headers(init?.headers).get('content-type')).toBe('application/x-www-form-urlencoded');
-      const form = Object.fromEntries(new URLSearchParams(String(init?.body)));
+    if (url.href === 'https://open.feishu.cn/open-apis/authen/v2/oauth/token') {
+      expect(new Headers(init?.headers).get('content-type')).toBe('application/json; charset=utf-8');
+      const form = JSON.parse(String(init?.body));
       expect(form.code).toBe('synthetic-code');
       expect(form.redirect_uri).toBe(appConfig.callbackUrl);
       expect(form.code_verifier).toMatch(/^[A-Za-z0-9._~-]{43,128}$/);
@@ -256,7 +256,7 @@ it('covers direct/group/topic sends, timeout reconciliation preserving draft B o
 
   const transport = vi.fn<typeof fetch>(async (input, init) => {
     const url = new URL(String(input));
-    if (url.href === 'https://accounts.feishu.cn/oauth/v3/token') {
+    if (url.href === 'https://open.feishu.cn/open-apis/authen/v2/oauth/token') {
       return Response.json({
         code: 0,
         access_token: token,

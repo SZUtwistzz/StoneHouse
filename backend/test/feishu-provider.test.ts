@@ -30,7 +30,7 @@ describe('official Feishu user API', () => {
     expect(data[2]).toMatchObject({ text: '消息已撤回', attachments: [] });
   });
 
-  it('posts the PKCE verifier, original callback and explicit scope to the v3 token endpoint', async () => {
+  it('posts the PKCE verifier, original callback and explicit scope to the PKCE-compatible v2 token endpoint', async () => {
     const api = stub(
       Response.json({ code: 0, access_token: 'user', expires_in: 3600, scope: 'im:message', token_type: 'Bearer' }),
     );
@@ -38,11 +38,11 @@ describe('official Feishu user API', () => {
     const grant = await client.exchange(app, 'fixture+code&=', verifier, ['im:message']);
     expect(grant.scopes).toEqual(['im:message']);
     const [url, init] = api.mock.calls[0]!;
-    expect(String(url)).toBe('https://accounts.feishu.cn/oauth/v3/token');
+    expect(String(url)).toBe('https://open.feishu.cn/open-apis/authen/v2/oauth/token');
     expect(init?.method).toBe('POST');
-    expect(new Headers(init?.headers).get('content-type')).toBe('application/x-www-form-urlencoded');
+    expect(new Headers(init?.headers).get('content-type')).toBe('application/json; charset=utf-8');
     expect(new Headers(init?.headers).has('authorization')).toBe(false);
-    expect(Object.fromEntries(new URLSearchParams(String(init?.body)))).toEqual({
+    expect(JSON.parse(String(init?.body))).toEqual({
       client_id: app.appId, client_secret: app.appSecret, grant_type: 'authorization_code',
       code: 'fixture+code&=', code_verifier: verifier, redirect_uri: app.callbackUrl, scope: 'im:message',
     });
@@ -73,7 +73,7 @@ describe('official Feishu user API', () => {
     const grant = await c.exchange(config, 'code', verifier);
     expect((await c.refresh(config, grant.refreshToken!, grant.scopes)).refreshToken).toBe('fixture-rotated');
     const [exchange, refresh] = api.mock.calls;
-    expect(new URLSearchParams(String(exchange![1]?.body)).get('scope')).toBe(config.scopes.join(' '));
+    expect(JSON.parse(String(exchange![1]?.body)).scope).toBe(config.scopes.join(' '));
     const [url, init] = refresh!;
     expect(String(url)).toBe('https://accounts.feishu.cn/oauth/v3/token');
     expect(init?.method).toBe('POST');
