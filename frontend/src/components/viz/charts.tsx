@@ -118,8 +118,8 @@ export function CumulativeChart({ values, ghost, todayIndex, step = false, ahead
 export interface PackItem { key: string; name: string; value: number; slot: number; amountLabel: string; aria: string }
 
 /** Bubble pack: area ∝ value. Hover / focus names the bubble in the caption and nudges its neighbours aside. */
-export function BubblePack({ items, caption, idle, onOpen, label }: {
-  items: PackItem[]; caption: (item: PackItem) => ReactNode; idle: ReactNode; onOpen?: (item: PackItem) => void; label: string;
+export function BubblePack<T extends PackItem>({ items, caption, idle, onOpen, label }: {
+  items: T[]; caption: (item: T) => ReactNode; idle: ReactNode; onOpen?: (item: T) => void; label: string;
 }) {
   const [box, width] = useWidth<HTMLDivElement>();
   const values = items.map(i => i.value);

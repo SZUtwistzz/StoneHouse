@@ -37,6 +37,10 @@ describe('订阅与账单可视化（本地接口联调）', () => {
     expect(await screen.findByRole('link', { name: '11 月 25 日 云存储 ¥12.00' })).toBeInTheDocument();
     expect(reads.some(u => u.startsWith('/v1/subscriptions/charges?from=2026-09-20&to=2027-09-15'))).toBe(true);
 
+    expect(within(hero).getByRole('img', { name: '与上月持平' })).toBeInTheDocument();
+    expect(reads).not.toContain('/v1/subscriptions/charges?from=2026-10-01&to=2026-10-31');
+    fireEvent.focus(within(hero).getByRole('link', { name: /云存储，每月约/ }));
+    expect(hero.querySelector('.viz-caption')).toHaveTextContent('每月约 ¥12.00 · 占 55%');
     expect(screen.getByRole('link', { name: /云存储.*下次续费 11 月 25 日/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '列表' }));
     expect(localStorage.getItem('stonehouse.ui.subscriptions.view')).toBe('list');
@@ -72,7 +76,7 @@ describe('订阅与账单可视化（本地接口联调）', () => {
     fireEvent.click(screen.getByRole('button', { name: '河流' }));
     expect(screen.getByRole('img', { name: '每月各分类支出' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '11 月 19 日 支出 ¥22.00' })).toHaveAttribute('href', '/ledger?month=2026-11#day-2026-11-19');
-    expect(await screen.findByRole('link', { name: /云存储/ })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: /云存储/ })).toHaveTextContent('6 天后');
   });
 
   it('账本按分类筛选时保留月份，并为每天画出相对支出', async () => {

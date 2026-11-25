@@ -24,15 +24,8 @@ const OTHER = '其他';
 
 interface InputItem {
   id: string; title: string; categories: string[]; format: string; formatLabel: string; sourceName: string;
-  readMinutes: number | null; durationLabel: string | null; href: string;
+  readMinutes: number | null; durationSec: number | null; href: string;
 }
-
-const durationMinutes = (label: string | null) => {
-  if (!label) return null;
-  const parts = label.split(':').map(Number);
-  const sec = parts.reduce((n, p) => n * 60 + p, 0);
-  return Number.isFinite(sec) ? sec / 60 : null;
-};
 
 /**
  * Shape the library into a graph. Keeps the 12 largest topics (the rest fold into 「其他」) and the 300 most recent items
@@ -58,7 +51,7 @@ export function buildGraph(items: InputItem[], topics: Array<{ name: string; cou
     if (!names.length) continue;
     const i = graphItems.length;
     for (const n of names) { links.push({ item: i, topic: index.get(n)! }); topicList[index.get(n)!]!.count++; }
-    const minutes = it.readMinutes ?? durationMinutes(it.durationLabel) ?? 8;
+    const minutes = it.readMinutes ?? (it.durationSec === null ? 8 : it.durationSec / 60);
     graphItems.push({
       id: it.id, title: it.title, topics: names, color: topicList[index.get(names[0]!)!]!.color, state: states.get(it.id) ?? 'unread',
       weight: Math.min(1, Math.max(0.15, Math.sqrt(minutes) / 6)), href: it.href,

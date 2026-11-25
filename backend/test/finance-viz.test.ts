@@ -90,6 +90,19 @@ describe('本机视觉验收数据 seedFinanceShowcase', () => {
 });
 
 describe('可视化契约的服务端事实', () => {
+  it('returns the same Beijing date and renewal distance in list and detail across local midnight', async () => {
+    for (const [utc, today, days] of [
+      ['2026-11-19T15:59:59Z', '2026-11-19', 6],
+      ['2026-11-19T16:00:00Z', '2026-11-20', 5],
+    ] as const) {
+      t.ctx.clock.pin(Date.parse(utc));
+      const list = (await t.get('/v1/subscriptions')).body;
+      const cloud = list.items.find((s: { name: string }) => s.name === '云存储');
+      expect(cloud).toMatchObject({ today, daysUntilRenewal: days });
+      expect((await t.get('/v1/subscriptions/' + cloud.id)).body).toEqual(cloud);
+    }
+  });
+
   it('uses active monthly equivalents for list and detail shares, including annual rounding', async () => {
     const yearly = await t.send('POST', '/v1/subscriptions', { name: '年费', amountCents: 29800, cycle: 'yearly', nextRenewalDate: '2027-02-01' });
     const inactive = await t.send('POST', '/v1/subscriptions', { name: '停用', amountCents: 9999, cycle: 'monthly', nextRenewalDate: '2026-11-01', active: false });

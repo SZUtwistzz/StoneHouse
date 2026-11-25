@@ -8441,6 +8441,8 @@ export interface paths {
                                 nextRenewalDate: string;
                                 /** @description 11 月 25 日 */
                                 nextRenewalLabel: string;
+                                /** @description Beijing calendar date used for daysUntilRenewal and the reminder window */
+                                today: string;
                                 daysUntilRenewal: number;
                                 category: string;
                                 note: string;
@@ -33681,6 +33683,8 @@ export interface paths {
                                 nextRenewalDate: string;
                                 /** @description 11 月 25 日 */
                                 nextRenewalLabel: string;
+                                /** @description Beijing calendar date used for daysUntilRenewal and the reminder window */
+                                today: string;
                                 daysUntilRenewal: number;
                                 category: string;
                                 note: string;
@@ -33721,6 +33725,8 @@ export interface paths {
                                 nextRenewalDate: string;
                                 /** @description 11 月 25 日 */
                                 nextRenewalLabel: string;
+                                /** @description Beijing calendar date used for daysUntilRenewal and the reminder window */
+                                today: string;
                                 daysUntilRenewal: number;
                                 category: string;
                                 note: string;
@@ -34005,6 +34011,8 @@ export interface paths {
                             nextRenewalDate: string;
                             /** @description 11 月 25 日 */
                             nextRenewalLabel: string;
+                            /** @description Beijing calendar date used for daysUntilRenewal and the reminder window */
+                            today: string;
                             daysUntilRenewal: number;
                             category: string;
                             note: string;
@@ -34601,6 +34609,8 @@ export interface paths {
                             nextRenewalDate: string;
                             /** @description 11 月 25 日 */
                             nextRenewalLabel: string;
+                            /** @description Beijing calendar date used for daysUntilRenewal and the reminder window */
+                            today: string;
                             daysUntilRenewal: number;
                             category: string;
                             note: string;
@@ -34883,6 +34893,8 @@ export interface paths {
                             nextRenewalDate: string;
                             /** @description 11 月 25 日 */
                             nextRenewalLabel: string;
+                            /** @description Beijing calendar date used for daysUntilRenewal and the reminder window */
+                            today: string;
                             daysUntilRenewal: number;
                             category: string;
                             note: string;
@@ -35401,6 +35413,8 @@ export interface paths {
                             nextRenewalDate: string;
                             /** @description 11 月 25 日 */
                             nextRenewalLabel: string;
+                            /** @description Beijing calendar date used for daysUntilRenewal and the reminder window */
+                            today: string;
                             daysUntilRenewal: number;
                             category: string;
                             note: string;
