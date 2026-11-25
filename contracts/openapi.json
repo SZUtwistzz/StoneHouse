@@ -10546,12 +10546,16 @@
                                   "null"
                                 ]
                               },
+                              "externalCourseId": {
+                                "type": "string"
+                              },
                               "name": {
                                 "type": "string"
                               }
                             },
                             "required": [
                               "id",
+                              "externalCourseId",
                               "name"
                             ],
                             "additionalProperties": false
@@ -10658,6 +10662,29 @@
                           },
                           "platformStatusLabel": {
                             "type": "string"
+                          },
+                          "displayStatus": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "overdue",
+                              "submitted",
+                              "unknown"
+                            ],
+                            "description": "Server-derived status combining 畅课 submission state and overdue state."
+                          },
+                          "displayStatusLabel": {
+                            "type": "string"
+                          },
+                          "urgency": {
+                            "type": "string",
+                            "enum": [
+                              "overdue",
+                              "soon",
+                              "upcoming",
+                              "none"
+                            ],
+                            "description": "Server-derived deadline urgency for pending assignments."
                           },
                           "personal": {
                             "type": "object",
@@ -10773,6 +10800,9 @@
                           "previousDeadline",
                           "platformStatus",
                           "platformStatusLabel",
+                          "displayStatus",
+                          "displayStatusLabel",
+                          "urgency",
                           "personal",
                           "sourceVersion",
                           "provenance",
@@ -11684,12 +11714,16 @@
                                   "null"
                                 ]
                               },
+                              "externalCourseId": {
+                                "type": "string"
+                              },
                               "name": {
                                 "type": "string"
                               }
                             },
                             "required": [
                               "id",
+                              "externalCourseId",
                               "name"
                             ],
                             "additionalProperties": false
@@ -11796,6 +11830,29 @@
                           },
                           "platformStatusLabel": {
                             "type": "string"
+                          },
+                          "displayStatus": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "overdue",
+                              "submitted",
+                              "unknown"
+                            ],
+                            "description": "Server-derived status combining 畅课 submission state and overdue state."
+                          },
+                          "displayStatusLabel": {
+                            "type": "string"
+                          },
+                          "urgency": {
+                            "type": "string",
+                            "enum": [
+                              "overdue",
+                              "soon",
+                              "upcoming",
+                              "none"
+                            ],
+                            "description": "Server-derived deadline urgency for pending assignments."
                           },
                           "personal": {
                             "type": "object",
@@ -11911,6 +11968,9 @@
                           "previousDeadline",
                           "platformStatus",
                           "platformStatusLabel",
+                          "displayStatus",
+                          "displayStatusLabel",
+                          "urgency",
                           "personal",
                           "sourceVersion",
                           "provenance",
@@ -12614,7 +12674,7 @@
     },
     "/v1/campus/assignments": {
       "get": {
-        "summary": "畅课作业总览（14），按源截止升序，未设截止在最后",
+        "summary": "畅课作业总览（14），按源截止升序，未设截止在最后，附课程分类与状态概况",
         "tags": [
           "campus"
         ],
@@ -12624,6 +12684,7 @@
               "type": "string",
               "enum": [
                 "pending",
+                "overdue",
                 "submitted",
                 "unknown",
                 "no_deadline"
@@ -12639,6 +12700,14 @@
             },
             "in": "query",
             "name": "courseId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "externalCourseId",
             "required": false
           }
         ],
@@ -12670,12 +12739,16 @@
                                   "null"
                                 ]
                               },
+                              "externalCourseId": {
+                                "type": "string"
+                              },
                               "name": {
                                 "type": "string"
                               }
                             },
                             "required": [
                               "id",
+                              "externalCourseId",
                               "name"
                             ],
                             "additionalProperties": false
@@ -12782,6 +12855,29 @@
                           },
                           "platformStatusLabel": {
                             "type": "string"
+                          },
+                          "displayStatus": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "overdue",
+                              "submitted",
+                              "unknown"
+                            ],
+                            "description": "Server-derived status combining 畅课 submission state and overdue state."
+                          },
+                          "displayStatusLabel": {
+                            "type": "string"
+                          },
+                          "urgency": {
+                            "type": "string",
+                            "enum": [
+                              "overdue",
+                              "soon",
+                              "upcoming",
+                              "none"
+                            ],
+                            "description": "Server-derived deadline urgency for pending assignments."
                           },
                           "personal": {
                             "type": "object",
@@ -12897,6 +12993,9 @@
                           "previousDeadline",
                           "platformStatus",
                           "platformStatusLabel",
+                          "displayStatus",
+                          "displayStatusLabel",
+                          "urgency",
                           "personal",
                           "sourceVersion",
                           "provenance",
@@ -12904,6 +13003,251 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "summary": {
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "pending": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "overdue": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "dueSoon": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "dueWithin7Days": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "submitted": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "unknown": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "noDeadline": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "handled": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "total",
+                        "pending",
+                        "overdue",
+                        "dueSoon",
+                        "dueWithin7Days",
+                        "submitted",
+                        "unknown",
+                        "noDeadline",
+                        "handled"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Counts for the active course scope (before status filtering)"
+                    },
+                    "courses": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "externalCourseId": {
+                            "type": "string"
+                          },
+                          "courseId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "sourceUrl": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "syncStatus": {
+                            "type": "string",
+                            "enum": [
+                              "ok",
+                              "failed"
+                            ]
+                          },
+                          "lastSuccessAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "description": "ISO 8601 with +08:00 offset (Beijing time)"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "counts": {
+                            "type": "object",
+                            "properties": {
+                              "total": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "pending": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "overdue": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "dueSoon": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "dueWithin7Days": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "submitted": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "unknown": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "noDeadline": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "handled": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "total",
+                              "pending",
+                              "overdue",
+                              "dueSoon",
+                              "dueWithin7Days",
+                              "submitted",
+                              "unknown",
+                              "noDeadline",
+                              "handled"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "nextDeadline": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "at": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "ISO 8601 with +08:00 offset (Beijing time)"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "Source platform deadline. For precision=date this is 23:59:59 of that day."
+                                  },
+                                  "precision": {
+                                    "type": "string",
+                                    "enum": [
+                                      "datetime",
+                                      "date",
+                                      "none"
+                                    ]
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "description": "11 月 19 日 23:59 · 11 月 22 日 · 未设截止"
+                                  },
+                                  "shortLabel": {
+                                    "type": "string",
+                                    "description": "今晚 23:59 · 今天 13:50 · 明天 20:00 · 未设截止"
+                                  },
+                                  "remainingMinutes": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "overdue": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "at",
+                                  "precision",
+                                  "label",
+                                  "shortLabel",
+                                  "remainingMinutes",
+                                  "overdue"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "externalCourseId",
+                          "courseId",
+                          "name",
+                          "sourceUrl",
+                          "syncStatus",
+                          "lastSuccessAt",
+                          "counts",
+                          "nextDeadline"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "All synced 畅课 courses including zero-assignment courses"
                     },
                     "source": {
                       "anyOf": [
@@ -13110,6 +13454,8 @@
                   },
                   "required": [
                     "items",
+                    "summary",
+                    "courses",
                     "source"
                   ],
                   "additionalProperties": false
@@ -13809,12 +14155,16 @@
                             "null"
                           ]
                         },
+                        "externalCourseId": {
+                          "type": "string"
+                        },
                         "name": {
                           "type": "string"
                         }
                       },
                       "required": [
                         "id",
+                        "externalCourseId",
                         "name"
                       ],
                       "additionalProperties": false
@@ -13921,6 +14271,29 @@
                     },
                     "platformStatusLabel": {
                       "type": "string"
+                    },
+                    "displayStatus": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "overdue",
+                        "submitted",
+                        "unknown"
+                      ],
+                      "description": "Server-derived status combining 畅课 submission state and overdue state."
+                    },
+                    "displayStatusLabel": {
+                      "type": "string"
+                    },
+                    "urgency": {
+                      "type": "string",
+                      "enum": [
+                        "overdue",
+                        "soon",
+                        "upcoming",
+                        "none"
+                      ],
+                      "description": "Server-derived deadline urgency for pending assignments."
                     },
                     "personal": {
                       "type": "object",
@@ -14101,6 +14474,9 @@
                     "previousDeadline",
                     "platformStatus",
                     "platformStatusLabel",
+                    "displayStatus",
+                    "displayStatusLabel",
+                    "urgency",
                     "personal",
                     "sourceVersion",
                     "provenance",
@@ -14836,12 +15212,16 @@
                             "null"
                           ]
                         },
+                        "externalCourseId": {
+                          "type": "string"
+                        },
                         "name": {
                           "type": "string"
                         }
                       },
                       "required": [
                         "id",
+                        "externalCourseId",
                         "name"
                       ],
                       "additionalProperties": false
@@ -14948,6 +15328,29 @@
                     },
                     "platformStatusLabel": {
                       "type": "string"
+                    },
+                    "displayStatus": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "overdue",
+                        "submitted",
+                        "unknown"
+                      ],
+                      "description": "Server-derived status combining 畅课 submission state and overdue state."
+                    },
+                    "displayStatusLabel": {
+                      "type": "string"
+                    },
+                    "urgency": {
+                      "type": "string",
+                      "enum": [
+                        "overdue",
+                        "soon",
+                        "upcoming",
+                        "none"
+                      ],
+                      "description": "Server-derived deadline urgency for pending assignments."
                     },
                     "personal": {
                       "type": "object",
@@ -15128,6 +15531,9 @@
                     "previousDeadline",
                     "platformStatus",
                     "platformStatusLabel",
+                    "displayStatus",
+                    "displayStatusLabel",
+                    "urgency",
                     "personal",
                     "sourceVersion",
                     "provenance",
@@ -24923,12 +25329,16 @@
                                   "null"
                                 ]
                               },
+                              "externalCourseId": {
+                                "type": "string"
+                              },
                               "name": {
                                 "type": "string"
                               }
                             },
                             "required": [
                               "id",
+                              "externalCourseId",
                               "name"
                             ],
                             "additionalProperties": false
@@ -25035,6 +25445,29 @@
                           },
                           "platformStatusLabel": {
                             "type": "string"
+                          },
+                          "displayStatus": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "overdue",
+                              "submitted",
+                              "unknown"
+                            ],
+                            "description": "Server-derived status combining 畅课 submission state and overdue state."
+                          },
+                          "displayStatusLabel": {
+                            "type": "string"
+                          },
+                          "urgency": {
+                            "type": "string",
+                            "enum": [
+                              "overdue",
+                              "soon",
+                              "upcoming",
+                              "none"
+                            ],
+                            "description": "Server-derived deadline urgency for pending assignments."
                           },
                           "personal": {
                             "type": "object",
@@ -25150,6 +25583,9 @@
                           "previousDeadline",
                           "platformStatus",
                           "platformStatusLabel",
+                          "displayStatus",
+                          "displayStatusLabel",
+                          "urgency",
                           "personal",
                           "sourceVersion",
                           "provenance",

@@ -1,31 +1,18 @@
 import { BookOpen, GraduationCap, School } from 'lucide-react';
-import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { Badge, EmptyState, Page, SourceLine } from '../components/ui';
+import { Link, useParams } from 'react-router-dom';
+import { Badge, Page, SourceLine } from '../components/ui';
 import { type Get, useLocalSimulation, useResource, write } from './api';
 import { CampusBack, CampusHeader, CampusPending, beijingTime, useCampusAction } from './CampusShared';
+import { AssignmentRow, LiveAssignmentsPage, assignmentStatusTone } from './CampusAssignments';
 import { ChangkeAccount } from './ChangkeAccount';
 import { toBeijingParts } from '../utils/dateTime';
+export { LiveAssignmentsPage };
 export { LiveCampusImportPage, LiveTimetableDayPage, LiveTimetableWeekPage } from './CampusTimetable';
 export { LiveSearchPage } from './CampusSearch';
 
-type Assignment = Get<'/v1/campus/assignments'>['items'][number];
 type AssignmentDetail = Get<'/v1/campus/assignments/{id}'>;
 type Course = Get<'/v1/campus/courses/{id}'>;
 type Source = NonNullable<Get<'/v1/campus/sources'>['lms']>;
-
-function AssignmentRow({ item }: { item: Assignment }) {
-  const location = useLocation();
-  const params = new URLSearchParams(location.search);
-  const selected = params.get('selected') === item.id;
-  if (location.pathname === '/assignments') params.set('selected', item.id);
-  const returnTo = location.pathname + (params.size ? '?' + params : '');
-  return <Link to={item.href} state={{ returnTo }} className={'campus-row campus-line' + (selected ? ' is-selected' : '')} aria-current={selected ? 'true' : undefined}>
-    <span><strong>{item.title}</strong> {item.deadlineAdjusted && <Badge tone="accent">截止已调整</Badge>}
-      <small>{item.course.name} · 个人提醒 {item.personal.reminderLabel}{item.personal.handled && ' · 个人已处理'}</small>
-    </span>
-    <span className="tabular campus-line-meta">{item.deadline.shortLabel}<small>{item.platformStatusLabel}</small></span>
-  </Link>;
-}
 
 /** Failed course scopes are an exception: always on the page, one line each. */
 function CoverageIssues({ source }: { source: Source | null }) {
@@ -48,54 +35,6 @@ function Coverage({ source }: { source: Source | null }) {
       {source.note && <p className="campus-muted">{source.note}</p>}
     </details>
   </div>;
-}
-
-function EmptyAssignments({ source }: { source: Source | null }) {
-  const awaitingFirstRead = !source?.demo && !source?.lastSuccessAt;
-  const setup = useResource<Get<'/v1/campus/changke'>>(awaitingFirstRead ? '/v1/campus/changke' : null);
-  const connectionLink = <Link className="link-muted" to="/campus">查看畅课连接</Link>;
-  if (awaitingFirstRead) {
-    const state = setup.data;
-    let title = '尚未读到畅课作业';
-    let description = '可在校园来源查看读取进度。';
-    if (state?.status === 'pending') {
-      title = '等待首份作业列表';
-      description = state.nextReadAt ? '下次最早读取时间 · ' + beijingTime(state.nextReadAt) : '读取完成后，这里会显示作业和截止时间。';
-    } else if (state?.status === 'needs_verification') {
-      description = '请在校园来源完成学校验证。';
-    } else if (state?.status === 'credentials_rejected') {
-      description = '请在校园来源更新深大登录信息。';
-    } else if (state?.status === 'unconfigured') {
-      description = '连接深大畅课后，可以在这里查看作业和截止时间。';
-    }
-    return <EmptyState title={title} description={description} action={connectionLink} />;
-  }
-  if (source?.coverage?.failed.length || source?.status !== 'ok') {
-    return <EmptyState title="已读取的作业中没有匹配项" action={connectionLink} />;
-  }
-  return <EmptyState title="这里是空的" description="当前筛选下没有作业。" />;
-}
-
-export function LiveAssignmentsPage() {
-  const [params, setParams] = useSearchParams();
-  const filters = [['', '全部课程'], ['pending','待提交'], ['submitted','已提交'], ['no_deadline','未设截止']] as const;
-  const selected = filters.find(([key]) => key === params.get('status'))?.[0] || '';
-  const result = useResource<Get<'/v1/campus/assignments'>>('/v1/campus/assignments' + (selected ? '?status=' + selected : ''));
-  const data = result.data;
-  return <Page className="campus-view">
-    <CampusHeader title="畅课作业" icon={BookOpen} />
-    <div className="filter-bar campus-choices">{filters.map(([key,label]) => <button key={key} className={'filter-chip ' + (key === selected ? 'active-soft' : '')}
-      onClick={() => setParams(key ? { status: key } : {}, { replace: true })} aria-pressed={selected === key}>{label}</button>)}</div>
-    {(!data || result.error) && <CampusPending {...result} />}
-    {data && <div className="campus-stack campus-list-page">
-      {!!data.source?.coverage?.failed.length && <p className="campus-issue-line"><span className="campus-issue-dot" aria-hidden="true" />
-        {data.source.coverage.failed.length} 门课的作业暂未更新 <Link className="link-muted" to="/campus">查看</Link></p>}
-      <div className="campus-lines">{data.items.map(item => <AssignmentRow key={item.id} item={item} />)}</div>
-      {!data.items.length && <EmptyAssignments source={data.source} />}
-      {data.source && <SourceLine source={data.source.displayName} updatedLabel={data.source.lastSuccessLabel ?? undefined}
-        permission={data.source.readScope} extra={<Link className="ui-source-pop-link" to="/campus">查看校园来源</Link>} />}
-    </div>}
-  </Page>;
 }
 
 function MinutesSelect({ value, label, id, pending, change, options }: {
@@ -125,7 +64,8 @@ export function LiveAssignmentDetailPage() {
   return <Page className="campus-view">
     <CampusBack fallback="/assignments">返回畅课作业</CampusBack>
     <CampusHeader title={item.title} icon={BookOpen} subtitle={<>{item.course.name}
-      <span className="campus-badges"><span className="campus-badge-label">畅课</span><Badge tone="accent" title="畅课状态">{item.platformStatusLabel}</Badge>
+      <span className="campus-badges"><span className="campus-badge-label">畅课</span>
+        <Badge tone={assignmentStatusTone(item)} title="畅课状态">{item.displayStatusLabel}</Badge>
         {item.personal.handled && <Badge tone="ok" title="个人状态">个人已处理</Badge>}</span></>}>
       {fixture && currentTime && <button className="btn" disabled={action.pending} onClick={() => action.run(async () => {
         await write('PATCH', '/v1/dev/mock/changke/assignments/' + encodeURIComponent(item.sourceExternalId),
@@ -177,7 +117,7 @@ export function LiveCourseDetailPage() {
       <span className="campus-muted">最近更新 · {beijingTime(course.updatedAt)}</span>
       {action.notice && <p role="status">{action.notice}</p>}{result.error && <CampusPending {...result} />}
     </section><section className="campus-panel"><h2>课程作业</h2>
-      <div className="campus-lines">{course.assignments.map(a => <AssignmentRow key={a.id} item={a} />)}</div>{!course.assignments.length && <p className="campus-muted">这门课程暂无已同步的作业。</p>}
+      <div className="asg-list">{course.assignments.map(a => <AssignmentRow key={a.id} item={a} showCourse={false} onChanged={result.reload} />)}</div>{!course.assignments.length && <p className="campus-muted">这门课程暂无已同步的作业。</p>}
       <Link className="btn" to="/assignments">查看全部作业</Link>
     </section></div>
   </Page>;

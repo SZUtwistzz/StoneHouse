@@ -2,7 +2,7 @@
   "note": "另一台设备用旧版本修改 → 412，details.current 为最新值",
   "request": {
     "method": "PUT",
-    "url": "/v1/campus/assignments/asg_01m89ajfyj035yn42cjv2gvzjf/personal",
+    "url": "/v1/campus/assignments/asg_01m89p8k4jdg6bx9mphyqp8pwz/personal",
     "body": {
       "reminderOffsetMinutes": 10
     },
@@ -23,10 +23,11 @@
         "requestId": "req_sample_0003",
         "details": {
           "current": {
-            "id": "asg_01m89ajfyj035yn42cjv2gvzjf",
+            "id": "asg_01m89p8k4jdg6bx9mphyqp8pwz",
             "title": "数据库实验三",
             "course": {
               "id": "crs_db",
+              "externalCourseId": "lms-db",
               "name": "数据库系统"
             },
             "deadline": {
@@ -44,6 +45,9 @@
             },
             "platformStatus": "pending",
             "platformStatusLabel": "待提交",
+            "displayStatus": "pending",
+            "displayStatusLabel": "待提交",
+            "urgency": "soon",
             "personal": {
               "handled": true,
               "reminderOffsetMinutes": 30,
@@ -60,7 +64,7 @@
               "demo": true,
               "sourceUrl": "https://lms.szu.edu.cn/"
             },
-            "href": "/assignments/asg_01m89ajfyj035yn42cjv2gvzjf",
+            "href": "/assignments/asg_01m89p8k4jdg6bx9mphyqp8pwz",
             "sourceExternalId": "lms-a-db-lab3",
             "description": "基于课程所学的关系型数据库，完成指定的实验内容，包括数据库设计、数据表创建、B+ 树索引性能对比、数据查询与事务操作，并在畅课提交实验报告与 SQL 脚本。",
             "attachments": [

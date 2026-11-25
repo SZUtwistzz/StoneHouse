@@ -245,3 +245,53 @@ it('marks every cached assignment after a global source failure and restores fre
   const recovered = (await t.get('/v1/campus/assignments')).body;
   expect(recovered.items.every((x: any) => x.provenance.freshness === 'live')).toBe(true);
 });
+
+describe('畅课作业课程分类、状态概况与逾期语义', () => {
+  it('returns sorted courses with counts, summary and supports externalCourseId + overdue filters', async () => {
+    const all = (await t.get('/v1/campus/assignments')).body;
+    expect(all.summary).toMatchObject({
+      total: 6,
+      pending: 5,
+      overdue: 0,
+      dueSoon: 1,
+      submitted: 1,
+      unknown: 0,
+      noDeadline: 1,
+    });
+    expect(all.courses).toHaveLength(6);
+    // Courses with pending deadlines come first sorted by earliest deadline, submitted-only last.
+    expect(all.courses.map((c: any) => c.name)).toEqual([
+      '数据库系统', '计算机网络', '操作系统', '编译原理', '机器学习', '软件工程',
+    ]);
+    expect(all.courses[0]).toMatchObject({
+      externalCourseId: 'lms-db',
+      counts: { total: 1, pending: 1, dueSoon: 1, overdue: 0, submitted: 0 },
+      syncStatus: 'ok',
+    });
+    expect(all.courses.find((c: any) => c.externalCourseId === 'lms-ml')).toMatchObject({ syncStatus: 'failed' });
+
+    const dbOnly = (await t.get('/v1/campus/assignments?externalCourseId=lms-db')).body;
+    expect(dbOnly.items.map((a: any) => a.title)).toEqual(['数据库实验三']);
+    expect(dbOnly.items[0]).toMatchObject({
+      course: { externalCourseId: 'lms-db', name: '数据库系统' },
+      displayStatus: 'pending',
+      displayStatusLabel: '待提交',
+      urgency: 'soon',
+    });
+    expect(dbOnly.summary).toMatchObject({ total: 1, pending: 1, dueSoon: 1, submitted: 0 });
+    expect(dbOnly.courses).toHaveLength(6);
+
+    // Move deadline into the past: pending becomes overdue (逾期未交) while platformStatus stays pending.
+    await moveLab3('2026-11-18T23:59:00+08:00');
+    const overdueList = (await t.get('/v1/campus/assignments?status=overdue')).body;
+    expect(overdueList.items.map((a: any) => a.title)).toEqual(['数据库实验三']);
+    expect(overdueList.items[0]).toMatchObject({
+      platformStatus: 'pending',
+      platformStatusLabel: '待提交',
+      displayStatus: 'overdue',
+      displayStatusLabel: '逾期未交',
+      urgency: 'overdue',
+    });
+    expect(overdueList.summary).toMatchObject({ total: 6, pending: 5, overdue: 1 });
+  });
+});

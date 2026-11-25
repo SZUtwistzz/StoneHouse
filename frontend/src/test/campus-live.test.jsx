@@ -1,5 +1,5 @@
 import { File } from 'node:buffer';
-import { render, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { render, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes, Link } from 'react-router-dom';
 import { makeApp } from '../../../backend/test/helpers';
@@ -137,5 +137,48 @@ describe('校园界面与 Fastify、SQLite 联调', () => {
     const sourceAfter = (await backend.get('/v1/campus/sources')).body;
     expect(sourceAfter.timetable.lastImport.fileName).toBe(file.name);
     expect(sourceAfter.lms.lastSuccessAt).toBe(sourceBefore.lms.lastSuccessAt);
+  });
+
+  it('畅课作业支持按课程目录切换、全局待交优先与行内勾选个人已处理', async () => {
+    open('/assignments');
+    const rail = await screen.findByRole('navigation', { name: '课程目录' });
+    expect(rail).toHaveTextContent('全部课程');
+    expect(rail).toHaveTextContent('数据库系统');
+    expect(rail).toHaveTextContent('软件工程');
+    expect(rail).toHaveTextContent('机器学习');
+
+    // All-courses view surfaces upcoming pending items and folds submitted history inside <details>.
+    expect(screen.getByRole('heading', { name: '待提交 · 即将截止' })).toBeInTheDocument();
+    const historyDetails = document.querySelector('details.asg-history');
+    expect(historyDetails).not.toBeNull();
+    expect(historyDetails).not.toHaveAttribute('open');
+
+    // Inline toggle of personal handled updates SQLite without altering Changke source status.
+    const dbCheck = screen.getByRole('checkbox', { name: /标记「数据库实验三」为个人已处理/ });
+    expect(dbCheck).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(dbCheck);
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: /取消标记「数据库实验三」为个人已处理/ })).toHaveAttribute('aria-checked', 'true'));
+    const reloaded = (await backend.get('/v1/campus/assignments?externalCourseId=lms-db')).body.items[0];
+    expect(reloaded.personal.handled).toBe(true);
+    expect(reloaded.platformStatus).toBe('pending');
+
+    // Switch to a specific course with submitted work: shows course header and expanded 已提交 section.
+    fireEvent.click(screen.getByRole('button', { name: /软件工程/ }));
+    await screen.findByRole('heading', { level: 1, name: '软件工程' });
+    expect(screen.getByRole('heading', { name: '已提交' })).toBeInTheDocument();
+    expect(screen.getByText('软件工程小组报告')).toBeInTheDocument();
+    expect(screen.queryByText('数据库实验三')).toBeNull();
+
+    // Switch to failed-sync course: shows calm per-course issue notice and its cached assignment.
+    fireEvent.click(screen.getByRole('button', { name: /机器学习/ }));
+    await screen.findByRole('heading', { level: 1, name: '机器学习' });
+    expect(screen.getByText(/机器学习本次暂未更新/)).toBeInTheDocument();
+    expect(screen.getByText('机器学习作业五')).toBeInTheDocument();
+
+    // Move a pending deadline into the past and verify overdue semantics on all-courses view.
+    await backend.send('PATCH', '/v1/dev/mock/changke/assignments/lms-a-db-lab3', { deadlineAt: '2026-11-18T23:59:00+08:00' });
+    fireEvent.click(within(rail).getByRole('button', { name: /全部课程/ }));
+    await screen.findByRole('heading', { name: '逾期未交' });
+    expect(screen.getAllByText('逾期未交').length).toBeGreaterThanOrEqual(2);
   });
 });
