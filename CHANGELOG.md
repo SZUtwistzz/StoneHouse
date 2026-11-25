@@ -6,6 +6,12 @@
 
 ## 2026-11-25
 
+### 21:02 · Windows 主机自动上报硬件
+
+Windows 经 Tailscale 向 Mac 发送 CIM 硬件读数，再由 Mac 的私有 SSH 隧道上报新加坡。Windows 安装程序在生产接纳首个样本后启用当前用户的登录启动项。正式库收到 21:01:07、21:01:10 和 21:02:12 三次采样，设备视图显示在线、Ryzen 7 7800X3D、RTX 4060 Ti、31.2 GiB 可见内存及 283.1 GiB 系统卷。
+
+新加坡发布 `1b53ad04462c`，基于正在运行的 `1b26ccafcadd` 补回设备清单和硬件字段。工作台保留当前畅课版本，广州接收器版本核对通过。正式版匿名读取设备返回 401，公网心跳入口返回 404。[设备接入说明](docs/ops/homelab/homelab-heartbeat.md)
+
 ### 21:00 · 账本：月 / 季 / 年、一句话记一笔、细分类与同期对比（分支 `feat/ledger-periods-quick-entry`，未发布）
 
 - `/v1/ledger/summary` 与 `/transactions` 接受 `period=month|quarter|year&anchor=…`。概况新增按日 / 周 / 月分桶、均值，以及与上一周期相同天数的同期对比。旧的 `month`、`daily`、`previousMonth` 字段保留。

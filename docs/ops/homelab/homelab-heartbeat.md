@@ -177,8 +177,10 @@ node --test deploy/homelab-agent/collector.test.mjs
 
 通过私有入口向 `POST /v1/ingest/homelab/inventory` 提交 `{"devices":[{"key":"my-phone","name":"我的手机","kind":"phone"}]}`。使用仅含 `homelab` 范围的凭据。同一设备在清单、心跳和 Tailscale 映射中共用稳定的设备键。重复登记会保留上次真实心跳。仅登记的设备显示「未接入」。
 
-将采集器配置的 `metrics.hardware` 设为 `true` 可上报处理器和显卡型号。Linux 从 PCI 控制器列表读取，macOS 从系统显示报告读取，Windows 从 CIM 读取。云主机可能只公开虚拟显示控制器。概览展示 CPU 使用率、内存与系统卷用量，详情另列 CPU 和显卡型号。Windows 也可使用[只读 PowerShell 探针](../../../deploy/homelab-agent/windows-metrics.ps1)，由已配对的采集主机经 SSH 读取结果。
+将采集器配置的 `metrics.hardware` 设为 `true` 可上报处理器和显卡型号。Linux 从 PCI 控制器列表读取，macOS 从系统显示报告读取，Windows 从 CIM 读取。云主机可能只公开虚拟显示控制器。概览展示 CPU 使用率、内存与系统卷用量，详情另列 CPU 和显卡型号。Windows 使用[只读 PowerShell 探针](../../../deploy/homelab-agent/windows-metrics.ps1)，从 CIM 读取当前硬件。
 
 手机可在 iOS 或 Android 安装 Tailscale，登录与采集主机相同的网络并允许 VPN 配置。优先通过稳定节点 ID 将已核实的手机映射至 `nodes[].deviceKey`，并开启 `allowOnlyMappedNodes`。先提交设备清单，再启动[私网观测采集器](tailscale-derp.md)。近五分钟有设备心跳时显示「在线」。仅有新鲜的网络观测时显示「网络在线」或「网络离线」。采集主机合盖、断网或退出 Tailscale 后，网络观测过期显示「网络状态待更新」。手机的单次心跳过期显示「最近未上报」。设备页仅在收到设备本机采样后展示性能值。[iOS 安装](https://tailscale.com/docs/install/ios) · [Android 安装](https://tailscale.com/docs/install/android)
 
-在本次 Mac 安装中，私有 SSH 转发监听 `127.0.0.1:5186`，设备及私网观测配置位于 `~/.config/stonehouse-homelab/`。Mac 上三个采集任务均为每 60 秒运行的 LaunchAgent。Windows 的 SSH 配对包仅含专用公钥、采集脚本和本机安装命令。公钥限制来源为采集 Mac 的 Tailscale 地址，固定命令只返回硬件读数。停用 Windows 采集可卸载 `cn.stonehousedesk.homelab-windows` LaunchAgent，并从 Windows 所用的 `authorized_keys` 或 `administrators_authorized_keys` 中删除注释为 `stonehouse-hardware-readonly` 的那一行。SSH 配对密钥与工作台登录凭据分别管理。
+个人 Mac 的私有 SSH 转发监听 `127.0.0.1:5186`，采集配置位于 `~/.config/stonehouse-homelab/`。Windows 的[发送程序](../../../deploy/homelab-agent/report-windows.ps1)通过 Tailscale 将当前读数发给 Mac 的[专用接收器](../../../deploy/homelab-agent/windows-receiver.mjs)。接收器仅监听 Mac 的 Tailscale 地址，校验来源地址和稳定节点 ID，使用本机的上报凭据转发。只有正式版确认接纳一条心跳后才回复 HTTP 204。
+
+在 Windows 解压专用安装包，运行 `Start-Monitor.cmd`。[安装程序](../../../deploy/homelab-agent/install-windows-reporter.ps1)先发送真实样本，收到回执后将启动项加入当前用户的启动文件夹。Windows 登录后约每分钟发送一次。Mac 休眠、双方私网断开或工作台不可达期间会跳过采样，恢复后发送新读数。停用时从 `shell:startup` 移除 `Stone House Device Monitor` 快捷方式并注销，之后可删除 `%LOCALAPPDATA%\StoneHouse\DeviceMonitor`。早期 SSH 配对包添加的公钥可从 Windows 所用授权文件中按行尾注释 `stonehouse-hardware-readonly` 识别和移除。
