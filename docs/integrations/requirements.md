@@ -46,7 +46,7 @@ YouTube 与 X 对读列表或翻页时的 401 会尝试刷新一次。X 对计�
 | iPhone 足迹 | 现有入口接收设备上本人确认的地点与日期。本地设备触发和授权条件单独核对，持续云端轨迹读取未核实。 | 同次重放与再次到访的本机接纳数为 1、0、1。无人值守到访的真机触发与到达时间待验。[足迹手册](life-and-collections/ios-footprints.md) |
 | Homelab、路由与告警 | 本人主机／网络节点采集，或由 Alertmanager、Uptime Kuma 推送事件；独立范围凭据走获准的私有入口。 | 已在回环环境验证故障与恢复、过期停报、真正的 0 和未知延迟；Kuma 测试通知新增事件数为 0。实际节点、规则与原监控回执待核。[设备](../archive/prompts/homelab-heartbeat.md) · [指标](../archive/prompts/homelab-samples.md) · [事件](../archive/prompts/homelab-events.md) · [通路](../archive/prompts/network-paths.md) · [Tailscale](../archive/prompts/tailscale-derp.md) · [Alertmanager](../archive/prompts/alertmanager.md) · [Kuma](../archive/prompts/uptime-kuma.md) |
 | 飞书、网易 163 | 飞书使用用户 OAuth 与获准会话读取范围。163 使用账户专用授权码，经 TLS IMAP 只读收信。 | 本地已验飞书 v3 及刷新、163 重复同步与转待办。两个来源生产均未绑定，实际授权与首轮回执待验。飞书本人发送单独审批。[飞书读取](../archive/prompts/feishu-read.md) · [本人回复](../archive/prompts/feishu-send.md) · [163](../archive/prompts/netease-163.md) |
-| 深大畅课 | 历史临时授权网页能读取课程与作业，长期浏览器采集在生产关闭。面向本人账号的学校正式 API 及开放资质仍待核实。 | 隔离环境验证逐课覆盖从 5/6 更新为 6/6，私人已处理及提醒保留。既有教务课表与畅课长期连接分别计数。[畅课手册](../archive/prompts/szu-changke.md) |
+| 深大畅课 | 本人通过私有连接页授权后，新加坡专用浏览器可读取学生网页上的本学期课程、作业与个人有效截止，两次后台读取至少间隔 180 分钟。 | 隔离环境验证逐课覆盖从 5/6 更新为 6/6，私人已处理及提醒保留。正式账号首轮与跨天结果以生产台账为准。[畅课手册](campus-and-mail/szu-changke.md) · [生产台账](../ops/production-status.md) |
 | Anthropic | 模型由工作台在获准场景调用。 | 脱敏脚本模型的事实、引用、完成度均为 6/6。真实模型、地区和预算尚待批准，外部真实运行未验。[Anthropic 专项](../archive/prompts/anthropic.md) |
 
 广州 QQ 小号已于 18:12 恢复，按指定群、直接 @ 和私聊收信。已有私聊回复已获准并在两端核对。[接入说明](messaging/qq-chat-read.md) · [发送权限](messaging/qq-chat-send.md)
