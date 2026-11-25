@@ -1,0 +1,21 @@
+{
+  "note": "以 10,485,761 字节合成文件实调。为控制样例体积省略请求正文。",
+  "request": {
+    "method": "POST",
+    "url": "/v1/ledger/imports"
+  },
+  "response": {
+    "status": 413,
+    "body": {
+      "error": {
+        "code": "BILL_TOO_LARGE",
+        "message": "单份账单上限为 10 MiB，请缩小导出账期后重试",
+        "retryable": false,
+        "nextAction": {
+          "kind": "fix_input"
+        },
+        "requestId": "req_sample_0043"
+      }
+    }
+  }
+}

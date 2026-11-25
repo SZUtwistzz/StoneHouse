@@ -9,6 +9,20 @@
     "body": {
       "month": "2026-11",
       "monthLabel": "11 月",
+      "period": {
+        "kind": "month",
+        "key": "2026-11",
+        "label": "2026 年 11 月",
+        "shortLabel": "11 月",
+        "from": "2026-11-01",
+        "to": "2026-11-30",
+        "current": true,
+        "previous": {
+          "key": "2026-10",
+          "label": "2026 年 10 月"
+        },
+        "next": null
+      },
       "expense": {
         "cents": 14200,
         "label": "¥142.00"
@@ -40,6 +54,370 @@
       "transactionCount": 7,
       "note": "仅为个人记账汇总，不构成理财建议。",
       "asOf": "2026-11-19",
+      "bucketUnit": "day",
+      "buckets": [
+        {
+          "key": "2026-11-01",
+          "label": "11 月 1 日",
+          "short": "1",
+          "from": "2026-11-01",
+          "to": "2026-11-01",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": false,
+          "current": false
+        },
+        {
+          "key": "2026-11-02",
+          "label": "11 月 2 日",
+          "short": "2",
+          "from": "2026-11-02",
+          "to": "2026-11-02",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": false,
+          "current": false
+        },
+        {
+          "key": "2026-11-03",
+          "label": "11 月 3 日",
+          "short": "3",
+          "from": "2026-11-03",
+          "to": "2026-11-03",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": false,
+          "current": false
+        },
+        {
+          "key": "2026-11-04",
+          "label": "11 月 4 日",
+          "short": "4",
+          "from": "2026-11-04",
+          "to": "2026-11-04",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": false,
+          "current": false
+        },
+        {
+          "key": "2026-11-05",
+          "label": "11 月 5 日",
+          "short": "5",
+          "from": "2026-11-05",
+          "to": "2026-11-05",
+          "expenseCents": 2200,
+          "expenseLabel": "¥22.00",
+          "future": false,
+          "current": false
+        },
+        {
+          "key": "2026-11-06",
+          "label": "11 月 6 日",
+          "short": "6",
+          "from": "2026-11-06",
+          "to": "2026-11-06",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": false,
+          "current": false
+        },
+        {
+          "key": "2026-11-07",
+          "label": "11 月 7 日",
+          "short": "7",
+          "from": "2026-11-07",
+          "to": "2026-11-07",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": false,
+          "current": false
+        },
+        {
+          "key": "2026-11-08",
+          "label": "11 月 8 日",
+          "short": "8",
+          "from": "2026-11-08",
+          "to": "2026-11-08",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": false,
+          "current": false
+        },
+        {
+          "key": "2026-11-09",
+          "label": "11 月 9 日",
+          "short": "9",
+          "from": "2026-11-09",
+          "to": "2026-11-09",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": false,
+          "current": false
+        },
+        {
+          "key": "2026-11-10",
+          "label": "11 月 10 日",
+          "short": "10",
+          "from": "2026-11-10",
+          "to": "2026-11-10",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": false,
+          "current": false
+        },
+        {
+          "key": "2026-11-11",
+          "label": "11 月 11 日",
+          "short": "11",
+          "from": "2026-11-11",
+          "to": "2026-11-11",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": false,
+          "current": false
+        },
+        {
+          "key": "2026-11-12",
+          "label": "11 月 12 日",
+          "short": "12",
+          "from": "2026-11-12",
+          "to": "2026-11-12",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": false,
+          "current": false
+        },
+        {
+          "key": "2026-11-13",
+          "label": "11 月 13 日",
+          "short": "13",
+          "from": "2026-11-13",
+          "to": "2026-11-13",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": false,
+          "current": false
+        },
+        {
+          "key": "2026-11-14",
+          "label": "11 月 14 日",
+          "short": "14",
+          "from": "2026-11-14",
+          "to": "2026-11-14",
+          "expenseCents": 5000,
+          "expenseLabel": "¥50.00",
+          "future": false,
+          "current": false
+        },
+        {
+          "key": "2026-11-15",
+          "label": "11 月 15 日",
+          "short": "15",
+          "from": "2026-11-15",
+          "to": "2026-11-15",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": false,
+          "current": false
+        },
+        {
+          "key": "2026-11-16",
+          "label": "11 月 16 日",
+          "short": "16",
+          "from": "2026-11-16",
+          "to": "2026-11-16",
+          "expenseCents": 2000,
+          "expenseLabel": "¥20.00",
+          "future": false,
+          "current": false
+        },
+        {
+          "key": "2026-11-17",
+          "label": "11 月 17 日",
+          "short": "17",
+          "from": "2026-11-17",
+          "to": "2026-11-17",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": false,
+          "current": false
+        },
+        {
+          "key": "2026-11-18",
+          "label": "11 月 18 日",
+          "short": "18",
+          "from": "2026-11-18",
+          "to": "2026-11-18",
+          "expenseCents": 2800,
+          "expenseLabel": "¥28.00",
+          "future": false,
+          "current": false
+        },
+        {
+          "key": "2026-11-19",
+          "label": "11 月 19 日",
+          "short": "19",
+          "from": "2026-11-19",
+          "to": "2026-11-19",
+          "expenseCents": 2200,
+          "expenseLabel": "¥22.00",
+          "future": false,
+          "current": true
+        },
+        {
+          "key": "2026-11-20",
+          "label": "11 月 20 日",
+          "short": "20",
+          "from": "2026-11-20",
+          "to": "2026-11-20",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": true,
+          "current": false
+        },
+        {
+          "key": "2026-11-21",
+          "label": "11 月 21 日",
+          "short": "21",
+          "from": "2026-11-21",
+          "to": "2026-11-21",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": true,
+          "current": false
+        },
+        {
+          "key": "2026-11-22",
+          "label": "11 月 22 日",
+          "short": "22",
+          "from": "2026-11-22",
+          "to": "2026-11-22",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": true,
+          "current": false
+        },
+        {
+          "key": "2026-11-23",
+          "label": "11 月 23 日",
+          "short": "23",
+          "from": "2026-11-23",
+          "to": "2026-11-23",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": true,
+          "current": false
+        },
+        {
+          "key": "2026-11-24",
+          "label": "11 月 24 日",
+          "short": "24",
+          "from": "2026-11-24",
+          "to": "2026-11-24",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": true,
+          "current": false
+        },
+        {
+          "key": "2026-11-25",
+          "label": "11 月 25 日",
+          "short": "25",
+          "from": "2026-11-25",
+          "to": "2026-11-25",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": true,
+          "current": false
+        },
+        {
+          "key": "2026-11-26",
+          "label": "11 月 26 日",
+          "short": "26",
+          "from": "2026-11-26",
+          "to": "2026-11-26",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": true,
+          "current": false
+        },
+        {
+          "key": "2026-11-27",
+          "label": "11 月 27 日",
+          "short": "27",
+          "from": "2026-11-27",
+          "to": "2026-11-27",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": true,
+          "current": false
+        },
+        {
+          "key": "2026-11-28",
+          "label": "11 月 28 日",
+          "short": "28",
+          "from": "2026-11-28",
+          "to": "2026-11-28",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": true,
+          "current": false
+        },
+        {
+          "key": "2026-11-29",
+          "label": "11 月 29 日",
+          "short": "29",
+          "from": "2026-11-29",
+          "to": "2026-11-29",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": true,
+          "current": false
+        },
+        {
+          "key": "2026-11-30",
+          "label": "11 月 30 日",
+          "short": "30",
+          "from": "2026-11-30",
+          "to": "2026-11-30",
+          "expenseCents": 0,
+          "expenseLabel": "¥0.00",
+          "future": true,
+          "current": false
+        }
+      ],
+      "average": {
+        "cents": 747,
+        "label": "¥7.47",
+        "per": "日",
+        "count": 19
+      },
+      "comparison": {
+        "previous": {
+          "key": "2026-10",
+          "label": "2026 年 10 月",
+          "shortLabel": "10 月"
+        },
+        "toDate": true,
+        "spanLabel": "1–19 日",
+        "current": {
+          "cents": 14200,
+          "label": "¥142.00"
+        },
+        "previousSamePoint": {
+          "cents": 0,
+          "label": "¥0.00"
+        },
+        "previousTotal": {
+          "cents": 1000,
+          "label": "¥10.00"
+        },
+        "delta": {
+          "cents": 14200,
+          "label": "+¥142.00"
+        }
+      },
       "daily": [
         {
           "date": "2026-11-01",

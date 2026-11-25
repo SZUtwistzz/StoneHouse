@@ -11,7 +11,7 @@
 
 1. **私有账号直连来源**：在私有工作台「连接」页（`localhost:5175/connections`）完成本人授权、确认平台费用（如适用）并勾选同步清单；撤回授权时自动清理来源专属内容并保留手写备注。
 2. **边缘桥接来源（广州节点）**：QQ 与微信经广州边缘节点在“只进不出”SSH 隧道内上报入站消息与媒体，严格执行小号先行、白名单过滤、发送限速与风控持久熔断。
-3. **本机与设备单向上报来源**：iPhone 健康/足迹、本机账单目录监听（`bills-agent`）与 Homelab 监控探针均使用最小范围 `shi_*` 令牌向私有入口上报（公网域名一律返回 `404`）。
+3. **本机与设备单向上报来源**：iPhone 健康/足迹与 Homelab 监控探针均使用最小范围 `shi_*` 令牌向私有入口上报（公网域名一律返回 `404`）。
 
 ---
 
@@ -35,7 +35,7 @@
 | **YouTube / X / 知乎官方收藏** | 本人授权后按所选播放列表/书签/公开收藏夹定时增量同步（X 与知乎需显式确认平台计费） | [收藏连接使用说明](life-and-collections/saved-connections.md) · [应用凭据与回调配置](life-and-collections/saved-clients.md) |
 | **GitHub 公开仓库 & `/projects`** | 按绑定用户名每 6 小时刷新公开仓库候选；`/projects` 独立静态托管公开课程/工程作品 | [公开作品集视图](../../frontend/src/pages/PublicPortfolioPage.tsx) |
 | **公开网页 & iPhone 系统分享** | SSRF 防护抓取 + Readability 衬线排版；抖音/小红书/B站/公众号无个人收藏列表官方接口，保持**暂停直连**，单链受限时诚实降级为「仅保存链接」 | [iPhone 分享手册](life-and-collections/ios-share.md) · [各平台核实证据](requirements.md) |
-| **支付宝 / 微信支付账单** | 无消费者全量实时流水官方个人接口（暂停直连）；采用本人导出 CSV/XLSX/加密 ZIP + **0 分误差对账**（差 1 分拦截）+ 本机监听 | [账单 0 分自动化手册](life-and-collections/bills-automation.md) |
+| **支付宝 / 微信支付账单** | 无消费者全量实时流水官方个人接口（暂停直连）；本人会话按月选择官方导出的 CSV/XLSX（外层 ZIP 先本机解压），逐份预览及确认。差 1 分或 1 笔拦截，按批次重试 | [月账单导入手册](life-and-collections/bills-automation.md) |
 | **Apple 健康 & iPhone 足迹** | iPhone 本地授权后通过快捷指令携带 `shi_` 限范围令牌经私有入口幂等上报 | [Apple 健康手册](life-and-collections/apple-health.md) · [iPhone 足迹手册](life-and-collections/ios-footprints.md) |
 
 ---

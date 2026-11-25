@@ -4,6 +4,8 @@
  * Amounts become integer cents; times are Beijing time.
  */
 import { inflateRawSync } from 'node:zlib';
+import { bjParts } from '../../platform/time.js';
+import { classify } from './classify.js';
 
 export interface ParsedBillRow {
   externalRef: string;
@@ -12,7 +14,10 @@ export interface ParsedBillRow {
   amountCents: number;
   title: string;
   counterparty: string;
+  /** The app's own 交易分类 / 交易类型, kept so categories can be re-derived later. */
+  rawCategory?: string;
   category: string;
+  categoryOrigin?: 'bill' | 'rule';
   account: string;
   note: string;
 }
@@ -57,7 +62,15 @@ export interface BillReconciliation {
   discrepancies: string[];
 }
 
+export interface OffsetRefund {
+  row: ParsedBillRow;
+  group: number;
+  beforeRow: number;
+  reason: string;
+}
+
 export interface BillParseResult {
+  offsetRefunds?: OffsetRefund[];
   source: 'alipay' | 'wechatpay';
   rows: ParsedBillRow[];
   skipped: Array<{ reason: string; count: number }>;
@@ -65,6 +78,9 @@ export interface BillParseResult {
 }
 
 export class BillParseError extends Error {}
+export class BillSizeError extends BillParseError {
+  constructor() { super('账单工作表展开后超过处理上限，请缩小导出账期后重试'); }
+}
 
 export const BILL_MISMATCH_LABEL = '与官方账单头存在差异，请核对明细并重新导出账单';
 
@@ -141,7 +157,8 @@ function readZipEntries(buf: Buffer): Map<string, ZipEntry> | null {
   const cdSize = buf.readUInt32LE(eocdPos + 12);
   const cdOffset = buf.readUInt32LE(eocdPos + 16);
   if (entryCount === 0xffff || cdSize === 0xffffffff || cdOffset === 0xffffffff) return null;
-  if (entryCount > MAX_ZIP_ENTRIES || cdOffset + cdSize > eocdPos) return null;
+  if (entryCount > MAX_ZIP_ENTRIES) throw new BillSizeError();
+  if (cdOffset + cdSize > eocdPos) return null;
 
   const entries = new Map<string, ZipEntry>();
   let off = cdOffset;
@@ -170,7 +187,7 @@ function readZipEntries(buf: Buffer): Map<string, ZipEntry> | null {
 function extractZipEntry(buf: Buffer, entry: ZipEntry, budget: { remaining: number }): Buffer {
   if ((entry.flags & 0x1) !== 0) throw new BillParseError('XLSX 文件已加密，请先取消密码保护后再导入');
   if (entry.uncompSize > MAX_XLSX_ENTRY_BYTES || entry.uncompSize > budget.remaining) {
-    throw new BillParseError('账单工作表过大，请缩小导出时间范围后重试');
+    throw new BillSizeError();
   }
   const lh = entry.localHeaderOffset;
   if (lh + 30 > buf.length || buf.readUInt32LE(lh) !== 0x04034b50) {
@@ -184,18 +201,21 @@ function extractZipEntry(buf: Buffer, entry: ZipEntry, budget: { remaining: numb
   const compressed = buf.subarray(dataStart, dataEnd);
   let out: Buffer;
   if (entry.method === 0) {
+    if (compressed.length > MAX_XLSX_ENTRY_BYTES || compressed.length > budget.remaining) throw new BillSizeError();
     out = compressed;
   } else if (entry.method === 8) {
     try {
-      out = inflateRawSync(compressed, { maxOutputLength: Math.min(MAX_XLSX_ENTRY_BYTES, budget.remaining) });
-    } catch {
-      throw new BillParseError('XLSX 文件损坏或解压后过大，请重新导出后再试');
+      out = inflateRawSync(compressed, { maxOutputLength: Math.max(1, Math.min(MAX_XLSX_ENTRY_BYTES, budget.remaining)) });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE') throw new BillSizeError();
+      throw new BillParseError('XLSX 文件损坏，请重新导出后再试');
     }
   } else {
     throw new BillParseError('不支持的 XLSX 压缩方式，请使用微信支付原始导出文件');
   }
   budget.remaining -= out.length;
-  if (budget.remaining < 0) throw new BillParseError('账单文件解压后过大，请缩小导出时间范围后重试');
+  if (budget.remaining < 0) throw new BillSizeError();
+  if (out.length !== entry.uncompSize) throw new BillParseError('XLSX 条目长度不符，请重新导出');
   return out;
 }
 
@@ -319,6 +339,7 @@ function parseWorksheetXml(
   sharedStrings: string[],
   dateStyleIndices: Set<number>,
   date1904: boolean,
+  budget: { cells: number; text: number },
 ): string[][] {
   const rows: string[][] = [];
   const rowRe = /<(?:[A-Za-z0-9_]+:)?row\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?row>/g;
@@ -338,6 +359,7 @@ function parseWorksheetXml(
       const ref = xmlAttr(attrs, 'r');
       const colIdx = ref ? colRefToIndex(ref) : nextCol;
       const targetCol = colIdx >= 0 ? colIdx : nextCol;
+      if (targetCol >= 16384) throw new BillSizeError();
       nextCol = targetCol + 1;
       if (isSelfClosing) continue;
 
@@ -372,6 +394,10 @@ function parseWorksheetXml(
           val = raw;
         }
       }
+      // A sparse row and references to shared strings also consume space once materialized.
+      budget.cells -= Math.max(0, targetCol + 1 - cells.length);
+      budget.text -= val.length;
+      if (budget.cells < 0 || budget.text < 0) throw new BillSizeError();
       while (cells.length < targetCol) cells.push('');
       cells[targetCol] = val.replace(/[\t\u200B]/g, '').trim();
     }
@@ -381,7 +407,7 @@ function parseWorksheetXml(
 }
 
 function extractXlsxSheets(buf: Buffer, entries: Map<string, ZipEntry>): { sheets: string[][][]; date1904: boolean } {
-  const budget = { remaining: MAX_XLSX_TOTAL_BYTES };
+  const budget = { remaining: MAX_XLSX_TOTAL_BYTES, cells: 1_000_000, text: MAX_XLSX_TOTAL_BYTES };
   const readText = (key: string): string | null => {
     const entry = entries.get(key.toLowerCase());
     if (!entry) return null;
@@ -426,7 +452,7 @@ function extractXlsxSheets(buf: Buffer, entries: Map<string, ZipEntry>): { sheet
   for (const path of sheetPaths) {
     const sheetXml = readText(path);
     if (!sheetXml) continue;
-    sheets.push(parseWorksheetXml(sheetXml, sharedStrings, dateStyleIndices, date1904));
+    sheets.push(parseWorksheetXml(sheetXml, sharedStrings, dateStyleIndices, date1904, budget));
   }
   return { sheets, date1904 };
 }
@@ -496,47 +522,6 @@ function toTime(raw: string, xlsxDate1904?: boolean): number {
   const ts = Date.parse(`${m[1]}-${p(month)}-${p(day)}T${p(hour)}:${p(minute)}:${p(second)}+08:00`);
   if (!Number.isFinite(ts)) throw new BillParseError(`时间格式不对：${raw}`);
   return ts;
-}
-
-const KEYWORDS: Array<[RegExp, string]> = [
-  [/食堂|餐|外卖|美团|饿了么|咖啡|奶茶|面包|小吃|饭|肯德基|麦当劳|瑞幸|星巴克|喜茶/, '餐饮'],
-  [/地铁|公交|滴滴|出行|铁路|12306|打车|单车|航空|机票|加油|交通卡/, '交通'],
-  [/会员|订阅|iCloud|云存储|网盘|音乐|视频VIP|Apple|App Store|Spotify|Netflix/i, '订阅'],
-  [/超市|便利店|日用|生活用品|物业|水费|电费|燃气|话费|充值缴费/, '日用'],
-  [/淘宝|京东|拼多多|天猫|商城|服饰|数码|旗舰店/, '购物'],
-  [/书|课程|学费|教材|打印|考试/, '学习'],
-];
-
-const ALIPAY_CATEGORY: Record<string, string> = {
-  餐饮美食: '餐饮',
-  交通出行: '交通',
-  爱车养车: '交通',
-  日用百货: '日用',
-  充值缴费: '日用',
-  生活服务: '日用',
-  住房物业: '日用',
-  服饰装扮: '购物',
-  数码电器: '购物',
-  家居家装: '购物',
-  母婴亲子: '购物',
-  美容美发: '日用',
-  文化休闲: '娱乐',
-  运动户外: '娱乐',
-  酒店旅游: '娱乐',
-  教育培训: '学习',
-  医疗健康: '医疗',
-};
-
-export function guessCategory(text: string, type: 'expense' | 'income'): string {
-  if (type === 'income') {
-    if (/退款/.test(text)) return '退款';
-    if (/红包/.test(text)) return '红包';
-    if (/工资|薪资|薪酬/.test(text)) return '工资';
-    if (/奖学金|助学金/.test(text)) return '奖学金';
-    if (/生活费/.test(text)) return '生活费';
-    return '其他收入';
-  }
-  return KEYWORDS.find(([re]) => re.test(text))?.[1] ?? '其他';
 }
 
 function cleanRef(raw: string): string {
@@ -809,7 +794,6 @@ function parseBillRows(
     goods: string;
     counterparty: string;
     rawRef: string;
-    baseRef: string;
     merchantRef: string;
     validMerchantRef: string;
     amountRaw: string;
@@ -836,7 +820,6 @@ function parseBillRows(
       goods: cell(r, goodsCol),
       counterparty: cell(r, counterpartyCol),
       rawRef,
-      baseRef: rawRef ? rawRef.split('_')[0]! : '',
       merchantRef,
       validMerchantRef,
       amountRaw,
@@ -845,84 +828,54 @@ function parseBillRows(
     });
   }
 
-  // Pass 1: Cross-pair refunds & returned transfers so partial refunds are never dropped and full refunds never create phantom income.
-  const incomeRefundByBaseRef = new Map<string, { totalCents: number; indices: number[] }>();
-  const incomeRefundByMerchantRef = new Map<string, { totalCents: number; indices: number[] }>();
-  const fullRefundExpenseByBaseRef = new Map<string, number[]>();
-  const fullRefundExpenseByMerchantRef = new Map<string, number[]>();
+  // Only offset a full refund within one Beijing month. Separate monthly exports must
+  // keep the original payment and later refund in their respective months.
+  type RefundGroup = { indices: number[]; amounts: Map<string, number> };
+  const refundsByOrder = new Map<string, RefundGroup>();
+  const refundsByMerchant = new Map<string, RefundGroup>();
   const returnedTransferExpenses = new Set<string>();
+  const monthKey = (c: RawCandidate, ref: string) =>
+    bjParts(toTime(c.timeRaw, options.xlsxDate1904)).date.slice(0, 7) + ':' + ref;
+  const indexRefund = (map: Map<string, RefundGroup>, c: RawCandidate, ref: string) => {
+    if (!ref || ref === '/' || ref === '-') return;
+    const key = monthKey(c, ref);
+    const group = map.get(key) ?? { indices: [], amounts: new Map<string, number>() };
+    const identity = source === 'alipay' && !c.rawRef.includes('_')
+      ? JSON.stringify([c.rawRef, c.validMerchantRef, toTime(c.timeRaw, options.xlsxDate1904), c.safeCents])
+      : c.rawRef;
+    group.indices.push(c.idx);
+    group.amounts.set(identity, c.safeCents!);
+    map.set(key, group);
+  };
 
   for (const c of candidates) {
     if (c.safeCents === null) continue;
-    if (c.dir === '收入' && !HARD_SKIP_STATUS_RE.test(c.status)) {
-      const looksLikeRefund = /退款/.test(c.status) || /退款/.test(c.rawCategory) || /^退款/.test(c.goods);
-      if (looksLikeRefund) {
-        if (c.baseRef && c.baseRef !== '/' && c.baseRef !== '-') {
-          const cur = incomeRefundByBaseRef.get(c.baseRef) ?? { totalCents: 0, indices: [] };
-          cur.totalCents += c.safeCents;
-          cur.indices.push(c.idx);
-          incomeRefundByBaseRef.set(c.baseRef, cur);
-        }
-        if (c.validMerchantRef) {
-          const cur = incomeRefundByMerchantRef.get(c.validMerchantRef) ?? { totalCents: 0, indices: [] };
-          cur.totalCents += c.safeCents;
-          cur.indices.push(c.idx);
-          incomeRefundByMerchantRef.set(c.validMerchantRef, cur);
-        }
-      }
-    } else if (c.dir === '支出') {
-      if (/已全额退款|交易关闭/.test(c.status)) {
-        if (c.baseRef && c.baseRef !== '/' && c.baseRef !== '-') {
-          fullRefundExpenseByBaseRef.set(c.baseRef, [...(fullRefundExpenseByBaseRef.get(c.baseRef) ?? []), c.safeCents]);
-        }
-        if (c.validMerchantRef) {
-          fullRefundExpenseByMerchantRef.set(c.validMerchantRef, [
-            ...(fullRefundExpenseByMerchantRef.get(c.validMerchantRef) ?? []),
-            c.safeCents,
-          ]);
-        }
-      }
-      if (/对方已退还|已全额退还|已过期退还/.test(c.status)) {
-        returnedTransferExpenses.add(`${c.counterparty}|${c.safeCents}`);
-      }
+    if (c.dir === '收入' && (!HARD_SKIP_STATUS_RE.test(c.status) || c.status === '已全额退款') &&
+      (/退款/.test(c.status) || /退款/.test(c.rawCategory) || /^退款/.test(c.goods))) {
+      indexRefund(refundsByOrder, c, c.rawRef);
+      const suffix = c.rawRef.lastIndexOf('_');
+      if (source === 'alipay' && suffix > 0) indexRefund(refundsByOrder, c, c.rawRef.slice(0, suffix));
+      indexRefund(refundsByMerchant, c, c.validMerchantRef);
+    } else if (c.dir === '支出' && /对方已退还|已全额退还|已过期退还/.test(c.status)) {
+      returnedTransferExpenses.add(`${c.counterparty}|${c.safeCents}`);
     }
   }
 
-  const keepPartialRefundExpenseIndices = new Set<number>();
-  const pairedFullRefundIncomeIndices = new Set<number>();
-
+  const fullRefundPairs = new Map<number, number>();
   for (const c of candidates) {
-    if (c.dir === '支出' && /退款成功/.test(c.status) && !HARD_SKIP_STATUS_RE.test(c.status) && c.safeCents !== null) {
-      const paired =
-        (c.baseRef ? incomeRefundByBaseRef.get(c.baseRef) : undefined) ??
-        (c.validMerchantRef ? incomeRefundByMerchantRef.get(c.validMerchantRef) : undefined);
-      if (paired && paired.totalCents > 0) {
-        if (paired.totalCents < c.safeCents) {
-          // Partial refund: keep original expense so net = expense - refund
-          keepPartialRefundExpenseIndices.add(c.idx);
-        } else {
-          // Full refund pair: skip both expense and paired income refund so net = 0
-          for (const rIdx of paired.indices) pairedFullRefundIncomeIndices.add(rIdx);
-        }
-      }
-    }
-  }
-
-  for (const c of candidates) {
-    if (c.dir === '收入' && !HARD_SKIP_STATUS_RE.test(c.status) && c.safeCents !== null) {
-      const looksLikeRefund = /退款/.test(c.status) || /退款/.test(c.rawCategory) || /^退款/.test(c.goods);
-      if (!looksLikeRefund) continue;
-      const byBase = c.baseRef ? fullRefundExpenseByBaseRef.get(c.baseRef) : undefined;
-      const byMerch = c.validMerchantRef ? fullRefundExpenseByMerchantRef.get(c.validMerchantRef) : undefined;
-      if (byBase?.includes(c.safeCents) || byMerch?.includes(c.safeCents)) {
-        pairedFullRefundIncomeIndices.add(c.idx);
-      }
+    if (c.dir !== '支出' || !/退款成功|已全额退款|交易关闭/.test(c.status) || !c.safeCents) continue;
+    const refunds = (c.rawRef ? refundsByOrder.get(monthKey(c, c.rawRef)) : undefined)
+      ?? (c.validMerchantRef ? refundsByMerchant.get(monthKey(c, c.validMerchantRef)) : undefined);
+    if (refunds && [...refunds.amounts.values()].reduce((total, cents) => total + cents, 0) === c.safeCents) {
+      fullRefundPairs.set(c.idx, c.idx);
+      for (const index of refunds.indices) fullRefundPairs.set(index, c.idx);
     }
   }
 
   const skipped = new Map<string, number>();
   const skip = (reason: string) => skipped.set(reason, (skipped.get(reason) ?? 0) + 1);
   const rows: ParsedBillRow[] = [];
+  const offsetRefunds: OffsetRefund[] = [];
   const validLabel = (s: string) => (s && s !== '/' && s !== '-' ? s : '');
 
   let importedExpenseCount = 0;
@@ -935,9 +888,6 @@ function parseBillRows(
   let skippedIncomeCents = 0;
   let skippedNeutralCount = 0;
   let skippedNeutralCents = 0;
-
-  // Track refund refs already emitted so multiple distinct partial refunds on the same Alipay order don't collide
-  const emittedRefundSigByRef = new Map<string, string>();
 
   for (const c of candidates) {
     const { dir, status, rawCategory, goods, counterparty, rawRef, merchantRef, amountRaw, safeCents, timeRaw, note } = c;
@@ -975,13 +925,10 @@ function parseBillRows(
       continue;
     }
 
-    const isIncomeRefund = type === 'income' && /退款成功/.test(status);
+    const isIncomeRefund = type === 'income' && (/退款/.test(status) || /退款/.test(rawCategory) || /^退款/.test(goods));
     const isAlipayIncomeRefund = source === 'alipay' && isIncomeRefund;
 
-    if (type === 'income' && pairedFullRefundIncomeIndices.has(c.idx)) {
-      skipTyped('已全额退款（配对冲销）');
-      continue;
-    }
+    const group = fullRefundPairs.get(c.idx);
 
     if (
       type === 'income' &&
@@ -993,10 +940,7 @@ function parseBillRows(
       continue;
     }
 
-    if (
-      HARD_SKIP_STATUS_RE.test(status) ||
-      (/退款成功/.test(status) && !isIncomeRefund && !keepPartialRefundExpenseIndices.has(c.idx))
-    ) {
+    if (group === undefined && HARD_SKIP_STATUS_RE.test(status) && status !== '已全额退款') {
       skipTyped(`状态为「${status}」`);
       continue;
     }
@@ -1018,40 +962,38 @@ function parseBillRows(
     }
 
     const occurredAt = toTime(timeRaw, options.xlsxDate1904);
-    let ref =
+    const ref =
       isAlipayIncomeRefund && !rawRef.includes('_')
         ? merchantRef && merchantRef !== '/' && merchantRef !== '-' && merchantRef !== rawRef
           ? `${rawRef}#refund:${merchantRef}`
           : `${rawRef}#refund`
         : rawRef;
-    if (isAlipayIncomeRefund) {
-      const sig = `${occurredAt}|${amountCents}`;
-      const prevSig = emittedRefundSigByRef.get(ref);
-      if (prevSig && prevSig !== sig) {
-        ref = `${ref}@${occurredAt}`;
-      }
-      emittedRefundSigByRef.set(ref, sig);
-    }
-
-    const category =
-      source === 'alipay' && ALIPAY_CATEGORY[rawCategory] && type === 'expense'
-        ? ALIPAY_CATEGORY[rawCategory]!
-        : isIncomeRefund || (type === 'income' && (/退款/.test(status) || /退款/.test(rawCategory) || /^退款/.test(goods)))
-          ? '退款'
-          : guessCategory(`${rawCategory} ${counterparty} ${goods}`, type);
+    const title = (validLabel(goods) || validLabel(counterparty) || validLabel(rawCategory) || (type === 'expense' ? '支出' : '收入')).slice(0, 60);
+    const guess = isIncomeRefund
+      ? { category: '退款', origin: 'bill' as const }
+      : classify({ type, source, title, counterparty, rawCategory });
     const rawAccount = cell(c.row, accountCol);
     const account = (rawAccount && rawAccount !== '/' ? rawAccount : source === 'wechatpay' ? '微信支付' : '支付宝').slice(0, 40);
-    rows.push({
+    const row: ParsedBillRow = {
       externalRef: ref,
       occurredAt,
       type,
       amountCents,
-      title: (validLabel(goods) || validLabel(counterparty) || validLabel(rawCategory) || (type === 'expense' ? '支出' : '收入')).slice(0, 60),
-      counterparty,
-      category,
+      title,
+      counterparty: counterparty === '/' ? '' : counterparty.slice(0, 80),
+      rawCategory: rawCategory === '/' ? '' : rawCategory.slice(0, 40),
+      category: guess.category,
+      categoryOrigin: guess.origin === 'bill' ? 'bill' : 'rule',
       account,
       note: [counterparty, note].filter((x) => x && x !== '/').join(' · ').slice(0, 500),
-    });
+    };
+    if (group !== undefined) {
+      const reason = type === 'expense' || status === '已全额退款' ? `状态为「${status}」` : '已全额退款（配对冲销）';
+      offsetRefunds.push({ row, group, reason, beforeRow: rows.length });
+      skipTyped(reason);
+      continue;
+    }
+    rows.push(row);
     if (type === 'expense') {
       importedExpenseCount++;
       importedExpenseCents += amountCents;
@@ -1078,7 +1020,7 @@ function parseBillRows(
     neutralCents: skippedNeutralCents,
   });
 
-  return { source, rows, skipped: [...skipped].map(([reason, count]) => ({ reason, count })), reconciliation };
+  return { source, rows, ...(offsetRefunds.length ? { offsetRefunds } : {}), skipped: [...skipped].map(([reason, count]) => ({ reason, count })), reconciliation };
 }
 
 export function parseBill(text: string, hint: 'auto' | 'alipay' | 'wechatpay' = 'auto'): BillParseResult {

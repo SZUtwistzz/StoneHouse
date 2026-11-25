@@ -1,0 +1,31 @@
+/* Monthly bill import: shared by the ledger page (inside a .viz-card) and the assistant panel. */
+.bill-import { display: grid; gap: 10px; }
+.bill-import-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bill-import-title { margin: 0; font-family: var(--font-sans); font-size: var(--text-h3, 16px); font-weight: 600; color: var(--text-primary); }
+.bill-import-tools { display: flex; align-items: center; gap: 4px; }
+.bill-import-note, .bill-import-meta { margin: 0; color: var(--text-secondary); font-size: var(--text-small); line-height: 1.6; font-variant-numeric: tabular-nums; }
+.bill-import-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.bill-import-item { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--border-hairline); border-radius: var(--radius-md); background: var(--bg-raised); min-width: 0; }
+.bill-import-item p { margin: 0; overflow-wrap: anywhere; }
+.bill-import-item [role="status"] { font-variant-numeric: tabular-nums; }
+.bill-import-item-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.bill-import-item-head h3 { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.bill-import-password { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.bill-import-password .field { flex: 1 1 180px; margin: 0; }
+.bill-import-password .bill-import-meta { flex-basis: 100%; }
+.bill-import-choose { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.bill-import-choose legend { margin-bottom: 6px; font-size: var(--text-small); color: var(--text-secondary); }
+.bill-import-pending { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: var(--radius-md); background: var(--status-warn-bg); color: var(--status-warn); font-size: var(--text-small); }
+.bill-import-details > summary { cursor: pointer; font-size: var(--text-small); color: var(--text-secondary); }
+.bill-import-details ul { margin: 6px 0 0; padding-left: 18px; font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.bill-import-item-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.bill-import-check { display: inline-flex; align-items: center; gap: 8px; font-size: var(--text-small); cursor: pointer; }
+.bill-import-check input { width: 16px; height: 16px; accent-color: var(--text-primary); }
+.bill-import-check input:disabled + span { color: var(--text-muted); }
+.bill-import-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.bill-import-receipt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--status-ok-bg); }
+.bill-import-receipt p { margin: 0; font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+  .bill-import .btn, .bill-import-check { min-height: 44px; }
+  .bill-import .input { font-size: 16px; }
+}

@@ -61,9 +61,6 @@ a.records-flat:hover::before, a.records-flat:hover + .records-flat::before { dis
 .records-day-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border-hairline); margin-bottom: 2px; }
 .records-day-head h2 { margin: 0; font-family: var(--font-sans); font-size: 14px; font-weight: 600; color: var(--text-secondary); }
 .records-day-head small { color: var(--text-secondary); font-size: 13px; }
-.records-tool { margin-top: 24px; padding: 14px 16px; border-radius: var(--radius-lg); background: var(--bg-subtle); }
-.records-tool > summary { cursor: pointer; font-weight: 500; }
-.records-tool[open] > summary { margin-bottom: 10px; }
 .records-sections { gap: 48px; align-items: start; }
 .records-section { min-width: 0; }
 .records-section p { margin: 6px 0; }

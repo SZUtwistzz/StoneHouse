@@ -118,9 +118,9 @@ export const AppRoutes: React.FC = () => {
         <Route path="/footprints" element={live ? <Life.FootprintsPage /> : <FootprintsPage />} />
         <Route path="/health" element={live ? <Life.HealthPage /> : <HealthPage />} />
         <Route path="/ledger" element={live ? <Life.LedgerPage /> : <LedgerPage />} />
-        <Route path="/ledger/new" element={live ? <Life.TransactionEditPage /> : <TransactionEditPage />} />
+        <Route path="/ledger/new" element={live ? <Life.LedgerPage /> : <TransactionEditPage />} />
         <Route path="/ledger/:txId" element={live ? <Life.TransactionDetailPage /> : <TransactionDetailPage />} />
-        <Route path="/ledger/:txId/edit" element={live ? <Life.TransactionEditPage /> : <TransactionEditPage />} />
+        <Route path="/ledger/:txId/edit" element={live ? <Life.LedgerPage /> : <TransactionEditPage />} />
         <Route path="/finance" element={live ? <Life.FinancePage /> : <FinancePage />} />
         <Route path="/subscriptions" element={live ? <Life.SubscriptionsPage /> : <SubscriptionsPage />} />
         <Route path="/subscriptions/:subId" element={live ? <Life.RenewalPage /> : <RenewalPage />} />
