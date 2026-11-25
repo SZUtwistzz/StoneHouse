@@ -16,6 +16,7 @@
           "name": "音乐会员",
           "category": "影音会员",
           "date": "2026-11-05",
+          "daysUntil": -14,
           "dateLabel": "11 月 5 日",
           "amountCents": 1000,
           "amountLabel": "¥10.00",
@@ -28,6 +29,7 @@
           "name": "云存储",
           "category": "云存储",
           "date": "2026-11-25",
+          "daysUntil": 6,
           "dateLabel": "11 月 25 日",
           "amountCents": 1200,
           "amountLabel": "¥12.00",
@@ -40,6 +42,19 @@
         "cents": 2200,
         "label": "¥22.00",
         "count": 2
+      },
+      "previousPeriod": {
+        "from": "2026-10-01",
+        "to": "2026-10-31",
+        "total": {
+          "cents": 2200,
+          "label": "¥22.00",
+          "count": 2
+        },
+        "delta": {
+          "cents": 0,
+          "label": "¥0.00"
+        }
       },
       "past": {
         "cents": 1000,
@@ -55,151 +70,181 @@
         {
           "date": "2026-11-01",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 0
         },
         {
           "date": "2026-11-02",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 0
         },
         {
           "date": "2026-11-03",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 0
         },
         {
           "date": "2026-11-04",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 0
         },
         {
           "date": "2026-11-05",
           "cents": 1000,
+          "label": "¥10.00",
           "cumulativeCents": 1000
         },
         {
           "date": "2026-11-06",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 1000
         },
         {
           "date": "2026-11-07",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 1000
         },
         {
           "date": "2026-11-08",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 1000
         },
         {
           "date": "2026-11-09",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 1000
         },
         {
           "date": "2026-11-10",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 1000
         },
         {
           "date": "2026-11-11",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 1000
         },
         {
           "date": "2026-11-12",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 1000
         },
         {
           "date": "2026-11-13",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 1000
         },
         {
           "date": "2026-11-14",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 1000
         },
         {
           "date": "2026-11-15",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 1000
         },
         {
           "date": "2026-11-16",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 1000
         },
         {
           "date": "2026-11-17",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 1000
         },
         {
           "date": "2026-11-18",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 1000
         },
         {
           "date": "2026-11-19",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 1000
         },
         {
           "date": "2026-11-20",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 1000
         },
         {
           "date": "2026-11-21",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 1000
         },
         {
           "date": "2026-11-22",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 1000
         },
         {
           "date": "2026-11-23",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 1000
         },
         {
           "date": "2026-11-24",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 1000
         },
         {
           "date": "2026-11-25",
           "cents": 1200,
+          "label": "¥12.00",
           "cumulativeCents": 2200
         },
         {
           "date": "2026-11-26",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 2200
         },
         {
           "date": "2026-11-27",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 2200
         },
         {
           "date": "2026-11-28",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 2200
         },
         {
           "date": "2026-11-29",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 2200
         },
         {
           "date": "2026-11-30",
           "cents": 0,
+          "label": "¥0.00",
           "cumulativeCents": 2200
         }
       ],

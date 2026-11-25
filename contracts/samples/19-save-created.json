@@ -32,6 +32,7 @@
       "personalNote": "",
       "description": "",
       "descriptionHint": null,
+      "durationSec": null,
       "durationLabel": null,
       "readMinutes": null,
       "extraction": {

@@ -102,7 +102,7 @@ function monthDates(month: string): string[] {
 }
 
 /** Daily expense with running total for every date of the month (Beijing time). */
-function dailyExpense(rows: TxRow[], month: string): Array<{ date: string; expenseCents: number; cumulativeCents: number }> {
+function dailyExpense(rows: TxRow[], month: string) {
   const byDay = new Map<string, number>();
   for (const t of rows) if (t.type === 'expense') {
     const d = bjParts(t.occurred_at).date;
@@ -112,14 +112,14 @@ function dailyExpense(rows: TxRow[], month: string): Array<{ date: string; expen
   return monthDates(month).map((date) => {
     const expenseCents = byDay.get(date) ?? 0;
     running += expenseCents;
-    return { date, expenseCents, cumulativeCents: running };
+    return { date, expenseCents, expenseLabel: yuanLabel(expenseCents), cumulativeCents: running };
   });
 }
 
-const signedYuanLabel = (cents: number) => (cents === 0 ? '¥0.00' : `${cents > 0 ? '+' : '−'}${yuanLabel(cents)}`);
+export const signedYuanLabel = (cents: number) => (cents === 0 ? '¥0.00' : `${cents > 0 ? '+' : '−'}${yuanLabel(cents)}`);
 
 const MoneySchema = z.object({ cents: z.number().int(), label: z.string() });
-const DailySchema = z.array(z.object({ date: z.string(), expenseCents: z.number().int(), cumulativeCents: z.number().int() }));
+const DailySchema = z.array(z.object({ date: z.string(), expenseCents: z.number().int(), expenseLabel: z.string(), cumulativeCents: z.number().int() }));
 
 function getTx(ctx: AppContext, ownerId: string, id: string): TxRow {
   const t = ctx.db.get<TxRow>('SELECT * FROM transactions WHERE id = ? AND owner_id = ?', [id, ownerId]);

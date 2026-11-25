@@ -69,6 +69,7 @@ export const CollectionSummarySchema = z.object({
   personalNote: z.string(),
   description: z.string().describe("Owner's own one-line description (videos)"),
   descriptionHint: z.string().nullable().describe('「添加一句描述」when neither description nor source summary exists'),
+  durationSec: z.number().int().nullable(),
   durationLabel: z.string().nullable(),
   readMinutes: z.number().int().nullable(),
   extraction: z.object({
@@ -105,7 +106,7 @@ function categoriesOf(ctx: AppContext, itemId: string): string[] {
     .map((r) => r.name);
 }
 
-function hrefFor(row: ItemRow): string {
+export function hrefFor(row: ItemRow): string {
   if (row.format === 'video') return `/collection/video/${row.id}`;
   if (row.extraction_status === 'ok') return `/collection/article/${row.id}`;
   return `/collection/link/${row.id}`;
@@ -137,6 +138,7 @@ export function toSummary(ctx: AppContext, row: ItemRow): z.infer<typeof Collect
     personalNote: row.personal_note,
     description: row.description,
     descriptionHint: row.format === 'video' && !row.description && !row.site_summary ? '添加一句描述' : null,
+    durationSec: row.duration_sec,
     durationLabel: durationLabel(row.duration_sec),
     readMinutes: row.read_minutes,
     extraction: {

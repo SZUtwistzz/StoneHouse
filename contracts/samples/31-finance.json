@@ -44,151 +44,181 @@
         {
           "date": "2026-11-01",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 0
         },
         {
           "date": "2026-11-02",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 0
         },
         {
           "date": "2026-11-03",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 0
         },
         {
           "date": "2026-11-04",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 0
         },
         {
           "date": "2026-11-05",
           "expenseCents": 2200,
+          "expenseLabel": "¥22.00",
           "cumulativeCents": 2200
         },
         {
           "date": "2026-11-06",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 2200
         },
         {
           "date": "2026-11-07",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 2200
         },
         {
           "date": "2026-11-08",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 2200
         },
         {
           "date": "2026-11-09",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 2200
         },
         {
           "date": "2026-11-10",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 2200
         },
         {
           "date": "2026-11-11",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 2200
         },
         {
           "date": "2026-11-12",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 2200
         },
         {
           "date": "2026-11-13",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 2200
         },
         {
           "date": "2026-11-14",
           "expenseCents": 5000,
+          "expenseLabel": "¥50.00",
           "cumulativeCents": 7200
         },
         {
           "date": "2026-11-15",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 7200
         },
         {
           "date": "2026-11-16",
           "expenseCents": 2000,
+          "expenseLabel": "¥20.00",
           "cumulativeCents": 9200
         },
         {
           "date": "2026-11-17",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 9200
         },
         {
           "date": "2026-11-18",
           "expenseCents": 2800,
+          "expenseLabel": "¥28.00",
           "cumulativeCents": 12000
         },
         {
           "date": "2026-11-19",
           "expenseCents": 2200,
+          "expenseLabel": "¥22.00",
           "cumulativeCents": 14200
         },
         {
           "date": "2026-11-20",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 14200
         },
         {
           "date": "2026-11-21",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 14200
         },
         {
           "date": "2026-11-22",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 14200
         },
         {
           "date": "2026-11-23",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 14200
         },
         {
           "date": "2026-11-24",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 14200
         },
         {
           "date": "2026-11-25",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 14200
         },
         {
           "date": "2026-11-26",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 14200
         },
         {
           "date": "2026-11-27",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 14200
         },
         {
           "date": "2026-11-28",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 14200
         },
         {
           "date": "2026-11-29",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 14200
         },
         {
           "date": "2026-11-30",
           "expenseCents": 0,
+          "expenseLabel": "¥0.00",
           "cumulativeCents": 14200
         }
       ],
@@ -207,156 +237,187 @@
           {
             "date": "2026-10-01",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-02",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-03",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-04",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-05",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-06",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-07",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-08",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-09",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-10",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-11",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-12",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-13",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-14",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-15",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-16",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-17",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-18",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-19",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-20",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-21",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-22",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-23",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-24",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-25",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-26",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-27",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-28",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-29",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 0
           },
           {
             "date": "2026-10-30",
             "expenseCents": 1000,
+            "expenseLabel": "¥10.00",
             "cumulativeCents": 1000
           },
           {
             "date": "2026-10-31",
             "expenseCents": 0,
+            "expenseLabel": "¥0.00",
             "cumulativeCents": 1000
           }
         ]

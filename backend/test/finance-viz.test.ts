@@ -51,7 +51,7 @@ describe('概览补充字段与月度趋势', () => {
     expect(s.expense.label).toBe('¥142.00');
     expect(s.asOf).toBe('2026-11-19');
     expect(s.daily).toHaveLength(30);
-    expect(s.daily.find((d: any) => d.date === '2026-11-19')).toEqual({ date: '2026-11-19', expenseCents: 2200, cumulativeCents: 14200 });
+    expect(s.daily.find((d: any) => d.date === '2026-11-19')).toEqual({ date: '2026-11-19', expenseCents: 2200, expenseLabel: '¥22.00', cumulativeCents: 14200 });
     expect(s.daily.at(-1).cumulativeCents).toBe(14200);
     expect(s.previousMonth).toMatchObject({ month: '2026-10', monthLabel: '10 月', expense: { cents: 1000, label: '¥10.00' }, delta: { cents: 13200, label: '+¥132.00' } });
     expect(s.previousMonth.daily).toHaveLength(31);
@@ -85,5 +85,56 @@ describe('本机视觉验收数据 seedFinanceShowcase', () => {
     expect(trend.months.every((m: any) => m.expense.cents > 0)).toBe(true);
     const latest = t.ctx.db.get<{ at: number }>('SELECT MAX(occurred_at) AS at FROM transactions')!.at;
     expect(latest).toBeLessThanOrEqual(t.ctx.clock.now());
+  });
+});
+
+describe('可视化契约的服务端事实', () => {
+  it('uses active monthly equivalents for list and detail shares, including annual rounding', async () => {
+    const yearly = await t.send('POST', '/v1/subscriptions', { name: '年费', amountCents: 29800, cycle: 'yearly', nextRenewalDate: '2027-02-01' });
+    const inactive = await t.send('POST', '/v1/subscriptions', { name: '停用', amountCents: 9999, cycle: 'monthly', nextRenewalDate: '2026-11-01', active: false });
+    const { items, monthlyTotalCents } = (await t.get('/v1/subscriptions')).body;
+    expect(monthlyTotalCents).toBe(4683);
+    const active = items.filter((s: any) => s.active);
+    expect(active.reduce((sum: number, s: any) => sum + s.monthlyShare, 0)).toBeCloseTo(1);
+    for (const sub of active) expect(sub.monthlyShare).toBeCloseTo(sub.monthlyEquivalentCents / monthlyTotalCents);
+    for (const [id, fields] of [
+      [yearly.body.id, { monthlyEquivalentLabel: '¥24.83', monthlyShare: 2483 / 4683 }],
+      [inactive.body.id, { monthlyEquivalentLabel: '¥99.99', monthlyShare: null }],
+    ] as const) {
+      expect(items.find((s: any) => s.id === id)).toMatchObject(fields);
+      expect((await t.get(`/v1/subscriptions/${id}`)).body).toMatchObject(fields);
+    }
+    t.ctx.db.run('UPDATE subscriptions SET monthly_equivalent_cents = 0');
+    const free = (await t.get('/v1/subscriptions')).body;
+    expect(free.monthlyTotalCents).toBe(0);
+    for (const sub of free.items) expect(sub).toMatchObject({ monthlyEquivalentLabel: '¥0.00', monthlyShare: null });
+  });
+
+  it('counts Beijing calendar days and compares November with all 31 days of October', async () => {
+    await t.send('POST', '/v1/subscriptions', { name: '十月年费', amountCents: 300, cycle: 'yearly', nextRenewalDate: '2027-10-01' });
+    const charges = (await t.get('/v1/subscriptions/charges')).body;
+    expect(charges.items.map((c: any) => [c.date, c.daysUntil])).toEqual([['2026-11-05', -14], ['2026-11-25', 6]]);
+    expect(charges.days.map((d: any) => d.label)).toEqual(charges.days.map((d: any) =>
+      d.date === '2026-11-05' ? '¥10.00' : d.date === '2026-11-25' ? '¥12.00' : '¥0.00'));
+    expect(charges.previousPeriod).toEqual({
+      from: '2026-10-01', to: '2026-10-31', total: { cents: 2500, label: '¥25.00', count: 3 }, delta: { cents: -300, label: '−¥3.00' },
+    });
+    expect((await t.get('/v1/subscriptions/charges?from=2026-10-01&to=2026-10-31')).body.total).toEqual(charges.previousPeriod.total);
+  });
+
+  it('compares an ordinary 15-day interval with the preceding 15 days and signs positive and zero deltas', async () => {
+    const charges = (await t.get('/v1/subscriptions/charges?from=2026-11-12&to=2026-11-26')).body;
+    expect(charges.previousPeriod).toEqual({
+      from: '2026-10-28', to: '2026-11-11', total: { cents: 1000, label: '¥10.00', count: 1 }, delta: { cents: 200, label: '+¥2.00' },
+    });
+    expect((await t.get('/v1/subscriptions/charges')).body.previousPeriod.delta).toEqual({ cents: 0, label: '¥0.00' });
+  });
+
+  it('labels daily expenses in both months, including days without expenses', async () => {
+    const summary = (await t.get('/v1/ledger/summary?month=2026-11')).body;
+    for (const days of [summary.daily, summary.previousMonth.daily]) {
+      expect(days.some((d: any) => d.expenseCents > 0)).toBe(true);
+      for (const day of days) expect(day.expenseLabel).toBe(`¥${(day.expenseCents / 100).toFixed(2)}`);
+    }
   });
 });
