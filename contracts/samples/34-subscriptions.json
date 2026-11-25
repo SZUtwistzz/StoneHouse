@@ -37,7 +37,8 @@
           "externalUrl": null,
           "syncedAt": null,
           "version": 1,
-          "href": "/subscriptions/sub_01m86w236ykmjfnrdncnph1ngn"
+          "href": "/subscriptions/sub_01m86w236ykmjfnrdncnph1ngn",
+          "today": "2026-11-19"
         },
         {
           "id": "sub_01m86w236ykmjfnrdncnph1ngp",
@@ -68,7 +69,8 @@
           "externalUrl": null,
           "syncedAt": null,
           "version": 1,
-          "href": "/subscriptions/sub_01m86w236ykmjfnrdncnph1ngp"
+          "href": "/subscriptions/sub_01m86w236ykmjfnrdncnph1ngp",
+          "today": "2026-11-19"
         }
       ],
       "monthlyTotalCents": 2200,
@@ -103,7 +105,8 @@
           "externalUrl": null,
           "syncedAt": null,
           "version": 1,
-          "href": "/subscriptions/sub_01m86w236ykmjfnrdncnph1ngn"
+          "href": "/subscriptions/sub_01m86w236ykmjfnrdncnph1ngn",
+          "today": "2026-11-19"
         }
       ]
     }

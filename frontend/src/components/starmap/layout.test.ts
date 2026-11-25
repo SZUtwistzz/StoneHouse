@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildGraph, layoutGraph, MAX_TOPICS, NEUTRAL_STAR } from './layout';
 
-const item = (id: string, categories: string[], extra: Partial<{ readMinutes: number; durationLabel: string }> = {}) => ({
-  id, title: id, categories, format: 'article', formatLabel: '文章', sourceName: '网页', readMinutes: extra.readMinutes ?? 6, durationLabel: extra.durationLabel ?? null, href: '/collection/article/' + id,
+const item = (id: string, categories: string[], extra: Partial<{ readMinutes: number; durationSec: number }> = {}) => ({
+  id, title: id, categories, format: 'article', formatLabel: '文章', sourceName: '网页', readMinutes: extra.readMinutes ?? 6, durationSec: extra.durationSec ?? null, href: '/collection/article/' + id,
 });
 const topics = (names: string[]) => names.map(name => ({ name, count: 1, isSystem: name === '未分类' }));
 
@@ -14,6 +14,14 @@ describe('star map layout', () => {
     expect(g.items.find(i => i.id === 'a')!.state).toBe('done');
     expect(g.items.find(i => i.id === 'b')!.state).toBe('unread');
     expect(g.topics.find(t => t.name === '未分类')!.color).toBe(NEUTRAL_STAR);
+  });
+
+  it('sizes videos from duration seconds, retaining zero and unknown durations', () => {
+    const videos = [0, 540, null].map((durationSec, i) => ({
+      ...item(String(i), ['技术']), format: 'video', readMinutes: null, durationSec,
+    }));
+    const graph = buildGraph(videos, topics(['技术']), new Map());
+    expect(graph.items.map(i => i.weight)).toEqual([0.15, 0.5, Math.sqrt(8) / 6]);
   });
 
   it('folds topics beyond the 12 largest into 其他', () => {

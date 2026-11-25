@@ -25734,6 +25734,11 @@
                             "type": "string",
                             "description": "11 月 25 日"
                           },
+                          "today": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                            "description": "Beijing calendar date used for daysUntilRenewal and the reminder window"
+                          },
                           "daysUntilRenewal": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -25835,6 +25840,7 @@
                           "cycleLabel",
                           "nextRenewalDate",
                           "nextRenewalLabel",
+                          "today",
                           "daysUntilRenewal",
                           "category",
                           "note",
@@ -103121,6 +103127,11 @@
                             "type": "string",
                             "description": "11 月 25 日"
                           },
+                          "today": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                            "description": "Beijing calendar date used for daysUntilRenewal and the reminder window"
+                          },
                           "daysUntilRenewal": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -103222,6 +103233,7 @@
                           "cycleLabel",
                           "nextRenewalDate",
                           "nextRenewalLabel",
+                          "today",
                           "daysUntilRenewal",
                           "category",
                           "note",
@@ -103303,6 +103315,11 @@
                             "type": "string",
                             "description": "11 月 25 日"
                           },
+                          "today": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                            "description": "Beijing calendar date used for daysUntilRenewal and the reminder window"
+                          },
                           "daysUntilRenewal": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -103404,6 +103421,7 @@
                           "cycleLabel",
                           "nextRenewalDate",
                           "nextRenewalLabel",
+                          "today",
                           "daysUntilRenewal",
                           "category",
                           "note",
@@ -104214,6 +104232,11 @@
                       "type": "string",
                       "description": "11 月 25 日"
                     },
+                    "today": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                      "description": "Beijing calendar date used for daysUntilRenewal and the reminder window"
+                    },
                     "daysUntilRenewal": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -104315,6 +104338,7 @@
                     "cycleLabel",
                     "nextRenewalDate",
                     "nextRenewalLabel",
+                    "today",
                     "daysUntilRenewal",
                     "category",
                     "note",
@@ -106063,6 +106087,11 @@
                       "type": "string",
                       "description": "11 月 25 日"
                     },
+                    "today": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                      "description": "Beijing calendar date used for daysUntilRenewal and the reminder window"
+                    },
                     "daysUntilRenewal": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -106164,6 +106193,7 @@
                     "cycleLabel",
                     "nextRenewalDate",
                     "nextRenewalLabel",
+                    "today",
                     "daysUntilRenewal",
                     "category",
                     "note",
@@ -106962,6 +106992,11 @@
                       "type": "string",
                       "description": "11 月 25 日"
                     },
+                    "today": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                      "description": "Beijing calendar date used for daysUntilRenewal and the reminder window"
+                    },
                     "daysUntilRenewal": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -107063,6 +107098,7 @@
                     "cycleLabel",
                     "nextRenewalDate",
                     "nextRenewalLabel",
+                    "today",
                     "daysUntilRenewal",
                     "category",
                     "note",
@@ -108526,6 +108562,11 @@
                       "type": "string",
                       "description": "11 月 25 日"
                     },
+                    "today": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                      "description": "Beijing calendar date used for daysUntilRenewal and the reminder window"
+                    },
                     "daysUntilRenewal": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -108627,6 +108668,7 @@
                     "cycleLabel",
                     "nextRenewalDate",
                     "nextRenewalLabel",
+                    "today",
                     "daysUntilRenewal",
                     "category",
                     "note",

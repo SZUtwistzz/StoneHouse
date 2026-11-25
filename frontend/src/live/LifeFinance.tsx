@@ -6,7 +6,7 @@ import { useResource, write, type Get } from './api';
 import { ActionLink, ErrorText, Field, Heading, Result, useCreate, useSubmit } from './LifeUI';
 import { EmptyState, Segmented } from '../components/ui';
 import { Amount, BubblePack, ChipFilter, CumulativeChart, MonthBars, StreamChart, SubIcon, type PackItem } from '../components/viz/charts';
-import { categorySlot, centsLabel, colorSlots, dayDiff, niceTicks, shiftDate, untilLabel } from '../components/viz/geometry';
+import { categorySlot, centsLabel, colorSlots, niceTicks, shiftDate, untilLabel } from '../components/viz/geometry';
 
 export { SubscriptionsPage, RenewalPage } from './LifeSubscriptions';
 
@@ -191,25 +191,24 @@ function MonthlySpending({ trend, month }: { trend: Trend; month: string }) {
 
 function HeatCalendar({ s }: { s: Summary }) {
   const peak = Math.max(1, ...s.daily.map(d => d.expenseCents));
-  const byDate = new Map(s.daily.map(d => [d.date, d.expenseCents]));
   const first = s.daily[0]!.date;
   const lead = (new Date(first + 'T00:00:00Z').getUTCDay() + 6) % 7;
-  const cells: Array<string | null> = [...Array<null>(lead).fill(null), ...s.daily.map(d => d.date)];
+  const cells: Array<Summary['daily'][number] | null> = [...Array<null>(lead).fill(null), ...s.daily];
   while (cells.length % 7) cells.push(null);
   return <section className="viz-card viz-heat" aria-labelledby="fin-heat-title">
     <div className="viz-card-head"><h2 className="viz-card-title" id="fin-heat-title">每日支出</h2>
       <span className="viz-heat-scale" aria-hidden="true">少{[0, 1, 2, 3, 4].map(l => <i key={l} data-level={l} />)}多</span></div>
     <div className="viz-cal" role="grid" aria-label={s.monthLabel + '每日支出'}>
       <div className="viz-cal-row viz-cal-head" role="row">{['一', '二', '三', '四', '五', '六', '日'].map(w => <span key={w} role="columnheader">{w}</span>)}</div>
-      {Array.from({ length: cells.length / 7 }, (_, r) => <div className="viz-cal-row" role="row" key={r}>{cells.slice(r * 7, r * 7 + 7).map((d, i) => {
-        if (!d) return <div key={'x' + i} role="gridcell" className="viz-cal-cell is-blank" />;
-        const cents = byDate.get(d) ?? 0;
+      {Array.from({ length: cells.length / 7 }, (_, r) => <div className="viz-cal-row" role="row" key={r}>{cells.slice(r * 7, r * 7 + 7).map((day, i) => {
+        if (!day) return <div key={'x' + i} role="gridcell" className="viz-cal-cell is-blank" />;
+        const { date: d, expenseCents: cents, expenseLabel } = day;
         const level = cents ? Math.max(1, Math.ceil((cents / peak) * 4)) : 0;
         const cls = 'viz-cal-cell' + (d === s.asOf ? ' is-today' : '') + (d > s.asOf ? ' is-past' : '');
         return <div key={d} role="gridcell" className={cls} data-level={level}>
           <span className="viz-cal-num">{Number(d.slice(8))}</span>
-          {cents > 0 && <><span className="viz-cal-amt">{compact(centsLabel(cents))}</span>
-            <Link className="viz-cal-link" to={`/ledger?month=${s.month}#day-${d}`} aria-label={`${dayName(d)} 支出 ${centsLabel(cents)}`} /></>}
+          {cents > 0 && <><span className="viz-cal-amt">{compact(expenseLabel)}</span>
+            <Link className="viz-cal-link" to={`/ledger?month=${s.month}#day-${d}`} aria-label={`${dayName(d)} 支出 ${expenseLabel}`} /></>}
         </div>;
       })}</div>)}
     </div>
@@ -227,7 +226,7 @@ function UpcomingRenewals({ today }: { today: string }) {
       {u.items.map(c => <Link key={`${c.subscriptionId}-${c.date}`} className="viz-subrow" to={c.href}>
         <SubIcon name={c.name} slot={slots.get(c.name) ?? 0} />
         <span><strong>{c.name}</strong><span className="viz-meta">{c.dateLabel}</span></span>
-        <span className={'viz-until' + (dayDiff(today, c.date) <= 3 ? ' is-soon' : '')}>{untilLabel(dayDiff(today, c.date))}</span>
+        <span className={'viz-until' + (c.daysUntil <= 3 ? ' is-soon' : '')}>{untilLabel(c.daysUntil)}</span>
         <b>{c.amountLabel}</b></Link>)}
       {!u.items.length && <p className="viz-card-sub">30 天内没有续费。</p>}
     </div>}</Result>

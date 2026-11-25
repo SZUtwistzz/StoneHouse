@@ -6,7 +6,7 @@ import { ActionLink, ErrorText, Field, Heading, Result, useCreate, useSubmit } f
 import { calendsUrl, type CalendsStatus } from './CalendsConnection';
 import { Badge, EmptyState, IconButton, Segmented, SourceLine } from '../components/ui';
 import {
-  Amount, BubblePack, CalendarMonth, ChipFilter, CumulativeChart, MonthBars, RenewalTimeline, SubIcon, type PackItem, type TimelineEntry,
+  Amount, BubblePack, CalendarMonth, ChipFilter, CumulativeChart, MonthBars, RenewalTimeline, SubIcon, type TimelineEntry,
 } from '../components/viz/charts';
 import { centsLabel, colorSlots, dayDiff, monthEnd, niceTicks, shiftDate, shiftMonth, untilLabel } from '../components/viz/geometry';
 
@@ -53,24 +53,26 @@ function SubForm({ existing, onDone }: { existing?: Sub; onDone: (s: Sub) => voi
     <ErrorText text={submit.error} /><button className="btn btn-primary" disabled={submit.busy}>保存订阅记录</button></form>;
 }
 
-function Statement({ list, month, prev, slots }: { list: SubList; month: Charges; prev: Charges | null; slots: Map<string, number> }) {
+function Statement({ list, month, slots }: { list: SubList; month: Charges; slots: Map<string, number> }) {
   const navigate = useNavigate();
   const active = list.items.filter(s => s.active);
   const todayIndex = month.days.findIndex(d => d.date === month.today);
-  const up = prev ? month.total.cents > prev.total.cents : false;
-  const down = prev ? month.total.cents < prev.total.cents : false;
-  const items: PackItem[] = active.map(s => ({
+  const { delta, total: previousTotal } = month.previousPeriod;
+  const up = delta.cents > 0;
+  const down = delta.cents < 0;
+  const items = active.map(s => ({
     key: s.id, name: s.name, value: s.monthlyEquivalentCents, slot: slots.get(s.name) ?? 0,
-    amountLabel: compact(centsLabel(s.monthlyEquivalentCents)), aria: `${s.name}，每月约 ${centsLabel(s.monthlyEquivalentCents)}，${s.priceLabel}`,
+    amountLabel: compact(s.monthlyEquivalentLabel), monthlyLabel: s.monthlyEquivalentLabel, share: s.monthlyShare,
+    aria: `${s.name}，每月约 ${s.monthlyEquivalentLabel}，${s.priceLabel}`,
   }));
   return <section className="viz-card viz-hero" aria-labelledby="sub-stmt-title">
     <div>
       <p className="viz-kicker" id="sub-stmt-title">{monthName(month.from.slice(0, 7))}订阅支出</p>
       <Amount className="viz-big" label={month.total.label} cents={month.total.cents} />
-      {prev && <p className="viz-compare">
+      <p className="viz-compare">
         <span className={'viz-delta' + (up ? ' is-up' : down ? ' is-down' : '')} role="img" aria-label={up ? '比上月多' : down ? '比上月少' : '与上月持平'}>{up ? '↑' : down ? '↓' : '＝'}</span>
-        <span>上月 {prev.total.label}</span>
-      </p>}
+        <span>上月 {previousTotal.label}</span>
+      </p>
       <CumulativeChart step values={month.days.map(d => d.cumulativeCents)} todayIndex={todayIndex < 0 ? undefined : todayIndex}
         startLabel={dayName(month.from)} endLabel={dayName(month.to)} label={`本月订阅累计，到月底共 ${month.total.label}`} height={92} />
       <dl className="viz-metrics">
@@ -81,7 +83,7 @@ function Statement({ list, month, prev, slots }: { list: SubList; month: Charges
       </dl>
     </div>
     <BubblePack items={items} label="每个订阅每月花费的占比" idle="圆越大，每月花得越多"
-      caption={i => <><b>{i.name}</b> 每月约 {centsLabel(i.value)} · 占 {Math.round((i.value / Math.max(1, list.monthlyTotalCents)) * 100)}%</>}
+      caption={i => <><b>{i.name}</b> 每月约 {i.monthlyLabel}{i.share !== null && ` · 占 ${Math.round(i.share * 100)}%`}</>}
       onOpen={i => navigate(subs.replace('/v1', '') + '/' + i.key)} />
   </section>;
 }
@@ -115,7 +117,7 @@ function SubCard({ item, slot }: { item: SubList['items'][number]; slot: number 
       {item.sourceLabel && item.source !== 'manual' && <span className="records-source-icon" role="img" aria-label={'来源：' + item.sourceLabel} title={item.sourceLabel}><Link2 size={13} aria-hidden="true" /></span>}
     </div>
     <div><Amount className="viz-subcard-price" label={item.priceLabel} />
-      {item.cycle === 'yearly' && <small className="viz-card-sub"> 每月约 {centsLabel(item.monthlyEquivalentCents)}</small>}</div>
+      {item.cycle === 'yearly' && <small className="viz-card-sub"> 每月约 {item.monthlyEquivalentLabel}</small>}</div>
     <div className="viz-subcard-foot"><span>{item.active ? `下次续费 ${item.nextRenewalLabel}` : '已停用'}</span>
       {item.active && <span className={'viz-until' + (soon ? ' is-soon' : '')}>{untilLabel(item.daysUntilRenewal)}</span>}</div>
   </Link>;
@@ -139,7 +141,7 @@ function SubscriptionCalendar({ today, slots }: { today: string; slots: Map<stri
     for (const c of one.data?.items ?? []) map.set(c.date, [...(map.get(c.date) ?? []), c]);
     return map;
   }, [one.data]);
-  const cents = new Map((one.data?.days ?? []).map(d => [d.date, d.cents]));
+  const dayLabels = new Map((one.data?.days ?? []).map(d => [d.date, d.label]));
   const bars = six.data?.months ?? [];
   const max = Math.max(1, ...bars.map(b => b.cents));
   return <div className="viz-grid-2 viz-calendar-view">
@@ -153,7 +155,7 @@ function SubscriptionCalendar({ today, slots }: { today: string; slots: Map<stri
       <Result resource={one}>{() => <CalendarMonth month={month} today={today} label={`${monthName(month)}续费月历`} day={d => {
         const list = byDay.get(d) ?? [];
         return list.length ? <>
-          <span className="viz-cal-amt">{compact(centsLabel(cents.get(d) ?? 0))}</span>
+          <span className="viz-cal-amt">{compact(dayLabels.get(d) ?? '')}</span>
           <span className="viz-cal-icons">{list.slice(0, 3).map(c => <Link key={c.subscriptionId} to={c.href} aria-label={`${c.dateLabel} ${c.name} ${c.amountLabel}`}><SubIcon name={c.name} slot={slots.get(c.name) ?? 0} size="sm" /></Link>)}
             {list.length > 3 && <span className="viz-cal-more">+{list.length - 3}</span>}</span>
         </> : null;
@@ -180,8 +182,6 @@ function SubscriptionCalendar({ today, slots }: { today: string; slots: Map<stri
 export function SubscriptionsPage() {
   const list = useResource<SubList>(subs);
   const month = useResource<Charges>(subs + '/charges');
-  const prevMonth = month.data ? shiftMonth(month.data.from.slice(0, 7), -1) : null;
-  const prev = useResource<Charges>(prevMonth ? charges(`${prevMonth}-01`, monthEnd(prevMonth)) : null);
   // Same status read the page made before the Calends card moved to /connections; only exceptions surface here.
   const calends = useResource<CalendsStatus>(calendsUrl);
   const slots = useSlots(list.data);
@@ -204,7 +204,7 @@ export function SubscriptionsPage() {
     <div className="viz-stack">
       <Result resource={list}>{l => l.items.length === 0
         ? <EmptyState title="还没有订阅" description="记下按月或按年付费的服务，续费前会提醒你。" />
-        : month.data ? <Statement list={l} month={month.data} prev={prev.data} slots={slots} /> : null}</Result>
+        : month.data ? <Statement list={l} month={month.data} slots={slots} /> : null}</Result>
       {today && items.length > 0 && <Timeline today={today} slots={slots} />}
       {items.length > 0 && view !== 'calendar' && <section className="viz-card" aria-label="全部订阅">
         {cats.length > 1 && <div className="viz-card-head"><ChipFilter label="按分类筛选" value={cat} onChange={setCat}
@@ -265,8 +265,7 @@ export function RenewalPage() {
   const [editing, setEditing] = useState(false);
   return <Result resource={result}>{s => {
     const slot = slots.get(s.name) ?? 0;
-    const share = list.data && list.data.monthlyTotalCents > 0 && s.active ? s.monthlyEquivalentCents / list.data.monthlyTotalCents : null;
-    const today = shiftDate(s.nextRenewalDate, -s.daysUntilRenewal);
+    const share = s.monthlyShare;
     return <div className="records records-viz narrow"><Heading title={s.name}><ActionLink to="/subscriptions">返回订阅</ActionLink></Heading>
       <div className="viz-stack">
         <section className="viz-card viz-subdetail" data-c={slot}>
@@ -277,16 +276,16 @@ export function RenewalPage() {
           <dl className="viz-metrics">
             <div><dt>下次续费</dt><dd>{s.nextRenewalLabel}</dd></div>
             <div><dt>距离续费</dt><dd>{untilLabel(s.daysUntilRenewal)}</dd></div>
-            <div><dt>每月约</dt><dd>{centsLabel(s.monthlyEquivalentCents)}</dd></div>
+            <div><dt>每月约</dt><dd>{s.monthlyEquivalentLabel}</dd></div>
             <div><dt>提醒</dt><dd>{s.reminder.label}</dd></div>
           </dl>
-          {share !== null && <div className="viz-share">
-            <div className="viz-card-head"><h3 className="viz-card-title">占每月订阅</h3><span className="viz-card-meta">{Math.round(share * 100)}% · 共 {list.data!.monthlyTotalLabel}</span></div>
+          {share !== null && list.data && <div className="viz-share">
+            <div className="viz-card-head"><h3 className="viz-card-title">占每月订阅</h3><span className="viz-card-meta">{Math.round(share * 100)}% · 共 {list.data.monthlyTotalLabel}</span></div>
             <svg className="viz-share-bar" viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-label={`占每月订阅 ${Math.round(share * 100)}%`}>
               <rect className="viz-share-rest" x="0" y="0" width="100" height="10" rx="5" />
               <rect className="viz-share-this" x="0" y="0" width={Math.max(2, share * 100)} height="10" rx="5" />
             </svg></div>}
-          <Schedule sub={s} today={today} />
+          <Schedule sub={s} today={s.today} />
           {s.note && <p>{s.note}</p>}
           {s.syncedAt && <SourceLine source={s.sourceLabel} updatedAt={s.syncedAt} updatedLabel={s.syncedAt.replace('T', ' ').slice(0, 16)} openHref={s.externalUrl} openLabel="在原应用中编辑" />}
           {s.editable
