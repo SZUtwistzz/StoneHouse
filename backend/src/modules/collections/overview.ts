@@ -5,7 +5,7 @@ import type { AppContext } from '../../context.js';
 import { errorResponses } from '../../platform/http.js';
 import { addDays, bjParts, toBjIso } from '../../platform/time.js';
 import { CategorySchema, listCategories } from './routes.js';
-import { UNCATEGORIZED, toSummary, type ItemRow } from './service.js';
+import { UNCATEGORIZED, hrefFor, type ItemRow } from './service.js';
 import { PLATFORM_NAME } from './url.js';
 
 const FORMAT_LABEL = { article: '文章', blog: '博客', video: '视频', link: '链接' } as const;
@@ -59,6 +59,16 @@ export function collectionOverview(ctx: AppContext, ownerId: string): z.infer<ty
     'SELECT item_id, progress, device_name, updated_at FROM reading_positions WHERE owner_id = ?', [ownerId],
   ).map((p) => [p.item_id, p]));
   const topics = listCategories(ctx, ownerId);
+  const categories = new Map<string, string[]>();
+  for (const { item_id, name } of ctx.db.all<{ item_id: string; name: string }>(
+    `SELECT ic.item_id, c.name FROM collection_categories c
+       JOIN collection_item_categories ic ON ic.category_id = c.id
+      WHERE c.owner_id = ? AND c.name <> ? ORDER BY ic.item_id, c.sort_order`, [ownerId, UNCATEGORIZED],
+  )) {
+    const names = categories.get(item_id);
+    if (names) names.push(name);
+    else categories.set(item_id, [name]);
+  }
   const reading = { unread: 0, reading: 0, done: 0, linkOnly: 0 };
   let remaining = 0;
   const states: Array<{ id: string; state: ReadState }> = [];
@@ -74,7 +84,7 @@ export function collectionOverview(ctx: AppContext, ownerId: string): z.infer<ty
       remaining += total * (1 - (pos?.progress ?? 0));
     }
     if (state === 'reading' && pos) started.push({ row, pos });
-    const cats = toSummary(ctx, row).categories.filter((c) => c !== UNCATEGORIZED).sort((a, b) => a.localeCompare(b, 'zh-CN'));
+    const cats = (categories.get(row.id) ?? []).sort((a, b) => a.localeCompare(b, 'zh-CN'));
     for (let i = 0; i < cats.length; i++) for (let j = i + 1; j < cats.length; j++) {
       const k = `${cats[i]}\u0000${cats[j]}`;
       pairs.set(k, (pairs.get(k) ?? 0) + 1);
@@ -112,7 +122,7 @@ export function collectionOverview(ctx: AppContext, ownerId: string): z.infer<ty
       progressLabel: row.format === 'video' && row.duration_sec ? `${clock(row.duration_sec * pos.progress)} / ${clock(row.duration_sec)}` : `${Math.round(pos.progress * 100)}%`,
       deviceName: pos.device_name,
       updatedAt: toBjIso(pos.updated_at),
-      href: toSummary(ctx, row).href,
+      href: hrefFor(row),
     })),
     rhythm: { weeks, thisWeek: weeks.at(-1)!.count, busiestWeek: busiest && busiest.count ? { weekStart: busiest.weekStart, count: busiest.count } : null },
     sources: count(rows.map((r) => r.platform)).map(([platform, n]) => ({ platform, name: PLATFORM_NAME[platform as keyof typeof PLATFORM_NAME] ?? platform, count: n })),

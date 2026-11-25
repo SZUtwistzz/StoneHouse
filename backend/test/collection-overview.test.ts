@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeApp, type TestApp } from './helpers.js';
 import { seedCollectionShowcase } from '../src/scenarios/collection-showcase.js';
-import { minutesLabel, readState } from '../src/modules/collections/overview.js';
+import { collectionOverview, minutesLabel, readState } from '../src/modules/collections/overview.js';
 
 let t: TestApp;
 beforeEach(async () => { t = await makeApp(); });
@@ -52,4 +52,40 @@ describe('收藏库概览 /v1/collections/overview', () => {
     expect(r.cooccurrence.length).toBeGreaterThan(8);
     expect(r.reading.done).toBeGreaterThan(5);
   });
+});
+
+it('returns seconds and the corresponding timestamp label on collection summaries', async () => {
+  const { items } = (await t.get('/v1/collections')).body;
+  expect(items.find((i: any) => i.id === 'col_tokenizer_video')).toMatchObject({ durationSec: 1117, durationLabel: '18:37' });
+  expect(items.find((i: any) => i.id === 'col_bpe')).toMatchObject({ durationSec: null, durationLabel: null });
+});
+
+it('preserves the full pre-batching showcase overview, including array order', async () => {
+  const owner = t.ctx.db.get<{ id: string }>('SELECT id FROM owners LIMIT 1')!.id;
+  seedCollectionShowcase(t.ctx, owner);
+  const overview = (await t.get('/v1/collections/overview')).body;
+  // Replace generated IDs with their stable fixture names, including IDs in continue-reading links.
+  const names = new Map(t.ctx.db.all<{ id: string; name: string }>(
+    'SELECT id, title AS name FROM collection_items UNION ALL SELECT id, name FROM collection_categories',
+  ).map(({ id, name }) => [id, name]));
+  const normalized = JSON.stringify(overview).replace(/(?:col|cat)_[0-9a-z]{26}/g, (id) => names.get(id) ?? id);
+  expect(JSON.parse(normalized)).toMatchSnapshot();
+});
+
+it('keeps the number of overview reads constant as the library grows', () => {
+  const owner = t.ctx.db.get<{ id: string }>('SELECT id FROM owners LIMIT 1')!.id;
+  function countReads() {
+    const all = vi.spyOn(t.ctx.db, 'all');
+    const get = vi.spyOn(t.ctx.db, 'get');
+    try {
+      collectionOverview(t.ctx, owner);
+      return all.mock.calls.length + get.mock.calls.length;
+    } finally {
+      all.mockRestore();
+      get.mockRestore();
+    }
+  }
+  const demoReads = countReads();
+  seedCollectionShowcase(t.ctx, owner);
+  expect(countReads()).toBe(demoReads);
 });

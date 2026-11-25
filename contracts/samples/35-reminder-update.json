@@ -18,6 +18,8 @@
       "amountCents": 1200,
       "priceLabel": "¥12.00 / 月",
       "monthlyEquivalentCents": 1200,
+      "monthlyEquivalentLabel": "¥12.00",
+      "monthlyShare": 0.5454545454545454,
       "cycle": "monthly",
       "cycleLabel": "每月",
       "nextRenewalDate": "2026-11-25",

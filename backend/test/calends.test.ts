@@ -107,6 +107,15 @@ describe('Calends MCP read-only subscription sync', () => {
           cancel_by: '2026-11-21',
         },
         {
+          id: 'cal_pending_fx',
+          name: '外币订阅',
+          status: 'active',
+          kind: 'mine',
+          price: { amount: 4, currency: 'USD' },
+          cycle: 'monthly',
+          next_charge: '2026-11-23',
+        },
+        {
           id: 'cal_proxy_ignored',
           name: '帮朋友代付 Netflix',
           category: '影音',
@@ -140,7 +149,7 @@ describe('Calends MCP read-only subscription sync', () => {
       const status = connRes.json();
       expect(status.connected).toBe(true);
       expect(status.status).toBe('ok');
-      expect(status.activeCount).toBe(3);
+      expect(status.activeCount).toBe(4);
       expect(JSON.stringify(status)).not.toContain(remote.token);
 
       // Token stored encrypted in DB, never plaintext
@@ -164,6 +173,22 @@ describe('Calends MCP read-only subscription sync', () => {
       expect(bili.monthlyEquivalentCents).toBe(2267);
       expect(bili.cycleLabel).toBe('每季');
       expect(trial.monthlyEquivalentCents).toBe(0);
+      const chargesOn = async (date: string) =>
+        (await app.inject({ method: 'GET', url: `/v1/subscriptions/charges?from=${date}&to=${date}` })).json();
+      const freeDay = await chargesOn('2026-11-21');
+      expect(freeDay.items).toMatchObject([{ amountCents: 0, amountLabel: '¥0.00' }]);
+      expect(freeDay.total).toEqual({ cents: 0, label: '¥0.00', count: 1 });
+      expect(trial.amountCents).toBe(0);
+      const paidDay = await chargesOn('2026-11-22');
+      expect(paidDay.previousPeriod.total).toEqual(freeDay.total);
+      expect(paidDay.previousPeriod.delta).toEqual({ cents: 14480, label: '+¥144.80' });
+      const pendingFxDay = await chargesOn('2026-11-23');
+      expect(pendingFxDay.items).toMatchObject([{ amountCents: 0, amountLabel: 'USD 4.00 / 每月（待汇率折算）' }]);
+      expect(pendingFxDay.total).toEqual({ cents: 0, label: '¥0.00', count: 1 });
+      expect(pendingFxDay.note).toContain('待汇率折算');
+      const followingDay = await chargesOn('2026-11-24');
+      expect(followingDay.previousPeriod.total).toEqual(pendingFxDay.total);
+      expect(followingDay.note).toContain('待汇率折算');
       expect(list.items.some((x: { name: string }) => x.name.includes('代付'))).toBe(false);
       // Manual subscriptions from seed still intact
       expect(list.items.some((x: { source: string }) => x.source === 'manual')).toBe(true);

@@ -25,6 +25,7 @@
       "personalNote": "做数据库实验三时重点对照回表成本与 EXPLAIN 执行计划。",
       "description": "",
       "descriptionHint": null,
+      "durationSec": null,
       "durationLabel": null,
       "readMinutes": null,
       "extraction": {

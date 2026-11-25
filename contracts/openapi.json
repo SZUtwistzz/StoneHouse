@@ -25689,7 +25689,8 @@
                           "amountCents": {
                             "type": "integer",
                             "minimum": -9007199254740991,
-                            "maximum": 9007199254740991
+                            "maximum": 9007199254740991,
+                            "description": "Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending."
                           },
                           "priceLabel": {
                             "type": "string",
@@ -25699,6 +25700,22 @@
                             "type": "integer",
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
+                          },
+                          "monthlyEquivalentLabel": {
+                            "type": "string"
+                          },
+                          "monthlyShare": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Share of active monthly equivalent cents; null when inactive or the total is zero"
                           },
                           "cycle": {
                             "type": "string",
@@ -25812,6 +25829,8 @@
                           "amountCents",
                           "priceLabel",
                           "monthlyEquivalentCents",
+                          "monthlyEquivalentLabel",
+                          "monthlyShare",
                           "cycle",
                           "cycleLabel",
                           "nextRenewalDate",
@@ -56389,6 +56408,18 @@
                               "null"
                             ]
                           },
+                          "durationSec": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "durationLabel": {
                             "type": [
                               "string",
@@ -56474,6 +56505,7 @@
                           "personalNote",
                           "description",
                           "descriptionHint",
+                          "durationSec",
                           "durationLabel",
                           "readMinutes",
                           "extraction",
@@ -57366,6 +57398,18 @@
                         "null"
                       ]
                     },
+                    "durationSec": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "durationLabel": {
                       "type": [
                         "string",
@@ -57653,6 +57697,7 @@
                     "personalNote",
                     "description",
                     "descriptionHint",
+                    "durationSec",
                     "durationLabel",
                     "readMinutes",
                     "extraction",
@@ -57746,6 +57791,18 @@
                         "null"
                       ]
                     },
+                    "durationSec": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "durationLabel": {
                       "type": [
                         "string",
@@ -58033,6 +58090,7 @@
                     "personalNote",
                     "description",
                     "descriptionHint",
+                    "durationSec",
                     "durationLabel",
                     "readMinutes",
                     "extraction",
@@ -58836,6 +58894,18 @@
                                 "null"
                               ]
                             },
+                            "durationSec": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "durationLabel": {
                               "type": [
                                 "string",
@@ -58921,6 +58991,7 @@
                             "personalNote",
                             "description",
                             "descriptionHint",
+                            "durationSec",
                             "durationLabel",
                             "readMinutes",
                             "extraction",
@@ -59698,6 +59769,18 @@
                         "null"
                       ]
                     },
+                    "durationSec": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "durationLabel": {
                       "type": [
                         "string",
@@ -59985,6 +60068,7 @@
                     "personalNote",
                     "description",
                     "descriptionHint",
+                    "durationSec",
                     "durationLabel",
                     "readMinutes",
                     "extraction",
@@ -60788,6 +60872,18 @@
                         "null"
                       ]
                     },
+                    "durationSec": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "durationLabel": {
                       "type": [
                         "string",
@@ -61075,6 +61171,7 @@
                     "personalNote",
                     "description",
                     "descriptionHint",
+                    "durationSec",
                     "durationLabel",
                     "readMinutes",
                     "extraction",
@@ -62527,6 +62624,18 @@
                         "null"
                       ]
                     },
+                    "durationSec": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "durationLabel": {
                       "type": [
                         "string",
@@ -62814,6 +62923,7 @@
                     "personalNote",
                     "description",
                     "descriptionHint",
+                    "durationSec",
                     "durationLabel",
                     "readMinutes",
                     "extraction",
@@ -63613,6 +63723,18 @@
                         "null"
                       ]
                     },
+                    "durationSec": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "durationLabel": {
                       "type": [
                         "string",
@@ -63900,6 +64022,7 @@
                     "personalNote",
                     "description",
                     "descriptionHint",
+                    "durationSec",
                     "durationLabel",
                     "readMinutes",
                     "extraction",
@@ -92807,6 +92930,9 @@
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
                           },
+                          "expenseLabel": {
+                            "type": "string"
+                          },
                           "cumulativeCents": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -92816,6 +92942,7 @@
                         "required": [
                           "date",
                           "expenseCents",
+                          "expenseLabel",
                           "cumulativeCents"
                         ],
                         "additionalProperties": false
@@ -92881,6 +93008,9 @@
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
                               },
+                              "expenseLabel": {
+                                "type": "string"
+                              },
                               "cumulativeCents": {
                                 "type": "integer",
                                 "minimum": -9007199254740991,
@@ -92890,6 +93020,7 @@
                             "required": [
                               "date",
                               "expenseCents",
+                              "expenseLabel",
                               "cumulativeCents"
                             ],
                             "additionalProperties": false
@@ -102945,7 +103076,8 @@
                           "amountCents": {
                             "type": "integer",
                             "minimum": -9007199254740991,
-                            "maximum": 9007199254740991
+                            "maximum": 9007199254740991,
+                            "description": "Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending."
                           },
                           "priceLabel": {
                             "type": "string",
@@ -102955,6 +103087,22 @@
                             "type": "integer",
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
+                          },
+                          "monthlyEquivalentLabel": {
+                            "type": "string"
+                          },
+                          "monthlyShare": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Share of active monthly equivalent cents; null when inactive or the total is zero"
                           },
                           "cycle": {
                             "type": "string",
@@ -103068,6 +103216,8 @@
                           "amountCents",
                           "priceLabel",
                           "monthlyEquivalentCents",
+                          "monthlyEquivalentLabel",
+                          "monthlyShare",
                           "cycle",
                           "cycleLabel",
                           "nextRenewalDate",
@@ -103108,7 +103258,8 @@
                           "amountCents": {
                             "type": "integer",
                             "minimum": -9007199254740991,
-                            "maximum": 9007199254740991
+                            "maximum": 9007199254740991,
+                            "description": "Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending."
                           },
                           "priceLabel": {
                             "type": "string",
@@ -103118,6 +103269,22 @@
                             "type": "integer",
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
+                          },
+                          "monthlyEquivalentLabel": {
+                            "type": "string"
+                          },
+                          "monthlyShare": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Share of active monthly equivalent cents; null when inactive or the total is zero"
                           },
                           "cycle": {
                             "type": "string",
@@ -103231,6 +103398,8 @@
                           "amountCents",
                           "priceLabel",
                           "monthlyEquivalentCents",
+                          "monthlyEquivalentLabel",
+                          "monthlyShare",
                           "cycle",
                           "cycleLabel",
                           "nextRenewalDate",
@@ -104000,7 +104169,8 @@
                     "amountCents": {
                       "type": "integer",
                       "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
+                      "maximum": 9007199254740991,
+                      "description": "Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending."
                     },
                     "priceLabel": {
                       "type": "string",
@@ -104010,6 +104180,22 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "monthlyEquivalentLabel": {
+                      "type": "string"
+                    },
+                    "monthlyShare": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Share of active monthly equivalent cents; null when inactive or the total is zero"
                     },
                     "cycle": {
                       "type": "string",
@@ -104123,6 +104309,8 @@
                     "amountCents",
                     "priceLabel",
                     "monthlyEquivalentCents",
+                    "monthlyEquivalentLabel",
+                    "monthlyShare",
                     "cycle",
                     "cycleLabel",
                     "nextRenewalDate",
@@ -104858,6 +105046,12 @@
                             "type": "string",
                             "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
                           },
+                          "daysUntil": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Beijing calendar days from today to date"
+                          },
                           "dateLabel": {
                             "type": "string",
                             "description": "11 月 25 日"
@@ -104866,7 +105060,7 @@
                             "type": "integer",
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991,
-                            "description": "One renewal at the subscription price (not the monthly equivalent)"
+                            "description": "Known CNY cents for one renewal; pending conversion contributes zero and amountLabel shows the source price"
                           },
                           "amountLabel": {
                             "type": "string",
@@ -104893,6 +105087,7 @@
                           "name",
                           "category",
                           "date",
+                          "daysUntil",
                           "dateLabel",
                           "amountCents",
                           "amountLabel",
@@ -104927,6 +105122,69 @@
                         "count"
                       ],
                       "additionalProperties": false
+                    },
+                    "previousPeriod": {
+                      "type": "object",
+                      "properties": {
+                        "from": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        },
+                        "to": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        },
+                        "total": {
+                          "type": "object",
+                          "properties": {
+                            "cents": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "label": {
+                              "type": "string"
+                            },
+                            "count": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "cents",
+                            "label",
+                            "count"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "delta": {
+                          "type": "object",
+                          "properties": {
+                            "cents": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "cents",
+                            "label"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to",
+                        "total",
+                        "delta"
+                      ],
+                      "additionalProperties": false,
+                      "description": "A full calendar month compares with the previous calendar month. Otherwise compare with the equally long inclusive period ending the day before from. Delta is current minus previous, signed (+¥12.00 / −¥3.00 / ¥0.00)."
                     },
                     "past": {
                       "type": "object",
@@ -104992,6 +105250,9 @@
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
                           },
+                          "label": {
+                            "type": "string"
+                          },
                           "cumulativeCents": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -105001,6 +105262,7 @@
                         "required": [
                           "date",
                           "cents",
+                          "label",
                           "cumulativeCents"
                         ],
                         "additionalProperties": false
@@ -105058,6 +105320,7 @@
                     "today",
                     "items",
                     "total",
+                    "previousPeriod",
                     "past",
                     "upcoming",
                     "days",
@@ -105755,7 +106018,8 @@
                     "amountCents": {
                       "type": "integer",
                       "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
+                      "maximum": 9007199254740991,
+                      "description": "Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending."
                     },
                     "priceLabel": {
                       "type": "string",
@@ -105765,6 +106029,22 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "monthlyEquivalentLabel": {
+                      "type": "string"
+                    },
+                    "monthlyShare": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Share of active monthly equivalent cents; null when inactive or the total is zero"
                     },
                     "cycle": {
                       "type": "string",
@@ -105878,6 +106158,8 @@
                     "amountCents",
                     "priceLabel",
                     "monthlyEquivalentCents",
+                    "monthlyEquivalentLabel",
+                    "monthlyShare",
                     "cycle",
                     "cycleLabel",
                     "nextRenewalDate",
@@ -106635,7 +106917,8 @@
                     "amountCents": {
                       "type": "integer",
                       "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
+                      "maximum": 9007199254740991,
+                      "description": "Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending."
                     },
                     "priceLabel": {
                       "type": "string",
@@ -106645,6 +106928,22 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "monthlyEquivalentLabel": {
+                      "type": "string"
+                    },
+                    "monthlyShare": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Share of active monthly equivalent cents; null when inactive or the total is zero"
                     },
                     "cycle": {
                       "type": "string",
@@ -106758,6 +107057,8 @@
                     "amountCents",
                     "priceLabel",
                     "monthlyEquivalentCents",
+                    "monthlyEquivalentLabel",
+                    "monthlyShare",
                     "cycle",
                     "cycleLabel",
                     "nextRenewalDate",
@@ -108180,7 +108481,8 @@
                     "amountCents": {
                       "type": "integer",
                       "minimum": -9007199254740991,
-                      "maximum": 9007199254740991
+                      "maximum": 9007199254740991,
+                      "description": "Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending."
                     },
                     "priceLabel": {
                       "type": "string",
@@ -108190,6 +108492,22 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "monthlyEquivalentLabel": {
+                      "type": "string"
+                    },
+                    "monthlyShare": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Share of active monthly equivalent cents; null when inactive or the total is zero"
                     },
                     "cycle": {
                       "type": "string",
@@ -108303,6 +108621,8 @@
                     "amountCents",
                     "priceLabel",
                     "monthlyEquivalentCents",
+                    "monthlyEquivalentLabel",
+                    "monthlyShare",
                     "cycle",
                     "cycleLabel",
                     "nextRenewalDate",

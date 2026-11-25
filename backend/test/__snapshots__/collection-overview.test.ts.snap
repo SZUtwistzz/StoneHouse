@@ -1,0 +1,1071 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`preserves the full pre-batching showcase overview, including array order 1`] = `
+{
+  "continue": [
+    {
+      "deviceName": "MacBook Air",
+      "format": "article",
+      "href": "/collection/article/RAG 检索增强实践笔记",
+      "id": "RAG 检索增强实践笔记",
+      "progress": 0.16,
+      "progressLabel": "16%",
+      "sourceName": "个人博客",
+      "title": "RAG 检索增强实践笔记",
+      "updatedAt": "2026-11-19T13:40:00+08:00",
+    },
+    {
+      "deviceName": "MacBook Air",
+      "format": "blog",
+      "href": "/collection/article/col_bpe",
+      "id": "col_bpe",
+      "progress": 0.34,
+      "progressLabel": "34%",
+      "sourceName": "技术博客",
+      "title": "从零实现 BPE",
+      "updatedAt": "2026-11-18T22:30:00+08:00",
+    },
+    {
+      "deviceName": "MacBook Air",
+      "format": "article",
+      "href": "/collection/article/col_index_fund",
+      "id": "col_index_fund",
+      "progress": 0.12,
+      "progressLabel": "12%",
+      "sourceName": "个人网站",
+      "title": "指数基金投资入门",
+      "updatedAt": "2026-11-07T23:00:00+08:00",
+    },
+    {
+      "deviceName": "iPhone",
+      "format": "article",
+      "href": "/collection/article/考试周怎么吃",
+      "id": "考试周怎么吃",
+      "progress": 0.46,
+      "progressLabel": "46%",
+      "sourceName": "微信公众号",
+      "title": "考试周怎么吃",
+      "updatedAt": "2026-09-10T08:40:00+08:00",
+    },
+    {
+      "deviceName": "MacBook Air",
+      "format": "article",
+      "href": "/collection/article/播客推荐清单",
+      "id": "播客推荐清单",
+      "progress": 0.12,
+      "progressLabel": "12%",
+      "sourceName": "个人博客",
+      "title": "播客推荐清单",
+      "updatedAt": "2026-08-25T09:40:00+08:00",
+    },
+    {
+      "deviceName": "iPhone",
+      "format": "article",
+      "href": "/collection/article/跑步入门十二周计划",
+      "id": "跑步入门十二周计划",
+      "progress": 0.65,
+      "progressLabel": "65%",
+      "sourceName": "个人博客",
+      "title": "跑步入门十二周计划",
+      "updatedAt": "2026-07-15T11:40:00+08:00",
+    },
+  ],
+  "cooccurrence": [
+    {
+      "a": "技术",
+      "b": "AI",
+      "count": 6,
+    },
+    {
+      "a": "数据库",
+      "b": "AI",
+      "count": 2,
+    },
+    {
+      "a": "产品",
+      "b": "技术",
+      "count": 2,
+    },
+    {
+      "a": "产品",
+      "b": "设计",
+      "count": 2,
+    },
+    {
+      "a": "设计",
+      "b": "娱乐",
+      "count": 2,
+    },
+    {
+      "a": "技术",
+      "b": "数据库",
+      "count": 2,
+    },
+    {
+      "a": "产品",
+      "b": "AI",
+      "count": 2,
+    },
+    {
+      "a": "技术",
+      "b": "健康",
+      "count": 1,
+    },
+    {
+      "a": "设计",
+      "b": "数据库",
+      "count": 1,
+    },
+    {
+      "a": "健康",
+      "b": "娱乐",
+      "count": 1,
+    },
+    {
+      "a": "理财",
+      "b": "设计",
+      "count": 1,
+    },
+    {
+      "a": "产品",
+      "b": "数据库",
+      "count": 1,
+    },
+    {
+      "a": "健康",
+      "b": "理财",
+      "count": 1,
+    },
+    {
+      "a": "理财",
+      "b": "娱乐",
+      "count": 1,
+    },
+    {
+      "a": "产品",
+      "b": "理财",
+      "count": 1,
+    },
+    {
+      "a": "设计",
+      "b": "AI",
+      "count": 1,
+    },
+    {
+      "a": "技术",
+      "b": "设计",
+      "count": 1,
+    },
+  ],
+  "formats": [
+    {
+      "count": 25,
+      "format": "article",
+      "label": "文章",
+    },
+    {
+      "count": 21,
+      "format": "video",
+      "label": "视频",
+    },
+    {
+      "count": 11,
+      "format": "link",
+      "label": "链接",
+    },
+    {
+      "count": 7,
+      "format": "blog",
+      "label": "博客",
+    },
+  ],
+  "reading": {
+    "done": 18,
+    "linkOnly": 11,
+    "reading": 9,
+    "remainingLabel": "约 8 小时 25 分",
+    "remainingMinutes": 505,
+    "rule": "读到 95% 视为读完；无法读取正文的链接单独计为「仅链接」",
+    "unread": 26,
+  },
+  "rhythm": {
+    "busiestWeek": {
+      "count": 9,
+      "weekStart": "2026-11-16",
+    },
+    "thisWeek": 9,
+    "weeks": [
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 0,
+        "weekStart": "2025-11-24",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 1,
+          "video": 0,
+        },
+        "count": 1,
+        "weekStart": "2025-12-01",
+      },
+      {
+        "byFormat": {
+          "article": 1,
+          "blog": 1,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 2,
+        "weekStart": "2025-12-08",
+      },
+      {
+        "byFormat": {
+          "article": 1,
+          "blog": 0,
+          "link": 0,
+          "video": 1,
+        },
+        "count": 2,
+        "weekStart": "2025-12-15",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 0,
+        "weekStart": "2025-12-22",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 0,
+        "weekStart": "2025-12-29",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 0,
+        "weekStart": "2026-01-05",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 1,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 1,
+        "weekStart": "2026-01-12",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 1,
+          "video": 0,
+        },
+        "count": 1,
+        "weekStart": "2026-01-19",
+      },
+      {
+        "byFormat": {
+          "article": 1,
+          "blog": 0,
+          "link": 0,
+          "video": 1,
+        },
+        "count": 2,
+        "weekStart": "2026-01-26",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 0,
+        "weekStart": "2026-02-02",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 0,
+          "video": 1,
+        },
+        "count": 1,
+        "weekStart": "2026-02-09",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 0,
+          "video": 1,
+        },
+        "count": 1,
+        "weekStart": "2026-02-16",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 0,
+          "video": 1,
+        },
+        "count": 1,
+        "weekStart": "2026-02-23",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 0,
+          "video": 1,
+        },
+        "count": 1,
+        "weekStart": "2026-03-02",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 0,
+        "weekStart": "2026-03-09",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 0,
+        "weekStart": "2026-03-16",
+      },
+      {
+        "byFormat": {
+          "article": 1,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 1,
+        "weekStart": "2026-03-23",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 0,
+          "video": 1,
+        },
+        "count": 1,
+        "weekStart": "2026-03-30",
+      },
+      {
+        "byFormat": {
+          "article": 1,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 1,
+        "weekStart": "2026-04-06",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 1,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 1,
+        "weekStart": "2026-04-13",
+      },
+      {
+        "byFormat": {
+          "article": 1,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 1,
+        "weekStart": "2026-04-20",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 0,
+        "weekStart": "2026-04-27",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 0,
+        "weekStart": "2026-05-04",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 0,
+          "video": 1,
+        },
+        "count": 1,
+        "weekStart": "2026-05-11",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 0,
+        "weekStart": "2026-05-18",
+      },
+      {
+        "byFormat": {
+          "article": 1,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 1,
+        "weekStart": "2026-05-25",
+      },
+      {
+        "byFormat": {
+          "article": 1,
+          "blog": 0,
+          "link": 0,
+          "video": 2,
+        },
+        "count": 3,
+        "weekStart": "2026-06-01",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 0,
+        "weekStart": "2026-06-08",
+      },
+      {
+        "byFormat": {
+          "article": 1,
+          "blog": 0,
+          "link": 1,
+          "video": 0,
+        },
+        "count": 2,
+        "weekStart": "2026-06-15",
+      },
+      {
+        "byFormat": {
+          "article": 3,
+          "blog": 1,
+          "link": 0,
+          "video": 1,
+        },
+        "count": 5,
+        "weekStart": "2026-06-22",
+      },
+      {
+        "byFormat": {
+          "article": 1,
+          "blog": 0,
+          "link": 0,
+          "video": 2,
+        },
+        "count": 3,
+        "weekStart": "2026-06-29",
+      },
+      {
+        "byFormat": {
+          "article": 1,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 1,
+        "weekStart": "2026-07-06",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 0,
+        "weekStart": "2026-07-13",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 1,
+          "video": 0,
+        },
+        "count": 1,
+        "weekStart": "2026-07-20",
+      },
+      {
+        "byFormat": {
+          "article": 1,
+          "blog": 0,
+          "link": 1,
+          "video": 1,
+        },
+        "count": 3,
+        "weekStart": "2026-07-27",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 1,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 1,
+        "weekStart": "2026-08-03",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 1,
+          "video": 0,
+        },
+        "count": 1,
+        "weekStart": "2026-08-10",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 0,
+        "weekStart": "2026-08-17",
+      },
+      {
+        "byFormat": {
+          "article": 2,
+          "blog": 0,
+          "link": 0,
+          "video": 1,
+        },
+        "count": 3,
+        "weekStart": "2026-08-24",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 0,
+        "weekStart": "2026-08-31",
+      },
+      {
+        "byFormat": {
+          "article": 2,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 2,
+        "weekStart": "2026-09-07",
+      },
+      {
+        "byFormat": {
+          "article": 1,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 1,
+        "weekStart": "2026-09-14",
+      },
+      {
+        "byFormat": {
+          "article": 1,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 1,
+        "weekStart": "2026-09-21",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 0,
+        "weekStart": "2026-09-28",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 1,
+          "video": 0,
+        },
+        "count": 1,
+        "weekStart": "2026-10-05",
+      },
+      {
+        "byFormat": {
+          "article": 1,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 1,
+        "weekStart": "2026-10-12",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 0,
+          "video": 0,
+        },
+        "count": 0,
+        "weekStart": "2026-10-19",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 0,
+          "video": 1,
+        },
+        "count": 1,
+        "weekStart": "2026-10-26",
+      },
+      {
+        "byFormat": {
+          "article": 1,
+          "blog": 0,
+          "link": 0,
+          "video": 2,
+        },
+        "count": 3,
+        "weekStart": "2026-11-02",
+      },
+      {
+        "byFormat": {
+          "article": 0,
+          "blog": 0,
+          "link": 1,
+          "video": 1,
+        },
+        "count": 2,
+        "weekStart": "2026-11-09",
+      },
+      {
+        "byFormat": {
+          "article": 2,
+          "blog": 2,
+          "link": 3,
+          "video": 2,
+        },
+        "count": 9,
+        "weekStart": "2026-11-16",
+      },
+    ],
+  },
+  "sources": [
+    {
+      "count": 20,
+      "name": "网页",
+      "platform": "web",
+    },
+    {
+      "count": 13,
+      "name": "哔哩哔哩",
+      "platform": "bilibili",
+    },
+    {
+      "count": 10,
+      "name": "知乎",
+      "platform": "zhihu",
+    },
+    {
+      "count": 9,
+      "name": "微信公众号",
+      "platform": "wechat_mp",
+    },
+    {
+      "count": 8,
+      "name": "YouTube",
+      "platform": "youtube",
+    },
+    {
+      "count": 4,
+      "name": "X",
+      "platform": "x",
+    },
+  ],
+  "states": [
+    {
+      "id": "col_db_index",
+      "state": "linkOnly",
+    },
+    {
+      "id": "护眼：屏幕使用的 20-20-20",
+      "state": "done",
+    },
+    {
+      "id": "实习面试复盘",
+      "state": "linkOnly",
+    },
+    {
+      "id": "col_bpe",
+      "state": "reading",
+    },
+    {
+      "id": "数据可视化的十条原则",
+      "state": "unread",
+    },
+    {
+      "id": "Figma 自动布局技巧",
+      "state": "unread",
+    },
+    {
+      "id": "RAG 检索增强实践笔记",
+      "state": "reading",
+    },
+    {
+      "id": "指数基金定投的误区",
+      "state": "linkOnly",
+    },
+    {
+      "id": "col_tokenizer_video",
+      "state": "unread",
+    },
+    {
+      "id": "GPU 显存是怎么被吃掉的",
+      "state": "done",
+    },
+    {
+      "id": "城市漫步路线",
+      "state": "linkOnly",
+    },
+    {
+      "id": "col_index_fund",
+      "state": "reading",
+    },
+    {
+      "id": "复利曲线可视化",
+      "state": "done",
+    },
+    {
+      "id": "col_weekend_film",
+      "state": "unread",
+    },
+    {
+      "id": "从零训练一个小语言模型",
+      "state": "done",
+    },
+    {
+      "id": "Git 分支策略怎么选",
+      "state": "unread",
+    },
+    {
+      "id": "分库分表实战复盘",
+      "state": "linkOnly",
+    },
+    {
+      "id": "日常饮水与专注力",
+      "state": "done",
+    },
+    {
+      "id": "B+ 树为什么适合磁盘",
+      "state": "done",
+    },
+    {
+      "id": "保险基础知识",
+      "state": "unread",
+    },
+    {
+      "id": "考试周怎么吃",
+      "state": "reading",
+    },
+    {
+      "id": "事务隔离级别一张图",
+      "state": "done",
+    },
+    {
+      "id": "播客推荐清单",
+      "state": "reading",
+    },
+    {
+      "id": "睡眠周期与午睡",
+      "state": "done",
+    },
+    {
+      "id": "中文字体与阅读体验",
+      "state": "linkOnly",
+    },
+    {
+      "id": "旅行预算表",
+      "state": "unread",
+    },
+    {
+      "id": "久坐族的拉伸指南",
+      "state": "done",
+    },
+    {
+      "id": "提示词工程的十个误区",
+      "state": "linkOnly",
+    },
+    {
+      "id": "向量数据库选型对比",
+      "state": "unread",
+    },
+    {
+      "id": "开源项目怎么参与",
+      "state": "linkOnly",
+    },
+    {
+      "id": "设计评审怎么开",
+      "state": "unread",
+    },
+    {
+      "id": "理财 App 产品拆解",
+      "state": "unread",
+    },
+    {
+      "id": "动画电影分镜赏析",
+      "state": "unread",
+    },
+    {
+      "id": "计算机网络 TCP 拥塞控制",
+      "state": "done",
+    },
+    {
+      "id": "跑步入门十二周计划",
+      "state": "reading",
+    },
+    {
+      "id": "用 LoRA 微调中文模型",
+      "state": "done",
+    },
+    {
+      "id": "Redis 持久化的取舍",
+      "state": "unread",
+    },
+    {
+      "id": "配色系统从零搭建",
+      "state": "done",
+    },
+    {
+      "id": "桌游入门",
+      "state": "unread",
+    },
+    {
+      "id": "好产品的第一屏",
+      "state": "linkOnly",
+    },
+    {
+      "id": "MySQL 索引下推详解",
+      "state": "unread",
+    },
+    {
+      "id": "扩散模型是怎么画画的",
+      "state": "done",
+    },
+    {
+      "id": "学生党的第一份记账表",
+      "state": "unread",
+    },
+    {
+      "id": "周末电影推荐：科幻篇",
+      "state": "done",
+    },
+    {
+      "id": "用户访谈怎么问",
+      "state": "unread",
+    },
+    {
+      "id": "Transformer 注意力机制图解",
+      "state": "unread",
+    },
+    {
+      "id": "奖学金申请材料",
+      "state": "unread",
+    },
+    {
+      "id": "毕业设计选题思路",
+      "state": "unread",
+    },
+    {
+      "id": "写给工程师的排版基础",
+      "state": "unread",
+    },
+    {
+      "id": "数据库课程期末复习",
+      "state": "done",
+    },
+    {
+      "id": "信用卡免息期怎么用",
+      "state": "unread",
+    },
+    {
+      "id": "音乐理论入门",
+      "state": "unread",
+    },
+    {
+      "id": "React 19 新特性速览",
+      "state": "unread",
+    },
+    {
+      "id": "PostgreSQL 执行计划怎么读",
+      "state": "done",
+    },
+    {
+      "id": "界面动效的节奏感",
+      "state": "reading",
+    },
+    {
+      "id": "TypeScript 类型体操入门",
+      "state": "unread",
+    },
+    {
+      "id": "独立游戏的叙事",
+      "state": "reading",
+    },
+    {
+      "id": "需求文档模板",
+      "state": "linkOnly",
+    },
+    {
+      "id": "大模型评测方法综述",
+      "state": "unread",
+    },
+    {
+      "id": "Rust 所有权十分钟讲清",
+      "state": "unread",
+    },
+    {
+      "id": "AI 生成图像的版权",
+      "state": "done",
+    },
+    {
+      "id": "机器学习课程笔记",
+      "state": "done",
+    },
+    {
+      "id": "Linux 性能排查清单",
+      "state": "reading",
+    },
+    {
+      "id": "Agent 工作流设计模式",
+      "state": "linkOnly",
+    },
+  ],
+  "topics": [
+    {
+      "count": 9,
+      "id": "娱乐",
+      "isSystem": false,
+      "name": "娱乐",
+    },
+    {
+      "count": 18,
+      "id": "技术",
+      "isSystem": false,
+      "name": "技术",
+    },
+    {
+      "count": 14,
+      "id": "AI",
+      "isSystem": false,
+      "name": "AI",
+    },
+    {
+      "count": 8,
+      "id": "理财",
+      "isSystem": false,
+      "name": "理财",
+    },
+    {
+      "count": 12,
+      "id": "设计",
+      "isSystem": false,
+      "name": "设计",
+    },
+    {
+      "count": 10,
+      "id": "数据库",
+      "isSystem": false,
+      "name": "数据库",
+    },
+    {
+      "count": 8,
+      "id": "健康",
+      "isSystem": false,
+      "name": "健康",
+    },
+    {
+      "count": 10,
+      "id": "产品",
+      "isSystem": false,
+      "name": "产品",
+    },
+    {
+      "count": 3,
+      "id": "未分类",
+      "isSystem": true,
+      "name": "未分类",
+    },
+  ],
+  "total": {
+    "items": 64,
+    "topics": 9,
+  },
+}
+`;

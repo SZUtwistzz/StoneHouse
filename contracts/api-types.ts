@@ -8427,10 +8427,14 @@ export interface paths {
                             renewals: {
                                 id: string;
                                 name: string;
+                                /** @description Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending. */
                                 amountCents: number;
                                 /** @description ¥12.00 / 月 */
                                 priceLabel: string;
                                 monthlyEquivalentCents: number;
+                                monthlyEquivalentLabel: string;
+                                /** @description Share of active monthly equivalent cents; null when inactive or the total is zero */
+                                monthlyShare: number | null;
                                 /** @enum {string} */
                                 cycle: "monthly" | "yearly";
                                 cycleLabel: string;
@@ -18405,6 +18409,7 @@ export interface paths {
                                 description: string;
                                 /** @description 「添加一句描述」when neither description nor source summary exists */
                                 descriptionHint: string | null;
+                                durationSec: number | null;
                                 durationLabel: string | null;
                                 readMinutes: number | null;
                                 extraction: {
@@ -18704,6 +18709,7 @@ export interface paths {
                             description: string;
                             /** @description 「添加一句描述」when neither description nor source summary exists */
                             descriptionHint: string | null;
+                            durationSec: number | null;
                             durationLabel: string | null;
                             readMinutes: number | null;
                             extraction: {
@@ -18788,6 +18794,7 @@ export interface paths {
                             description: string;
                             /** @description 「添加一句描述」when neither description nor source summary exists */
                             descriptionHint: string | null;
+                            durationSec: number | null;
                             durationLabel: string | null;
                             readMinutes: number | null;
                             extraction: {
@@ -19120,6 +19127,7 @@ export interface paths {
                                 description: string;
                                 /** @description 「添加一句描述」when neither description nor source summary exists */
                                 descriptionHint: string | null;
+                                durationSec: number | null;
                                 durationLabel: string | null;
                                 readMinutes: number | null;
                                 extraction: {
@@ -19400,6 +19408,7 @@ export interface paths {
                             description: string;
                             /** @description 「添加一句描述」when neither description nor source summary exists */
                             descriptionHint: string | null;
+                            durationSec: number | null;
                             durationLabel: string | null;
                             readMinutes: number | null;
                             extraction: {
@@ -19952,6 +19961,7 @@ export interface paths {
                             description: string;
                             /** @description 「添加一句描述」when neither description nor source summary exists */
                             descriptionHint: string | null;
+                            durationSec: number | null;
                             durationLabel: string | null;
                             readMinutes: number | null;
                             extraction: {
@@ -20268,6 +20278,7 @@ export interface paths {
                             description: string;
                             /** @description 「添加一句描述」when neither description nor source summary exists */
                             descriptionHint: string | null;
+                            durationSec: number | null;
                             durationLabel: string | null;
                             readMinutes: number | null;
                             extraction: {
@@ -20597,6 +20608,7 @@ export interface paths {
                             description: string;
                             /** @description 「添加一句描述」when neither description nor source summary exists */
                             descriptionHint: string | null;
+                            durationSec: number | null;
                             durationLabel: string | null;
                             readMinutes: number | null;
                             extraction: {
@@ -30356,6 +30368,7 @@ export interface paths {
                             daily: {
                                 date: string;
                                 expenseCents: number;
+                                expenseLabel: string;
                                 cumulativeCents: number;
                             }[];
                             previousMonth: {
@@ -30373,6 +30386,7 @@ export interface paths {
                                 daily: {
                                     date: string;
                                     expenseCents: number;
+                                    expenseLabel: string;
                                     cumulativeCents: number;
                                 }[];
                             };
@@ -33653,10 +33667,14 @@ export interface paths {
                             items: {
                                 id: string;
                                 name: string;
+                                /** @description Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending. */
                                 amountCents: number;
                                 /** @description ¥12.00 / 月 */
                                 priceLabel: string;
                                 monthlyEquivalentCents: number;
+                                monthlyEquivalentLabel: string;
+                                /** @description Share of active monthly equivalent cents; null when inactive or the total is zero */
+                                monthlyShare: number | null;
                                 /** @enum {string} */
                                 cycle: "monthly" | "yearly";
                                 cycleLabel: string;
@@ -33689,10 +33707,14 @@ export interface paths {
                             upcoming: {
                                 id: string;
                                 name: string;
+                                /** @description Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending. */
                                 amountCents: number;
                                 /** @description ¥12.00 / 月 */
                                 priceLabel: string;
                                 monthlyEquivalentCents: number;
+                                monthlyEquivalentLabel: string;
+                                /** @description Share of active monthly equivalent cents; null when inactive or the total is zero */
+                                monthlyShare: number | null;
                                 /** @enum {string} */
                                 cycle: "monthly" | "yearly";
                                 cycleLabel: string;
@@ -33969,10 +33991,14 @@ export interface paths {
                         "application/json": {
                             id: string;
                             name: string;
+                            /** @description Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending. */
                             amountCents: number;
                             /** @description ¥12.00 / 月 */
                             priceLabel: string;
                             monthlyEquivalentCents: number;
+                            monthlyEquivalentLabel: string;
+                            /** @description Share of active monthly equivalent cents; null when inactive or the total is zero */
+                            monthlyShare: number | null;
                             /** @enum {string} */
                             cycle: "monthly" | "yearly";
                             cycleLabel: string;
@@ -34252,9 +34278,11 @@ export interface paths {
                                 name: string;
                                 category: string;
                                 date: string;
+                                /** @description Beijing calendar days from today to date */
+                                daysUntil: number;
                                 /** @description 11 月 25 日 */
                                 dateLabel: string;
-                                /** @description One renewal at the subscription price (not the monthly equivalent) */
+                                /** @description Known CNY cents for one renewal; pending conversion contributes zero and amountLabel shows the source price */
                                 amountCents: number;
                                 /** @description ¥12.00 */
                                 amountLabel: string;
@@ -34268,6 +34296,20 @@ export interface paths {
                                 cents: number;
                                 label: string;
                                 count: number;
+                            };
+                            /** @description A full calendar month compares with the previous calendar month. Otherwise compare with the equally long inclusive period ending the day before from. Delta is current minus previous, signed (+¥12.00 / −¥3.00 / ¥0.00). */
+                            previousPeriod: {
+                                from: string;
+                                to: string;
+                                total: {
+                                    cents: number;
+                                    label: string;
+                                    count: number;
+                                };
+                                delta: {
+                                    cents: number;
+                                    label: string;
+                                };
                             };
                             /** @description date < today */
                             past: {
@@ -34285,6 +34327,7 @@ export interface paths {
                             days: {
                                 date: string;
                                 cents: number;
+                                label: string;
                                 cumulativeCents: number;
                             }[];
                             months: {
@@ -34544,10 +34587,14 @@ export interface paths {
                         "application/json": {
                             id: string;
                             name: string;
+                            /** @description Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending. */
                             amountCents: number;
                             /** @description ¥12.00 / 月 */
                             priceLabel: string;
                             monthlyEquivalentCents: number;
+                            monthlyEquivalentLabel: string;
+                            /** @description Share of active monthly equivalent cents; null when inactive or the total is zero */
+                            monthlyShare: number | null;
                             /** @enum {string} */
                             cycle: "monthly" | "yearly";
                             cycleLabel: string;
@@ -34822,10 +34869,14 @@ export interface paths {
                         "application/json": {
                             id: string;
                             name: string;
+                            /** @description Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending. */
                             amountCents: number;
                             /** @description ¥12.00 / 月 */
                             priceLabel: string;
                             monthlyEquivalentCents: number;
+                            monthlyEquivalentLabel: string;
+                            /** @description Share of active monthly equivalent cents; null when inactive or the total is zero */
+                            monthlyShare: number | null;
                             /** @enum {string} */
                             cycle: "monthly" | "yearly";
                             cycleLabel: string;
@@ -35336,10 +35387,14 @@ export interface paths {
                         "application/json": {
                             id: string;
                             name: string;
+                            /** @description Known CNY cents per renewal. Zero for free or pending conversion; priceLabel retains the original currency when conversion is pending. */
                             amountCents: number;
                             /** @description ¥12.00 / 月 */
                             priceLabel: string;
                             monthlyEquivalentCents: number;
+                            monthlyEquivalentLabel: string;
+                            /** @description Share of active monthly equivalent cents; null when inactive or the total is zero */
+                            monthlyShare: number | null;
                             /** @enum {string} */
                             cycle: "monthly" | "yearly";
                             cycleLabel: string;

@@ -26,6 +26,7 @@
       "personalNote": "词表合并的复杂度分析写得很清晰，适合结合 NLP 课程复习。",
       "description": "",
       "descriptionHint": null,
+      "durationSec": null,
       "durationLabel": null,
       "readMinutes": 8,
       "extraction": {
