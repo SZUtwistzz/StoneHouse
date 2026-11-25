@@ -27,3 +27,25 @@ test('only paired hardware snapshots with a confirmed upstream receipt succeed',
   accepted = 0;
   assert.equal(await post({ cpuPercent: 1 }), 502);
 });
+
+test('iPhone download and submission require the paired node and keep the phone identity', async t => {
+  let paired = false;
+  let lastSample;
+  const server = receiver('127.0.0.1', async () => paired, async payload => {
+    lastSample = payload;
+    return { status: 200, accepted: 1 };
+  }, '# iPhone sampler').listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const root = 'http://127.0.0.1:' + server.address().port;
+  const post = path => fetch(root + path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"cpuPercent":20}',
+  });
+  assert.equal((await fetch(root + '/iphone.py')).status, 403);
+  assert.equal((await post('/iphone/metrics')).status, 403);
+  paired = true;
+  assert.equal(await (await fetch(root + '/iphone.py')).text(), '# iPhone sampler');
+  assert.equal((await post('/windows/metrics')).status, 404);
+  assert.equal((await post('/iphone/metrics')).status, 204);
+  assert.deepEqual(lastSample.device, { key: 'iphone-18-pro', name: 'iPhone 18 Pro', kind: 'phone' });
+});

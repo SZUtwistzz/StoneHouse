@@ -184,3 +184,11 @@ node --test deploy/homelab-agent/collector.test.mjs
 个人 Mac 的私有 SSH 转发监听 `127.0.0.1:5186`，采集配置位于 `~/.config/stonehouse-homelab/`。Windows 的[发送程序](../../../deploy/homelab-agent/report-windows.ps1)通过 Tailscale 将当前读数发给 Mac 的[专用接收器](../../../deploy/homelab-agent/windows-receiver.mjs)。接收器仅监听 Mac 的 Tailscale 地址，校验来源地址和稳定节点 ID，使用本机的上报凭据转发。只有正式版确认接纳一条心跳后才回复 HTTP 204。
 
 在 Windows 解压专用安装包，运行 `Start-Monitor.cmd`。[安装程序](../../../deploy/homelab-agent/install-windows-reporter.ps1)先发送真实样本，收到回执后将启动项加入当前用户的启动文件夹。Windows 登录后约每分钟发送一次。Mac 休眠、双方私网断开或工作台不可达期间会跳过采样，恢复后发送新读数。停用时从 `shell:startup` 移除 `Stone House Device Monitor` 快捷方式并注销，之后可删除 `%LOCALAPPDATA%\StoneHouse\DeviceMonitor`。早期 SSH 配对包添加的公钥可从 Windows 所用授权文件中按行尾注释 `stonehouse-hardware-readonly` 识别和移除。
+
+### iPhone 硬件采样
+
+iPhone 可在 a-Shell mini 中运行[本机采样程序](../../../deploy/homelab-agent/iphone-metrics.py)。在 Mac 上另起一份[私网接收器](../../../deploy/homelab-agent/windows-receiver.mjs)，将配置中的 `profile` 设为 `iphone`，使用独立端口，并将 `peerId`、`peerIp` 绑定至已核实的 iPhone。采样程序与接收器放在同一目录。接收器为这台手机提供 `GET /iphone.py` 下载和 `POST /iphone/metrics` 上报，收到正式版成功回执后返回 204。上报令牌只保存在 Mac。
+
+在 iPhone 的 a-Shell mini 中通过私网下载 `http://<Mac 私网地址>:<接收端口>/iphone.py` 并保存为 `stonephone.py`。每次运行 `python3 stonephone.py` 采一次。也可在 iOS 快捷指令的个人自动化中调用 a-Shell mini 的 Execute Command，使用脚本的实际保存路径，以充电等事件触发。采样频率取决于运行次数。
+
+CPU 利用率取一秒内系统 CPU 时间增量，内存用量按物理总量减去空闲页计算，存储取手机数据卷的文件系统容量与用量，容量单位为 GiB。GPU 名称来自 Metal，CPU 品牌字符串缺失时展示实测核心数。系统未提供的指标留空。网络在线状态由 Mac 的 Tailscale 采集器独立更新。手机硬件样本经 Mac 转发后保存在新加坡主加密卷。
