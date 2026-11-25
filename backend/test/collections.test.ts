@@ -180,8 +180,8 @@ describe('收藏库（18–23）', () => {
     expect(c.status).toBe(201);
     expect((await t.send('POST', '/v1/collections/categories', { name: '课程' })).status).toBe(409);
     await t.send('PATCH', '/v1/collections/col_weekend_film', { categories: ['课程'] });
-    await t.send('PATCH', `/v1/collections/categories/${c.body.id}`, { name: '学习' });
-    expect((await t.get('/v1/collections/col_weekend_film')).body.categories).toEqual(['学习']);
+    await t.send('PATCH', `/v1/collections/categories/${c.body.id}`, { name: '研读' });
+    expect((await t.get('/v1/collections/col_weekend_film')).body.categories).toEqual(['研读']);
     await t.send('DELETE', `/v1/collections/categories/${c.body.id}`);
     expect((await t.get('/v1/collections/col_weekend_film')).body.categories).toEqual(['未分类']);
     const cats = (await t.get('/v1/collections/categories')).body.items;

@@ -11,6 +11,7 @@ import { sha256 } from '../../platform/crypto.js';
 import { newId } from '../../platform/ids.js';
 import { canonicalUrl, detectPlatform, parseUserUrl, PLATFORM_NAME } from './url.js';
 import { getItemRow, indexItem, setCategories } from './service.js';
+import { enqueueCollectionEnrichment, isOpaqueXPlaceholder } from './enrichment.js';
 
 const HOUR = 3600000;
 const JOB = 'collections.saved.sync';
@@ -113,8 +114,15 @@ function releaseOrphans(ctx: AppContext, owner: string, provider: SavedProvider)
   for (const row of rows) {
     if (row.keep_local) {
       const changed = ctx.db.run(
-        `UPDATE collection_items SET title=source_name,version=version+1,updated_at=?
-         WHERE id=? AND title_from_owner=0 AND title<>source_name`,
+        `UPDATE collection_items
+            SET title = CASE WHEN title_from_owner=0 THEN source_name ELSE title END,
+                author = NULL,
+                site_summary = '',
+                ai_description = '',
+                version = version + 1,
+                updated_at = ?
+          WHERE id = ?
+            AND ((title_from_owner=0 AND title<>source_name) OR author IS NOT NULL OR site_summary<>'' OR ai_description<>'')`,
         [Date.now(), row.id],
       );
       if (changed.changes) {
@@ -157,9 +165,11 @@ function stageEntry(ctx: AppContext, s: Scope, target: string, entry: SavedEntry
   ) {
     throw new SavedSourceError('target');
   }
+  const author = entry.author?.trim().slice(0, 120) || null;
+  const summary = entry.summary?.trim().slice(0, 600) ?? '';
   ctx.db.run(
-    `INSERT INTO saved_snapshot(owner_id,provider,target_id,entry_id,canonical_url,title) VALUES(?,?,?,?,?,?)
-    ON CONFLICT(owner_id,provider,target_id,entry_id) DO UPDATE SET canonical_url=excluded.canonical_url,title=excluded.title`,
+    `INSERT INTO saved_snapshot(owner_id,provider,target_id,entry_id,canonical_url,title,author,summary) VALUES(?,?,?,?,?,?,?,?)
+    ON CONFLICT(owner_id,provider,target_id,entry_id) DO UPDATE SET canonical_url=excluded.canonical_url,title=excluded.title,author=excluded.author,summary=excluded.summary`,
     [
       s.owner,
       s.provider,
@@ -167,6 +177,8 @@ function stageEntry(ctx: AppContext, s: Scope, target: string, entry: SavedEntry
       entry.id,
       canonicalUrl(parsed),
       entry.title.trim().slice(0, 300) || PLATFORM_NAME[s.provider],
+      author,
+      summary,
     ],
   );
 }
@@ -174,7 +186,7 @@ function stageEntry(ctx: AppContext, s: Scope, target: string, entry: SavedEntry
 // Publish one complete snapshot. Mid-pagination failure cannot be mistaken for upstream deletion.
 function publish(ctx: AppContext, s: Scope) {
   const params = [s.owner, s.provider];
-  const rows = ctx.db.all<{ entry_id: string; target_id: string; canonical_url: string; title: string }>(
+  const rows = ctx.db.all<{ entry_id: string; target_id: string; canonical_url: string; title: string; author: string | null; summary: string }>(
     `SELECT s.* FROM saved_snapshot s
     WHERE s.owner_id=? AND s.provider=? AND NOT EXISTS(SELECT 1 FROM saved_hidden_items h WHERE h.owner_id=s.owner_id
       AND h.provider=s.provider AND h.canonical_url=s.canonical_url) ORDER BY s.rowid`,
@@ -182,8 +194,18 @@ function publish(ctx: AppContext, s: Scope) {
   );
   ctx.db.run('DELETE FROM saved_members WHERE owner_id=? AND provider=?', params);
   for (const r of rows) {
-    const existing = ctx.db.get<{ id: string; title: string; title_from_owner: number; managed: number }>(
-      `SELECT i.id,i.title,i.title_from_owner,
+    const existing = ctx.db.get<{
+      id: string;
+      title: string;
+      title_from_owner: number;
+      author: string | null;
+      site_summary: string;
+      categories_from_owner: number;
+      description_from_owner: number;
+      ai_description: string;
+      managed: number;
+    }>(
+      `SELECT i.id,i.title,i.title_from_owner,i.author,i.site_summary,i.categories_from_owner,i.description_from_owner,i.ai_description,
       EXISTS(SELECT 1 FROM saved_managed_items m WHERE m.item_id=i.id) managed FROM collection_items i WHERE i.owner_id=? AND i.canonical_url=?`,
       [s.owner, r.canonical_url],
     );
@@ -193,7 +215,7 @@ function publish(ctx: AppContext, s: Scope) {
       const video = s.provider === 'youtube';
       ctx.db.run(
         `INSERT INTO collection_items(id,owner_id,url,canonical_url,title,title_from_owner,format_from_owner,source_name,platform,format,
-        extraction_status,saved_at,updated_at) VALUES(?,?,?,?,?,0,0,?,?,?,?,?,?)`,
+        extraction_status,author,site_summary,saved_at,updated_at) VALUES(?,?,?,?,?,0,0,?,?,?,?,?,?,?,?)`,
         [
           id,
           s.owner,
@@ -204,22 +226,40 @@ function publish(ctx: AppContext, s: Scope) {
           s.provider,
           video ? 'video' : 'link',
           video ? 'not_applicable' : 'restricted',
+          r.author ?? null,
+          r.summary ?? '',
           now,
           now,
         ],
       );
       ctx.db.run('INSERT INTO saved_managed_items(item_id) VALUES(?)', [id]);
       setCategories(ctx, s.owner, id, []);
-      indexItem(ctx, getItemRow(ctx, s.owner, id));
+      const createdRow = getItemRow(ctx, s.owner, id);
+      indexItem(ctx, createdRow);
+      if (!isOpaqueXPlaceholder(createdRow)) {
+        enqueueCollectionEnrichment(ctx, s.owner, id);
+      }
       ctx.events.record(s.owner, 'collection.created', 'collection', id);
-    } else if (existing.managed && !existing.title_from_owner && existing.title !== r.title) {
-      ctx.db.run('UPDATE collection_items SET title=?,updated_at=?,version=version+1 WHERE id=?', [
-        r.title,
-        now,
-        id,
-      ]);
-      indexItem(ctx, getItemRow(ctx, s.owner, id));
-      ctx.events.record(s.owner, 'collection.updated', 'collection', id);
+    } else if (existing.managed) {
+      const nextTitle = existing.title_from_owner ? existing.title : r.title;
+      const nextAuthor = r.author ?? existing.author;
+      const nextSummary = r.summary ? r.summary : existing.site_summary;
+      const metaChanged = nextTitle !== existing.title || nextAuthor !== existing.author || nextSummary !== existing.site_summary;
+      if (metaChanged) {
+        ctx.db.run('UPDATE collection_items SET title=?,author=?,site_summary=?,updated_at=?,version=version+1 WHERE id=?', [
+          nextTitle,
+          nextAuthor,
+          nextSummary,
+          now,
+          id,
+        ]);
+        const updatedRow = getItemRow(ctx, s.owner, id);
+        indexItem(ctx, updatedRow);
+        if (!isOpaqueXPlaceholder(updatedRow) && (updatedRow.categories_from_owner === 0 || (updatedRow.description_from_owner === 0 && !updatedRow.ai_description))) {
+          enqueueCollectionEnrichment(ctx, s.owner, id);
+        }
+        ctx.events.record(s.owner, 'collection.updated', 'collection', id);
+      }
     }
     ctx.db.run('INSERT INTO saved_members(owner_id,provider,target_id,entry_id,item_id) VALUES(?,?,?,?,?)', [
       ...params,

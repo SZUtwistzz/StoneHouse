@@ -6,14 +6,14 @@
     "body": {
       "source": {
         "type": "message",
-        "id": "msg_01m86w23hkszx6yqg34f3x1pkj"
+        "id": "msg_01m89ajg95v7wv7j43hjbre44g"
       }
     }
   },
   "response": {
     "status": 200,
     "body": {
-      "id": "ai_01m86w23kdghjb1rqxe9xb5vs8",
+      "id": "ai_01m89ajgav2y1612gkzghtb51f",
       "status": "ok",
       "reason": null,
       "errorCode": null,
@@ -22,15 +22,15 @@
       "result": {
         "source": {
           "type": "message",
-          "id": "msg_01m86w23hkszx6yqg34f3x1pkj",
+          "id": "msg_01m89ajg95v7wv7j43hjbre44g",
           "label": "设计评审 · @你 新版首页稿看一下",
-          "href": "/messages/conv_design?highlightMessage=msg_01m86w23hkszx6yqg34f3x1pkj"
+          "href": "/messages/conv_design?highlightMessage=msg_01m89ajg95v7wv7j43hjbre44g"
         },
         "title": "看新版首页稿",
         "dueAt": "2026-11-19T17:00:00+08:00",
         "dueText": "今天下午五点前",
         "dueSource": "model",
-        "existingTaskId": "tsk_01m86w23hkszx6yqg34f3x1pkw"
+        "existingTaskId": "tsk_01m89ajg96e74t08m9zkn4sdf0"
       }
     }
   }

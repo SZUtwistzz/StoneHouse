@@ -51,6 +51,7 @@ import { maintainMail, syncMailConnection } from './modules/mail/sync.js';
 import { registerCollectionRoutes } from './modules/collections/routes.js';
 import { registerCollectionOverviewRoute } from './modules/collections/overview.js';
 import { registerCollectionJobs } from './modules/collections/service.js';
+import { collectionEnrichmentMigration, registerCollectionEnrichmentJobs } from './modules/collections/enrichment.js';
 import { maintainGithub, registerPortfolioRoutes } from './modules/portfolio/routes.js';
 import { registerSettingsRoutes } from './modules/settings/routes.js';
 import { registerLifeRoutes } from './modules/life/routes.js';
@@ -183,7 +184,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   migrate(db, [...migrations, mailAuthorizationMigration, feishuAccountMigration, {
     id: 'owner_second_factor',
     sql: 'ALTER TABLE owners ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT -1; ALTER TABLE sessions ADD COLUMN second_factor_verified INTEGER NOT NULL DEFAULT 0;',
-  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration]);
+  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration]);
 
   if (deps.chatDatabasePath) {
     try {
@@ -313,6 +314,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   registerSavedAccountRoutes(app, ctx);
   registerSavedJobs(ctx);
   registerCollectionJobs(ctx);
+  registerCollectionEnrichmentJobs(ctx);
   registerPortfolioRoutes(app, ctx);
   registerSettingsRoutes(app, ctx);
   registerLifeRoutes(app, ctx);

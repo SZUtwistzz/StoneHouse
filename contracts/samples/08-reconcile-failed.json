@@ -2,12 +2,12 @@
   "note": "核对原会话：确认未送达 → failed，canRetry=true",
   "request": {
     "method": "POST",
-    "url": "/v1/messages/msg_01m86w23ea6r9vjfqfa0p9ybfv/reconcile"
+    "url": "/v1/messages/msg_01m89ajg58gp2a3cbchx7c7qsp/reconcile"
   },
   "response": {
     "status": 200,
     "body": {
-      "id": "msg_01m86w23ea6r9vjfqfa0p9ybfv",
+      "id": "msg_01m89ajg58gp2a3cbchx7c7qsp",
       "conversationId": "conv_design",
       "direction": "out",
       "mine": true,
@@ -34,7 +34,7 @@
       "linkedEventId": null,
       "canReplyInThread": false,
       "authorType": null,
-      "href": "/messages/conv_design?highlightMessage=msg_01m86w23ea6r9vjfqfa0p9ybfv"
+      "href": "/messages/conv_design?highlightMessage=msg_01m89ajg58gp2a3cbchx7c7qsp"
     }
   }
 }

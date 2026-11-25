@@ -38,7 +38,7 @@
       "lastSyncLabel": "刚刚",
       "candidates": [
         {
-          "id": "repo_01m86w23g6pdcyj621c6mncdbv",
+          "id": "repo_01m89ajg75qh1nm81hp4n74wb8",
           "fullName": "demo-student/biotac-tactile-classification",
           "name": "biotac-tactile-classification",
           "description": "BioTac 触觉信号的材质分类实验",
@@ -51,7 +51,7 @@
           "available": true
         },
         {
-          "id": "repo_01m86w23g6pdcyj621c6mncdbw",
+          "id": "repo_01m89ajg75qh1nm81hp4n74wb9",
           "fullName": "demo-student/transformer-from-scratch",
           "name": "transformer-from-scratch",
           "description": "从零实现 Transformer（课程大作业）",
@@ -64,7 +64,7 @@
           "available": true
         },
         {
-          "id": "repo_01m86w23g6pdcyj621c6mncdbx",
+          "id": "repo_01m89ajg75qh1nm81hp4n74wba",
           "fullName": "demo-student/dotfiles",
           "name": "dotfiles",
           "description": "个人开发环境配置",

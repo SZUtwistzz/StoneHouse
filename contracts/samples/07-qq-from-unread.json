@@ -2,7 +2,7 @@
   "note": "回到打开时第一条未读，继续向下阅读时传 afterMessageId=newerCursor",
   "request": {
     "method": "GET",
-    "url": "/v1/conversations/conv_qq_sample?limit=1&fromMessageId=msg_01m86w23kfvzgjvve3f2x0r0jc&unreadThroughMessageId=msg_01m86w23kfvzgjvve3f2x0r0jd"
+    "url": "/v1/conversations/conv_qq_sample?limit=1&fromMessageId=msg_01m89ajgaxhzvfwxewxkg67a0x&unreadThroughMessageId=msg_01m89ajgaxhzvfwxewxkg67a0y"
   },
   "response": {
     "status": 200,
@@ -32,7 +32,7 @@
       },
       "messages": [
         {
-          "id": "msg_01m86w23kfvzgjvve3f2x0r0jc",
+          "id": "msg_01m89ajgaxhzvfwxewxkg67a0x",
           "conversationId": "conv_qq_sample",
           "direction": "in",
           "mine": false,
@@ -52,17 +52,17 @@
           "linkedEventId": null,
           "canReplyInThread": false,
           "authorType": null,
-          "href": "/messages/conv_qq_sample?highlightMessage=msg_01m86w23kfvzgjvve3f2x0r0jc"
+          "href": "/messages/conv_qq_sample?highlightMessage=msg_01m89ajgaxhzvfwxewxkg67a0x"
         }
       ],
       "olderCursor": null,
-      "newerCursor": "msg_01m86w23kfvzgjvve3f2x0r0jc",
-      "readThroughMessageId": "msg_01m86w23kgb3bh8c77ef5ceqca",
+      "newerCursor": "msg_01m89ajgaxhzvfwxewxkg67a0x",
+      "readThroughMessageId": "msg_01m89ajgay9pn3qn9c49dah7x6",
       "unreadBoundary": {
-        "firstMessageId": "msg_01m86w23kgb3bh8c77ef5ceqca",
-        "throughMessageId": "msg_01m86w23kgb3bh8c77ef5ceqca"
+        "firstMessageId": "msg_01m89ajgay9pn3qn9c49dah7x6",
+        "throughMessageId": "msg_01m89ajgay9pn3qn9c49dah7x6"
       },
-      "resolvedUnreadMessageId": "msg_01m86w23kfvzgjvve3f2x0r0jc",
+      "resolvedUnreadMessageId": "msg_01m89ajgaxhzvfwxewxkg67a0x",
       "draft": {
         "text": "",
         "version": 0,

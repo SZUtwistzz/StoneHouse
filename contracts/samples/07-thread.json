@@ -32,7 +32,7 @@
       },
       "messages": [
         {
-          "id": "msg_01m86w236tc7edh3cj2xz10rmh",
+          "id": "msg_01m89ajfym0km5fpxsqj51djkz",
           "conversationId": "conv_design",
           "direction": "in",
           "mine": false,
@@ -52,7 +52,7 @@
           "linkedEventId": null,
           "canReplyInThread": false,
           "authorType": null,
-          "href": "/messages/conv_design?highlightMessage=msg_01m86w236tc7edh3cj2xz10rmh"
+          "href": "/messages/conv_design?highlightMessage=msg_01m89ajfym0km5fpxsqj51djkz"
         }
       ],
       "olderCursor": null,
@@ -60,7 +60,7 @@
       "draft": {
         "text": "收到，我下午看完给你反馈。",
         "version": 1,
-        "updatedAt": "2026-11-24T21:31:25+08:00",
+        "updatedAt": "2026-11-25T20:23:31+08:00",
         "replyToMessageId": null
       },
       "permission": {

@@ -8,10 +8,15 @@ import { newId } from '../../platform/ids.js';
 import { toBjIso, toBjIsoOrNull } from '../../platform/time.js';
 import { IsoTime, agoLabel, parseJson } from '../shared.js';
 import { ContentBlockSchema, extract, extractXOembed, type ContentBlock, type XOembedPayload } from './extract.js';
+import { enqueueCollectionEnrichment, suggestCategoriesByRules } from './enrichment.js';
 import { InvalidUrlError, PLATFORM_NAME, VIDEO_PLATFORMS, canonicalUrl, cleanXStatusUrl, detectPlatform, extractDouyinItem, extractWechatArticle, extractXStatus, extractXiaohongshuNoteId, extractZhihuItem, isShortLink, parseUserUrl, stripTrackingParams, type Platform } from './url.js';
 
 export const UNCATEGORIZED = '未分类';
-export const DEFAULT_CATEGORIES = ['娱乐', '技术', 'AI', '理财', UNCATEGORIZED];
+export const DEFAULT_CATEGORIES = [
+  '娱乐', '技术', 'AI', '理财',
+  '产品', '设计', '商业', '成长', '学习', '健康', '生活',
+  UNCATEGORIZED,
+];
 export const EXTRACT_JOB = 'collection.extract';
 
 export interface ItemRow {
@@ -22,6 +27,8 @@ export interface ItemRow {
   title: string;
   title_from_owner: number;
   format_from_owner: number;
+  categories_from_owner: number;
+  description_from_owner: number;
   source_name: string;
   platform: Platform;
   format: 'article' | 'blog' | 'video' | 'link';
@@ -31,6 +38,8 @@ export interface ItemRow {
   site_summary: string;
   personal_note: string;
   description: string;
+  ai_description: string;
+  auto_enriched_at: number | null;
   duration_sec: number | null;
   read_minutes: number | null;
   content: string | null;
@@ -67,8 +76,10 @@ export const CollectionSummarySchema = z.object({
   author: z.string().nullable(),
   summary: z.string().describe('Summary taken from the source page (may be empty)'),
   personalNote: z.string(),
-  description: z.string().describe("Owner's own one-line description (videos)"),
-  descriptionHint: z.string().nullable().describe('「添加一句描述」when neither description nor source summary exists'),
+  description: z.string().describe("Owner's own one-line description"),
+  aiDescription: z.string().describe('Concise one-line Chinese description distilled by AI (may be empty)'),
+  displayDescription: z.string().describe('Best available description: owner description > AI description > source summary'),
+  descriptionHint: z.string().nullable().describe('「添加一句描述」when neither description, AI description nor source summary exists'),
   durationSec: z.number().int().nullable(),
   durationLabel: z.string().nullable(),
   readMinutes: z.number().int().nullable(),
@@ -144,7 +155,9 @@ export function toSummary(ctx: AppContext, row: ItemRow, relations?: SummaryRela
     summary: row.site_summary,
     personalNote: row.personal_note,
     description: row.description,
-    descriptionHint: row.format === 'video' && !row.description && !row.site_summary ? '添加一句描述' : null,
+    aiDescription: row.ai_description,
+    displayDescription: row.description || row.ai_description || row.site_summary,
+    descriptionHint: row.format === 'video' && !row.description && !row.ai_description && !row.site_summary ? '添加一句描述' : null,
     durationSec: row.duration_sec,
     durationLabel: durationLabel(row.duration_sec),
     readMinutes: row.read_minutes,
@@ -239,15 +252,8 @@ export function setCategories(ctx: AppContext, ownerId: string, itemId: string, 
   for (const id of ids) ctx.db.run('INSERT INTO collection_item_categories (item_id, category_id) VALUES (?, ?)', [itemId, id]);
 }
 
-const SUGGEST: Array<[RegExp, string]> = [
-  [/\b(AI|LLM|GPT|Transformer|BPE|token)|大模型|人工智能|机器学习|深度学习|神经网络|分词/i, 'AI'],
-  [/代码|编程|算法|数据库|索引|实现|源码|架构|Linux|Python|Rust|Go|前端|后端|编译|网络|系统/i, '技术'],
-  [/基金|投资|理财|股票|指数|保险|预算|记账/, '理财'],
-  [/电影|影评|音乐|游戏|综艺|动画|追剧|vlog|旅行/i, '娱乐'],
-];
-
-export function suggestCategories(text: string): string[] {
-  return SUGGEST.filter(([re]) => re.test(text)).map(([, c]) => c);
+export function suggestCategories(text: string, availableCategories?: string[]): string[] {
+  return suggestCategoriesByRules(text, availableCategories);
 }
 
 // ---------- save / update ----------
@@ -334,11 +340,14 @@ export async function saveItem(ctx: AppContext, ownerId: string, input: z.infer<
       || (platform === 'douyin' && /^https:\/\/www\.douyin\.com\/(?:video|note)\/\d{6,32}$/.test(canonical))
       ? canonical
       : zhihuCleanUrl ?? wechatCleanUrl ?? xCleanUrl ?? parsed.toString();
+    const hasExplicitCategory = input.categories.some((c) => c.trim() && c.trim() !== UNCATEGORIZED);
+    const hasExplicitDescription = Boolean(input.description.trim());
     ctx.db.run(
-      `INSERT INTO collection_items (id, owner_id, url, canonical_url, title, title_from_owner, format_from_owner, source_name, platform, format,
+      `INSERT INTO collection_items (id, owner_id, url, canonical_url, title, title_from_owner, format_from_owner, categories_from_owner, description_from_owner, source_name, platform, format,
          extraction_status, personal_note, description, saved_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)`,
       [id, ownerId, storedUrl, canonical, input.title || parsed.hostname, input.title ? 1 : 0, input.format ? 1 : 0,
+        hasExplicitCategory ? 1 : 0, hasExplicitDescription ? 1 : 0,
         PLATFORM_NAME[platform] === '网页' ? parsed.hostname.replace(/^www\./, '') : PLATFORM_NAME[platform], platform, format,
         input.personalNote, input.description, now, Date.now()],
     );
@@ -366,11 +375,16 @@ export function patchItem(ctx: AppContext, ownerId: string, id: string, patch: z
     ctx.db.run('UPDATE saved_managed_items SET keep_local=1 WHERE item_id=?', [id]);
     const nextTitleFromOwner = patch.title !== undefined && patch.title !== row.title ? 1 : row.title_from_owner;
     const nextFormatFromOwner = patch.format !== undefined && patch.format !== row.format ? 1 : row.format_from_owner;
+    const nextCategoriesFromOwner = patch.categories !== undefined ? 1 : row.categories_from_owner;
+    const nextDescription = patch.description ?? row.description;
+    const nextDescriptionFromOwner = patch.description !== undefined ? (nextDescription.trim() ? 1 : 0) : row.description_from_owner;
     ctx.db.run(
-      `UPDATE collection_items SET title = ?, title_from_owner = ?, format = ?, format_from_owner = ?, personal_note = ?, description = ?,
+      `UPDATE collection_items SET title = ?, title_from_owner = ?, format = ?, format_from_owner = ?,
+         categories_from_owner = ?, description_from_owner = ?, personal_note = ?, description = ?,
          version = version + 1, updated_at = ? WHERE id = ?`,
       [patch.title ?? row.title, nextTitleFromOwner, patch.format ?? row.format, nextFormatFromOwner,
-        patch.personalNote ?? row.personal_note, patch.description ?? row.description, Date.now(), id],
+        nextCategoriesFromOwner, nextDescriptionFromOwner,
+        patch.personalNote ?? row.personal_note, nextDescription, Date.now(), id],
     );
     if (patch.categories) setCategories(ctx, ownerId, id, patch.categories);
     const fresh = getItemRow(ctx, ownerId, id);
@@ -384,7 +398,7 @@ export function indexItem(ctx: AppContext, row: ItemRow): void {
   const text = parseJson<ContentBlock[]>(row.content, [])
     .map((b) => ('text' in b ? b.text : 'items' in b ? b.items.join(' ') : ''))
     .join(' ');
-  ctx.search.upsert(row.owner_id, 'collection', row.id, row.title, `${row.site_summary} ${row.personal_note} ${row.description} ${text}`);
+  ctx.search.upsert(row.owner_id, 'collection', row.id, row.title, `${row.site_summary} ${row.ai_description} ${row.personal_note} ${row.description} ${text}`);
 }
 
 export function deleteItem(ctx: AppContext, ownerId: string, id: string): void {
@@ -600,6 +614,10 @@ export async function runExtraction(ctx: AppContext, itemId: string): Promise<vo
         Date.now(),
         itemId,
       ]);
+      const failedRow = ctx.db.get<ItemRow>('SELECT * FROM collection_items WHERE id = ?', [itemId]);
+      if (failedRow && (failedRow.categories_from_owner === 0 || (failedRow.description_from_owner === 0 && !failedRow.ai_description))) {
+        enqueueCollectionEnrichment(ctx, failedRow.owner_id, itemId);
+      }
       ctx.events.record(row.owner_id, 'collection.updated', 'collection', itemId, { extraction: 'failed' });
     });
     ctx.log.info({ itemId, code: (err as FetchBlockedError).code ?? 'ERROR', durationMs: Date.now() - started }, 'extraction failed');
@@ -662,7 +680,11 @@ export async function runExtraction(ctx: AppContext, itemId: string): Promise<vo
         /* keep the original canonical */
       }
     }
-    indexItem(ctx, ctx.db.get<ItemRow>('SELECT * FROM collection_items WHERE id = ?', [itemId])!);
+    const updatedRow = ctx.db.get<ItemRow>('SELECT * FROM collection_items WHERE id = ?', [itemId])!;
+    indexItem(ctx, updatedRow);
+    if (updatedRow.categories_from_owner === 0 || (updatedRow.description_from_owner === 0 && !updatedRow.ai_description)) {
+      enqueueCollectionEnrichment(ctx, updatedRow.owner_id, itemId);
+    }
     ctx.events.record(row.owner_id, 'collection.updated', 'collection', itemId, { extraction: ex.status });
   });
   ctx.log.info({ itemId, status: ex.status, blocks: ex.blocks.length, durationMs: Date.now() - started }, 'extraction finished');

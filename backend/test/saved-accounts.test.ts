@@ -376,3 +376,28 @@ it.each(['billing','quota'] as const)('shows an initial X %s failure without exp
   expect(await account('x')).toBeNull();
   expect(x.page).not.toHaveBeenCalled();
 });
+
+it('queues an immediate private sync with version check and blocks public host access', async () => {
+  const url = await begin('x');
+  expect((await callback(url.searchParams.get('state')!, { provider: 'x' })).headers.location).toBe('/connections?saved=connected&provider=x');
+  const rev0 = (await account('x'))!.revision;
+  // Cannot sync before choosing targets
+  expect((await request('POST', base + '/x/sync', undefined, ifMatch(rev0))).statusCode).toBe(400);
+  x.targets.mockResolvedValueOnce([{ id: '42', name: '我的书签' }]);
+  expect((await request('PUT', base + '/x/targets', { targetIds: ['42'] }, ifMatch(rev0))).statusCode).toBe(200);
+  const rev1 = (await account('x'))!.revision;
+  // Push next_sync_at into the future, then trigger immediate sync
+  built.ctx.db.run("UPDATE saved_accounts SET next_sync_at=? WHERE provider='x'", [Date.now() + 86_400_000]);
+  expect((await request('POST', base + '/x/sync', undefined, ifMatch(rev0))).statusCode).toBe(412);
+  const publicRes = await built.app.inject({ method: 'POST', url: base + '/x/sync', headers: { host: 'stonehousedesk.cn', cookie, ...ifMatch(rev1) } });
+  expect(publicRes.statusCode).toBe(404);
+  const okRes = await request('POST', base + '/x/sync', undefined, ifMatch(rev1));
+  expect(okRes.statusCode).toBe(200);
+  expect(okRes.json()).toEqual({ ok: true, queued: true });
+  x.page.mockResolvedValueOnce({
+    items: [{ id: '999', url: 'https://x.com/i/status/999', title: 'Alice：Agent workflow note', author: 'Alice (@alice)', summary: 'Agent workflow note' }],
+    next: null,
+  });
+  await built.ctx.jobs.drain();
+  expect(x.page).toHaveBeenCalledTimes(1);
+});

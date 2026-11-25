@@ -2,14 +2,14 @@
   "note": "只读取本机元数据，正文尚未下载",
   "request": {
     "method": "GET",
-    "url": "/v1/mail/mail_01m86w23fp1h6kfc1jxqczgpeb"
+    "url": "/v1/mail/mail_01m89ajg6nngwd95yjyr7syfcb"
   },
   "response": {
     "status": 200,
     "body": {
-      "id": "mail_01m86w23fp1h6kfc1jxqczgpeb",
+      "id": "mail_01m89ajg6nngwd95yjyr7syfcb",
       "account": {
-        "connectionId": "conn_01m86w23fmx8m1v45vdyyzhbbp",
+        "connectionId": "conn_01m89ajg6m64qpgg5k7z73vf6j",
         "provider": "netease",
         "name": "网易 163 邮箱 · stonehouse-fixture@163.com"
       },
@@ -17,11 +17,11 @@
       "fromEmail": "course@example.invalid",
       "subject": "课程工作坊报名说明",
       "preview": "",
-      "receivedAt": "2026-11-24T20:31:25+08:00",
-      "timeLabel": "20:31",
+      "receivedAt": "2026-11-25T19:23:31+08:00",
+      "timeLabel": "19:23",
       "unread": true,
       "hasAttachments": false,
-      "href": "/email/mail_01m86w23fp1h6kfc1jxqczgpeb",
+      "href": "/email/mail_01m89ajg6nngwd95yjyr7syfcb",
       "body": "",
       "attachments": [],
       "bodyState": "unopened",
@@ -29,10 +29,10 @@
       "linkedAssignmentId": null,
       "taskId": null,
       "provenance": {
-        "connectionId": "conn_01m86w23fmx8m1v45vdyyzhbbp",
+        "connectionId": "conn_01m89ajg6m64qpgg5k7z73vf6j",
         "provider": "netease",
         "sourceName": "网易 163 邮箱 · stonehouse-fixture@163.com",
-        "syncedAt": "2026-11-24T21:31:25+08:00",
+        "syncedAt": "2026-11-25T20:23:31+08:00",
         "freshness": "live",
         "demo": false,
         "sourceUrl": null

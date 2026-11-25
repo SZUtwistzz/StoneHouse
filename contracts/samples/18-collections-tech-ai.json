@@ -27,6 +27,8 @@
           "summary": "从原理出发，一步步实现字节对编码（BPE）算法，包含数据处理、词表构建、合并策略与编码解码，并配有关键步骤的代码示例。",
           "personalNote": "词表合并的复杂度分析写得很清晰，适合结合 NLP 课程复习。",
           "description": "",
+          "aiDescription": "",
+          "displayDescription": "从原理出发，一步步实现字节对编码（BPE）算法，包含数据处理、词表构建、合并策略与编码解码，并配有关键步骤的代码示例。",
           "descriptionHint": null,
           "durationSec": null,
           "durationLabel": null,
@@ -60,6 +62,8 @@
           "summary": "通过动画直观展示文本如何切分为 Token，以及 BPE 合并顺序对中文与代码长度的影响。",
           "personalNote": "",
           "description": "从 08:20 开始讲分词合并。",
+          "aiDescription": "",
+          "displayDescription": "从 08:20 开始讲分词合并。",
           "descriptionHint": null,
           "durationSec": 1117,
           "durationLabel": "18:37",
@@ -78,31 +82,73 @@
       "facets": {
         "categories": [
           {
-            "id": "cat_01m86w236xt1h69ps4331ms2s7",
+            "id": "cat_01m89ajfyp61bxem4baa0mramq",
             "name": "娱乐",
             "count": 1,
             "isSystem": false
           },
           {
-            "id": "cat_01m86w236xt1h69ps4331ms2s8",
+            "id": "cat_01m89ajfyp61bxem4baa0mramr",
             "name": "技术",
             "count": 3,
             "isSystem": false
           },
           {
-            "id": "cat_01m86w236xt1h69ps4331ms2s9",
+            "id": "cat_01m89ajfyp61bxem4baa0mrams",
             "name": "AI",
             "count": 2,
             "isSystem": false
           },
           {
-            "id": "cat_01m86w236xt1h69ps4331ms2sa",
+            "id": "cat_01m89ajfyp61bxem4baa0mramt",
             "name": "理财",
             "count": 1,
             "isSystem": false
           },
           {
-            "id": "cat_01m86w236xt1h69ps4331ms2sb",
+            "id": "cat_01m89ajfyp61bxem4baa0mramv",
+            "name": "产品",
+            "count": 0,
+            "isSystem": false
+          },
+          {
+            "id": "cat_01m89ajfyp61bxem4baa0mramw",
+            "name": "设计",
+            "count": 0,
+            "isSystem": false
+          },
+          {
+            "id": "cat_01m89ajfyp61bxem4baa0mramx",
+            "name": "商业",
+            "count": 0,
+            "isSystem": false
+          },
+          {
+            "id": "cat_01m89ajfyp61bxem4baa0mramy",
+            "name": "成长",
+            "count": 0,
+            "isSystem": false
+          },
+          {
+            "id": "cat_01m89ajfyp61bxem4baa0mramz",
+            "name": "学习",
+            "count": 0,
+            "isSystem": false
+          },
+          {
+            "id": "cat_01m89ajfyp61bxem4baa0mran0",
+            "name": "健康",
+            "count": 0,
+            "isSystem": false
+          },
+          {
+            "id": "cat_01m89ajfyp61bxem4baa0mran1",
+            "name": "生活",
+            "count": 0,
+            "isSystem": false
+          },
+          {
+            "id": "cat_01m89ajfyp61bxem4baa0mran2",
             "name": "未分类",
             "count": 0,
             "isSystem": true

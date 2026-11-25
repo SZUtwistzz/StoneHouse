@@ -3,7 +3,7 @@ export type SavedProvider = 'youtube' | 'x' | 'zhihu';
 export type SavedApp = { clientId: string; clientSecret?: string; redirectUri: string };
 export type SavedToken = { accessToken: string; refreshToken?: string; expiresAt: number; clientFingerprint?: string };
 export type SavedTarget = { id: string; name: string };
-export type SavedEntry = { id: string; url: string; title: string };
+export type SavedEntry = { id: string; url: string; title: string; author?: string | null; summary?: string };
 export type SavedPage = { items: SavedEntry[]; next: string | null };
 
 export interface SavedAdapter {

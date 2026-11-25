@@ -123,8 +123,67 @@ describe('X API v2 · owner bookmarks', () => {
       expect(req.redirect).toBe('error');
       expect(req.headers.get('authorization')).toBe('Bearer user');
     }
-    expect(Object.fromEntries(new URL(calls[2]!.url).searchParams)).toEqual({ max_results: '100' });
+    expect(Object.fromEntries(new URL(calls[2]!.url).searchParams)).toEqual({
+      max_results: '100',
+      expansions: 'author_id',
+      'tweet.fields': 'author_id,note_tweet',
+      'user.fields': 'name,username,protected',
+    });
     expect(new URL(calls[3]!.url).searchParams.get('pagination_token')).toBe('opaque+&=');
+  });
+
+  it('extracts public tweet title, author and summary while keeping protected tweets opaque', async () => {
+    const { request, adapter } = fixture();
+    request.mockResolvedValueOnce(Response.json({
+      data: [
+        {
+          id: '1001',
+          author_id: '501',
+          text: 'Short preview https://t.co/abc123',
+          note_tweet: { text: 'Deep dive into transformer KV cache quantization and serving latency.\nSecond line details. https://t.co/abc123' },
+        },
+        {
+          id: '1002',
+          author_id: '502',
+          text: 'Private thoughts that must never enter the index',
+        },
+        {
+          id: '1003',
+          author_id: '501',
+          text: 'https://t.co/onlymedia',
+        },
+      ],
+      includes: {
+        users: [
+          { id: '501', name: 'Andrej Karpathy', username: 'karpathy', protected: false },
+          { id: '502', name: 'Locked User', username: 'locked', protected: true },
+        ],
+      },
+      meta: { result_count: 3 },
+    }));
+    const page = await adapter.page('user', '42', null);
+    expect(page.next).toBeNull();
+    expect(page.items).toEqual([
+      {
+        id: '1001',
+        url: 'https://x.com/i/status/1001',
+        title: 'Andrej Karpathy：Deep dive into transformer KV cache quantization and serving…',
+        author: 'Andrej Karpathy (@karpathy)',
+        summary: 'Deep dive into transformer KV cache quantization and serving latency. Second line details.',
+      },
+      {
+        id: '1002',
+        url: 'https://x.com/i/status/1002',
+        title: 'X 帖文 1002',
+      },
+      {
+        id: '1003',
+        url: 'https://x.com/i/status/1003',
+        title: 'Andrej Karpathy 的 X 帖文',
+        author: 'Andrej Karpathy (@karpathy)',
+        summary: '',
+      },
+    ]);
   });
 
   it('rejects a nonnumeric target before an outbound request', async () => {

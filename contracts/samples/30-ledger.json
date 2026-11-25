@@ -17,7 +17,7 @@
           "expenseLabel": "¥22.00",
           "items": [
             {
-              "id": "tx_01m86w236ykmjfnrdncnph1ngd",
+              "id": "tx_01m89ajfyqsx79akvs1a4rhfht",
               "type": "expense",
               "typeLabel": "支出",
               "amountCents": 1800,
@@ -33,10 +33,10 @@
               "source": "manual",
               "sourceLabel": "手动记录",
               "version": 1,
-              "href": "/ledger/tx_01m86w236ykmjfnrdncnph1ngd"
+              "href": "/ledger/tx_01m89ajfyqsx79akvs1a4rhfht"
             },
             {
-              "id": "tx_01m86w236ykmjfnrdncnph1nge",
+              "id": "tx_01m89ajfyqsx79akvs1a4rhfhv",
               "type": "expense",
               "typeLabel": "支出",
               "amountCents": 400,
@@ -52,7 +52,7 @@
               "source": "manual",
               "sourceLabel": "手动记录",
               "version": 1,
-              "href": "/ledger/tx_01m86w236ykmjfnrdncnph1nge"
+              "href": "/ledger/tx_01m89ajfyqsx79akvs1a4rhfhv"
             }
           ]
         },
@@ -63,7 +63,7 @@
           "expenseLabel": "¥28.00",
           "items": [
             {
-              "id": "tx_01m86w236ykmjfnrdncnph1ngf",
+              "id": "tx_01m89ajfyqsx79akvs1a4rhfhw",
               "type": "expense",
               "typeLabel": "支出",
               "amountCents": 2800,
@@ -79,7 +79,7 @@
               "source": "manual",
               "sourceLabel": "手动记录",
               "version": 1,
-              "href": "/ledger/tx_01m86w236ykmjfnrdncnph1ngf"
+              "href": "/ledger/tx_01m89ajfyqsx79akvs1a4rhfhw"
             }
           ]
         },
@@ -90,7 +90,7 @@
           "expenseLabel": "¥20.00",
           "items": [
             {
-              "id": "tx_01m86w236ykmjfnrdncnph1ngg",
+              "id": "tx_01m89ajfyqsx79akvs1a4rhfhx",
               "type": "expense",
               "typeLabel": "支出",
               "amountCents": 2000,
@@ -106,7 +106,7 @@
               "source": "manual",
               "sourceLabel": "手动记录",
               "version": 1,
-              "href": "/ledger/tx_01m86w236ykmjfnrdncnph1ngg"
+              "href": "/ledger/tx_01m89ajfyqsx79akvs1a4rhfhx"
             }
           ]
         },
@@ -117,7 +117,7 @@
           "expenseLabel": "¥50.00",
           "items": [
             {
-              "id": "tx_01m86w236ykmjfnrdncnph1ngh",
+              "id": "tx_01m89ajfyqsx79akvs1a4rhfhy",
               "type": "expense",
               "typeLabel": "支出",
               "amountCents": 5000,
@@ -133,7 +133,7 @@
               "source": "manual",
               "sourceLabel": "手动记录",
               "version": 1,
-              "href": "/ledger/tx_01m86w236ykmjfnrdncnph1ngh"
+              "href": "/ledger/tx_01m89ajfyqsx79akvs1a4rhfhy"
             }
           ]
         },
@@ -144,7 +144,7 @@
           "expenseLabel": "¥22.00",
           "items": [
             {
-              "id": "tx_01m86w236ykmjfnrdncnph1ngk",
+              "id": "tx_01m89ajfyqsx79akvs1a4rhfj0",
               "type": "expense",
               "typeLabel": "支出",
               "amountCents": 1000,
@@ -160,10 +160,10 @@
               "source": "manual",
               "sourceLabel": "手动记录",
               "version": 1,
-              "href": "/ledger/tx_01m86w236ykmjfnrdncnph1ngk"
+              "href": "/ledger/tx_01m89ajfyqsx79akvs1a4rhfj0"
             },
             {
-              "id": "tx_01m86w236ykmjfnrdncnph1ngj",
+              "id": "tx_01m89ajfyqsx79akvs1a4rhfhz",
               "type": "expense",
               "typeLabel": "支出",
               "amountCents": 1200,
@@ -179,7 +179,7 @@
               "source": "manual",
               "sourceLabel": "手动记录",
               "version": 1,
-              "href": "/ledger/tx_01m86w236ykmjfnrdncnph1ngj"
+              "href": "/ledger/tx_01m89ajfyqsx79akvs1a4rhfhz"
             }
           ]
         }
