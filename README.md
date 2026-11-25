@@ -118,7 +118,7 @@ node scripts/check-docs.mjs
 
 | 维度 | 核心入口 | 内容概要 |
 | --- | --- | --- |
-| **AI 宪章与专项技能** | [AGENTS.md](AGENTS.md) · [CLAUDE.md](CLAUDE.md) · [.agents/skills/](.agents/skills/) | 最高工程约定與 4 颗按需加载专项技能（UI/文案、后端/契约、合规/AI安全、双节点运维） |
+| **AI 宪章与交互手册** | [AGENTS.md](AGENTS.md) · [多智能体协同与 Vibe Coding 手册](docs/architecture/agentic-workflow-manual.md) · [.agents/skills/](.agents/skills/) | 最高工程宪章、10 大细分场景自然语言调用范式与 4 颗按需加载专项技能 |
 | **文档总中心与边界** | [docs/README.md](docs/README.md) · [what-we-not-do.md](docs/what-we-not-do.md) · [SECURITY.md](SECURITY.md) | 四层文档全局索引、明确不做与暂停直连边界、双加密卷与隐私红线 |
 | **架构与视觉设计** | [系统与双端演进架构](docs/architecture/system-overview.md) · [Claude 风格设计规范](docs/architecture/design-system.md) · [V1 设计交接](Stone-House-UI/HANDOFF.md) | Web/PWA + 原生桌面端双端分工、视觉令牌、组件复用与三层文案治理 |
 | **跨端契约与后端** | [V1 API 契约](contracts/README.md) · [HTTP 接口索引](docs/integrations/http-api.md) · [后端说明](backend/README.md) | OpenAPI 3.1、TypeScript 生成类型、脱敏样例与 Fastify 模块布局 |

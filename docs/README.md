@@ -15,6 +15,7 @@
 
 ## 2. 顶层架构与前端设计规范（`docs/architecture/`）
 
+- **[`stonehouse.agent` 多智能体协同开发与自然语言交互参考手册](architecture/agentic-workflow-manual.md)**：类 PyTorch 官方文档体例的 Vibe Coding 标准语法、多 Agent 选型路由、10 大细分场景实战案例库与纠偏原语
 - **[系统架构与 Web + 桌面端双端演进蓝图](architecture/system-overview.md)**：同源 `/v1` 契约体系、源事实与个人状态解耦，以及 **Web/iPhone PWA 云工作台 + 原生桌面端本地 Harness** 协同演进设计
 - **[Claude 风格前端设计系统与三层文案规范](architecture/design-system.md)**：暖纸色彩与衬线排版令牌、`components/ui/` 基础组件库、`⌘K`/`⌘J`/`⌘\` 快捷键协议、`L-主`/`L-源`/`L-设` 三层文案治理与门禁标准
 - **关联跨端契约与历史视觉参照**：[V1 OpenAPI 契约与样例](../contracts/README.md) · [后端模块说明](../backend/README.md) · [V1 49 页设计交接](../Stone-House-UI/HANDOFF.md) · [页面清单](../Stone-House-UI/PAGES.md)
