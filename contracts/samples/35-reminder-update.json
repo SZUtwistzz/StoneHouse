@@ -2,7 +2,7 @@
   "note": "修改续费提醒：只更新提醒记录（订阅 version 不变）",
   "request": {
     "method": "PUT",
-    "url": "/v1/subscriptions/sub_01m86w236ykmjfnrdncnph1ngn/reminder",
+    "url": "/v1/subscriptions/sub_01m89ajfyqsx79akvs1a4rhfj2/reminder",
     "body": {
       "offsetDays": 7
     },
@@ -13,7 +13,7 @@
   "response": {
     "status": 200,
     "body": {
-      "id": "sub_01m86w236ykmjfnrdncnph1ngn",
+      "id": "sub_01m89ajfyqsx79akvs1a4rhfj2",
       "name": "云存储",
       "amountCents": 1200,
       "priceLabel": "¥12.00 / 月",
@@ -24,6 +24,7 @@
       "cycleLabel": "每月",
       "nextRenewalDate": "2026-11-25",
       "nextRenewalLabel": "11 月 25 日",
+      "today": "2026-11-19",
       "daysUntilRenewal": 6,
       "category": "云存储",
       "note": "",
@@ -41,8 +42,7 @@
       "externalUrl": null,
       "syncedAt": null,
       "version": 1,
-      "href": "/subscriptions/sub_01m86w236ykmjfnrdncnph1ngn",
-      "today": "2026-11-19"
+      "href": "/subscriptions/sub_01m89ajfyqsx79akvs1a4rhfj2"
     }
   }
 }

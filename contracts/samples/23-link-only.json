@@ -24,6 +24,8 @@
       "summary": "围绕聚簇索引、覆盖索引与最左前缀原则整理的实战排查记录。",
       "personalNote": "做数据库实验三时重点对照回表成本与 EXPLAIN 执行计划。",
       "description": "",
+      "aiDescription": "",
+      "displayDescription": "围绕聚簇索引、覆盖索引与最左前缀原则整理的实战排查记录。",
       "descriptionHint": null,
       "durationSec": null,
       "durationLabel": null,

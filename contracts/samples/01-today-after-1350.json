@@ -15,8 +15,8 @@
       "teachingWeekLabel": "第 12 周",
       "next": {
         "kind": "assignment",
-        "id": "asg_01m86w236rt2ph5gdp8g5ykjdx",
-        "key": "asg_01m86w236rt2ph5gdp8g5ykjdx",
+        "id": "asg_01m89ajfyj035yn42cjv2gvzjf",
+        "key": "asg_01m89ajfyj035yn42cjv2gvzjf",
         "at": "2026-11-19T13:50:00+08:00",
         "endAt": null,
         "timeLabel": "13:50",
@@ -29,14 +29,14 @@
         "deadlineAdjusted": true,
         "platformStatusLabel": "待提交",
         "personalHandled": true,
-        "href": "/assignments/asg_01m86w236rt2ph5gdp8g5ykjdx",
+        "href": "/assignments/asg_01m89ajfyj035yn42cjv2gvzjf",
         "sourceLabel": "深圳大学畅课"
       },
       "timeline": [
         {
           "kind": "assignment",
-          "id": "asg_01m86w236rt2ph5gdp8g5ykjdx",
-          "key": "asg_01m86w236rt2ph5gdp8g5ykjdx",
+          "id": "asg_01m89ajfyj035yn42cjv2gvzjf",
+          "key": "asg_01m89ajfyj035yn42cjv2gvzjf",
           "at": "2026-11-19T13:50:00+08:00",
           "endAt": null,
           "timeLabel": "13:50",
@@ -49,13 +49,13 @@
           "deadlineAdjusted": true,
           "platformStatusLabel": "待提交",
           "personalHandled": true,
-          "href": "/assignments/asg_01m86w236rt2ph5gdp8g5ykjdx",
+          "href": "/assignments/asg_01m89ajfyj035yn42cjv2gvzjf",
           "sourceLabel": "深圳大学畅课"
         },
         {
           "kind": "course",
           "id": "crs_cn",
-          "key": "mtg_01m86w236q0khmzv7wwankrqjz",
+          "key": "mtg_01m89ajfyhb8wkxmgs5b0v7n4m",
           "at": "2026-11-19T14:00:00+08:00",
           "endAt": "2026-11-19T15:35:00+08:00",
           "timeLabel": "14:00",
@@ -97,7 +97,7 @@
           "canSendAsSelf": true,
           "linkedEventId": null,
           "href": "/messages/conv_design",
-          "waitingMessageId": "msg_01m86w236tc7edh3cj2xz10rmh",
+          "waitingMessageId": "msg_01m89ajfym0km5fpxsqj51djkz",
           "waitingText": "@你 新版首页稿看一下"
         },
         {
@@ -122,14 +122,14 @@
           "canSendAsSelf": true,
           "linkedEventId": null,
           "href": "/messages/conv_mom",
-          "waitingMessageId": "msg_01m86w236tc7edh3cj2xz10rmj",
+          "waitingMessageId": "msg_01m89ajfym0km5fpxsqj51djm0",
           "waitingText": "[语音] 0:12（转文字：降温了记得加件外套，周末回不回来吃饭？）"
         }
       ],
       "tasks": {
         "open": [
           {
-            "id": "tsk_01m86w236vqm09natnp4gvffzr",
+            "id": "tsk_01m89ajfyn6fscvz8fsskd00q3",
             "title": "看新版首页稿",
             "notes": "核对桌面与 iPhone 首屏层级和回复入口。",
             "due": {
@@ -147,17 +147,17 @@
               "connectionId": "conn_feishu",
               "connectionName": "飞书",
               "conversationId": "conv_design",
-              "messageId": "msg_01m86w236tc7edh3cj2xz10rmh",
+              "messageId": "msg_01m89ajfym0km5fpxsqj51djkz",
               "mailId": null,
               "assignmentId": null,
               "label": "设计评审 · @你 新版首页稿看一下",
-              "href": "/messages/conv_design?highlightMessage=msg_01m86w236tc7edh3cj2xz10rmh"
+              "href": "/messages/conv_design?highlightMessage=msg_01m89ajfym0km5fpxsqj51djkz"
             },
             "version": 1,
-            "href": "/tasks/tsk_01m86w236vqm09natnp4gvffzr/edit"
+            "href": "/tasks/tsk_01m89ajfyn6fscvz8fsskd00q3/edit"
           },
           {
-            "id": "tsk_01m86w236w4pzeeav5r0nethtj",
+            "id": "tsk_01m89ajfyn6fscvz8fsskd00q5",
             "title": "整理课堂笔记",
             "notes": "补充计算机网络第 12 周 TCP 拥塞控制推导。",
             "due": {
@@ -172,12 +172,12 @@
             "completedAt": null,
             "source": null,
             "version": 1,
-            "href": "/tasks/tsk_01m86w236w4pzeeav5r0nethtj/edit"
+            "href": "/tasks/tsk_01m89ajfyn6fscvz8fsskd00q5/edit"
           }
         ],
         "completed": [
           {
-            "id": "tsk_01m86w236w4pzeeav5r0nethtk",
+            "id": "tsk_01m89ajfyp61bxem4baa0mramk",
             "title": "复查实验数据",
             "notes": "核对索引查询耗时与实验截图。",
             "due": {
@@ -192,7 +192,7 @@
             "completedAt": "2026-11-19T13:10:00+08:00",
             "source": null,
             "version": 1,
-            "href": "/tasks/tsk_01m86w236w4pzeeav5r0nethtk/edit"
+            "href": "/tasks/tsk_01m89ajfyp61bxem4baa0mramk/edit"
           }
         ]
       },

@@ -15058,7 +15058,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 收件箱（02）：按来源混排待分拣通知。稍后处理到期后自动回到待分拣 */
+        /** 收件箱（02）：按时间列出新邮件、直接 @我的消息及手动保留的提醒。稍后处理到期后自动回到待分拣 */
         get: {
             parameters: {
                 query?: {
@@ -18407,9 +18407,13 @@ export interface paths {
                                 /** @description Summary taken from the source page (may be empty) */
                                 summary: string;
                                 personalNote: string;
-                                /** @description Owner's own one-line description (videos) */
+                                /** @description Owner's own one-line description */
                                 description: string;
-                                /** @description 「添加一句描述」when neither description nor source summary exists */
+                                /** @description Concise one-line Chinese description distilled by AI (may be empty) */
+                                aiDescription: string;
+                                /** @description Best available description: owner description > AI description > source summary */
+                                displayDescription: string;
+                                /** @description 「添加一句描述」when neither description, AI description nor source summary exists */
                                 descriptionHint: string | null;
                                 durationSec: number | null;
                                 durationLabel: string | null;
@@ -18707,9 +18711,13 @@ export interface paths {
                             /** @description Summary taken from the source page (may be empty) */
                             summary: string;
                             personalNote: string;
-                            /** @description Owner's own one-line description (videos) */
+                            /** @description Owner's own one-line description */
                             description: string;
-                            /** @description 「添加一句描述」when neither description nor source summary exists */
+                            /** @description Concise one-line Chinese description distilled by AI (may be empty) */
+                            aiDescription: string;
+                            /** @description Best available description: owner description > AI description > source summary */
+                            displayDescription: string;
+                            /** @description 「添加一句描述」when neither description, AI description nor source summary exists */
                             descriptionHint: string | null;
                             durationSec: number | null;
                             durationLabel: string | null;
@@ -18792,9 +18800,13 @@ export interface paths {
                             /** @description Summary taken from the source page (may be empty) */
                             summary: string;
                             personalNote: string;
-                            /** @description Owner's own one-line description (videos) */
+                            /** @description Owner's own one-line description */
                             description: string;
-                            /** @description 「添加一句描述」when neither description nor source summary exists */
+                            /** @description Concise one-line Chinese description distilled by AI (may be empty) */
+                            aiDescription: string;
+                            /** @description Best available description: owner description > AI description > source summary */
+                            displayDescription: string;
+                            /** @description 「添加一句描述」when neither description, AI description nor source summary exists */
                             descriptionHint: string | null;
                             durationSec: number | null;
                             durationLabel: string | null;
@@ -19125,9 +19137,13 @@ export interface paths {
                                 /** @description Summary taken from the source page (may be empty) */
                                 summary: string;
                                 personalNote: string;
-                                /** @description Owner's own one-line description (videos) */
+                                /** @description Owner's own one-line description */
                                 description: string;
-                                /** @description 「添加一句描述」when neither description nor source summary exists */
+                                /** @description Concise one-line Chinese description distilled by AI (may be empty) */
+                                aiDescription: string;
+                                /** @description Best available description: owner description > AI description > source summary */
+                                displayDescription: string;
+                                /** @description 「添加一句描述」when neither description, AI description nor source summary exists */
                                 descriptionHint: string | null;
                                 durationSec: number | null;
                                 durationLabel: string | null;
@@ -19144,6 +19160,253 @@ export interface paths {
                                 version: number;
                                 href: string;
                             } | null;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                412: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/collections/auto-organize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 后台分批自动整理未分类或缺简介的收藏条目（绝不覆盖手工编辑） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            queued: number;
+                            remaining: number;
+                            skippedProtected: number;
                         };
                     };
                 };
@@ -19406,9 +19669,13 @@ export interface paths {
                             /** @description Summary taken from the source page (may be empty) */
                             summary: string;
                             personalNote: string;
-                            /** @description Owner's own one-line description (videos) */
+                            /** @description Owner's own one-line description */
                             description: string;
-                            /** @description 「添加一句描述」when neither description nor source summary exists */
+                            /** @description Concise one-line Chinese description distilled by AI (may be empty) */
+                            aiDescription: string;
+                            /** @description Best available description: owner description > AI description > source summary */
+                            displayDescription: string;
+                            /** @description 「添加一句描述」when neither description, AI description nor source summary exists */
                             descriptionHint: string | null;
                             durationSec: number | null;
                             durationLabel: string | null;
@@ -19959,9 +20226,13 @@ export interface paths {
                             /** @description Summary taken from the source page (may be empty) */
                             summary: string;
                             personalNote: string;
-                            /** @description Owner's own one-line description (videos) */
+                            /** @description Owner's own one-line description */
                             description: string;
-                            /** @description 「添加一句描述」when neither description nor source summary exists */
+                            /** @description Concise one-line Chinese description distilled by AI (may be empty) */
+                            aiDescription: string;
+                            /** @description Best available description: owner description > AI description > source summary */
+                            displayDescription: string;
+                            /** @description 「添加一句描述」when neither description, AI description nor source summary exists */
                             descriptionHint: string | null;
                             durationSec: number | null;
                             durationLabel: string | null;
@@ -20276,9 +20547,13 @@ export interface paths {
                             /** @description Summary taken from the source page (may be empty) */
                             summary: string;
                             personalNote: string;
-                            /** @description Owner's own one-line description (videos) */
+                            /** @description Owner's own one-line description */
                             description: string;
-                            /** @description 「添加一句描述」when neither description nor source summary exists */
+                            /** @description Concise one-line Chinese description distilled by AI (may be empty) */
+                            aiDescription: string;
+                            /** @description Best available description: owner description > AI description > source summary */
+                            displayDescription: string;
+                            /** @description 「添加一句描述」when neither description, AI description nor source summary exists */
                             descriptionHint: string | null;
                             durationSec: number | null;
                             durationLabel: string | null;
@@ -20606,9 +20881,13 @@ export interface paths {
                             /** @description Summary taken from the source page (may be empty) */
                             summary: string;
                             personalNote: string;
-                            /** @description Owner's own one-line description (videos) */
+                            /** @description Owner's own one-line description */
                             description: string;
-                            /** @description 「添加一句描述」when neither description nor source summary exists */
+                            /** @description Concise one-line Chinese description distilled by AI (may be empty) */
+                            aiDescription: string;
+                            /** @description Best available description: owner description > AI description > source summary */
+                            displayDescription: string;
+                            /** @description 「添加一句描述」when neither description, AI description nor source summary exists */
                             descriptionHint: string | null;
                             durationSec: number | null;
                             durationLabel: string | null;
@@ -23473,6 +23752,258 @@ export interface paths {
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/collections/saved-accounts/{provider}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 立即触发该来源的收藏同步（原地刷新标题与摘要） */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    "if-match": string;
+                };
+                path: {
+                    provider: "youtube" | "x" | "zhihu";
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            ok: true;
+                            /** @enum {boolean} */
+                            queued: true;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                412: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -49261,6 +49792,8 @@ export interface paths {
                             /** Format: date-time */
                             sentAt: string;
                             mentionsMe?: boolean;
+                            /** @description 节点确认本条消息的结构化提及目标包含已绑定本人；仅 @ 全体不计 */
+                            directMention?: boolean;
                             /**
                              * @description QQ 断线后从平台历史补录，保留原有未读与提醒
                              * @enum {boolean}

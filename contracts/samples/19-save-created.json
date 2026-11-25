@@ -14,7 +14,7 @@
   "response": {
     "status": 201,
     "body": {
-      "id": "col_01m86w23g2x2dk4ehacet2b9yw",
+      "id": "col_01m89ajg7159f22je19fefxbq0",
       "title": "example.org",
       "url": "https://example.org/new-post",
       "canonicalUrl": "https://example.org/new-post",
@@ -31,6 +31,8 @@
       "summary": "",
       "personalNote": "",
       "description": "",
+      "aiDescription": "",
+      "displayDescription": "",
       "descriptionHint": null,
       "durationSec": null,
       "durationLabel": null,
@@ -43,7 +45,7 @@
       },
       "readingProgress": null,
       "version": 1,
-      "href": "/collection/link/col_01m86w23g2x2dk4ehacet2b9yw",
+      "href": "/collection/link/col_01m89ajg7159f22je19fefxbq0",
       "blocks": [],
       "readingPosition": null,
       "extractedAt": null

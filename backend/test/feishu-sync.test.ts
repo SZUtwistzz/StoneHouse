@@ -60,6 +60,58 @@ async function fixture(dbPath?: string, chatPath = ':memory:') {
 }
 
 describe('Feishu normalized chat', () => {
+  it('only projects fresh incoming mentions of this account, including an observed edit that first adds it', async () => {
+    const { conv, conn, source, now, ingest } = await fixture();
+    t.ctx.db.run("UPDATE schema_migrations SET applied_at=? WHERE id='015_priority_inbox'", [now - 100]);
+    const initialBefore = now - 200;
+    const history = { ...source, createdAt: now - 150, updatedAt: now - 150 };
+    ingest(history, initialBefore);
+    ingest({ ...history, updatedAt: now }, initialBefore); // unrelated edit of a pre-rollout mention
+    ingest({ ...source, id: 'first-history', updatedAt: now + 1 }, now);
+    ingest({ ...source, id: 'mine', senderId: 'ou_owner' }, initialBefore);
+    ingest({ ...source, id: 'others', text: '@我 @全体成员', mentions: ['all', 'ou_other'] }, initialBefore);
+    t.ctx.db.run("UPDATE connections SET config=json_set(config,'$.inboxSince',?) WHERE id=?", [now - 30, conn]);
+    ingest({ ...source, id: 'gap', createdAt: now - 40, updatedAt: now + 1 }, initialBefore);
+    t.ctx.db.run("UPDATE connections SET can_read=0 WHERE id=?", [conn]);
+    ingest({ ...source, id: 'disabled' }, initialBefore);
+    t.ctx.db.run("UPDATE connections SET can_read=1 WHERE id=?", [conn]);
+    ingest({ ...history, id: 'edited', mentions: [] }, initialBefore);
+    ingest({ ...source, id: 'edited', createdAt: history.createdAt }, initialBefore);
+    ingest({ ...source, id: 'edited', createdAt: history.createdAt }, initialBefore);
+    const items = (await t.get('/v1/inbox')).body.items.filter((item: any) => item.source.conversationId === conv);
+    expect(items).toHaveLength(1);
+    const bubble = t.ctx.db.get<{ id: string }>("SELECT id FROM messages WHERE conversation_id=? AND external_id='edited'", [conv])!;
+    expect(items[0].source).toMatchObject({ connectionId: conn, messageId: bubble.id, href: `/messages/${conv}?highlightMessage=${bubble.id}` });
+    for (const privateText of [source.text, source.senderName, '虚构研发组']) expect(JSON.stringify(items)).not.toContain(privateText);
+    const fromInbox = await t.send('POST', '/v1/tasks/from-source', { source: { type: 'inbox', id: items[0].id } });
+    const fromBubble = await t.send('POST', '/v1/tasks/from-source', { source: { type: 'message', id: bubble.id } });
+    expect(fromInbox.status).toBe(201);
+    expect(fromBubble.body.task.id).toBe(fromInbox.body.task.id);
+  });
+
+  it('retracts pending mentions on unmention, recall and expiry, while retaining manual snoozes and completions', async () => {
+    const { conv, source, now, ingest } = await fixture();
+    t.ctx.db.run("UPDATE schema_migrations SET applied_at=? WHERE id='015_priority_inbox'", [now - 10]);
+    for (const id of ['unmentioned', 'recalled', 'snoozed', 'done', 'expires']) ingest({ ...source, id }, now - 5);
+    const rows = () => t.ctx.db.all<{ id: string; status: string; external_id: string }>(
+      `SELECT i.id,i.status,m.external_id FROM inbox_items i JOIN messages m ON m.source_key=i.source_key
+      WHERE m.conversation_id=? ORDER BY m.external_id`, [conv],
+    );
+    expect(rows()).toHaveLength(5);
+    for (const item of rows().filter(row => row.external_id === 'snoozed' || row.external_id === 'done')) {
+      const action = item.external_id === 'done' ? 'done' : 'snooze';
+      expect((await t.send('POST', `/v1/inbox/${item.id}/${action}`, {})).status).toBe(200);
+    }
+    for (const id of ['unmentioned', 'snoozed']) ingest({ ...source, id, mentions: [], updatedAt: now + 5 }, now - 5);
+    for (const id of ['recalled', 'done']) ingest({ ...source, id, deleted: true, updatedAt: now + 5 }, now - 5);
+    expect(rows().map(row => [row.external_id, row.status])).toEqual([['done', 'done'], ['expires', 'pending'], ['snoozed', 'snoozed']]);
+    const retained = rows().filter(row => row.status !== 'pending').map(row => row.id);
+    t.ctx.clock.pin(now + CHAT_RETENTION);
+    expireFeishuChat(t.ctx);
+    expect(t.ctx.db.all<{id: string}>("SELECT id FROM inbox_items WHERE json_extract(source,'$.conversationId')=?", [conv])
+      .map(row => row.id).sort()).toEqual(retained.sort());
+  });
+
   it('historical mentions start read, stale pages cannot overwrite edits or restore recalled content', async () => {
     const { conv, source, ingest, now } = await fixture();
     ingest(source);

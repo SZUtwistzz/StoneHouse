@@ -184,3 +184,20 @@ it.each([
   expect(await screen.findByText('X 连接未完成。' + message + '。')).toBeVisible();
   expect(screen.getByLabelText('当前查询参数')).toHaveTextContent('?keep=1');
 });
+
+it('已选清单的收藏来源支持点击「立即同步」并附带 If-Match 版本头', async () => {
+  const fetch = show((path, init) => {
+    if (path === base) return json({ items: [{ provider: 'x', configured: true, account }] });
+    if (path === base + '/x/sync' && init.method === 'POST') return json({ ok: true, queued: true });
+    throw Error('Unexpected request: ' + path);
+  });
+  fireEvent.click(await screen.findByRole('button', { name: '立即同步' }));
+  expect(await screen.findByText(/已开始同步 X/)).toBeVisible();
+  expect(fetch).toHaveBeenCalledWith(
+    base + '/x/sync',
+    expect.objectContaining({
+      method: 'POST',
+      headers: expect.objectContaining({ 'If-Match': '"7"' }),
+    }),
+  );
+});

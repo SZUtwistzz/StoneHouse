@@ -6,7 +6,7 @@ import type { AppContext } from '../context.js';
 import { newId } from '../platform/ids.js';
 import { ingestInbound } from '../modules/messaging/service.js';
 import { insertMail } from '../modules/mail/routes.js';
-import { upsertInboxItem } from '../modules/inbox/routes.js';
+import { upsertInboxItem } from '../modules/inbox/projection.js';
 import { taskFromSource } from '../modules/tasks/service.js';
 import { DEMO_IDS } from './ids.js';
 
@@ -86,8 +86,6 @@ export async function seedComms(ctx: AppContext, ownerId: string): Promise<void>
       body: '您好，您的个人云存储套餐（¥12.00 / 月）将在 11 月 25 日进入下一周期。本邮件仅作提醒，Stone House 不会代您扣款。',
       receivedAt: at('2026-11-17T08:30:00+08:00'), unread: false, attachments: [],
     });
-    void mailLab3;
-
     const designMsg = msgIds.conv_design![0]!;
     // Task converted earlier from the 设计评审 message (so converting again returns it).
     const review = taskFromSource(ctx, ownerId, {
@@ -110,14 +108,14 @@ export async function seedComms(ctx: AppContext, ownerId: string): Promise<void>
     }
 
     upsertInboxItem(ctx, ownerId, { type: 'message', id: designMsg }, {
-      title: '设计评审 · 新版首页稿看一下', subtitle: '团队协作 · 飞书群聊',
+      title: '设计评审 · @我 新版首页稿看一下', subtitle: '团队协作 · 飞书群聊',
       bodyPreview: '新版首页的设计稿已更新，主要调整了信息层级和导航，请抽空看一下并给出评审意见。', attachmentLabel: '新版首页设计稿',
       receivedAt: at(`${D}13:28:00+08:00`),
     });
-    upsertInboxItem(ctx, ownerId, { type: 'assignment', id: lab3 }, {
-      title: '数据库实验三 · 截止已调整', subtitle: '课程 · 畅课教学平台',
-      bodyPreview: '任课教师已将「数据库实验三」截止时间调整为北京时间 11 月 19 日 23:59，请在截止前完成畅课提交。',
-      receivedAt: at(`${D}11:47:00+08:00`),
+    upsertInboxItem(ctx, ownerId, { type: 'email', id: mailLab3 }, {
+      title: '实验提交说明 · Gmail', subtitle: '课程助教 · Gmail',
+      bodyPreview: '请在畅课提交数据库实验三，附上实验记录与索引测试截图。本次截止时间为北京时间 11 月 19 日 23:59。',
+      attachmentLabel: '实验说明.pdf', receivedAt: at(`${D}10:24:00+08:00`),
     });
     upsertInboxItem(ctx, ownerId, { type: 'email', id: mailUpdate }, {
       title: '课程资料已更新 · Gmail', subtitle: '邮件 · Gmail',

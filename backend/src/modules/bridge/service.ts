@@ -8,7 +8,7 @@ import { RateLimiter } from '../../platform/ratelimit.js';
 import { toBjIso, toBjIsoOrNull } from '../../platform/time.js';
 import { agoLabel, parseJson } from '../shared.js';
 import { ConnectionViewSchema, toConnectionView, updateConnectionState, type ConnectionRow } from '../connections/repo.js';
-import { upsertInboxItem } from '../inbox/routes.js';
+import { retractPendingMention, upsertInboxItem } from '../inbox/projection.js';
 import { applyDelivered, ingestInbound, messageSourceKey, type ConversationRow, type MessageRow } from '../messaging/service.js';
 import { InboundParts, QqId } from './media-schema.js';
 import { mediaInputConflict, rememberMedia, replayMedia } from './media.js';
@@ -511,6 +511,7 @@ export const InboundItemSchema = z.object({
   text: z.string().max(8000).describe('图片、语音等非文本消息由节点转成「[图片]」之类的占位'),
   sentAt: z.string().datetime({ offset: true }),
   mentionsMe: z.boolean().optional(),
+  directMention: z.boolean().optional().describe('节点确认本条消息的结构化提及目标包含已绑定本人；仅 @ 全体不计'),
   historyBackfill: z.literal(true).optional().describe('QQ 断线后从平台历史补录，保留原有未读与提醒'),
   recallOf: z
     .string()
@@ -719,10 +720,10 @@ function ingestOwnMessage(ctx: AppContext, conn: ConnectionRow, conv: Conversati
 function applyRecall(ctx: AppContext, conn: ConnectionRow, item: InboundItem): 'accepted' | 'duplicates' {
   const conv = ctx.db.get<ConversationRow>('SELECT * FROM conversations WHERE connection_id = ? AND external_id = ?', [conn.id, item.conversation.externalId]);
   if (!conv || conv.chat_type !== item.conversation.chatType) return 'duplicates';
-  const target = ctx.db.get<MessageRow>('SELECT * FROM messages WHERE source_key = ?', [
-    messageSourceKey(conn.provider, conn.id, conv.external_id, item.recallOf!),
-  ]);
+  const key = messageSourceKey(conn.provider, conn.id, conv.external_id, item.recallOf!);
+  const target = ctx.db.get<MessageRow>('SELECT * FROM messages WHERE source_key = ?', [key]);
   if (!target) return 'duplicates';
+  retractPendingMention(ctx, conn.owner_id, key);
   const label = target.direction === 'out' ? '你撤回了一条消息' : `${target.author_name} 撤回了一条消息`;
   if (target.text === label) return 'duplicates';
   ctx.db.run(`UPDATE ${ctx.db.chatTable('messages')} SET text = ?, updated_at = ? WHERE id = ?`, [label, Date.now(), target.id]);
@@ -748,6 +749,7 @@ export function ingestEdgeBatch(ctx: AppContext, edge: EdgeRow, items: InboundIt
       throw new AppError(409, 'QQ_ACCOUNT_MISMATCH', '请切换到与工作台配套的已绑定接收器', { retryable: true });
     }
     const verified = !!qqAccountId && account?.account_hash === sha256(qqAccountId);
+    const inboxSince = ctx.db.get<{ applied_at: number }>("SELECT applied_at FROM schema_migrations WHERE id='015_priority_inbox'")!.applied_at;
     items.forEach((item, index) => {
       const conn = byChannel.get(item.channel);
       if (!conn) return void result.rejected.push({ index, code: 'CHANNEL_NOT_CONFIGURED' });
@@ -805,7 +807,8 @@ export function ingestEdgeBatch(ctx: AppContext, edge: EdgeRow, items: InboundIt
         mentionsMe: item.mentionsMe,
       });
       if (hasMedia) rememberMedia(ctx, conn, messageId, item);
-      if (created && (!historyBackfill || (!item.historyBackfill && conv.needs_attention === 1))) {
+      const directMention = item.directMention === true && (item.channel !== 'qq' || verified);
+      if (created && directMention && sentAt > inboxSince && (!historyBackfill || (!item.historyBackfill && conv.needs_attention === 1))) {
         const channelName = EDGE_CHANNEL_NAME[edgeConfig(conn).channel] ?? conn.display_name;
         const chatKindLabel = conv.chat_type === 'group' ? '群聊' : '私聊';
         upsertInboxItem(
@@ -813,9 +816,9 @@ export function ingestEdgeBatch(ctx: AppContext, edge: EdgeRow, items: InboundIt
           edge.owner_id,
           { type: 'message', id: messageId },
           {
-            title: item.mentionsMe ? `${channelName}${chatKindLabel} · @我 新消息` : `${channelName}${chatKindLabel}新消息`,
+            title: `${channelName}${chatKindLabel} · @我 新消息`,
             subtitle: `消息 · ${conn.display_name}`,
-            bodyPreview: '聊天正文保存在独立聊天卷，请打开原会话查看。',
+            bodyPreview: '打开原会话查看。',
             receivedAt: sentAt,
           },
         );

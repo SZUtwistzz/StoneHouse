@@ -125,8 +125,9 @@ describe('official saved collections are private to the owner workspace', () => 
     const preview = await t.get('/v1/portfolio?view=preview');
     expect(turn.body.citations.length).toBeGreaterThan(0);
     expect(preview.body.items.map((item: { name: string }) => item.name)).toEqual(['Owner-published fixture']);
+    const nonEnrichCalls = model.calls.filter((call) => call.task !== 'collection_enrich');
     for (const marker of [importedTitle, hit.id, listName, listId, url]) {
-      expect(JSON.stringify([model.calls, turn.body, preview.body])).not.toContain(marker);
+      expect(JSON.stringify([nonEnrichCalls, turn.body, preview.body])).not.toContain(marker);
     }
   });
 

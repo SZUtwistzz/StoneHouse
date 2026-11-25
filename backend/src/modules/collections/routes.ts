@@ -28,6 +28,7 @@ import {
   type ItemRow,
 } from './service.js';
 import { registerSearchResolver } from '../search/routes.js';
+import { AutoOrganizeResponseSchema, enqueueAutoOrganize } from './enrichment.js';
 import { PLATFORM_NAME, VIDEO_PLATFORMS, cleanXStatusUrl, extractWechatArticle, extractZhihuItem } from './url.js';
 
 export const CategorySchema = z.object({ id: z.string(), name: z.string(), count: z.number().int(), isSystem: z.boolean() });
@@ -145,7 +146,10 @@ export function registerCollectionRoutes(app: FastifyInstance, ctx: AppContext):
         platform,
         sourceName: PLATFORM_NAME[platform] === '网页' ? parsed.hostname.replace(/^www\./, '') : PLATFORM_NAME[platform],
         suggestedFormat: VIDEO_PLATFORMS.includes(platform) ? ('video' as const) : ('article' as const),
-        suggestedCategories: suggestCategories(`${req.body.url} ${safeDecodePath(parsed.pathname)}`),
+        suggestedCategories: suggestCategories(
+          `${req.body.url} ${safeDecodePath(parsed.pathname)}`,
+          listCategories(ctx, req.ownerId).map((c) => c.name),
+        ),
         existing: existing ? toSummary(ctx, existing) : null,
       };
     },
@@ -162,6 +166,15 @@ export function registerCollectionRoutes(app: FastifyInstance, ctx: AppContext):
       const out = await saveItem(ctx, req.ownerId, req.body);
       return reply.status(out.created ? 201 : 200).send(out.item);
     },
+  });
+
+  r.post('/v1/collections/auto-organize', {
+    schema: {
+      tags: ['collections'],
+      summary: '后台分批自动整理未分类或缺简介的收藏条目（绝不覆盖手工编辑）',
+      response: { 200: AutoOrganizeResponseSchema, ...errorResponses },
+    },
+    handler: async (req) => enqueueAutoOrganize(ctx, req.ownerId),
   });
 
   r.get('/v1/collections/:id', {

@@ -31,6 +31,8 @@
       "summary": "从原理出发，一步步实现字节对编码（BPE）算法，包含数据处理、词表构建、合并策略与编码解码，并配有关键步骤的代码示例。",
       "personalNote": "词表合并的复杂度分析写得很清晰，适合结合 NLP 课程复习。",
       "description": "",
+      "aiDescription": "",
+      "displayDescription": "从原理出发，一步步实现字节对编码（BPE）算法，包含数据处理、词表构建、合并策略与编码解码，并配有关键步骤的代码示例。",
       "descriptionHint": null,
       "durationSec": null,
       "durationLabel": null,
@@ -87,7 +89,7 @@
         "blockOffset": 0.5,
         "progress": 0.6,
         "deviceName": "iPhone",
-        "updatedAt": "2026-11-24T21:31:25+08:00"
+        "updatedAt": "2026-11-25T20:23:31+08:00"
       },
       "extractedAt": "2026-11-18T21:30:00+08:00"
     }

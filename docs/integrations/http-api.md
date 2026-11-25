@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | Gmail | Google OAuth 授权、换令牌、刷新、撤销。Gmail v1 的 `users/me/profile`、`messages`、`messages/{id}`、`history`。按需读取被单独存储的正文部分。 | [Google 适配器](../../backend/src/connectors/mail/google.ts) |
 | QQ 邮箱、网易 163、深大学生邮箱 | 通过 TLS 的 IMAP 认证、只读打开 INBOX、搜索及按 UID 读取。对应 `imap.qq.com`、`imap.163.com` 和新加坡使用的 `hwimap.exmail.qq.com`。 | [IMAP 适配器](../../backend/src/connectors/mail/imap.ts) |
-| 飞书 | 用户 OAuth S256。本地新版通过 `accounts.feishu.cn/oauth/v3/token` 交换与刷新凭据，用户身份仍经 `authen/v1/user_info` 获取。IM 封装会话列表/详情、消息搜索/批读/历史，以及发送文本与原话题回复。真实能力按返回的用户权限、绑定和平台结果确认。 | [飞书客户端](../../backend/src/connectors/feishu/client.ts) |
+| 飞书 | 用户 OAuth S256。使用飞书 v2 JSON 接口交换授权码，后续通过 v3 表单接口刷新凭据，用户身份仍经 `authen/v1/user_info` 获取。IM 封装会话列表/详情、消息搜索/批读/历史，以及发送文本与原话题回复。真实能力按返回的用户权限、绑定和平台结果确认。 | [飞书客户端](../../backend/src/connectors/feishu/client.ts) |
 | QQ 聊天、个人微信 | QQ 官方机器人有其获准会话内的事件接口。所查官方文档未提供按个人账号读取既有 QQ 全部私聊、群聊或个人微信收藏的授权。广州 QQ 小号桥接和微信模拟节点保留历史记录。 | [QQ 与微信的官方范围](messaging/qq-chat-read.md) · [微信节点历史](messaging/wechat-edge.md) |
 | 深大教务与畅课 | 教务导出文件进入快照导入。畅课走本人学生网页，由新加坡私有浏览器服务通过 Unix socket 与工作台通讯。 | [课表导入](../../backend/src/modules/campus/import.ts) · [畅课浏览器](../../backend/src/connectors/changke/browser.ts) |
 | YouTube、X、知乎收藏 | 私有工作台可定期读取所选的本人 YouTube 播放列表及喜欢的视频、X 书签、知乎本人公开收藏夹。X 与知乎在启用前须由本人确认费用。 | [应用配置](life-and-collections/saved-clients.md) · [后台同步](../../backend/src/modules/collections/saved-sync.ts) |

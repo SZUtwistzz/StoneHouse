@@ -2,12 +2,12 @@
   "note": "本人确认该文件后的实际入账回执。",
   "request": {
     "method": "POST",
-    "url": "/v1/ledger/imports/limp_01m89b5gev4jk1j9g71d3kc1qn/confirm"
+    "url": "/v1/ledger/imports/limp_01m89czrsgqfn1pevjrcbsyemw/confirm"
   },
   "response": {
     "status": 200,
     "body": {
-      "id": "limp_01m89b5gev4jk1j9g71d3kc1qn",
+      "id": "limp_01m89czrsgqfn1pevjrcbsyemw",
       "source": "wechatpay",
       "sourceLabel": "微信支付",
       "fileName": "示例月账单.csv",

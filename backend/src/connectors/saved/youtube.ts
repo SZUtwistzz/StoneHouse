@@ -9,7 +9,15 @@ const identifier = z.string().regex(/^[A-Za-z0-9_-]{1,256}$/);
 const videoId = /^[A-Za-z0-9_-]{11}$/;
 const title = z.string().min(1);
 const named = z.object({ id: identifier, snippet: z.object({ title }) });
-const video = named.extend({ status: z.object({ uploadStatus: z.enum(['processed', 'uploaded', 'failed', 'rejected', 'deleted']) }) });
+const video = z.object({
+  id: identifier,
+  snippet: z.object({
+    title,
+    channelTitle: z.string().optional(),
+    description: z.string().optional(),
+  }),
+  status: z.object({ uploadStatus: z.enum(['processed', 'uploaded', 'failed', 'rejected', 'deleted']) }),
+});
 const membership = z.object({ contentDetails: z.object({ videoId: z.string().optional() }).optional() });
 const cursor = z.string().min(1).max(4096);
 const tokenData = z.object({
@@ -19,7 +27,7 @@ const tokenData = z.object({
 const googleError = z.object({
   error: z.union([z.string(), z.object({ errors: z.array(z.object({ reason: z.string() })).optional() })]),
 });
-const videoFields = 'pageInfo/totalResults,items(id,snippet/title,status/uploadStatus)';
+const videoFields = 'pageInfo/totalResults,items(id,snippet/title,snippet/channelTitle,snippet/description,status/uploadStatus)';
 
 class MissingVideo extends SavedSourceError {
   constructor() { super('target'); }
@@ -52,8 +60,24 @@ function failure(response: Response, data: unknown, readingTarget: boolean, reso
   return new SavedSourceError('temporary');
 }
 
+function cleanYoutubeSnippet(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  const flat = raw.replace(/\s+/g, ' ').trim();
+  if (!flat) return undefined;
+  const chars = [...flat];
+  return chars.length > 600 ? `${chars.slice(0, 600).join('').trimEnd()}…` : flat;
+}
+
 function entry(item: z.infer<typeof video>): SavedEntry {
-  return { id: item.id, title: item.snippet.title, url: 'https://www.youtube.com/watch?v=' + item.id };
+  const author = item.snippet.channelTitle?.trim() || undefined;
+  const summary = cleanYoutubeSnippet(item.snippet.description);
+  return {
+    id: item.id,
+    title: item.snippet.title,
+    url: 'https://www.youtube.com/watch?v=' + item.id,
+    ...(author ? { author } : {}),
+    ...(summary ? { summary } : {}),
+  };
 }
 
 export class YoutubeSavedAdapter implements SavedAdapter {

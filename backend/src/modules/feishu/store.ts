@@ -5,6 +5,7 @@ import { newId } from '../../platform/ids.js';
 import { AppError } from '../../platform/errors.js';
 import { toBjIsoOrNull } from '../../platform/time.js';
 import type { MessageRow } from '../messaging/service.js';
+import { retractPendingMention, upsertInboxItem } from '../inbox/projection.js';
 
 export const CHAT_RETENTION = 30 * 86_400_000;
 
@@ -272,6 +273,24 @@ export function ingestFeishuMessage(
     ON CONFLICT(message_id) DO UPDATE SET revision=excluded.revision,deleted=excluded.deleted,unread=excluded.unread,mention=excluded.mention,sender_type=excluded.sender_type,attachments_json=excluded.attachments_json,topic_conversation_id=COALESCE(excluded.topic_conversation_id,topic_conversation_id)`,
     [id, m.updatedAt, m.deleted, unread, mention, m.senderType, topic ?? null, JSON.stringify(m.deleted ? [] : m.attachments ?? [])],
   );
+  if (prev?.mention && !mention) retractPendingMention(ctx, ownerId, key);
+  if (mention && !prev?.mention && !mine && m.senderId && existing?.direction !== 'out') {
+    // A first observation proves creation time only. A previously observed unmentioned
+    // revision lets us attribute the new mention to an edit after rollout or rebind.
+    const mentionedAt = prev ? m.updatedAt : m.createdAt;
+    const eligible = mentionedAt > initialBefore && db.get(
+      `SELECT 1 FROM connections c JOIN schema_migrations s ON s.id='015_priority_inbox'
+       WHERE c.id=? AND c.owner_id=? AND c.adapter='feishu-user' AND c.is_demo=0 AND c.status='ok' AND c.can_read=1
+       AND CASE WHEN ?='group' THEN json_extract(c.config,'$.groupRead') ELSE json_extract(c.config,'$.directRead') END
+       AND max(s.applied_at, coalesce(json_extract(c.config,'$.inboxSince'),0)) < ?`,
+      [connectionId, ownerId, parent.chat_type, mentionedAt],
+    );
+    if (eligible) {
+      upsertInboxItem(ctx, ownerId, { type: 'message', id }, {
+        title: '飞书消息 · @我', subtitle: '消息 · 飞书', bodyPreview: '打开原会话查看。', receivedAt: mentionedAt,
+      });
+    }
+  }
   if (m.deleted) ctx.search.remove(ownerId, 'message', id);
   else ctx.search.upsert(ownerId, 'message', id, parent.title + ' · ' + author, text);
   const storedConv = conv;
@@ -403,12 +422,13 @@ export function expireFeishuChat(ctx: AppContext): void {
   db.tx(() => {
     db.run(`DELETE FROM ${db.chatTable('feishu_message_gaps')} WHERE expires_at<=?`, [ctx.clock.now()]);
     db.run(`DELETE FROM ${db.chatTable('feishu_gap_overflow')} WHERE expires_at<=?`, [ctx.clock.now()]);
-    const expired = db.all<{ id: string; owner_id: string; conversation_id: string; topic_conversation_id: string | null }>(
-      `SELECT m.id,m.owner_id,m.conversation_id,x.topic_conversation_id FROM messages m
+    const expired = db.all<{ id: string; owner_id: string; source_key: string | null; conversation_id: string; topic_conversation_id: string | null }>(
+      `SELECT m.id,m.owner_id,m.source_key,m.conversation_id,x.topic_conversation_id FROM messages m
       LEFT JOIN ${db.chatTable('feishu_message_meta')} x ON x.message_id=m.id JOIN ${db.chatTable('feishu_chat_meta')} c ON c.conversation_id=m.conversation_id WHERE m.sent_at<=?`,
       [cutoff],
     );
     for (const m of expired) {
+      if (m.source_key) retractPendingMention(ctx, m.owner_id, m.source_key);
       ctx.search.remove(m.owner_id, 'message', m.id);
       db.run(`DELETE FROM ${db.chatTable('messages')} WHERE id=?`, [m.id]);
     }

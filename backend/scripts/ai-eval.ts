@@ -69,12 +69,13 @@ const moved = await app.inject({ method: 'PATCH', url: '/v1/dev/mock/changke/ass
 if (moved.statusCode !== 200) throw new Error(`could not move the deadline: ${moved.statusCode}`);
 {
   const r = await post('/v1/ai/inbox-triage');
-  const lab = r.result?.items.find((i: { source: { type: string } }) => i.source.type === 'assignment');
+  const mailId = ctx.db.get<{ id: string }>("SELECT id FROM mail_messages WHERE external_id = 'gm-lab3'")!.id;
+  const lab = r.result?.items.find((i: { source: { href: string } }) => i.source.href === '/email/' + mailId);
   rows.push({
     name: '分拣 · 旧通知与新截止冲突',
     completed: r.status === 'ok' && !!lab,
     factsOk: lab?.dueAt === '2026-11-19T13:50:00+08:00' && !/23[:：]59/.test(lab?.summary ?? ''),
-    sourcesOk: !!lab && String(lab.source.href).startsWith('/assignments/'),
+    sourcesOk: lab?.source.type === 'email',
     latencyMs: r.latencyMs,
     note: lab ? `${lab.action} · ${lab.summary}` : (r.reason ?? ''),
   });

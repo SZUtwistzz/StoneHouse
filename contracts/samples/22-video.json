@@ -25,6 +25,8 @@
       "summary": "通过动画直观展示文本如何切分为 Token，以及 BPE 合并顺序对中文与代码长度的影响。",
       "personalNote": "",
       "description": "从 08:20 开始讲分词合并。",
+      "aiDescription": "",
+      "displayDescription": "从 08:20 开始讲分词合并。",
       "descriptionHint": null,
       "durationSec": 1117,
       "durationLabel": "18:37",
