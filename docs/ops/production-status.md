@@ -1,0 +1,55 @@
+# Stone House 生产环境与外部来源接入活台账（Production Status）
+
+> **全仓唯一实时运维台账**：本文档集中维护腾讯云生产基础设施、加密存储卷状态、各外部来源的线上真实绑定进展及只读巡检方法。历次版本发布的镜像摘要与回归流水已统一归口至 [CHANGELOG.md](../../CHANGELOG.md)。
+
+---
+
+## 1. 腾讯云生产基础设施与存储拓扑
+
+| 资源名称 | 地域与规格 | 角色定位与存储挂载关系 | 关联运维手册 |
+| --- | --- | --- | --- |
+| **新加坡主工作台主机** | 新加坡三区 · Ubuntu 1 台 | 公网入口 `https://stonehousedesk.cn`（DNSPod 解析，Caddy TLS 80 $\rightarrow$ 443 + HSTS）反代至本机 `127.0.0.1:5175`；同机环回运行无状态订阅服务 `Calends`（`127.0.0.1:8787`）；Mac 可经 `./deploy/open-workbench.sh` 建立 SSH 私有管理隧道 | [服务器运维手册](server-ops.md) · [新加坡工作台手册](cloud-mail.md) |
+| **系统盘主加密卷** | 新加坡实例系统盘 · LUKS2 | 宿主机文件卷 `/var/lib/stone-house/mail.luks` 解锁挂载至 `/srv/stone-house-private`（容器内 `/data`），存放工作台主库、只读邮箱库与加密连接凭据；系统盘开启每日自动快照备份（保留 3 天） | [解锁脚本](../../deploy/unlock-volume.sh) |
+| **独立私有聊天云盘** | 新加坡三区 · 10 GB 高性能云硬盘 | 独立 LUKS2 加密卷挂载至 `/srv/stone-house-chat`（容器内 `/chat/chat.db`），物理隔离存储飞书、QQ、微信真实会话正文、草稿、头像与聊天媒体；经 `deploy/check-chat-volume.sh` 校验通过后挂载（当前订单有效期需在到期前续费并规划独立冷备） | [聊天卷编排](../../deploy/compose.chat.yaml) · [挂载记录](verification/feishu-disk-attached.jpg) |
+| **广州国内边缘节点** | 广州 · Linux 1 台 | 无任何公网业务监听端口，通过“只进不出”SSH 隧道回连新加坡上报入站消息与长轮询指令；部署 NapCat（原 QQ 小号在线）、`wechat-agent`（W1）及独立公网探测 + Apple Web Push 故障监控容器 | [边缘桥接手册](edge-bridge.md) · [故障告警手册](outage-alerts.md) |
+
+---
+
+## 2. 外部来源线上绑定与验收矩阵
+
+> 合规红线与暂停直连范围见 [what-we-not-do.md](../what-we-not-do.md)；各平台详细授权条件见 [接入总表](../integrations/README.md) 与 [逐项需求表](../integrations/requirements.md)。
+
+| 领域与来源 | 线上生产实况（新加坡 / 广州） | 本地源码能力基线 | 下一步真实环境动作 |
+| --- | --- | --- | --- |
+| **个人邮箱**（Gmail / QQ / 深大企业邮 / 163） | **4 个账号在线正常同步**（Gmail×2、QQ×1、深大×1）；163 未绑定 | 大邮箱分页、原未读状态保持、转待办去重、撤权流转与 163 IMAP 适配已全量通过 | 已接入账号稳定运行；163 按需绑定 · [本机邮箱](../integrations/campus-and-mail/personal-mail.md) · [云端邮箱](cloud-mail.md) |
+| **深大教务课表** | **已上线**（9 门课、12 个排课时段，重复导入新增为 `0`） | 支持标准 ICS 与深大教务 PNG + 课程卡原文转换预览导入 | 已稳定投产 |
+| **深大畅课（LMS）** | 生产默认未开启长期采集（曾临时实测读通 9 课 / 24 作业） | 长期只读服务、`≥ 180 分钟` 最小轮询间隔门禁与跨天续期已完成隔离回归 | 待所有者确认启用后开启容器并复验跨天续期 · [畅课手册](../integrations/campus-and-mail/szu-changke.md) |
+| **QQ 消息（广州 NapCat）** | **原小号接收器在线运行**（按两个指定群、@小号及既有私聊过滤；图文与头像已落盘独立聊天卷；本人发送仅限既有私聊纯文本，群聊发送关闭；大号实例已停用） | 首屏贴底秒开、回到首条未读、视口内图片优先拉取与断线缺口补读均已上线 | 真机 iPhone 会话浏览与图片加载核对 · [QQ 读取](../integrations/messaging/qq-chat-read.md) · [QQ 发送](../integrations/messaging/qq-chat-send.md) |
+| **飞书消息** | 独立聊天盘就绪，当前线上真实绑定数为 `0` | 飞书用户 OAuth v3 换令牌与刷新、按实授范围只读同步、获准群附件下载与话题回执已完成回归 | 从 Mac 私有隧道回调完成本人只读重绑，再按组织许可核对本人回复 · [飞书手册](../integrations/messaging/feishu-chat.md) |
+| **个人微信（广州 W1）** | 尚未绑定真实登录态 | 独立进程 `wechat-agent.mjs`、模拟驱动、`recallOf` 撤回同步与风控持久熔断已完成全链路验证 | 待选定 W2 真实驱动并按小号 48h 只读观察期方案推进 · [微信节点](../integrations/messaging/wechat-edge.md) |
+| **Calends 订阅日历** | **1 个正常只读连接在线**，已同步 3 条 Calends 订阅 | 同机环回无状态 MCP 只读同步 + 工作台独立续费提醒 + 12 色订阅可视化 | 持续运行；本地新增可视化随后续常规发版更新 |
+| **官方收藏与作品集**（YouTube / X / 知乎 / GitHub / `/projects`） | 私有管理接口与公开作品集 `/projects`（含 CS336 项目）已上线；真实收藏与 GitHub 账号待首次绑定 | YouTube（6h）、X 书签（24h）、知乎公开收藏夹（24h）增量同步与 GitHub 公开仓库定时刷新就绪；本地新增 3D 知识星图 | 本人经新加坡私有入口（`localhost:5175/connections`）完成授权与跨周期核对 · [收藏连接](../integrations/life-and-collections/saved-connections.md) |
+| **支付宝 / 微信支付账单** | 线上暂无导入批次 | CSV / XLSX / GBK / 加密 ZIP 内存解析、**0 分误差对账**（差 1 分即拦截）与 `deploy/bills-agent` 本地目录监听就绪 | 用本人导出的真实账单批次核对 0 分对账与重复导入去重 · [账单手册](../integrations/life-and-collections/bills-automation.md) |
+| **iPhone 健康、足迹 & 分享** | 尚无真机上报记录 | `shi_` 限范围令牌鉴权、幂等重放与 PWA 系统分享表单已就绪 | 配置 iOS 快捷指令与真机 PWA 主屏图标/分享菜单验收 · [健康](../integrations/life-and-collections/apple-health.md) · [足迹](../integrations/life-and-collections/ios-footprints.md) · [iOS 分享](../integrations/life-and-collections/ios-share.md) |
+| **Homelab 观测 & 故障推送** | **广州 $\rightarrow$ 本人 iPhone Apple Web Push（HTTP 201）已真机到机验证**；真实主机/指标采集待接入 | `homelab-agent`（心跳/应用/自定义指标/网络通路/Tailscale DERP）及 Alertmanager / Uptime Kuma 归并恢复已完备 | 在真实 Homelab 节点与监控源配置上报凭据 · [Homelab 目录](homelab/homelab-heartbeat.md) |
+| **停靠式分级 AI 助手** | **DeepSeek V4.1 Flash 已在线验证可用** | `⌘J` 非模态右侧面板、L0–L3 治理、乐观锁预览确认、一键撤销审计与月度预算完备 | 日常使用；如需启用 Anthropic Claude 单独配置密钥与预算 |
+
+---
+
+## 3. 生产数据库只读安全盘点标准方法
+
+巡检新加坡线上连接状态时，**严禁触发第三方重连、读取个人消息/邮件正文或手工写入数据库**。统一经既有 SSH 隧道以 SQLite 只读模式（`mode=ro`）统计非演示连接元数据：
+
+```sql
+SELECT provider, adapter, status, can_read, can_send_as_self, COUNT(*) AS accounts,
+       MAX(strftime('%Y-%m-%d %H:%M', last_success_at / 1000,
+                    'unixepoch', '+8 hours')) AS latest_success_beijing
+FROM connections
+WHERE is_demo = 0
+GROUP BY provider, adapter, status, can_read, can_send_as_self
+ORDER BY provider, status;
+```
+
+- 课表快照数量核对 `courses`（`ics_snapshot`）与关联 `course_meetings` 计数；
+- 长期畅课状态需同时核对容器环境变量 `STONE_SZU_ENABLED` 与 `szu_profile` 表行数；
+- 每次完成线上镜像切换或真实账号首绑验收后，更新本页第 2 节状态行，并将当次镜像摘要与详细测量数据追加至 [CHANGELOG.md](../../CHANGELOG.md)。
