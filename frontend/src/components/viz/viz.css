@@ -104,6 +104,16 @@
 .viz-icon--lg { width: 40px; height: 40px; border-radius: 11px; font-size: 18px; }
 .viz-icon--xl { width: 56px; height: 56px; border-radius: 15px; font-size: 26px; }
 :root[data-theme="dark"] .viz-icon { color: #1F1E1B; }
+/* Brand logo: a glyph on the plate colour from brands.css, or (--app) a complete app icon edge to edge.
+   The hairline sits on top so white icons stay visible on white cards. */
+.viz-icon--brand { position: relative; background: var(--plate, var(--viz-card)); overflow: hidden; }
+.viz-icon--brand::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--border-hairline); pointer-events: none; }
+.viz-icon--brand img { display: block; width: 68%; height: 68%; object-fit: contain; pointer-events: none; }
+.viz-icon--app { background: var(--viz-card); }
+.viz-icon--app img { width: 100%; height: 100%; object-fit: cover; }
+.viz-bubble-tile.viz-bubble-tile--brand, .viz-tl-tile.viz-tl-tile--brand { fill: var(--plate, var(--viz-card)); stroke: var(--border-hairline); stroke-width: 1; }
+.viz-svg-logo { pointer-events: none; }
+.viz-svg-logo-edge { fill: none; stroke: var(--border-hairline); stroke-width: 1; pointer-events: none; }
 
 /* ---------- bubble pack ---------- */
 .viz-pack { display: flex; flex-direction: column; min-width: 0; }
@@ -191,6 +201,7 @@
 .viz-tl-mark:hover, .viz-tl-mark:focus-visible { opacity: 1; }
 .viz-tl-tile { fill: var(--c); }
 .viz-tl-mark:focus-visible .viz-tl-tile { stroke: var(--accent); stroke-width: 2.5; }
+.viz-tl-mark:focus-visible .viz-svg-logo-edge { stroke: var(--accent); stroke-width: 2.5; }
 .viz-tl-initial { fill: #fff; text-anchor: middle; dominant-baseline: central; font-size: 13px; font-weight: 600; pointer-events: none; }
 :root[data-theme="dark"] .viz-tl-initial { fill: #1F1E1B; }
 .viz-tl-more { fill: var(--viz-ink); stroke: var(--viz-card); stroke-width: 1.5; }

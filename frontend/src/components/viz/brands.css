@@ -1,0 +1,119 @@
+/* Subscription brand colours. Loaded after viz.css so a recognised brand's --c replaces the palette slot (card gradient,
+   bubble disc, tag, share bar all follow). --plate is the app-icon background behind the bundled logo glyph.
+   Claude's --c is a muted clay on purpose: the brand orange is almost the app accent (today line, renew-soon). */
+
+[data-brand="chatgpt"] { --c: #4B5563; --plate: #000000; }
+[data-brand="claude"] { --c: #A88B7D; --plate: #F4F1EA; }
+[data-brand="gemini"] { --c: #4E7CF5; --plate: #FFFFFF; }
+[data-brand="perplexity"] { --c: #20808D; --plate: #091717; }
+[data-brand="cursor"] { --c: #4B5563; --plate: #0E0E0E; }
+[data-brand="github-copilot"] { --c: #6E40C9; --plate: #0D1117; }
+[data-brand="microsoft-copilot"] { --c: #2D7FF9; --plate: #FFFFFF; }
+[data-brand="midjourney"] { --c: #4B5563; --plate: #FFFFFF; }
+[data-brand="grok"] { --c: #4B5563; --plate: #000000; }
+[data-brand="poe"] { --c: #5D5CDE; --plate: #FFFFFF; }
+[data-brand="kimi"] { --c: #4B5563; --plate: #000000; }
+[data-brand="doubao"] { --c: #4B5563; --plate: #FFFFFF; }
+[data-brand="qwen"] { --c: #2D46FD; --plate: #FFFFFF; }
+[data-brand="zhipu"] { --c: #2450F3; --plate: #FFFFFF; }
+[data-brand="coze"] { --c: #654FFA; --plate: #FFFFFF; }
+[data-brand="kling"] { --c: #4B5563; --plate: #000000; }
+[data-brand="suno"] { --c: #E0563A; --plate: #000000; }
+[data-brand="ideogram"] { --c: #4B5563; --plate: #000000; }
+[data-brand="devin"] { --c: #4B5563; --plate: #FFFFFF; }
+[data-brand="windsurf"] { --c: #4B5563; --plate: #0B100F; }
+[data-brand="trae"] { --c: #4B5563; --plate: #000000; }
+[data-brand="manus"] { --c: #4B5563; --plate: #FFFFFF; }
+[data-brand="runway"] { --c: #4B5563; --plate: #000000; }
+[data-brand="elevenlabs"] { --c: #4B5563; --plate: #FFFFFF; }
+[data-brand="lovable"] { --c: #4B5563; --plate: #FFFFFF; }
+[data-brand="v0"] { --c: #4B5563; --plate: #000000; }
+[data-brand="replit"] { --c: #F26207; --plate: #FFFFFF; }
+
+[data-brand="netflix"] { --c: #E50914; --plate: #000000; }
+[data-brand="disney-plus"] { --c: #113CCF; --plate: #01147C; }
+[data-brand="youtube-music"] { --c: #FF0033; --plate: #FFFFFF; }
+[data-brand="youtube"] { --c: #FF0033; --plate: #FFFFFF; }
+[data-brand="spotify"] { --c: #1DB954; --plate: #000000; }
+[data-brand="apple-music"] { --c: #FA2D48; --plate: #FA2D48; }
+[data-brand="apple-tv"] { --c: #4B5563; --plate: #000000; }
+[data-brand="apple-arcade"] { --c: #F5452F; --plate: #F5452F; }
+[data-brand="max"] { --c: #002BE7; --plate: #002BE7; }
+[data-brand="prime-video"] { --c: #1A98FF; --plate: #0F171E; }
+[data-brand="bilibili"] { --c: #FB7299; --plate: #FB7299; }
+[data-brand="iqiyi"] { --c: #00BE06; --plate: #FFFFFF; }
+[data-brand="tencent-video"] { --c: #FF6022; --plate: #FFFFFF; }
+[data-brand="youku"] { --c: #2A7BFF; --plate: #FFFFFF; }
+[data-brand="mango-tv"] { --c: #FF8A00; --plate: #FFFFFF; }
+[data-brand="netease-music"] { --c: #E60026; --plate: #E60026; }
+[data-brand="qq-music"] { --c: #31C27C; --plate: #31C27C; }
+[data-brand="kugou"] { --c: #2CA2F9; --plate: #2CA2F9; }
+[data-brand="ximalaya"] { --c: #F86442; --plate: #F86442; }
+[data-brand="tencent-comic"] { --c: #F08A6C; --plate: #FFFFFF; }
+[data-brand="qidian"] { --c: #EB1A2B; --plate: #FFFFFF; }
+
+[data-brand="apple-one"] { --c: #4B5563; --plate: #FFFFFF; }
+[data-brand="apple-developer"] { --c: #0D98F8; --plate: #FFFFFF; }
+[data-brand="icloud"] { --c: #3693F3; --plate: #FFFFFF; }
+[data-brand="google-one"] { --c: #4285F4; --plate: #FFFFFF; }
+[data-brand="baidu-netdisk"] { --c: #06A7FF; --plate: #FFFFFF; }
+[data-brand="aliyun-drive"] { --c: #615CED; --plate: #FFFFFF; }
+[data-brand="quark"] { --c: #1359F9; --plate: #FFFFFF; }
+[data-brand="115"] { --c: #0B7FB9; --plate: #FFFFFF; }
+[data-brand="weiyun"] { --c: #2A80FE; --plate: #FFFFFF; }
+[data-brand="mi-cloud"] { --c: #1CAEFD; --plate: #FFFFFF; }
+[data-brand="dropbox"] { --c: #0061FF; --plate: #FFFFFF; }
+[data-brand="onedrive"] { --c: #0078D4; --plate: #FFFFFF; }
+
+[data-brand="github"] { --c: #4B5563; --plate: #FFFFFF; }
+[data-brand="notion"] { --c: #4B5563; --plate: #FFFFFF; }
+[data-brand="figma"] { --c: #A259FF; --plate: #1E1E1E; }
+[data-brand="1password"] { --c: #0572EC; --plate: #FFFFFF; }
+[data-brand="microsoft-365"] { --c: #0F6CBD; --plate: #FFFFFF; }
+[data-brand="jetbrains"] { --c: #4B5563; --plate: #000000; }
+[data-brand="adobe-cc"] { --c: #DA1F26; --plate: #FFFFFF; }
+[data-brand="canva"] { --c: #00C4CC; --plate: #FFFFFF; }
+[data-brand="obsidian"] { --c: #7C3AED; --plate: #1E1E1E; }
+[data-brand="todoist"] { --c: #E44332; --plate: #E44332; }
+[data-brand="evernote"] { --c: #00A82D; --plate: #FFFFFF; }
+[data-brand="linear"] { --c: #5E6AD2; --plate: #222326; }
+[data-brand="vercel"] { --c: #4B5563; --plate: #000000; }
+[data-brand="cloudflare"] { --c: #F38020; --plate: #FFFFFF; }
+[data-brand="wps"] { --c: #E5261E; --plate: #FFFFFF; }
+[data-brand="shimo"] { --c: #4B5563; --plate: #FFFFFF; }
+[data-brand="mubu"] { --c: #4B5563; --plate: #FFFFFF; }
+[data-brand="processon"] { --c: #087CED; --plate: #FFFFFF; }
+[data-brand="termius"] { --c: #3B4B7A; --plate: #1B2755; }
+[data-brand="setapp"] { --c: #D84BC0; --plate: #FFFFFF; }
+
+[data-brand="jd-plus"] { --c: #E1251B; --plate: #E1251B; }
+[data-brand="taobao"] { --c: #FF5000; --plate: #FF5000; }
+[data-brand="yhd"] { --c: #F0A800; --plate: #FFFFFF; }
+[data-brand="meituan"] { --c: #E5B800; --plate: #FFD100; }
+[data-brand="eleme"] { --c: #0086FF; --plate: #0086FF; }
+[data-brand="keep"] { --c: #584F60; --plate: #584F60; }
+[data-brand="weread"] { --c: #1B88EE; --plate: #1B88EE; }
+[data-brand="zhihu"] { --c: #036DFD; --plate: #FFFFFF; }
+[data-brand="dedao"] { --c: #F47114; --plate: #FFFFFF; }
+[data-brand="baidu-wenku"] { --c: #13C299; --plate: #FFFFFF; }
+[data-brand="qq-vip"] { --c: #EA253D; --plate: #FFFFFF; }
+[data-brand="leigod"] { --c: #F35138; --plate: #FFFFFF; }
+[data-brand="kindle"] { --c: #4B5563; --plate: #232F3E; }
+[data-brand="duolingo"] { --c: #58CC02; --plate: #58CC02; }
+[data-brand="nintendo"] { --c: #E60012; --plate: #E60012; }
+[data-brand="playstation"] { --c: #0070D1; --plate: #0070D1; }
+[data-brand="xbox"] { --c: #107C10; --plate: #107C10; }
+[data-brand="telegram"] { --c: #26A5E4; --plate: #2AABEE; }
+[data-brand="x"] { --c: #4B5563; --plate: #000000; }
+[data-brand="discord"] { --c: #5865F2; --plate: #5865F2; }
+[data-brand="medium"] { --c: #4B5563; --plate: #000000; }
+[data-brand="coursera"] { --c: #0056D2; --plate: #FFFFFF; }
+
+/* Ink-coloured brands use a slate --c; on the dark card it needs to lift to stay visible. */
+:root[data-theme="dark"] [data-brand="chatgpt"], :root[data-theme="dark"] [data-brand="cursor"], :root[data-theme="dark"] [data-brand="midjourney"],
+:root[data-theme="dark"] [data-brand="grok"], :root[data-theme="dark"] [data-brand="kimi"], :root[data-theme="dark"] [data-brand="apple-tv"],
+:root[data-theme="dark"] [data-brand="apple-one"], :root[data-theme="dark"] [data-brand="github"], :root[data-theme="dark"] [data-brand="notion"],
+:root[data-theme="dark"] [data-brand="jetbrains"], :root[data-theme="dark"] [data-brand="vercel"], :root[data-theme="dark"] [data-brand="kindle"],
+:root[data-theme="dark"] [data-brand="x"], :root[data-theme="dark"] [data-brand="medium"],
+:root[data-theme="dark"] [data-brand="doubao"], :root[data-theme="dark"] [data-brand="kling"], :root[data-theme="dark"] [data-brand="ideogram"], :root[data-theme="dark"] [data-brand="devin"], :root[data-theme="dark"] [data-brand="windsurf"], :root[data-theme="dark"] [data-brand="trae"], :root[data-theme="dark"] [data-brand="manus"], :root[data-theme="dark"] [data-brand="runway"], :root[data-theme="dark"] [data-brand="elevenlabs"], :root[data-theme="dark"] [data-brand="lovable"], :root[data-theme="dark"] [data-brand="v0"], :root[data-theme="dark"] [data-brand="shimo"], :root[data-theme="dark"] [data-brand="mubu"], :root[data-theme="dark"] [data-brand="termius"] { --c: #A3A9B3; }
+:root[data-theme="dark"] [data-brand="claude"] { --c: #C2A493; }

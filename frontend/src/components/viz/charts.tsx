@@ -1,8 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import {
   centsLabel, dayDiff, initial, linePath, packCircles, shiftDate, splitAmount, stackTimeline, stepPath, streamLayers, weekdayMon,
 } from './geometry';
+import { brandLogo } from './brands';
 import './viz.css';
+import './brands.css';
 
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -65,9 +67,45 @@ export function Amount({ label, cents, className = '' }: { label: string; cents?
     <span aria-hidden="true">{whole}{decimals && <span className="viz-amount-dec">{decimals}</span>}</span></span>;
 }
 
-/** Monogram tile: first character on a palette colour. Purely decorative; the name is always written next to it. */
-export function SubIcon({ name, slot, size = 'md' }: { name: string; slot: number; size?: 'sm' | 'md' | 'lg' | 'xl' }) {
+/**
+ * Service icon. With a recognised `brand` it is the bundled logo: a complete app icon edge to edge, or the brand glyph on
+ * the brand's plate. Otherwise a monogram tile (first character on a palette colour). Purely decorative; the name is
+ * always written next to it.
+ */
+export function SubIcon({ name, slot, brand, size = 'md' }: { name: string; slot: number; brand?: string | null; size?: 'sm' | 'md' | 'lg' | 'xl' }) {
+  const logo = brand ? brandLogo(brand) : undefined;
+  if (logo) {
+    return <span className={`viz-icon viz-icon--${size} viz-icon--brand${logo.app ? ' viz-icon--app' : ''}`} data-c={slot} data-brand={brand} aria-hidden="true">
+      <img src={logo.src} alt="" draggable={false} decoding="async" /></span>;
+  }
   return <span className={`viz-icon viz-icon--${size}`} data-c={slot} aria-hidden="true">{initial(name)}</span>;
+}
+
+/**
+ * Icon inside an SVG chart, `s` wide and centred on (0, cy): a complete app icon clipped to the rounded tile, the brand
+ * glyph on its plate, or the monogram tile.
+ */
+function SvgIcon({ name, brand, s, cy, rx, tileClass, textClass, fontSize }: {
+  name: string; brand?: string | null; s: number; cy: number; rx: number; tileClass: string; textClass: string; fontSize?: number;
+}) {
+  const clip = useId();
+  const logo = brand ? brandLogo(brand) : undefined;
+  const x = -s / 2, y = cy - s / 2;
+  if (logo?.app) {
+    return <>
+      <clipPath id={clip}><rect x={x} y={y} width={s} height={s} rx={rx} /></clipPath>
+      <rect className={`${tileClass} ${tileClass}--brand`} x={x} y={y} width={s} height={s} rx={rx} />
+      <image className="viz-svg-logo" href={logo.src} x={x} y={y} width={s} height={s} clipPath={`url(#${clip})`} preserveAspectRatio="xMidYMid slice" />
+      <rect className="viz-svg-logo-edge" x={x} y={y} width={s} height={s} rx={rx} />
+    </>;
+  }
+  const g = s * 0.68;
+  return <>
+    <rect className={tileClass + (logo ? ` ${tileClass}--brand` : '')} x={x} y={y} width={s} height={s} rx={rx} />
+    {logo
+      ? <image className="viz-svg-logo" href={logo.src} x={-g / 2} y={cy - g / 2} width={g} height={g} preserveAspectRatio="xMidYMid meet" />
+      : <text className={textClass} y={cy + (fontSize ? 0 : 0.5)} fontSize={fontSize}>{initial(name)}</text>}
+  </>;
 }
 
 /** Category chip filter: buttons with aria-pressed and an optional amount. */
@@ -114,7 +152,7 @@ export function CumulativeChart({ values, todayIndex, step = false, ahead: showA
   </figure>;
 }
 
-export interface PackItem { key: string; name: string; value: number; slot: number; amountLabel: string; aria: string }
+export interface PackItem { key: string; name: string; value: number; slot: number; brand?: string | null; amountLabel: string; aria: string }
 
 /** Bubble pack: area ∝ value. Hover / focus names the bubble in the caption and nudges its neighbours aside. */
 export function BubblePack<T extends PackItem>({ items, caption, idle, onOpen, label }: {
@@ -164,14 +202,13 @@ export function BubblePack<T extends PackItem>({ items, caption, idle, onOpen, l
         const withAmount = R >= 40;
         const iconY = withAmount ? -s / 2 - 7 : -s / 2;
         return <g key={item.key} transform={`translate(${(b.x * w).toFixed(1)} ${(b.y * w).toFixed(1)})`}>
-          <g ref={el => { refs.current[b.i] = el; }} className={'viz-bubble' + (hot === b.i ? ' is-hot' : '')} data-c={item.slot}
+          <g ref={el => { refs.current[b.i] = el; }} className={'viz-bubble' + (hot === b.i ? ' is-hot' : '')} data-c={item.slot} data-brand={item.brand ?? undefined}
             role={onOpen ? 'link' : 'img'} tabIndex={onOpen ? 0 : undefined} aria-label={item.aria}
             onFocus={() => setHot(b.i)} onBlur={() => setHot(null)} onClick={() => onOpen?.(item)}
             onKeyDown={e => { if (onOpen && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onOpen(item); } }}>
             <circle className="viz-bubble-disc" r={Math.max(1, R - 1.5)} />
             <g className="viz-bubble-icon">
-              <rect className="viz-bubble-tile" x={-s / 2} y={iconY} width={s} height={s} rx={s * 0.26} />
-              <text className="viz-bubble-initial" y={iconY + s / 2} fontSize={s * 0.5}>{initial(item.name)}</text>
+              <SvgIcon name={item.name} brand={item.brand} s={s} cy={iconY + s / 2} rx={s * 0.26} tileClass="viz-bubble-tile" textClass="viz-bubble-initial" fontSize={s * 0.5} />
             </g>
             {withAmount && <text className="viz-bubble-amount" y={s / 2 + 2}>{item.amountLabel}</text>}
           </g>
@@ -254,7 +291,7 @@ export function StreamChart({ columns, layers, labels, hot, onHot, height = 220,
   </div>;
 }
 
-export interface TimelineEntry { key: string; date: string; dateLabel: string; name: string; slot: number; amountLabel: string; past: boolean; href: string }
+export interface TimelineEntry { key: string; date: string; dateLabel: string; name: string; slot: number; brand?: string | null; amountLabel: string; past: boolean; href: string }
 
 const DAY = 12, ICON = 26, LEVELS = 3, ROW = ICON + 6;
 
@@ -346,12 +383,11 @@ export function RenewalTimeline({ entries, from, to, today, onActive, onOpen, la
         {marks.map(m => {
           const e = m.item;
           const cy = axis - 10 - m.level * ROW - ICON / 2;
-          return <g key={e.key} className={'viz-tl-mark' + (e.past ? ' is-past' : '')} data-c={e.slot} transform={`translate(${m.x} ${cy})`}
+          return <g key={e.key} className={'viz-tl-mark' + (e.past ? ' is-past' : '')} data-c={e.slot} data-brand={e.brand ?? undefined} transform={`translate(${m.x} ${cy})`}
             role="link" tabIndex={0} aria-label={`${e.dateLabel} ${e.name} ${e.amountLabel}${m.extra ? `，另有 ${m.extra} 笔` : ''}`}
             onPointerEnter={() => onActive(e)} onPointerLeave={() => onActive(null)} onFocus={() => onActive(e)} onBlur={() => onActive(null)}
             onClick={() => onOpen(e)} onKeyDown={ev => { if (ev.key === 'Enter') onOpen(e); }}>
-            <rect className="viz-tl-tile" x={-ICON / 2} y={-ICON / 2} width={ICON} height={ICON} rx="7" />
-            <text className="viz-tl-initial" y="0.5">{initial(e.name)}</text>
+            <SvgIcon name={e.name} brand={e.brand} s={ICON} cy={0} rx={7} tileClass="viz-tl-tile" textClass="viz-tl-initial" />
             {m.extra > 0 && <g transform={`translate(${ICON / 2 - 2} ${ICON / 2 - 2})`}><circle className="viz-tl-more" r="8" /><text className="viz-tl-more-text" y="0.5">{`+${m.extra}`}</text></g>}
           </g>;
         })}
