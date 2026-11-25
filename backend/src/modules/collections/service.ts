@@ -119,8 +119,15 @@ function fromSavedAccount(ctx: AppContext, id: string): boolean {
   );
 }
 
-export function toSummary(ctx: AppContext, row: ItemRow): z.infer<typeof CollectionSummarySchema> {
-  const pos = ctx.db.get<{ progress: number }>('SELECT progress FROM reading_positions WHERE item_id = ?', [row.id]);
+interface SummaryRelations {
+  categories: string[];
+  readingProgress: number | null;
+  fromSavedAccount: boolean;
+}
+
+export function toSummary(ctx: AppContext, row: ItemRow, relations?: SummaryRelations): z.infer<typeof CollectionSummarySchema> {
+  const readingProgress = relations ? relations.readingProgress
+    : ctx.db.get<{ progress: number }>('SELECT progress FROM reading_positions WHERE item_id = ?', [row.id])?.progress ?? null;
   return {
     id: row.id,
     title: row.title,
@@ -130,7 +137,7 @@ export function toSummary(ctx: AppContext, row: ItemRow): z.infer<typeof Collect
     sourceName: row.source_name,
     format: row.format,
     formatLabel: FORMAT_LABEL[row.format],
-    categories: categoriesOf(ctx, row.id),
+    categories: relations?.categories ?? categoriesOf(ctx, row.id),
     savedAt: toBjIso(row.saved_at),
     savedLabel: agoLabel(row.saved_at, ctx.clock.now()),
     author: row.author,
@@ -145,12 +152,39 @@ export function toSummary(ctx: AppContext, row: ItemRow): z.infer<typeof Collect
       status: row.extraction_status,
       label: EXTRACTION_LABEL[row.extraction_status],
       reason: row.extraction_error,
-      canRetry: (row.extraction_status === 'restricted' || row.extraction_status === 'failed') && !fromSavedAccount(ctx,row.id),
+      canRetry: (row.extraction_status === 'restricted' || row.extraction_status === 'failed') && !(relations?.fromSavedAccount ?? fromSavedAccount(ctx, row.id)),
     },
-    readingProgress: pos?.progress ?? null,
+    readingProgress,
     version: row.version,
     href: hrefFor(row),
   };
+}
+
+export function toSummaries(ctx: AppContext, ownerId: string, rows: ItemRow[]) {
+  const categoriesByItem = new Map<string, string[]>();
+  for (const { item_id, name } of ctx.db.all<{ item_id: string; name: string }>(
+    `SELECT ic.item_id, c.name FROM collection_item_categories ic
+       JOIN collection_categories c ON c.id = ic.category_id
+      WHERE c.owner_id = ? ORDER BY ic.item_id, c.sort_order, ic.category_id`, [ownerId],
+  )) {
+    const names = categoriesByItem.get(item_id);
+    if (names) names.push(name);
+    else categoriesByItem.set(item_id, [name]);
+  }
+  const progressByItem = new Map(ctx.db.all<{ item_id: string; progress: number }>(
+    'SELECT item_id, progress FROM reading_positions WHERE owner_id = ?', [ownerId],
+  ).map((pos) => [pos.item_id, pos.progress]));
+  const savedItems = new Set(ctx.db.all<{ item_id: string }>(
+    `SELECT m.item_id FROM saved_managed_items m JOIN collection_items i ON i.id = m.item_id
+      WHERE i.owner_id = ?
+      UNION ALL SELECT item_id FROM saved_members WHERE owner_id = ?`, [ownerId, ownerId],
+  ).map((item) => item.item_id));
+
+  return rows.map((row) => toSummary(ctx, row, {
+    categories: categoriesByItem.get(row.id) ?? [],
+    readingProgress: progressByItem.get(row.id) ?? null,
+    fromSavedAccount: savedItems.has(row.id),
+  }));
 }
 
 export function toDetail(ctx: AppContext, row: ItemRow): z.infer<typeof CollectionDetailSchema> {

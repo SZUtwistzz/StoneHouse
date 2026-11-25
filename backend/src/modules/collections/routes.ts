@@ -23,6 +23,7 @@ import {
   saveReadingPosition,
   suggestCategories,
   toDetail,
+  toSummaries,
   toSummary,
   type ItemRow,
 } from './service.js';
@@ -91,8 +92,7 @@ export function registerCollectionRoutes(app: FastifyInstance, ctx: AppContext):
     handler: async (req) => {
       const wanted = (req.query.categories ?? '').split(',').map((s) => s.trim()).filter(Boolean);
       const rows = ctx.db.all<ItemRow>('SELECT * FROM collection_items WHERE owner_id = ? ORDER BY saved_at DESC', [req.ownerId]);
-      const items = rows
-        .map((row) => toSummary(ctx, row))
+      const items = toSummaries(ctx, req.ownerId, rows)
         .filter((i) => wanted.every((c) => i.categories.includes(c)))
         .filter((i) => !req.query.format || i.format === req.query.format)
         .filter((i) => !req.query.platform || i.platform === req.query.platform);
