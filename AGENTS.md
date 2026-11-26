@@ -86,3 +86,7 @@ Stone House一站式助手/
    - 推送分支并按模板发起 PR：`git push -u origin HEAD && gh pr create --base main --template .github/PULL_REQUEST_TEMPLATE.md`（使用 `gh pr create` 时须显式附带 `--template` 填充检查单）。
    - **严守证据分级汇报**：在 PR 与回复中明确区分 **单测/组件测试 · 本地集成测试 · 本机浏览器 · 真机 iPhone · 线上真实回执**，严禁用单测冒充真机或生产实测。
    - **合并权限边界**：AI 发起 PR 后默认等待项目所有者审阅 Diff；仅在所有者明确批准（如指令“合并 / ship it”）后执行 `gh pr merge --squash --delete-branch` 并切回 `main` 同步最新代码。
+4. **主干单一事实源铁律（发 PR 必指 `main`，发版必出 `main`）**：
+   - **PR 目标分支锁定 `main`**：所有特性/修复/文档分支（含 Codex / Claude Code / Antigravity 等独立 worktree 分支）发起 PR 时**必须显式指定 `--base main`**，严禁将 PR 合入其他特性分支或已完结的 `codex/*` 历史分支。
+   - **正式版仅从已合并的 `main` 发布**：严禁从未合入 `main` 的分支或孤立 worktree 直接打包推送新加坡/广州正式版，防止后续从 `main` 发版时发生代码回退；任何未提交或未推送的改动不得滞留在临时 worktree 中。
+   - **合并即清理**：PR 合并后必须立即删除对应的远端/本地源分支（`--delete-branch`）并移除临时 worktree（`git worktree remove`），且禁止在主仓库目录内嵌套创建 worktree。
