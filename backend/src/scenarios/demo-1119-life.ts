@@ -149,6 +149,15 @@ export async function seedLife(ctx: AppContext, ownerId: string): Promise<void> 
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
         [id, ownerId, key, name, host, status, port, desc, latency, D('14:30') - upHours * 3_600_000, D('14:30')],
       );
+      addSamples(
+        ctx,
+        ownerId,
+        `app:${id}:latency_ms`,
+        Array.from({ length: 12 }, (_, i) => ({
+          at: D('14:30') - (11 - i) * 5 * 60_000,
+          value: i === 11 ? latency : Math.max(8, Math.round(latency + (((i * 11) % 7) - 3) * (latency > 200 ? 18 : 4))),
+        })),
+      );
     }
     const events = [
       { id: 'evt_storage_low', title: '存储空间不足', service: 'storage', metric: '剩余容量', unit: '', series: null, device: 'dev_nas', app: 'app_files', status: 'firing', summary: '存储服务器剩余 4.8 GB（4%），低于阈值 10%',

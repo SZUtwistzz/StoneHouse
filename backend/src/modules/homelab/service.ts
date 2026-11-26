@@ -246,38 +246,61 @@ export function deviceView(ctx: AppContext, d: DeviceRow): z.infer<typeof Device
   };
 }
 
+export const AppFreshnessSchema = z.enum(['live', 'host_offline', 'stale', 'never']);
+
 export const AppViewSchema = z.object({
   id: z.string(),
   name: z.string(),
   host: z.object({ id: z.string(), name: z.string() }).nullable(),
   status: z.enum(['up', 'degraded', 'down', 'unknown']),
   statusLabel: z.string(),
+  freshness: AppFreshnessSchema.describe('live = checked within 5 min; host_offline = host device offline; stale = host online but app stopped reporting; never = never checked'),
+  lastStatus: z.enum(['up', 'degraded', 'down', 'unknown']).describe('Raw status reported by the latest probe before staleness degradation'),
   latencyMs: z.number().nullable(),
   lastCheckAt: IsoTime.nullable(),
   lastCheckLabel: z.string().nullable().describe('最近检查 14:30'),
   portLabel: z.string().describe('Descriptive only — no addresses are ever returned'),
   uptimeLabel: z.string().nullable(),
   description: z.string(),
+  pendingEvents: z.number().int(),
   openEventId: z.string().nullable(),
   demo: z.boolean(),
 });
 
+function appFreshness(ctx: AppContext, a: AppRow, hostRow: DeviceRow | undefined, now: number) {
+  if (a.last_check_at == null) {
+    return { freshness: 'never' as const, status: 'unknown' as const, statusLabel: '未上报' };
+  }
+  if (a.is_demo === 0 && now - a.last_check_at > OFFLINE_AFTER_MS) {
+    const hostOffline = hostRow != null && devicePresence(ctx, hostRow, now).status === 'offline';
+    return hostOffline
+      ? { freshness: 'host_offline' as const, status: 'unknown' as const, statusLabel: '宿主离线' }
+      : { freshness: 'stale' as const, status: 'unknown' as const, statusLabel: '未再上报' };
+  }
+  return { freshness: 'live' as const, status: a.status, statusLabel: APP_STATUS_LABEL[a.status] };
+}
+
 export function appView(ctx: AppContext, a: AppRow): z.infer<typeof AppViewSchema> {
   const now = ctx.clock.now();
-  const host = a.host_device_id ? ctx.db.get<{ id: string; name: string }>('SELECT id, name FROM hl_devices WHERE id = ?', [a.host_device_id]) : undefined;
+  const hostRow = a.host_device_id ? ctx.db.get<DeviceRow>('SELECT * FROM hl_devices WHERE id = ?', [a.host_device_id]) : undefined;
   const open = ctx.db.get<{ id: string }>(`SELECT id FROM hl_events WHERE app_id = ? ORDER BY status = 'firing' DESC, started_at DESC LIMIT 1`, [a.id]);
+  const pendingEvents = ctx.db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM hl_events WHERE app_id = ? AND status = 'firing'`, [a.id])!.n;
+  const state = appFreshness(ctx, a, hostRow, now);
   return {
     id: a.id,
     name: a.name,
-    host: host ?? null,
-    status: a.status,
-    statusLabel: APP_STATUS_LABEL[a.status],
+    host: hostRow ? { id: hostRow.id, name: hostRow.name } : null,
+    status: state.status,
+    statusLabel: state.statusLabel,
+    freshness: state.freshness,
+    lastStatus: a.status,
     latencyMs: a.latency_ms,
     lastCheckAt: toBjIsoOrNull(a.last_check_at),
     lastCheckLabel: a.last_check_at ? `最近检查 ${clock(a.last_check_at, now)}` : null,
     portLabel: a.port_label,
-    uptimeLabel: a.up_since && a.status !== 'down' ? durationLabel(Math.max(0, (a.last_check_at ?? now) - a.up_since)).replace(/ \d+ 分钟$/, '') : null,
+    uptimeLabel: state.freshness === 'live' && a.up_since && a.status !== 'down' ? durationLabel(Math.max(0, (a.last_check_at ?? now) - a.up_since)).replace(/ \d+ 分钟$/, '') : null,
     description: a.description,
+    pendingEvents,
     openEventId: open?.id ?? null,
     demo: a.is_demo === 1,
   };

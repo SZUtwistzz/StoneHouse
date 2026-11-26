@@ -291,6 +291,81 @@ describe('设备与应用（36–38）', () => {
     expect(workerDetail.events.map((e: any) => e.status)).toEqual(['pending', 'recovered']);
   });
 
+  it('distinguishes live, host_offline, and stale app freshness, counts pendingEvents accurately, and buckets latency by range', async () => {
+    // Demo apps expose accurate pendingEvents (resolved event on api-gateway does not count as pending) and 1h sparkline.
+    const demoApps = (await t.get('/v1/homelab/apps')).body.items;
+    const files = demoApps.find((a: any) => a.id === 'app_files');
+    const gw = demoApps.find((a: any) => a.id === 'app_gateway');
+    expect(files).toMatchObject({ freshness: 'live', status: 'degraded', lastStatus: 'degraded', pendingEvents: 1 });
+    expect(files.latencySpark.length).toBeGreaterThanOrEqual(3);
+    expect(gw).toMatchObject({ freshness: 'live', status: 'up', lastStatus: 'up', pendingEvents: 0, openEventId: 'evt_api_gateway' });
+
+    const base = Date.parse('2026-11-19T15:00:00+08:00');
+    t.ctx.clock.pin(base);
+    await push('/v1/ingest/homelab/heartbeat', {
+      device: { key: 'probe-srv', name: '探针主机', kind: 'server' },
+      at: new Date(base).toISOString(),
+      cpuPercent: 20,
+      apps: [
+        { key: 'svc-keep', name: '常驻服务', status: 'up', latencyMs: 25, portLabel: '本机 HTTP' },
+        { key: 'svc-drop', name: '停报服务', status: 'up', latencyMs: 30, portLabel: '本机端口' },
+      ],
+    });
+    const host = (await t.get('/v1/homelab/devices')).body.items.find((d: any) => d.name === '探针主机');
+    const list1 = (await t.get(`/v1/homelab/apps?device=${host.id}`)).body.items;
+    const keep = list1.find((a: any) => a.name === '常驻服务');
+    const drop = list1.find((a: any) => a.name === '停报服务');
+    expect(keep).toMatchObject({ freshness: 'live', status: 'up', statusLabel: '运行中', lastStatus: 'up', pendingEvents: 0 });
+    expect(drop).toMatchObject({ freshness: 'live', status: 'up', statusLabel: '运行中', lastStatus: 'up' });
+
+    // 6 minutes later: host keeps heartbeating with only svc-keep → svc-drop becomes stale (未再上报), uptimeLabel cleared.
+    const t6 = base + 6 * 60_000;
+    t.ctx.clock.pin(t6);
+    await push('/v1/ingest/homelab/heartbeat', {
+      device: { key: 'probe-srv' },
+      at: new Date(t6).toISOString(),
+      cpuPercent: 22,
+      apps: [{ key: 'svc-keep', status: 'up', latencyMs: 28 }],
+    });
+    const list2 = (await t.get(`/v1/homelab/apps?device=${host.id}`)).body.items;
+    expect(list2.find((a: any) => a.id === keep.id)).toMatchObject({ freshness: 'live', status: 'up', statusLabel: '运行中' });
+    expect(list2.find((a: any) => a.id === drop.id)).toMatchObject({
+      freshness: 'stale',
+      status: 'unknown',
+      statusLabel: '未再上报',
+      lastStatus: 'up',
+      uptimeLabel: null,
+    });
+
+    // 12 minutes after base (6 minutes after last host heartbeat): host goes offline → svc-keep becomes host_offline (宿主离线).
+    const t12 = base + 12 * 60_000;
+    t.ctx.clock.pin(t12);
+    const list3 = (await t.get(`/v1/homelab/apps?device=${host.id}`)).body.items;
+    expect(list3.find((a: any) => a.id === keep.id)).toMatchObject({
+      freshness: 'host_offline',
+      status: 'unknown',
+      statusLabel: '宿主离线',
+      lastStatus: 'up',
+      uptimeLabel: null,
+    });
+
+    // Detail endpoint supports range=1h / 24h / 7d with bucketed samples.
+    const ownerId = t.ctx.db.get<{ owner_id: string }>('SELECT owner_id FROM hl_apps WHERE id = ?', [keep.id])!.owner_id;
+    addSamples(t.ctx, ownerId, `app:${keep.id}:latency_ms`, [
+      { at: t6 - 2 * 24 * 60 * 60_000, value: 80 },
+      { at: t6 - 5 * 60 * 60_000, value: 40 },
+      { at: t6 - 4 * 60 * 60_000, value: 50 },
+    ]);
+    const r1h = (await t.get(`/v1/homelab/apps/${keep.id}`)).body;
+    const r24h = (await t.get(`/v1/homelab/apps/${keep.id}?range=24h`)).body;
+    const r7d = (await t.get(`/v1/homelab/apps/${keep.id}?range=7d`)).body;
+    expect(r1h.range).toBe('1h');
+    expect(r24h.range).toBe('24h');
+    expect(r7d.range).toBe('7d');
+    expect(r24h.latencySeries.length).toBeGreaterThan(r1h.latencySeries.length);
+    expect(r7d.latencySeries.length).toBeGreaterThan(r24h.latencySeries.length);
+  });
+
   it('transitions device status from online to offline over time when heartbeats stop and recovers cleanly', async () => {
     t.ctx.clock.pin(Date.parse('2026-11-19T15:00:00+08:00'));
     await push('/v1/ingest/homelab/heartbeat', {
