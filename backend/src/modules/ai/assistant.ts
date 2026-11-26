@@ -420,6 +420,9 @@ export function saveAssistantPrefs(
        updated_at = excluded.updated_at`,
     [ownerId, nextEnabled, nextModel, nextBaseUrl, nextKeyEnc, JSON.stringify(nextAutoModules), nextBudget, nextRetention, Date.now()],
   );
+  if (nextEnabled !== cur.enabled) {
+    ctx.events.record(ownerId, 'settings.updated', 'settings', 'ai_assistant', { fields: ['assistantEnabled'] });
+  }
   return getAssistantPrefs(ctx, ownerId);
 }
 

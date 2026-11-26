@@ -1,4 +1,5 @@
-import { useLive, useLocalSimulation, useResource, type Get } from '../live/api';
+import { clearResourceCache, useLive, useLocalSimulation, useResource, write, type Get } from '../live/api';
+import { prefetchNavChunk } from '../routeChunks';
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -45,7 +46,6 @@ import { SHORTCUT_PRIORITY, useShortcut } from './shortcuts';
 import { AssistantHeaderButton, AssistantProvider, AssistantTopbarButton } from './assistant';
 import { IconButton, Kbd, Menu } from './ui';
 import { APPEARANCE_KEY } from './theme';
-import { write } from '../live/api';
 import { useOwnerProfile } from '../live/ownerProfile';
 
 const SIDEBAR_KEY = 'stonehouse.ui.sidebar.collapsed';
@@ -317,15 +317,14 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
   async function signOut() {
     try {
       await write('POST', '/v1/auth/logout');
+      clearResourceCache();
       window.dispatchEvent(new Event('stonehouse-session-expired'));
     } catch { navigate('/settings'); }
   }
-  const remoteAlerts = useResource<Get<'/v1/homelab/events'>>(live ? '/v1/homelab/events' : null);
-  const remoteThreads = useResource<Get<'/v1/conversations'>>(live ? '/v1/conversations' : null);
-  const remoteInbox = useResource<Get<'/v1/inbox'>>(live ? '/v1/inbox' : null);
-  const pendingAlertCount = live ? remoteAlerts.data?.counts.pending ?? 0 : events.filter((e) => e.status === 'pending').length;
-  const unreadThreadsCount = live ? remoteThreads.data?.counts.unread ?? 0 : conversations.filter((c) => c.unreadCount > 0).length;
-  const pendingInboxCount = live ? remoteInbox.data?.counts.pending : inbox.filter((i) => i.status === 'pending').length;
+  const remoteChrome = useResource<Get<'/v1/workbench/chrome'>>(live ? '/v1/workbench/chrome' : null);
+  const pendingAlertCount = live ? remoteChrome.data?.badges?.pendingAlerts ?? 0 : events.filter((e) => e.status === 'pending').length;
+  const unreadThreadsCount = live ? remoteChrome.data?.badges?.unreadConversations ?? 0 : conversations.filter((c) => c.unreadCount > 0).length;
+  const pendingInboxCount = live ? remoteChrome.data?.badges?.pendingInbox : inbox.filter((i) => i.status === 'pending').length;
   // The message list and live conversation each own their mobile header.
   const hideOuterMobileHeader = location.pathname === '/messages' ||
     (live && location.pathname.startsWith('/messages/') && location.pathname !== '/messages/alerts');
@@ -489,6 +488,8 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
                   className={`nav-item ${meta.desktopNav === item.key ? 'active' : ''}`}
                   aria-current={meta.desktopNav === item.key ? 'page' : undefined}
                   data-tooltip={collapsed ? item.label : undefined}
+                  onMouseEnter={live ? () => prefetchNavChunk(item.key) : undefined}
+                  onFocus={live ? () => prefetchNavChunk(item.key) : undefined}
                   onClick={item.onClick}
                 >
                   <span className="nav-item-left">

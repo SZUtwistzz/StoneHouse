@@ -1,0 +1,19 @@
+{
+  "note": "工作台外壳轻量聚合：侧栏待处理计数、外观偏好与 AI 助手开关",
+  "request": {
+    "method": "GET",
+    "url": "/v1/workbench/chrome"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "badges": {
+        "pendingInbox": 2,
+        "unreadConversations": 3,
+        "pendingAlerts": 2
+      },
+      "appearance": "light",
+      "assistantEnabled": true
+    }
+  }
+}

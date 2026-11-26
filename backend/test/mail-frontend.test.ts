@@ -8,7 +8,7 @@ import { serveMailFrontend } from '../src/platform/mail-frontend.js';
 const noStore = 'private, no-store';
 const immutable = 'private, max-age=31536000, immutable';
 
-it('installs from public static files and caches only successful manifest-listed hashed JS and CSS', async () => {
+it('installs from public static files and caches only successful manifest-listed hashed build assets', async () => {
   const dist = mkdtempSync(join(tmpdir(), 'stone-house-web-'));
   const app = Fastify();
   try {
@@ -16,13 +16,27 @@ it('installs from public static files and caches only successful manifest-listed
     const index = '<html><title>Stone House</title></html>';
     writeFileSync(join(dist, 'index.html'), index);
     writeFileSync(join(dist, '.vite', 'manifest.json'), JSON.stringify({
-      'index.html': { file: 'assets/index-AbCd1234.js', css: ['assets/index-XY_ab987.css'] },
+      'index.html': {
+        file: 'assets/index-AbCd1234.js',
+        css: ['assets/index-XY_ab987.css'],
+        assets: [
+          'assets/source-serif-4-latin-500-CUHe9xxf.woff2',
+          'assets/apple-tv.app-DUHLTpE-.svg',
+          'assets/claude-tdbpwYy-.webp',
+        ],
+      },
       'lazy.ts': { file: 'assets/lazy-Zzx11223.js' },
+      'noto.woff2': { file: 'assets/noto-serif-sc-100-BmwpzPjQ.woff2' },
       'missing.ts': { file: 'assets/missing-abc12345.js' },
       'broken.ts': { file: 'assets/broken-abc67890.js' },
       'plain.ts': { file: 'assets/plain.js' },
     }));
-    for (const file of ['index-AbCd1234.js', 'index-XY_ab987.css', 'lazy-Zzx11223.js', 'forged-12345678.js', 'plain.js', 'icon-XY_ab987.png']) {
+    for (const file of [
+      'index-AbCd1234.js', 'index-XY_ab987.css', 'lazy-Zzx11223.js',
+      'source-serif-4-latin-500-CUHe9xxf.woff2', 'apple-tv.app-DUHLTpE-.svg',
+      'claude-tdbpwYy-.webp', 'noto-serif-sc-100-BmwpzPjQ.woff2',
+      'forged-12345678.js', 'forged-12345678.woff2', 'plain.js', 'icon-XY_ab987.png',
+    ]) {
       writeFileSync(join(dist, 'assets', file), 'bundle: ' + file);
     }
     writeFileSync(join(dist, 'manifest.webmanifest'), '{"display":"standalone"}');
@@ -50,19 +64,23 @@ it('installs from public static files and caches only successful manifest-listed
       expect(response.body).not.toBe(index);
       if (path === '/icons/stone-door-512.png') expect(response.body).toBe('brand fixture: icons/stone-house-maskable-512.png');
     }
-    for (const file of ['index-AbCd1234.js', 'index-XY_ab987.css', 'lazy-Zzx11223.js']) {
+    for (const file of [
+      'index-AbCd1234.js', 'index-XY_ab987.css', 'lazy-Zzx11223.js',
+      'source-serif-4-latin-500-CUHe9xxf.woff2', 'apple-tv.app-DUHLTpE-.svg',
+      'claude-tdbpwYy-.webp', 'noto-serif-sc-100-BmwpzPjQ.woff2',
+    ]) {
       const response = await app.inject('/assets/' + file);
       expect(response.statusCode).toBe(200);
       expect(response.body).toBe('bundle: ' + file);
       expect(response.headers['cache-control']).toBe(immutable);
       expect((await app.inject({ method: 'HEAD', url: '/assets/' + file })).headers['cache-control']).toBe(immutable);
     }
-    for (const file of ['forged-12345678.js', 'plain.js', 'icon-XY_ab987.png']) {
+    for (const file of ['forged-12345678.js', 'forged-12345678.woff2', 'plain.js', 'icon-XY_ab987.png']) {
       const response = await app.inject('/assets/' + file);
       expect(response.statusCode).toBe(200);
       expect(response.headers['cache-control']).toBe(noStore);
     }
-    for (const path of ['/assets/missing-abc12345.js', '/assets/broken-abc67890.js', '/assets/..%2findex.html', '/icons/other.png', '/.vite/manifest.json', '/v1/unknown']) {
+    for (const path of ['/assets/missing-abc12345.js', '/assets/broken-abc67890.js', '/assets/..%2findex.html', '/assets/foo..bar-12345678.js', '/icons/other.png', '/.vite/manifest.json', '/v1/unknown']) {
       const response = await app.inject(path);
       expect(response.statusCode).toBe(404);
       expect(response.headers['cache-control']).toBe(noStore);

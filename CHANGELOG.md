@@ -4,6 +4,16 @@
 
 ---
 
+## 2026-11-26
+
+### 11:17 · 页面首屏加载与跨页切换性能优化（分支 `perf/page-load-optimization`，PR #15，未发布）
+
+- 传输与静态缓存：`deploy/Caddyfile` 对除 `/v1/stream`（SSE）外的路径开启 `zstd gzip` 压缩；`backend/src/platform/mail-frontend.ts` 扩展 manifest 闭环白名单至 `.vite/manifest.json` 的 `assets` 字段，使带哈希的 `.woff2`/`.webp`/`.svg`/`.png`/`.jpg`（含带 `.app` 的品牌图标）命中 `private, max-age=31536000, immutable`，伪造文件名与安装入口仍维持 `private, no-store`。
+- 后端聚合与重列表优化：新增 `GET /v1/workbench/chrome`（同步更新 `contracts/` 契约与样例），一次返回侧栏三项角标计数、外观与 AI 助手开关以替代壳层 5 个并发重请求；收藏列表/概览去掉大字段 `content` 查询，会话列表批量预加载消除 N+1，邮箱列表未读统计优化为单次扫描。
+- 前端缓存与按域 SSE：`frontend/src/live/api.tsx` 引入有界纯内存 LRU SWR 缓存（不落盘任何 Web Storage，登出/过期/`401/403/404/410` 立即清空，跳过 `freshOnly` 与 `viewKey`）；`Session.tsx` 修复 SSE 首次 `open` 双重刷新并将 46 个事件按业务域局部失效（60 秒 Homelab 设备心跳不再重刷其它页面），窗口回切增加 10 秒节流。
+- 路由分包与壳层轻量化：首屏仅保留核心外壳与「今天」，其余业务域按路由拆分为独立异步 chunk，离线演示页面隔离至 `DemoRoutes.tsx` 并从生产包 Tree-Shake 剔除，AI 助手剥离主包并后台预热；首屏主 JS 由 `949 KB` 降至 `438.77 KB`（gzip `136.6 KB`），主 CSS 由 `159 KB` 降至 `99.05 KB`。
+- 证据：后端单测与 SQLite 集成（53 文件 / 700 项）、前端单测（35 文件 / 299 项）、构建态双端集成验收（24 个代码分割路由与 SSE 同步）、`check:styles` / `check:copy` / `check-docs.mjs` 与临时目录契约导出全部通过。未在真机或线上生产验证。
+
 ## 2026-11-25
 
 ### 21:19 · iPhone 观测绑定到新注册的私网节点

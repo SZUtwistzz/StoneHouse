@@ -1,152 +1,146 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppProvider } from './store/AppStore';
 import { SessionGate } from './live/Session';
 import { useLive } from './live/api';
-import { Appearance, LiveSettingsPage } from './live/Settings';
-import { AiAssistant } from './live/AiAssistant';
-import { LiveConnections } from './live/Messaging';
-import { LiveSearchPage } from './live/Campus';
-import * as Collections from './live/Collections';
-import * as Life from './live/Life';
-import * as Homelab from './live/Homelab';
+import { Appearance, LazyAiAssistant } from './live/WorkbenchChrome';
 import { AppShell } from './components/AppShell';
-import { TodayPage } from './pages/TodayPage';
-import { MessagesPage } from './pages/MessagesPage';
-import { InboxPage, SearchPage, TaskEditPage, TasksPage } from './pages/WorkbenchPages';
-import { EmailListPage, MailThreadPage } from './pages/EmailPages';
-import {
-  AssignmentDetailPage,
-  AssignmentsPage,
-  CampusAccountPage,
-  CampusImportPage,
-  CourseDetailPage,
-  TimetableDayPage,
-  TimetableWeekPage,
-} from './pages/CampusPages';
-import {
-  CapturePage,
-  DemoProjectDetailPage,
-  CategoriesPage,
-  CollectionPage,
-  LinkOnlyPage,
-  PortfolioPage,
-  ProjectEditPage,
-  ReaderPage,
-  VideoDetailPage,
-} from './pages/CollectionPortfolioPages';
+import { Page, Skeleton } from './components/ui';
+import { LiveTodayPage } from './pages/TodayPage';
 import { PublicPortfolioPage } from './pages/PublicPortfolioPage';
-import { loadDemoStyles } from './pages/demoStyles';
+import { DemoAppRoutes } from './DemoRoutes';
 import {
-  FinancePage,
-  FootprintsPage,
-  HealthPage,
-  JournalEditPage,
-  JournalPage,
-  LedgerPage,
-  RenewalPage,
-  SubscriptionsPage,
-  TransactionDetailPage,
-  TransactionEditPage,
-} from './pages/LifeAssetsPages';
-import {
-  AppsPage,
-  DeviceDetailPage,
-  DevicesPage,
-  EventDetailPage,
-  EventsPage,
-  RoutesPage,
-  TailscalePage,
-} from './pages/HomelabPages';
-import {
-  ConnectionsPage,
-  MorePage,
-  OnboardingPage,
-  SettingsPage,
-  ShortcutsPage,
-} from './pages/SettingsPages';
+  LazyHomelabAlertsPage,
+  LazyHomelabAppsPage,
+  LazyHomelabDeviceDetailPage,
+  LazyHomelabDevicesPage,
+  LazyHomelabEventDetailPage,
+  LazyHomelabEventsPage,
+  LazyHomelabRoutesPage,
+  LazyHomelabTailscalePage,
+  LazyLiveAssignmentDetailPage,
+  LazyLiveAssignmentsPage,
+  LazyLiveCampusAccountPage,
+  LazyLiveCampusImportPage,
+  LazyLiveCapturePage,
+  LazyLiveCategoriesPage,
+  LazyLiveCollectionDetailPage,
+  LazyLiveCollectionPage,
+  LazyLiveConnections,
+  LazyLiveCourseDetailPage,
+  LazyLiveFinancePage,
+  LazyLiveFootprintsPage,
+  LazyLiveHealthPage,
+  LazyLiveInbox,
+  LazyLiveJournalEditPage,
+  LazyLiveJournalPage,
+  LazyLiveLedgerPage,
+  LazyLiveMailList,
+  LazyLiveMailThread,
+  LazyLiveMessages,
+  LazyLivePortfolioPage,
+  LazyLiveProjectDetailPage,
+  LazyLiveProjectNewPage,
+  LazyLiveRenewalPage,
+  LazyLiveSearchPage,
+  LazyLiveSettingsPage,
+  LazyLiveSubscriptionsPage,
+  LazyLiveTaskEditor,
+  LazyLiveTasks,
+  LazyLiveTimetableDayPage,
+  LazyLiveTimetableWeekPage,
+  LazyLiveTransactionDetailPage,
+  LazyMorePage,
+  LazyOnboardingPage,
+  LazyShortcutsPage,
+} from './routeChunks';
 
-export const AppRoutes: React.FC = () => {
-  const live = useLive();
-  // Demo pages only: their extracted styles load on demand (see pages/demoStyles.ts).
-  React.useEffect(() => { if (!live) void loadDemoStyles(); }, [live]);
-  return (
-    <AppShell assistant={live ? <AiAssistant /> : null}>
+const RouteFallback: React.FC = () => (
+  <Page width="wide">
+    <Skeleton lines={4} variant="rows" />
+  </Page>
+);
+
+export const LiveAppRoutes: React.FC = () => (
+  <AppShell assistant={<LazyAiAssistant />}>
+    <Suspense fallback={<RouteFallback />}>
       <Routes>
         {/* 工作台: 01, 02, 03, 04, 05, 49 */}
-        <Route path="/" element={<TodayPage />} />
-        <Route path="/today" element={<TodayPage />} />
-        <Route path="/inbox" element={<InboxPage />} />
-        <Route path="/search" element={live ? <LiveSearchPage /> : <SearchPage />} />
-        <Route path="/tasks" element={<TasksPage />} />
-        <Route path="/tasks/new" element={<TaskEditPage />} />
-        <Route path="/tasks/:taskId/edit" element={<TaskEditPage />} />
+        <Route path="/" element={<LiveTodayPage />} />
+        <Route path="/today" element={<LiveTodayPage />} />
+        <Route path="/inbox" element={<LazyLiveInbox />} />
+        <Route path="/search" element={<LazyLiveSearchPage />} />
+        <Route path="/tasks" element={<LazyLiveTasks />} />
+        <Route path="/tasks/new" element={<LazyLiveTaskEditor />} />
+        <Route path="/tasks/:taskId/edit" element={<LazyLiveTaskEditor />} />
 
         {/* 沟通: 06, 07, 08, 09, 10, 43 */}
-        <Route path="/messages" element={<MessagesPage />} />
-        <Route path="/messages/alerts" element={live ? <Homelab.AlertsPage /> : <MessagesPage alertsMode />} />
-        <Route path="/messages/:threadId" element={<MessagesPage />} />
-        <Route path="/email" element={<EmailListPage />} />
-        <Route path="/email/:mailId" element={<MailThreadPage />} />
+        <Route path="/messages" element={<LazyLiveMessages />} />
+        <Route path="/messages/alerts" element={<LazyHomelabAlertsPage />} />
+        <Route path="/messages/:threadId" element={<LazyLiveMessages />} />
+        <Route path="/email" element={<LazyLiveMailList />} />
+        <Route path="/email/:mailId" element={<LazyLiveMailThread />} />
 
         {/* 校园: 11, 12, 13, 14, 15, 16, 17 */}
         <Route path="/timetable" element={<Navigate to="/timetable/week" replace />} />
-        <Route path="/timetable/week" element={<TimetableWeekPage />} />
-        <Route path="/timetable/day" element={<TimetableDayPage />} />
-        <Route path="/courses/:courseId" element={<CourseDetailPage />} />
-        <Route path="/assignments" element={<AssignmentsPage />} />
-        <Route path="/assignments/:assignmentId" element={<AssignmentDetailPage />} />
-        <Route path="/campus" element={<CampusAccountPage />} />
-        <Route path="/campus/import" element={<CampusImportPage />} />
+        <Route path="/timetable/week" element={<LazyLiveTimetableWeekPage />} />
+        <Route path="/timetable/day" element={<LazyLiveTimetableDayPage />} />
+        <Route path="/courses/:courseId" element={<LazyLiveCourseDetailPage />} />
+        <Route path="/assignments" element={<LazyLiveAssignmentsPage />} />
+        <Route path="/assignments/:assignmentId" element={<LazyLiveAssignmentDetailPage />} />
+        <Route path="/campus" element={<LazyLiveCampusAccountPage />} />
+        <Route path="/campus/import" element={<LazyLiveCampusImportPage />} />
 
         {/* 收藏与作品: 18, 19, 20, 21, 22, 23, 24, 25 */}
-        <Route path="/collection" element={live ? <Collections.LiveCollectionPage /> : <CollectionPage />} />
-        <Route path="/collection/new" element={live ? <Collections.LiveCapturePage /> : <CapturePage />} />
-        <Route path="/collection/:itemId/edit" element={live ? <Collections.LiveCapturePage /> : <CapturePage />} />
-        <Route path="/collection/categories" element={live ? <Collections.LiveCategoriesPage /> : <CategoriesPage />} />
-        <Route path="/collection/article/:itemId" element={live ? <Collections.LiveCollectionDetailPage /> : <ReaderPage />} />
-        <Route path="/collection/video/:itemId" element={live ? <Collections.LiveCollectionDetailPage /> : <VideoDetailPage />} />
-        <Route path="/collection/link/:itemId" element={live ? <Collections.LiveCollectionDetailPage /> : <LinkOnlyPage />} />
-        <Route path="/portfolio" element={live ? <Collections.LivePortfolioPage /> : <PortfolioPage />} />
-        <Route path="/portfolio/new" element={live ? <Collections.LiveProjectNewPage /> : <ProjectEditPage />} />
-        <Route path="/portfolio/:id" element={live ? <Collections.LiveProjectDetailPage /> : <DemoProjectDetailPage />} />
+        <Route path="/collection" element={<LazyLiveCollectionPage />} />
+        <Route path="/collection/new" element={<LazyLiveCapturePage />} />
+        <Route path="/collection/:itemId/edit" element={<LazyLiveCapturePage />} />
+        <Route path="/collection/categories" element={<LazyLiveCategoriesPage />} />
+        <Route path="/collection/article/:itemId" element={<LazyLiveCollectionDetailPage />} />
+        <Route path="/collection/video/:itemId" element={<LazyLiveCollectionDetailPage />} />
+        <Route path="/collection/link/:itemId" element={<LazyLiveCollectionDetailPage />} />
+        <Route path="/portfolio" element={<LazyLivePortfolioPage />} />
+        <Route path="/portfolio/new" element={<LazyLiveProjectNewPage />} />
+        <Route path="/portfolio/:id" element={<LazyLiveProjectDetailPage />} />
 
         {/* 生活与资产: 26, 27, 28, 29, 30, 31, 32, 33, 34, 35 */}
-        <Route path="/journal" element={live ? <Life.JournalPage /> : <JournalPage />} />
-        <Route path="/journal/new" element={live ? <Life.JournalEditPage /> : <JournalEditPage />} />
-        <Route path="/journal/:entryId/edit" element={live ? <Life.JournalEditPage /> : <JournalEditPage />} />
-        <Route path="/footprints" element={live ? <Life.FootprintsPage /> : <FootprintsPage />} />
-        <Route path="/health" element={live ? <Life.HealthPage /> : <HealthPage />} />
-        <Route path="/ledger" element={live ? <Life.LedgerPage /> : <LedgerPage />} />
-        <Route path="/ledger/new" element={live ? <Life.LedgerPage /> : <TransactionEditPage />} />
-        <Route path="/ledger/:txId" element={live ? <Life.TransactionDetailPage /> : <TransactionDetailPage />} />
-        <Route path="/ledger/:txId/edit" element={live ? <Life.LedgerPage /> : <TransactionEditPage />} />
-        <Route path="/finance" element={live ? <Life.FinancePage /> : <FinancePage />} />
-        <Route path="/subscriptions" element={live ? <Life.SubscriptionsPage /> : <SubscriptionsPage />} />
-        <Route path="/subscriptions/:subId" element={live ? <Life.RenewalPage /> : <RenewalPage />} />
+        <Route path="/journal" element={<LazyLiveJournalPage />} />
+        <Route path="/journal/new" element={<LazyLiveJournalEditPage />} />
+        <Route path="/journal/:entryId/edit" element={<LazyLiveJournalEditPage />} />
+        <Route path="/footprints" element={<LazyLiveFootprintsPage />} />
+        <Route path="/health" element={<LazyLiveHealthPage />} />
+        <Route path="/ledger" element={<LazyLiveLedgerPage />} />
+        <Route path="/ledger/new" element={<LazyLiveLedgerPage />} />
+        <Route path="/ledger/:txId" element={<LazyLiveTransactionDetailPage />} />
+        <Route path="/ledger/:txId/edit" element={<LazyLiveLedgerPage />} />
+        <Route path="/finance" element={<LazyLiveFinancePage />} />
+        <Route path="/subscriptions" element={<LazyLiveSubscriptionsPage />} />
+        <Route path="/subscriptions/:subId" element={<LazyLiveRenewalPage />} />
 
         {/* Homelab: 36, 37, 38, 39, 40, 41, 42 */}
-        <Route path="/devices" element={live ? <Homelab.DevicesPage /> : <DevicesPage />} />
-        <Route path="/devices/:deviceId" element={live ? <Homelab.DeviceDetailPage /> : <DeviceDetailPage />} />
-        <Route path="/apps" element={live ? <Homelab.AppsPage /> : <AppsPage />} />
-        <Route path="/routes" element={live ? <Homelab.RoutesPage /> : <RoutesPage />} />
-        <Route path="/tailscale" element={live ? <Homelab.TailscalePage /> : <TailscalePage />} />
-        <Route path="/events" element={live ? <Homelab.EventsPage /> : <EventsPage />} />
-        <Route path="/events/:eventId" element={live ? <Homelab.EventDetailPage /> : <EventDetailPage />} />
+        <Route path="/devices" element={<LazyHomelabDevicesPage />} />
+        <Route path="/devices/:deviceId" element={<LazyHomelabDeviceDetailPage />} />
+        <Route path="/apps" element={<LazyHomelabAppsPage />} />
+        <Route path="/routes" element={<LazyHomelabRoutesPage />} />
+        <Route path="/tailscale" element={<LazyHomelabTailscalePage />} />
+        <Route path="/events" element={<LazyHomelabEventsPage />} />
+        <Route path="/events/:eventId" element={<LazyHomelabEventDetailPage />} />
 
         {/* 偏好与接入: 44, 45, 46, 47, 48 */}
-        <Route path="/more" element={<MorePage />} />
-        <Route path="/settings" element={live ? <LiveSettingsPage /> : <SettingsPage />} />
-        <Route path="/connections" element={live ? <LiveConnections /> : <ConnectionsPage />} />
-        <Route path="/shortcuts" element={<ShortcutsPage />} />
-        <Route path="/onboarding" element={<OnboardingPage />} />
+        <Route path="/more" element={<LazyMorePage />} />
+        <Route path="/settings" element={<LazyLiveSettingsPage />} />
+        <Route path="/connections" element={<LazyLiveConnections />} />
+        <Route path="/shortcuts" element={<LazyShortcutsPage />} />
+        <Route path="/onboarding" element={<LazyOnboardingPage />} />
 
         {/* Fallback */}
         <Route path="*" element={<Navigate to="/today" replace />} />
       </Routes>
-    </AppShell>
-  );
-};
+    </Suspense>
+  </AppShell>
+);
+
+export const AppRoutes: React.FC = () => (useLive() ? <LiveAppRoutes /> : <DemoAppRoutes />);
 
 export const App: React.FC = () => (
   <BrowserRouter>
@@ -159,7 +153,7 @@ export const App: React.FC = () => (
           <SessionGate>
             <AppProvider>
               <Appearance />
-              <AppRoutes />
+              <LiveAppRoutes />
             </AppProvider>
           </SessionGate>
         }

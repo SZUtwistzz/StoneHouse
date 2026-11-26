@@ -49,12 +49,29 @@ async function client(width, server) {
     matches: query.includes('max-width') && width < 900, addEventListener() {}, removeEventListener() {},
   });
   w.HTMLElement.prototype.scrollIntoView = () => {};
-  w.fetch = async (path, init = {}) => {
-    assert.ok(path.startsWith('/v1/'), 'Only local APIs may be requested');
+  const appendHead = doc.head.appendChild.bind(doc.head);
+  doc.head.appendChild = node => {
+    const out = appendHead(node);
+    if (node?.tagName === 'LINK' && node.rel === 'stylesheet' && typeof node.href === 'string' && new URL(node.href, w.location.href).pathname.startsWith('/assets/')) {
+      queueMicrotask(() => node.dispatchEvent(new w.Event('load')));
+    }
+    return out;
+  };
+  w.fetch = async (input, init = {}) => {
+    const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : String(input?.url ?? input);
+    const resolved = new URL(raw, w.location.href);
+    const sameOrigin = resolved.origin === w.location.origin;
+    const path = resolved.pathname + resolved.search;
+    if (sameOrigin && resolved.pathname.startsWith('/assets/')) {
+      const asset = await readFile(new URL(resolved.pathname.slice(1), dist));
+      const type = resolved.pathname.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8';
+      return new Response(asset, { status: 200, headers: { 'content-type': type } });
+    }
+    assert.ok(sameOrigin && path.startsWith('/v1/'), 'Only local APIs may be requested: ' + raw);
     const headers = Object.fromEntries(new Headers(init.headers));
     if (cookie) headers.cookie = cookie;
     const reply = await server.app.inject({ method: init.method ?? 'GET', url: path, headers, payload: init.body });
-    if ((!init.method || init.method === 'GET') && reply.statusCode === 200) reads.push(path.split('?')[0]);
+    if ((!init.method || init.method === 'GET') && reply.statusCode === 200) reads.push(resolved.pathname);
     const setCookie = reply.headers['set-cookie'];
     if (setCookie) cookie = [setCookie].flat()[0].split(';')[0];
     return new Response(reply.statusCode === 204 ? null : reply.payload, { status: reply.statusCode, headers: reply.headers });
@@ -94,12 +111,36 @@ async function client(width, server) {
     close() { for (const stream of streams) stream.close(); w.close(); },
   };
   clients.push(page);
-  const entryModule = new SourceTextModule(bundle, {
-    context: dom.getInternalVMContext(),
-    identifier: new URL('/' + entry, w.location.href).href,
-    initializeImportMeta(meta, module) { meta.url = module.identifier; },
-  });
-  await entryModule.link(specifier => { throw new Error('Unexpected external module in the browser bundle: ' + specifier); });
+  const vmContext = dom.getInternalVMContext();
+  const vmModules = new Map();
+  async function loadChunkModule(specifier, parentIdentifier) {
+    const resolved = new URL(specifier, parentIdentifier);
+    if (resolved.origin !== w.location.origin || !resolved.pathname.startsWith('/assets/')) {
+      throw new Error('Unexpected external module in the browser bundle: ' + specifier);
+    }
+    const id = resolved.href;
+    let mod = vmModules.get(id);
+    if (!mod) {
+      const code = id === new URL('/' + entry, w.location.href).href
+        ? bundle
+        : await readFile(new URL(resolved.pathname.slice(1), dist), 'utf8');
+      mod = new SourceTextModule(code, {
+        context: vmContext,
+        identifier: id,
+        initializeImportMeta(meta, module) { meta.url = module.identifier; },
+        importModuleDynamically: async (spec, referrer) => {
+          const dynamicMod = await loadChunkModule(spec, referrer.identifier);
+          if (dynamicMod.status === 'unlinked') await dynamicMod.link((s, r) => loadChunkModule(s, r.identifier));
+          if (dynamicMod.status === 'linked') await dynamicMod.evaluate();
+          return dynamicMod;
+        },
+      });
+      vmModules.set(id, mod);
+    }
+    return mod;
+  }
+  const entryModule = await loadChunkModule('/' + entry, w.location.href);
+  await entryModule.link((specifier, referrer) => loadChunkModule(specifier, referrer.identifier));
   await entryModule.evaluate();
   return page;
 }

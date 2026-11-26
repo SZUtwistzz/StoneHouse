@@ -5,6 +5,26 @@ export type Get<P extends keyof paths> = paths[P] extends {
   get: { responses: { 200: { content: { 'application/json': infer Data } } } }
 } ? Data : never;
 
+export type ResourceDomain =
+  | 'today'
+  | 'inbox'
+  | 'messaging'
+  | 'mail'
+  | 'campus'
+  | 'tasks'
+  | 'collections'
+  | 'portfolio'
+  | 'life'
+  | 'ledger'
+  | 'homelab'
+  | 'homelab_events'
+  | 'settings'
+  | 'connections'
+  | 'ai'
+  | 'chrome'
+  | 'search'
+  | 'other';
+
 export class ApiError extends Error {
   constructor(public status: number, message: string, public details?: unknown, public code?: string) {
     super(message);
@@ -19,21 +39,100 @@ export const useLive = () => useContext(scope) !== null;
 export const useOwnerId = () => useContext(scope)?.ownerId ?? '';
 export const useLocalSimulation = () => useContext(scope)?.localSimulation ?? false;
 
-let revision = 0;
-let contentRevision = 0;
+const MAX_CACHE_ENTRIES = 64;
+
+interface CacheEntry {
+  data: unknown;
+  epoch: number;
+}
+
+let globalRevision = 0;
+let qqReadRevision = 0;
 let readReceiptTimer: number | undefined;
+const domainRevisions = new Map<ResourceDomain, number>();
 const listeners = new Set<() => void>();
 const pendingReads = new Map<string, Promise<unknown>>();
+/** Pure in-memory SWR cache (never written to disk/storage; cleared on sign-out/expiry). */
+const resourceCache = new Map<string, CacheEntry>();
+
 const subscribe = (cb: () => void) => {
   listeners.add(cb);
   return () => { listeners.delete(cb); };
 };
-export function invalidate() {
-  contentRevision++;
-  if (readReceiptTimer !== undefined) window.clearTimeout(readReceiptTimer);
-  readReceiptTimer = undefined;
-  revision++;
+
+export function domainsForPath(path: string): ResourceDomain[] {
+  const pathname = path.split('?')[0] ?? path;
+  if (pathname === '/v1/today') return ['today', 'campus', 'tasks', 'messaging', 'ledger'];
+  if (pathname === '/v1/workbench/chrome') return ['chrome', 'inbox', 'messaging', 'homelab_events', 'settings', 'ai'];
+  if (pathname.startsWith('/v1/inbox')) return ['inbox', 'mail', 'messaging'];
+  if (pathname.startsWith('/v1/conversations') || pathname.startsWith('/v1/messages') || pathname.startsWith('/v1/chat/')) return ['messaging'];
+  if (pathname.startsWith('/v1/mail')) return ['mail'];
+  if (pathname.startsWith('/v1/campus/')) return ['campus'];
+  if (pathname.startsWith('/v1/tasks')) return ['tasks'];
+  if (pathname.startsWith('/v1/collections')) return ['collections'];
+  if (pathname.startsWith('/v1/portfolio')) return ['portfolio'];
+  if (pathname.startsWith('/v1/journal') || pathname.startsWith('/v1/footprints') || pathname.startsWith('/v1/health')) return ['life'];
+  if (pathname.startsWith('/v1/ledger') || pathname.startsWith('/v1/finance') || pathname.startsWith('/v1/subscriptions')) return ['ledger'];
+  if (pathname.startsWith('/v1/homelab/events')) return ['homelab_events', 'homelab'];
+  if (pathname.startsWith('/v1/homelab/')) return ['homelab'];
+  if (pathname.startsWith('/v1/settings')) return ['settings'];
+  if (pathname.startsWith('/v1/connections')) return ['connections', 'campus', 'mail', 'messaging', 'collections', 'portfolio', 'ledger'];
+  if (pathname.startsWith('/v1/ai/')) return ['ai', 'settings'];
+  if (pathname.startsWith('/v1/search')) return ['search'];
+  return ['other'];
+}
+
+function epochFor(domains: ResourceDomain[], skipQqRead: boolean): number {
+  let sum = globalRevision;
+  for (const domain of domains) sum += domainRevisions.get(domain) ?? 0;
+  if (!skipQqRead && (domains.includes('messaging') || domains.includes('chrome'))) sum += qqReadRevision;
+  return sum;
+}
+
+function cacheGet<T>(key: string): CacheEntry & { data: T } | undefined {
+  const entry = resourceCache.get(key);
+  if (!entry) return undefined;
+  resourceCache.delete(key);
+  resourceCache.set(key, entry);
+  return entry as CacheEntry & { data: T };
+}
+
+function cacheSet(key: string, entry: CacheEntry) {
+  resourceCache.delete(key);
+  resourceCache.set(key, entry);
+  while (resourceCache.size > MAX_CACHE_ENTRIES) {
+    const oldest = resourceCache.keys().next().value;
+    if (oldest !== undefined) resourceCache.delete(oldest);
+    else break;
+  }
+}
+
+export function clearResourceCache() {
+  resourceCache.clear();
   pendingReads.clear();
+}
+
+export function invalidate(domains?: ResourceDomain | ResourceDomain[]) {
+  if (domains === undefined) {
+    if (readReceiptTimer !== undefined) window.clearTimeout(readReceiptTimer);
+    readReceiptTimer = undefined;
+    globalRevision++;
+    pendingReads.clear();
+  } else {
+    const list = Array.isArray(domains) ? domains : [domains];
+    if (!list.length) return;
+    for (const domain of list) {
+      domainRevisions.set(domain, (domainRevisions.get(domain) ?? 0) + 1);
+    }
+    if (list.includes('messaging')) {
+      if (readReceiptTimer !== undefined) window.clearTimeout(readReceiptTimer);
+      readReceiptTimer = undefined;
+    }
+    for (const key of [...pendingReads.keys()]) {
+      const pendingDomains = domainsForPath(key.split('\u0000')[1] ?? '');
+      if (pendingDomains.some(d => list.includes(d))) pendingReads.delete(key);
+    }
+  }
   listeners.forEach(notify => notify());
 }
 
@@ -42,7 +141,7 @@ export function invalidateQqRead() {
   if (readReceiptTimer !== undefined) return;
   readReceiptTimer = window.setTimeout(() => {
     readReceiptTimer = undefined;
-    revision++;
+    qqReadRevision++;
     listeners.forEach(notify => notify());
   }, 60);
 }
@@ -71,6 +170,7 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   }
   if (!response.ok) {
     if (response.status === 401 && !path.startsWith('/v1/auth/')) {
+      clearResourceCache();
       window.dispatchEvent(new Event('stonehouse-session-expired'));
     }
     throw new ApiError(response.status, payload?.error?.message ?? '请求未完成', payload?.error?.details, payload?.error?.code);
@@ -100,34 +200,60 @@ function sharedRead<T>(key: string, path: string) {
 
 export function useResource<T>(path: string | null, options: { freshOnly?: boolean; viewKey?: string; skipQqRead?: boolean } = {}) {
   const owner = useOwnerId();
-  const epoch = useSyncExternalStore(subscribe, () => options.skipQqRead ? contentRevision : revision);
+  const domains = path ? domainsForPath(path) : [];
+  const skipQqRead = !!options.skipQqRead;
+  const epoch = useSyncExternalStore(subscribe, () => path ? epochFor(domains, skipQqRead) : 0);
   const [retry, setRetry] = useState(0);
   const reload = useCallback(() => setRetry(n => n + 1), []);
   // Sensitive views can require a fresh snapshot after an account, permission or sync event.
+  const canCache = !!path && !options.freshOnly && !options.viewKey;
+  const cacheKey = canCache ? JSON.stringify([owner, path]) : null;
   const identity = path ? JSON.stringify([owner, path, options.viewKey, options.freshOnly ? [epoch, retry] : null]) : null;
-  const [state, setState] = useState<{ key: string; epoch: number; data: T | null; error: Error | null } | null>(null);
+  const [state, setState] = useState<{ key: string; epoch: number; data: T | null; error: Error | null } | null>(() => {
+    if (!cacheKey || !identity) return null;
+    const hit = cacheGet<T>(cacheKey);
+    return hit ? { key: identity, epoch: hit.epoch, data: hit.data, error: null } : null;
+  });
+
   useEffect(() => {
     if (!path || !identity) return;
     let active = true;
-    const requestKey = JSON.stringify([identity, epoch, retry]);
+    const requestKey = `${identity}\u0000${path}\u0000${epoch}\u0000${retry}`;
     sharedRead<T>(requestKey, path).then(data => {
+      if (cacheKey) cacheSet(cacheKey, { data, epoch });
       if (active) setState({ key: identity, epoch, data, error: null });
     }, (e: Error) => {
-      if (active) setState(previous => ({
-        key: identity, epoch, data: previous?.key === identity && !(e instanceof ApiError && [401, 403, 404, 410].includes(e.status)) ? previous.data : null,
-        error: e,
-      }));
+      const hardClear = e instanceof ApiError && [401, 403, 404, 410].includes(e.status);
+      if (hardClear && cacheKey) resourceCache.delete(cacheKey);
+      if (active) setState(previous => {
+        const cachedData = !hardClear && cacheKey ? cacheGet<T>(cacheKey)?.data ?? null : null;
+        const retained = previous?.key === identity && !hardClear ? previous.data : cachedData;
+        return { key: identity, epoch, data: retained, error: e };
+      });
     });
     return () => {
       active = false;
       if (options.viewKey) pendingReads.delete(requestKey);
     };
-  }, [identity, path, epoch, retry, options.viewKey]);
-  if (state && state.key !== identity) setState(null);
-  const current = state?.key === identity ? state : null;
+  }, [identity, cacheKey, path, epoch, retry, options.viewKey]);
+
+  if (state && state.key !== identity) {
+    const hit = cacheKey ? cacheGet<T>(cacheKey) : undefined;
+    setState(hit && identity ? { key: identity, epoch: hit.epoch, data: hit.data, error: null } : null);
+  }
+  const current = state?.key === identity
+    ? state
+    : (cacheKey && identity ? (() => {
+        const hit = cacheGet<T>(cacheKey);
+        return hit ? { key: identity, epoch: hit.epoch, data: hit.data, error: null } : null;
+      })() : null);
+
   return {
-    data: current?.data ?? null, error: current?.error?.message ?? null,
+    data: current?.data ?? null,
+    error: current?.error?.message ?? null,
     apiError: current?.error instanceof ApiError ? current.error : null,
-    currentSnapshot: current?.epoch === epoch && !current.error, loading: !!path && !current, reload,
+    currentSnapshot: current?.epoch === epoch && !current.error,
+    loading: !!path && !current,
+    reload,
   };
 }

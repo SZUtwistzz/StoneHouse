@@ -49,6 +49,13 @@ export interface ItemRow {
   updated_at: number;
 }
 
+export type CollectionSummaryRow = Omit<ItemRow, 'content'>;
+
+export const COLLECTION_SUMMARY_COLUMNS = `id, owner_id, url, canonical_url, title, title_from_owner, format_from_owner,
+  categories_from_owner, description_from_owner, source_name, platform, format, extraction_status,
+  extraction_error, author, site_summary, personal_note, description, ai_description, auto_enriched_at,
+  duration_sec, read_minutes, extracted_at, saved_at, version, updated_at`;
+
 const FORMAT_LABEL = { article: '文章', blog: '博客', video: '视频', link: '链接' } as const;
 const EXTRACTION_LABEL = {
   pending: '正在读取正文',
@@ -117,7 +124,7 @@ function categoriesOf(ctx: AppContext, itemId: string): string[] {
     .map((r) => r.name);
 }
 
-export function hrefFor(row: ItemRow): string {
+export function hrefFor(row: Pick<CollectionSummaryRow, 'id' | 'format' | 'extraction_status'>): string {
   if (row.format === 'video') return `/collection/video/${row.id}`;
   if (row.extraction_status === 'ok') return `/collection/article/${row.id}`;
   return `/collection/link/${row.id}`;
@@ -136,7 +143,7 @@ interface SummaryRelations {
   fromSavedAccount: boolean;
 }
 
-export function toSummary(ctx: AppContext, row: ItemRow, relations?: SummaryRelations): z.infer<typeof CollectionSummarySchema> {
+export function toSummary(ctx: AppContext, row: CollectionSummaryRow, relations?: SummaryRelations): z.infer<typeof CollectionSummarySchema> {
   const readingProgress = relations ? relations.readingProgress
     : ctx.db.get<{ progress: number }>('SELECT progress FROM reading_positions WHERE item_id = ?', [row.id])?.progress ?? null;
   return {
@@ -173,7 +180,7 @@ export function toSummary(ctx: AppContext, row: ItemRow, relations?: SummaryRela
   };
 }
 
-export function toSummaries(ctx: AppContext, ownerId: string, rows: ItemRow[]) {
+export function toSummaries(ctx: AppContext, ownerId: string, rows: CollectionSummaryRow[]) {
   const categoriesByItem = new Map<string, string[]>();
   for (const { item_id, name } of ctx.db.all<{ item_id: string; name: string }>(
     `SELECT ic.item_id, c.name FROM collection_item_categories ic

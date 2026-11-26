@@ -5,7 +5,7 @@ import type { AppContext } from '../../context.js';
 import { errorResponses } from '../../platform/http.js';
 import { addDays, bjParts, toBjIso } from '../../platform/time.js';
 import { CategorySchema, listCategories } from './routes.js';
-import { UNCATEGORIZED, hrefFor, type ItemRow } from './service.js';
+import { COLLECTION_SUMMARY_COLUMNS, UNCATEGORIZED, hrefFor, type CollectionSummaryRow } from './service.js';
 import { PLATFORM_NAME } from './url.js';
 
 const FORMAT_LABEL = { article: '文章', blog: '博客', video: '视频', link: '链接' } as const;
@@ -13,7 +13,7 @@ const WEEKS = 52;
 
 /** Reading state is defined here and only here. */
 export type ReadState = 'unread' | 'reading' | 'done' | 'linkOnly';
-export function readState(row: Pick<ItemRow, 'format' | 'extraction_status'>, progress: number | null): ReadState {
+export function readState(row: Pick<CollectionSummaryRow, 'format' | 'extraction_status'>, progress: number | null): ReadState {
   if (row.format !== 'video' && (row.extraction_status === 'restricted' || row.extraction_status === 'failed')) return 'linkOnly';
   if (progress == null || progress <= 0) return 'unread';
   if (progress >= 0.95) return 'done';
@@ -54,7 +54,10 @@ export const CollectionOverviewSchema = z.object({
 });
 
 export function collectionOverview(ctx: AppContext, ownerId: string): z.infer<typeof CollectionOverviewSchema> {
-  const rows = ctx.db.all<ItemRow>('SELECT * FROM collection_items WHERE owner_id = ? ORDER BY saved_at DESC', [ownerId]);
+  const rows = ctx.db.all<CollectionSummaryRow>(
+    `SELECT ${COLLECTION_SUMMARY_COLUMNS} FROM collection_items WHERE owner_id = ? ORDER BY saved_at DESC`,
+    [ownerId],
+  );
   const positions = new Map(ctx.db.all<{ item_id: string; progress: number; device_name: string | null; updated_at: number }>(
     'SELECT item_id, progress, device_name, updated_at FROM reading_positions WHERE owner_id = ?', [ownerId],
   ).map((p) => [p.item_id, p]));
@@ -73,7 +76,7 @@ export function collectionOverview(ctx: AppContext, ownerId: string): z.infer<ty
   let remaining = 0;
   const states: Array<{ id: string; state: ReadState }> = [];
   const pairs = new Map<string, number>();
-  const started: Array<{ row: ItemRow; pos: { progress: number; device_name: string | null; updated_at: number } }> = [];
+  const started: Array<{ row: CollectionSummaryRow; pos: { progress: number; device_name: string | null; updated_at: number } }> = [];
   for (const row of rows) {
     const pos = positions.get(row.id);
     const state = readState(row, pos?.progress ?? null);

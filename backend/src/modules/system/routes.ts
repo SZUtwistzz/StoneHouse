@@ -2,10 +2,23 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AppContext } from '../../context.js';
+import { errorResponses } from '../../platform/http.js';
 import { toBjIso } from '../../platform/time.js';
+import { expireInboxSources, inboxAtTime } from '../inbox/query.js';
+import { getPreferences } from '../settings/routes.js';
 
 const HEARTBEAT_MS = 25_000;
 const SHARED_LOG_POLL_MS = 2_000;
+
+const WorkbenchChromeSchema = z.object({
+  badges: z.object({
+    pendingInbox: z.number().int(),
+    unreadConversations: z.number().int(),
+    pendingAlerts: z.number().int(),
+  }),
+  appearance: z.enum(['light', 'dark', 'system']),
+  assistantEnabled: z.boolean(),
+});
 
 export function registerSystemRoutes(app: FastifyInstance, ctx: AppContext): void {
   const r = app.withTypeProvider<ZodTypeProvider>();
@@ -28,6 +41,42 @@ export function registerSystemRoutes(app: FastifyInstance, ctx: AppContext): voi
     handler: async () => {
       ctx.db.get('SELECT 1');
       return { ok: true as const, version: '0.1.0', env: ctx.config.env, now: toBjIso(ctx.clock.now()), clockPinned: ctx.clock.fixed };
+    },
+  });
+
+  r.get('/v1/workbench/chrome', {
+    schema: {
+      tags: ['system'],
+      summary: '工作台外壳轻量聚合：侧栏待处理计数、外观偏好与 AI 助手开关',
+      response: { 200: WorkbenchChromeSchema, ...errorResponses },
+    },
+    handler: async (req) => {
+      expireInboxSources(ctx, req.ownerId);
+      const now = ctx.clock.now();
+      const pendingInbox = ctx.db.get<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM ${inboxAtTime} WHERE owner_id = ? AND effective_status = 'pending'`,
+        [now, req.ownerId],
+      )?.n ?? 0;
+      const unreadConversations = ctx.db.get<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM conversations c
+          JOIN connections s ON s.id = c.connection_id AND s.owner_id = c.owner_id
+         WHERE c.owner_id = ? AND (s.provider <> 'qq' OR s.can_read = 1) AND c.unread_count > 0`,
+        [req.ownerId],
+      )?.n ?? 0;
+      const pendingAlerts = ctx.db.get<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM hl_events WHERE owner_id = ? AND status = 'firing'`,
+        [req.ownerId],
+      )?.n ?? 0;
+      const { appearance } = getPreferences(ctx, req.ownerId);
+      const aiRow = ctx.db.get<{ enabled: number }>(
+        'SELECT enabled FROM ai_assistant_prefs WHERE owner_id = ?',
+        [req.ownerId],
+      );
+      return {
+        badges: { pendingInbox, unreadConversations, pendingAlerts },
+        appearance,
+        assistantEnabled: aiRow ? aiRow.enabled === 1 : true,
+      };
     },
   });
 
