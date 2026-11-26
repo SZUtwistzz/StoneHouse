@@ -70,11 +70,19 @@ Stone House一站式助手/
 
 ---
 
-## 5. 交付前必跑验证与证据分级
+## 5. GitHub 分支、PR 与闭环验收规范（Branch $\rightarrow$ Gate $\rightarrow$ PR $\rightarrow$ Ship）
 
-1. **按改动范围运行完整门禁（不得跳过失败项）**：
+远端私有仓库为 `https://github.com/SZUtwistzz/StoneHouse`（默认主分支 `main`）。日常迭代一律走 **PR 驱动交付**，禁止未经所有者明确要求直接向 `main` 裸推业务代码：
+
+1. **一任务一分支 & Conventional Commits**：
+   - 开工前从最新 `origin/main` 切独立分支：`git checkout -b <feat|fix|refactor|docs>/<topic>`，一个分支/PR 只聚焦解决一个明确问题，严禁混入无关重构或格式化。
+   - 提交信息遵循 `feat(campus): ...` / `fix(messaging): ...` 规范，将实现取舍写进 Commit 正文而非污染规范文档。
+2. **提交与发起 PR 前必跑对应门禁（不得跳过失败项）**：
    - 前端：`npm --prefix frontend run typecheck && npm --prefix frontend run check:styles && npm --prefix frontend run check:copy && npm --prefix frontend test && npm --prefix frontend run build`（跨端/外壳改动加跑 `test:integration`）
    - 后端：`npm --prefix backend run typecheck && npm --prefix backend test && npm --prefix backend run build`（改路由加跑 `contracts`；改 AI 加跑 `ai:eval`）
    - 部署/边缘：运行对应 `node --test` 与 `python3 -B -m unittest` 套件
    - 文档/链接改动：`node scripts/check-docs.mjs`
-2. **严守证据分级汇报**：明确区分 **单测/组件测试 · 本地集成测试 · 本机浏览器 · 真机 iPhone · 线上真实回执**，严禁用模拟单测冒充生产或真机实测。
+3. **标准化 PR 创建与所有者审阅合并（Ship）**：
+   - 推送分支并按模板发起 PR：`git push -u origin HEAD && gh pr create --base main --template .github/PULL_REQUEST_TEMPLATE.md`（使用 `gh pr create` 时须显式附带 `--template` 填充检查单）。
+   - **严守证据分级汇报**：在 PR 与回复中明确区分 **单测/组件测试 · 本地集成测试 · 本机浏览器 · 真机 iPhone · 线上真实回执**，严禁用单测冒充真机或生产实测。
+   - **合并权限边界**：AI 发起 PR 后默认等待项目所有者审阅 Diff；仅在所有者明确批准（如指令“合并 / ship it”）后执行 `gh pr merge --squash --delete-branch` 并切回 `main` 同步最新代码。

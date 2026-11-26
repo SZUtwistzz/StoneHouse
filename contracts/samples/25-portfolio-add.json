@@ -11,7 +11,7 @@
   "response": {
     "status": 201,
     "body": {
-      "id": "pf_01m89ajg720ed85ktp85d363r2",
+      "id": "pf_01m8b4fvea6p9ch4xqsh5whpnx",
       "name": "课程设计：校园助手",
       "link": null,
       "role": "",
@@ -28,8 +28,8 @@
       "repo": null,
       "sortOrder": 0,
       "version": 1,
-      "createdAt": "2026-11-25T20:23:31+08:00",
-      "href": "/portfolio/pf_01m89ajg720ed85ktp85d363r2"
+      "createdAt": "2026-11-26T13:15:42+08:00",
+      "href": "/portfolio/pf_01m8b4fvea6p9ch4xqsh5whpnx"
     }
   }
 }

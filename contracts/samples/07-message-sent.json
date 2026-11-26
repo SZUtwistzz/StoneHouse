@@ -2,12 +2,12 @@
   "note": "平台回执后 status=sent",
   "request": {
     "method": "GET",
-    "url": "/v1/messages/msg_01m89ajg517rtgy4dgkn2q38v0"
+    "url": "/v1/messages/msg_01m8b4fvc7j80ttrs291zp3cj3"
   },
   "response": {
     "status": 200,
     "body": {
-      "id": "msg_01m89ajg517rtgy4dgkn2q38v0",
+      "id": "msg_01m8b4fvc7j80ttrs291zp3cj3",
       "conversationId": "conv_mom",
       "direction": "out",
       "mine": true,
@@ -22,12 +22,12 @@
       "failure": null,
       "canRetry": false,
       "canReconcile": false,
-      "confirmedAt": "2026-11-25T20:23:31+08:00",
-      "sourceKey": "msg:wechat:conn_wechat:ext-conv_mom:mockmsg_01m89ajg57sa458n758kjkbj86",
+      "confirmedAt": "2026-11-26T13:15:42+08:00",
+      "sourceKey": "msg:wechat:conn_wechat:ext-conv_mom:mockmsg_01m8b4fvcdsddh1cyhz4953acy",
       "linkedEventId": null,
       "canReplyInThread": false,
       "authorType": null,
-      "href": "/messages/conv_mom?highlightMessage=msg_01m89ajg517rtgy4dgkn2q38v0"
+      "href": "/messages/conv_mom?highlightMessage=msg_01m8b4fvc7j80ttrs291zp3cj3"
     }
   }
 }

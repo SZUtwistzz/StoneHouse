@@ -114,6 +114,29 @@ node scripts/check-docs.mjs
 
 ---
 
+## GitHub 分支与 PR 交付流程（Branch $\rightarrow$ Gate $\rightarrow$ PR $\rightarrow$ Ship）
+
+远端私有仓库托管于 `https://github.com/SZUtwistzz/StoneHouse`。日常人类与 AI 协同迭代统一遵循分支隔离与 PR 审阅闭环：
+
+```bash
+# 1. 同步主干并拉取独立特性分支（一任务一分支）
+git checkout main && git pull --ff-only
+git checkout -b feat/<topic>
+
+# 2. 完成最小改动并跑通上方对应范围的质量门禁后，按 Conventional Commits 提交
+git add -A
+git commit -m "feat(<scope>): <简明意图与边界取舍>"
+
+# 3. 推送分支并携带仓库标准 PR 模板发起评审
+git push -u origin HEAD
+gh pr create --base main --template .github/PULL_REQUEST_TEMPLATE.md
+
+# 4. 所有者审阅 Diff 确认无误后，Squash 合并入 main 并自动清理特性分支
+gh pr merge --squash --delete-branch
+```
+
+---
+
 ## 文档与工程导航
 
 | 维度 | 核心入口 | 内容概要 |

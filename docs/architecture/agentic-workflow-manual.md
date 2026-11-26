@@ -275,6 +275,27 @@
 
 ---
 
+### `Scenario 11` · GitHub PR 提交、评审与合并 Ship（Branch $\rightarrow$ PR $\rightarrow$ Ship）
+
+* **适用时机**：任何功能、修复或文档改造在本地分支通过门禁后，推送到私有仓库 `SZUtwistzz/StoneHouse` 走标准 PR 评审与 Squash 合入主干。
+* **关联模板**：[`.github/PULL_REQUEST_TEMPLATE.md`](../../.github/PULL_REQUEST_TEMPLATE.md)
+
+#### Step A · 让 Agent 推送分支并按标准模板发起 PR
+```text
+当前分支改动与本地门禁已确认通过。
+请按 AGENTS.md 第 5 节的 PR 规范执行：
+1. 检查 git status 与 git diff origin/main，确认没有混入无关文件或任何敏感凭据；
+2. 推送当前分支到 origin，并使用 gh pr create --base main --template .github/PULL_REQUEST_TEMPLATE.md 创建 PR，如实填写实跑过的门禁命令、契约影响与证据等级；
+3. 把生成的 GitHub PR 链接发给我审阅，在我明确回复批准前不要自行 merge。
+```
+
+#### Step B · 你在 GitHub 看完 Diff 满意后的一句话 Ship 指令
+```text
+PR 已审阅通过，执行 squash merge 并删除远端/本地特性分支，切回 main 拉取最新代码。
+```
+
+---
+
 ## 5. Exception Handling（AI 走偏信号识别与急救中断原语）
 
 在 Vibe Coding 过程中，一旦观察到 Agent 出现以下 **5 种典型异常（Runtime Warnings）**，立即按下暂停并发送右侧的**急救纠偏原语**：
@@ -308,8 +329,9 @@
 │                • 后端必过: typecheck + test + build (+ contracts / ai:eval)│
 │                • 文档必过: node scripts/check-docs.mjs                     │
 │                                                                            │
-│  5. 收尾刷新   • 原子提交: git commit -m "feat(scope): 简明意图与取舍"      │
-│                • 平时不改文档；仅正式发版更新 CHANGELOG + production-status │
-│                • 一个任务结项 ──▶ 立即新开干净聊天窗口进入下一任务！        │
+│  5. PR 与 Ship • 原子提交: git commit -m "feat(scope): 简明意图与取舍"      │
+│                • 发起评审: git push -u origin HEAD && gh pr create (带模板) │
+│                • 审阅合入: 所有者确认后 gh pr merge --squash --delete-branch│
+│                • 一个 PR 合入后 ──▶ 切回 main 新开干净聊天窗口进下一任务！  │
 └────────────────────────────────────────────────────────────────────────────┘
 ```

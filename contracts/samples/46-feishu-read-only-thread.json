@@ -32,7 +32,7 @@
       },
       "messages": [
         {
-          "id": "msg_01m89ajg58gp2a3cbchx7c7qsp",
+          "id": "msg_01m8b4fvcfkh9z5dp8gea4gn6n",
           "conversationId": "conv_design",
           "direction": "out",
           "mine": true,
@@ -47,15 +47,15 @@
           "failure": null,
           "canRetry": false,
           "canReconcile": false,
-          "confirmedAt": "2026-11-25T20:23:31+08:00",
-          "sourceKey": "msg:feishu:conn_feishu:ext-conv_design:mockmsg_01m89ajg5pm2xk54cd87qec6b4",
+          "confirmedAt": "2026-11-26T13:15:42+08:00",
+          "sourceKey": "msg:feishu:conn_feishu:ext-conv_design:mockmsg_01m8b4fvcwcy718wgxa783zhwt",
           "linkedEventId": null,
           "canReplyInThread": false,
           "authorType": null,
-          "href": "/messages/conv_design?highlightMessage=msg_01m89ajg58gp2a3cbchx7c7qsp"
+          "href": "/messages/conv_design?highlightMessage=msg_01m8b4fvcfkh9z5dp8gea4gn6n"
         },
         {
-          "id": "msg_01m89ajfym0km5fpxsqj51djkz",
+          "id": "msg_01m8b4fv5snbeycrgqz92adave",
           "conversationId": "conv_design",
           "direction": "in",
           "mine": false,
@@ -75,7 +75,7 @@
           "linkedEventId": null,
           "canReplyInThread": false,
           "authorType": null,
-          "href": "/messages/conv_design?highlightMessage=msg_01m89ajfym0km5fpxsqj51djkz"
+          "href": "/messages/conv_design?highlightMessage=msg_01m8b4fv5snbeycrgqz92adave"
         }
       ],
       "olderCursor": null,
@@ -83,7 +83,7 @@
       "draft": {
         "text": "",
         "version": 2,
-        "updatedAt": "2026-11-25T20:23:31+08:00",
+        "updatedAt": "2026-11-26T13:15:42+08:00",
         "replyToMessageId": null
       },
       "permission": {

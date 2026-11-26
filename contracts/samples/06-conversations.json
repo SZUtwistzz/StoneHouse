@@ -179,6 +179,32 @@
         "direct": 2,
         "group": 5
       },
+      "channelCounts": {
+        "all": {
+          "all": 8,
+          "unread": 4,
+          "attention": 7,
+          "mentions": 1
+        },
+        "qq": {
+          "all": 0,
+          "unread": 0,
+          "attention": 0,
+          "mentions": 0
+        },
+        "feishu": {
+          "all": 2,
+          "unread": 1,
+          "attention": 2,
+          "mentions": 1
+        },
+        "wechat": {
+          "all": 6,
+          "unread": 3,
+          "attention": 5,
+          "mentions": 0
+        }
+      },
       "channels": [
         {
           "connectionId": "conn_wechat",
