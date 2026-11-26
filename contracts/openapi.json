@@ -119459,6 +119459,26 @@
                           "statusLabel": {
                             "type": "string"
                           },
+                          "freshness": {
+                            "type": "string",
+                            "enum": [
+                              "live",
+                              "host_offline",
+                              "stale",
+                              "never"
+                            ],
+                            "description": "live = checked within 5 min; host_offline = host device offline; stale = host online but app stopped reporting; never = never checked"
+                          },
+                          "lastStatus": {
+                            "type": "string",
+                            "enum": [
+                              "up",
+                              "degraded",
+                              "down",
+                              "unknown"
+                            ],
+                            "description": "Raw status reported by the latest probe before staleness degradation"
+                          },
                           "latencyMs": {
                             "type": [
                               "number",
@@ -119496,6 +119516,11 @@
                           "description": {
                             "type": "string"
                           },
+                          "pendingEvents": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
                           "openEventId": {
                             "type": [
                               "string",
@@ -119512,12 +119537,15 @@
                           "host",
                           "status",
                           "statusLabel",
+                          "freshness",
+                          "lastStatus",
                           "latencyMs",
                           "lastCheckAt",
                           "lastCheckLabel",
                           "portLabel",
                           "uptimeLabel",
                           "description",
+                          "pendingEvents",
                           "openEventId",
                           "demo"
                         ],
@@ -120352,7 +120380,7 @@
     },
     "/v1/homelab/apps": {
       "get": {
-        "summary": "应用（38）",
+        "summary": "应用（38）：每项服务带近一小时延迟迷你曲线（2 分钟均值，最多 30 点）",
         "tags": [
           "homelab"
         ],
@@ -120420,6 +120448,26 @@
                           "statusLabel": {
                             "type": "string"
                           },
+                          "freshness": {
+                            "type": "string",
+                            "enum": [
+                              "live",
+                              "host_offline",
+                              "stale",
+                              "never"
+                            ],
+                            "description": "live = checked within 5 min; host_offline = host device offline; stale = host online but app stopped reporting; never = never checked"
+                          },
+                          "lastStatus": {
+                            "type": "string",
+                            "enum": [
+                              "up",
+                              "degraded",
+                              "down",
+                              "unknown"
+                            ],
+                            "description": "Raw status reported by the latest probe before staleness degradation"
+                          },
                           "latencyMs": {
                             "type": [
                               "number",
@@ -120457,6 +120505,11 @@
                           "description": {
                             "type": "string"
                           },
+                          "pendingEvents": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
                           "openEventId": {
                             "type": [
                               "string",
@@ -120465,6 +120518,29 @@
                           },
                           "demo": {
                             "type": "boolean"
+                          },
+                          "latencySpark": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "at": {
+                                  "type": "string"
+                                },
+                                "time": {
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "at",
+                                "time",
+                                "value"
+                              ],
+                              "additionalProperties": false
+                            }
                           }
                         },
                         "required": [
@@ -120473,14 +120549,18 @@
                           "host",
                           "status",
                           "statusLabel",
+                          "freshness",
+                          "lastStatus",
                           "latencyMs",
                           "lastCheckAt",
                           "lastCheckLabel",
                           "portLabel",
                           "uptimeLabel",
                           "description",
+                          "pendingEvents",
                           "openEventId",
-                          "demo"
+                          "demo",
+                          "latencySpark"
                         ],
                         "additionalProperties": false
                       }
@@ -121147,11 +121227,25 @@
     },
     "/v1/homelab/apps/{id}": {
       "get": {
-        "summary": "应用轻量详情（38 抽屉）：延迟曲线与关联事件",
+        "summary": "应用轻量详情（38 抽屉）：延迟曲线（1h 原始点 / 24h 10 分钟均值 / 7d 1 小时均值）与关联事件",
         "tags": [
           "homelab"
         ],
         "parameters": [
+          {
+            "schema": {
+              "default": "1h",
+              "type": "string",
+              "enum": [
+                "1h",
+                "24h",
+                "7d"
+              ]
+            },
+            "in": "query",
+            "name": "range",
+            "required": false
+          },
           {
             "schema": {
               "type": "string",
@@ -121212,6 +121306,26 @@
                     "statusLabel": {
                       "type": "string"
                     },
+                    "freshness": {
+                      "type": "string",
+                      "enum": [
+                        "live",
+                        "host_offline",
+                        "stale",
+                        "never"
+                      ],
+                      "description": "live = checked within 5 min; host_offline = host device offline; stale = host online but app stopped reporting; never = never checked"
+                    },
+                    "lastStatus": {
+                      "type": "string",
+                      "enum": [
+                        "up",
+                        "degraded",
+                        "down",
+                        "unknown"
+                      ],
+                      "description": "Raw status reported by the latest probe before staleness degradation"
+                    },
                     "latencyMs": {
                       "type": [
                         "number",
@@ -121249,6 +121363,11 @@
                     "description": {
                       "type": "string"
                     },
+                    "pendingEvents": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "openEventId": {
                       "type": [
                         "string",
@@ -121257,6 +121376,14 @@
                     },
                     "demo": {
                       "type": "boolean"
+                    },
+                    "range": {
+                      "type": "string",
+                      "enum": [
+                        "1h",
+                        "24h",
+                        "7d"
+                      ]
                     },
                     "latencySeries": {
                       "type": "array",
@@ -121431,14 +121558,18 @@
                     "host",
                     "status",
                     "statusLabel",
+                    "freshness",
+                    "lastStatus",
                     "latencyMs",
                     "lastCheckAt",
                     "lastCheckLabel",
                     "portLabel",
                     "uptimeLabel",
                     "description",
+                    "pendingEvents",
                     "openEventId",
                     "demo",
+                    "range",
                     "latencySeries",
                     "events"
                   ],

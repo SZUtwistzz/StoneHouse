@@ -97,30 +97,39 @@ export function registerHomelabRoutes(app: FastifyInstance, ctx: AppContext): vo
   r.get('/v1/homelab/apps', {
     schema: {
       tags: ['homelab'],
-      summary: '应用（38）',
+      summary: '应用（38）：每项服务带近一小时延迟迷你曲线（2 分钟均值，最多 30 点）',
       querystring: z.object({ device: z.string().optional() }),
-      response: { 200: z.object({ items: z.array(AppViewSchema) }), ...errorResponses },
+      response: { 200: z.object({ items: z.array(AppViewSchema.extend({ latencySpark: z.array(PointSchema) })) }), ...errorResponses },
     },
     handler: async (req) => ({
       items: ctx.db
         .all<AppRow>(`SELECT * FROM hl_apps WHERE owner_id = ? ${req.query.device ? 'AND host_device_id = ?' : ''} ORDER BY rowid`, req.query.device ? [req.ownerId, req.query.device] : [req.ownerId])
-        .map((a) => appView(ctx, a)),
+        .map((a) => ({
+          ...appView(ctx, a),
+          latencySpark: bucketSeries(ctx, req.ownerId, `app:${a.id}:latency_ms`, windowStart(a.last_check_at), SPARK_BUCKET_MS).slice(-30),
+        })),
     }),
   });
 
   r.get('/v1/homelab/apps/:id', {
     schema: {
       tags: ['homelab'],
-      summary: '应用轻量详情（38 抽屉）：延迟曲线与关联事件',
+      summary: '应用轻量详情（38 抽屉）：延迟曲线（1h 原始点 / 24h 10 分钟均值 / 7d 1 小时均值）与关联事件',
       params: IdParams,
-      response: { 200: AppViewSchema.extend({ latencySeries: z.array(PointSchema), events: z.array(EventSummarySchema) }), ...errorResponses },
+      querystring: z.object({ range: RangeSchema.default('1h') }),
+      response: { 200: AppViewSchema.extend({ range: RangeSchema, latencySeries: z.array(PointSchema), events: z.array(EventSummarySchema) }), ...errorResponses },
     },
     handler: async (req) => {
       const a = ctx.db.get<AppRow>('SELECT * FROM hl_apps WHERE id = ? AND owner_id = ?', [req.params.id, req.ownerId]);
       if (!a) throw Errors.notFound('应用');
+      const range = RANGES[req.query.range];
+      const start = (a.last_check_at ?? ctx.clock.now()) - range.span;
+      const since = range.bucket ? Math.ceil(start / range.bucket) * range.bucket : start;
+      const key = `app:${a.id}:latency_ms`;
       return {
         ...appView(ctx, a),
-        latencySeries: series(ctx, req.ownerId, `app:${a.id}:latency_ms`, windowStart(a.last_check_at)),
+        range: req.query.range,
+        latencySeries: range.bucket ? bucketSeries(ctx, req.ownerId, key, since, range.bucket) : series(ctx, req.ownerId, key, since),
         events: ctx.db.all<EventRow>('SELECT * FROM hl_events WHERE app_id = ? ORDER BY started_at DESC LIMIT 10', [a.id]).map((e) => eventSummary(ctx, e)),
       };
     },

@@ -39008,6 +39008,16 @@ export interface paths {
                                 /** @enum {string} */
                                 status: "up" | "degraded" | "down" | "unknown";
                                 statusLabel: string;
+                                /**
+                                 * @description live = checked within 5 min; host_offline = host device offline; stale = host online but app stopped reporting; never = never checked
+                                 * @enum {string}
+                                 */
+                                freshness: "live" | "host_offline" | "stale" | "never";
+                                /**
+                                 * @description Raw status reported by the latest probe before staleness degradation
+                                 * @enum {string}
+                                 */
+                                lastStatus: "up" | "degraded" | "down" | "unknown";
                                 latencyMs: number | null;
                                 lastCheckAt: string | null;
                                 /** @description 最近检查 14:30 */
@@ -39016,6 +39026,7 @@ export interface paths {
                                 portLabel: string;
                                 uptimeLabel: string | null;
                                 description: string;
+                                pendingEvents: number;
                                 openEventId: string | null;
                                 demo: boolean;
                             }[];
@@ -39277,7 +39288,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 应用（38） */
+        /** 应用（38）：每项服务带近一小时延迟迷你曲线（2 分钟均值，最多 30 点） */
         get: {
             parameters: {
                 query?: {
@@ -39306,6 +39317,16 @@ export interface paths {
                                 /** @enum {string} */
                                 status: "up" | "degraded" | "down" | "unknown";
                                 statusLabel: string;
+                                /**
+                                 * @description live = checked within 5 min; host_offline = host device offline; stale = host online but app stopped reporting; never = never checked
+                                 * @enum {string}
+                                 */
+                                freshness: "live" | "host_offline" | "stale" | "never";
+                                /**
+                                 * @description Raw status reported by the latest probe before staleness degradation
+                                 * @enum {string}
+                                 */
+                                lastStatus: "up" | "degraded" | "down" | "unknown";
                                 latencyMs: number | null;
                                 lastCheckAt: string | null;
                                 /** @description 最近检查 14:30 */
@@ -39314,8 +39335,14 @@ export interface paths {
                                 portLabel: string;
                                 uptimeLabel: string | null;
                                 description: string;
+                                pendingEvents: number;
                                 openEventId: string | null;
                                 demo: boolean;
+                                latencySpark: {
+                                    at: string;
+                                    time: string;
+                                    value: number;
+                                }[];
                             }[];
                         };
                     };
@@ -39544,10 +39571,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 应用轻量详情（38 抽屉）：延迟曲线与关联事件 */
+        /** 应用轻量详情（38 抽屉）：延迟曲线（1h 原始点 / 24h 10 分钟均值 / 7d 1 小时均值）与关联事件 */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    range?: "1h" | "24h" | "7d";
+                };
                 header?: never;
                 path: {
                     id: string;
@@ -39572,6 +39601,16 @@ export interface paths {
                             /** @enum {string} */
                             status: "up" | "degraded" | "down" | "unknown";
                             statusLabel: string;
+                            /**
+                             * @description live = checked within 5 min; host_offline = host device offline; stale = host online but app stopped reporting; never = never checked
+                             * @enum {string}
+                             */
+                            freshness: "live" | "host_offline" | "stale" | "never";
+                            /**
+                             * @description Raw status reported by the latest probe before staleness degradation
+                             * @enum {string}
+                             */
+                            lastStatus: "up" | "degraded" | "down" | "unknown";
                             latencyMs: number | null;
                             lastCheckAt: string | null;
                             /** @description 最近检查 14:30 */
@@ -39580,8 +39619,11 @@ export interface paths {
                             portLabel: string;
                             uptimeLabel: string | null;
                             description: string;
+                            pendingEvents: number;
                             openEventId: string | null;
                             demo: boolean;
+                            /** @enum {string} */
+                            range: "1h" | "24h" | "7d";
                             latencySeries: {
                                 at: string;
                                 time: string;
