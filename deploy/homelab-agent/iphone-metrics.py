@@ -10,6 +10,8 @@ from urllib.parse import urlsplit
 RECEIVER = "__STONEHOUSE_RECEIVER__"
 SYSTEM = ct.CDLL("/usr/lib/libSystem.B.dylib")
 GIB = 1024 ** 3
+MAX_ATTEMPTS = 3
+RETRY_DELAY_SECONDS = 1.5
 
 
 def sysctl(name):
@@ -85,18 +87,35 @@ def snapshot():
     return metrics
 
 
+def post_with_retry(endpoint, data):
+    url = urlsplit(endpoint)
+    payload = json.dumps(data)
+    last_error = None
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        connection = http.client.HTTPConnection(url.hostname, url.port, timeout=15)
+        try:
+            connection.request("POST", url.path, payload, {"Content-Type": "application/json"})
+            status = connection.getresponse().status
+            if status == 204:
+                return status
+            last_error = f"HTTP {status}"
+            if 400 <= status < 500:
+                return status
+        except (OSError, http.client.HTTPException) as exc:
+            last_error = str(exc)
+        finally:
+            connection.close()
+        if attempt < MAX_ATTEMPTS:
+            time.sleep(RETRY_DELAY_SECONDS * attempt)
+    raise SystemExit(f"采样已完成，上报失败（已重试 {MAX_ATTEMPTS} 次：{last_error}）。")
+
+
 def main():
     if not sysctl("hw.machine").startswith(b"iPhone"):
         raise SystemExit("请在 iPhone 的 a-Shell mini 中运行。")
     data = snapshot()
     print(json.dumps(data, ensure_ascii=False))
-    url = urlsplit(RECEIVER)
-    connection = http.client.HTTPConnection(url.hostname, url.port, timeout=15)
-    try:
-        connection.request("POST", url.path, json.dumps(data), {"Content-Type": "application/json"})
-        status = connection.getresponse().status
-    finally:
-        connection.close()
+    status = post_with_retry(RECEIVER, data)
     if status != 204:
         raise SystemExit(f"采样已完成，上报失败（HTTP {status}）。")
     print("Stone House 已收到 iPhone 硬件采样。")

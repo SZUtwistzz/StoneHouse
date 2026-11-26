@@ -54,7 +54,7 @@ curl -sS -X DELETE "http://127.0.0.1:5175/v1/ingest-tokens/<token_id>" \
 - `device.key`：稳定设备键（`^[A-Za-z0-9_.:-]{1,64}$`，后续不要随意更改，否则会新建另一台设备）。
 - `device.kind`：`desktop` | `laptop` | `phone` | `server` | `other`。
 - `intervalSeconds`：建议 `60`（后端离线阈值为 `5 分钟`，即 `300 秒`）。
-- `metrics`：`cpu`、`memory` 默认开启；`diskPath` 按需指定挂载点（例如 `"/"`），不需要磁盘容量时设为 `null` 留空。
+- `metrics`：`cpu`、`memory` 默认开启；单盘设备用 `diskPath`（例如 `"/"`），多卷主机（如新加坡系统盘 + 双 LUKS 加密卷）改用 `diskPaths`（`[{ id, name, path }]`，自动按文件系统 `dev` 去重，跳过尚未解锁挂载的目录），不需要磁盘容量时设为 `null` 留空。Windows 采集器自动采集全部本地固定磁盘（`DriveType=3`），并过滤 GameViewer/Parsec 等虚拟显示适配器优先上报真实独显。
 - `apps[]`：仅填写本人获准的本机应用，支持四种本机探针：
   - `http`：检查本机 HTTP 健康接口（可选 `headers`、`expectedStatus`、`timeoutMs`、`degradedMs`）。
   - `tcp`：检查本机 TCP 端口连通性（`host`、`port`、`timeoutMs`、`degradedMs`）。
@@ -185,10 +185,18 @@ node --test deploy/homelab-agent/collector.test.mjs
 
 在 Windows 解压专用安装包，运行 `Start-Monitor.cmd`。[安装程序](../../../deploy/homelab-agent/install-windows-reporter.ps1)先发送真实样本，收到回执后将启动项加入当前用户的启动文件夹。Windows 登录后约每分钟发送一次。Mac 休眠、双方私网断开或工作台不可达期间会跳过采样，恢复后发送新读数。停用时从 `shell:startup` 移除 `Stone House Device Monitor` 快捷方式并注销，之后可删除 `%LOCALAPPDATA%\StoneHouse\DeviceMonitor`。早期 SSH 配对包添加的公钥可从 Windows 所用授权文件中按行尾注释 `stonehouse-hardware-readonly` 识别和移除。
 
-### iPhone 硬件采样
+### iPhone 硬件采样与 24 小时云端接收器（推荐架构）
 
-iPhone 可在 a-Shell mini 中运行[本机采样程序](../../../deploy/homelab-agent/iphone-metrics.py)。在 Mac 上另起一份[私网接收器](../../../deploy/homelab-agent/windows-receiver.mjs)，将配置中的 `profile` 设为 `iphone`，使用独立端口，并将 `peerId`、`peerIp` 绑定至已核实的 iPhone。采样程序与接收器放在同一目录。接收器为这台手机提供 `GET /iphone.py` 下载和 `POST /iphone/metrics` 上报，收到正式版成功回执后返回 204。上报令牌只保存在 Mac。
+为避免个人 Mac 合盖休眠导致 Tailscale 观测冻结及 Windows/iPhone 上报中断，推荐将[多设备私网接收器](../../../deploy/homelab-agent/windows-receiver.mjs)与[私网观测采集器](tailscale-derp.md)部署在 **24 小时在线的新加坡主服务器**（直接回环转发 `127.0.0.1:5175`，零 SSH 隧道依赖；公网域名 `stonehousedesk.cn` 依然保持 `/v1/ingest/*` 全部 `404`）：
 
-在 iPhone 的 a-Shell mini 中通过私网下载 `http://<Mac 私网地址>:<接收端口>/iphone.py` 并保存为 `stonephone.py`。每次运行 `python3 stonephone.py` 采一次。也可在 iOS 快捷指令的个人自动化中调用 a-Shell mini 的 Execute Command，使用脚本的实际保存路径，以充电等事件触发。采样频率取决于运行次数。
+1. **新加坡主服务器加入 Tailnet 并托管单进程多端接收器**：
+   - 使用 [receiver-hub.config.example.json](../../../deploy/homelab-agent/receiver-hub.config.example.json) 配置 `peers[]`（同时绑定 Windows 与 iPhone 各自的 `peerIp` + `StableID`），仅监听新加坡本机 Tailscale `100.x` 地址，配合 [stonehouse-homelab-receiver.service.example](../../../deploy/homelab-agent/stonehouse-homelab-receiver.service.example) 与 [stonehouse-tailscale-derp.service.example](../../../deploy/homelab-agent/stonehouse-tailscale-derp.service.example) 常驻运行。
+   - 在 `tailscale-derp.json` 中开启 `probeLatency: true`（可选 `probeOfflineNodes: true`）后，采集器在本地对已映射节点执行轻量 `tailscale ping -c 1`，采集真实 RTT 并在不泄露任何 IP 的前提下减少控制面掉线误报。
+2. **iPhone Shadowrocket 稳定分流规则**（iOS 必须保持 Shadowrocket 开启时）：
+   - 在 Shadowrocket 规则中将 `100.64.0.0/10` 交给 Tailscale 模块直连，**并将 `controlplane.tailscale.com`、`login.tailscale.com`、`*.tailscale.com` 固定分流到低延迟的新加坡/香港稳定节点（或固定策略组）**，避免日常切换代理节点或全局切换把 Tailscale 控制流打断并飘到欧美 DERP（如 `sfo`/`nue`）。
+   - 在 Tailscale Admin Console 清理重复的旧 `localhost` iOS 节点，只保留当前真机节点并记下其 `StableID` 与 `100.x` 地址。
+3. **双层上报（锁屏静默保活 + 按需硬件全采）**：
+   - **锁屏静默保活（推荐）**：接收器额外提供 `POST /iphone/ping`（校验来源 IP 与 `StableID` 后刷新 `last_seen_at` 并保留上次 CPU/内存/存储读数）。可在 iOS「快捷指令 → 自动化」中设置定时或连接 Wi-Fi/充电时「立即运行」原生「获取 URL 内容（POST `http://<新加坡 Tailscale IP>:<端口>/iphone/ping`）」，**锁屏后台即可静默完成，无需拉起 `a-Shell mini`**。
+   - **完整硬件采样**：在 iPhone 的 `a-Shell mini` 中下载 `http://<新加坡 Tailscale IP>:<端口>/iphone.py` 保存为 `stonephone.py`（内置 3 次冷启动握手重试），手动或通过充电/打开 App 自动化运行 `python3 stonephone.py` 刷新 CPU、内存、存储与芯片型号。
 
-CPU 利用率取一秒内系统 CPU 时间增量，内存用量按物理总量减去空闲页计算，存储取手机数据卷的文件系统容量与用量，容量单位为 GiB。GPU 名称来自 Metal，CPU 品牌字符串缺失时展示实测核心数。系统未提供的指标留空。网络在线状态由 Mac 的 Tailscale 采集器独立更新。手机硬件样本经 Mac 转发后保存在新加坡主加密卷。
+CPU 利用率取一秒内系统 CPU 时间增量，内存用量按物理总量减去空闲页计算，存储取手机数据卷的文件系统容量与用量，容量单位为 GiB。GPU 名称来自 Metal，CPU 品牌字符串缺失时展示实测核心数。系统未提供的指标留空。网络在线状态由 24 小时在线节点的 Tailscale 采集器独立更新。手机硬件样本经私网接收器校验后保存在新加坡主加密卷。

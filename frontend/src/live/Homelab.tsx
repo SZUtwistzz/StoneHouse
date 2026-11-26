@@ -137,10 +137,26 @@ export function DeviceDetailPage() {
                 <Meter percent={percentOf(d.memory.usedGb, d.memory.totalGb)} label={`内存已用 ${Math.round(percentOf(d.memory.usedGb, d.memory.totalGb))}%`} /></div>)}
           </div> : <Snapshot d={d} />}
         </Section>
-        {d.disk && <Section title="存储"><div className="hl-storage">
+        {(d.disks.length > 0 || d.disk) && <Section title="存储">{d.disks.length > 0 ? <div className="hl-storage-list">
+          {d.disks.length > 1 && d.disk && <div className="hl-storage-summary">
+            <span className="hl-muted">共 {d.disks.length} 个卷 · {d.disk.label}</span>
+            <span className={'hl-num is-' + level(disk)}>{d.disk.freeLabel}</span>
+          </div>}
+          {d.disks.map(vol => <div className="hl-storage-item" key={vol.id}>
+            <div className="hl-storage-line">
+              <span className="hl-storage-name">{vol.name}</span>
+              <span className={'hl-num is-' + level(vol.usedPercent)}>{vol.freeLabel}</span>
+            </div>
+            <Meter percent={vol.usedPercent} label={`${vol.name} 已用 ${Math.round(vol.usedPercent)}%`} />
+            <div className="hl-storage-meta">
+              <span className="hl-muted">{vol.label}</span>
+              <span className="hl-muted">已用 {Math.round(vol.usedPercent)}%</span>
+            </div>
+          </div>)}
+        </div> : d.disk && <div className="hl-storage">
           <Meter percent={disk} label={`存储已用 ${Math.round(disk)}%`} />
           <div className="hl-storage-line"><span className="hl-num">{d.disk.label}</span><span className={'hl-num is-' + level(disk)}>{d.disk.freeLabel}</span></div>
-        </div></Section>}
+        </div>}</Section>}
         {p.specs.length > 0 && <Section title="规格"><dl className="hl-facts">{p.specs.map(s => <div key={s.label}><dt>{s.label}</dt><dd>{s.value}</dd></div>)}</dl></Section>}
         <div className="two-col records-sections"><section className="records-section"><h2>设备应用</h2>{!d.apps.length && <p>尚无应用记录。</p>}{d.apps.map(a => <Link to={appPath(a.id)} className="records-flat" key={a.id}>{a.name}<Status good={a.status === 'up'} label={a.statusLabel} /></Link>)}<ActionLink to={'/apps?device=' + d.id}>查看此设备的应用</ActionLink></section>
           <section className="records-section"><h2>最近事件</h2>{!d.recentEvents.length && <p>尚无事件。</p>}{d.recentEvents.map(e => <EventLink key={e.id} item={e} />)}<ActionLink to={'/events?device=' + d.id}>查看设备事件</ActionLink></section></div>

@@ -8,78 +8,180 @@ import { loadToken, sendHeartbeat } from './collector.mjs';
 const exec = promisify(execFile);
 const modelFields = ['cpuModel', 'gpuModel'];
 const numericFields = ['cpuPercent', 'memUsedGb', 'memTotalGb', 'diskUsedGb', 'diskTotalGb'];
+const MAX_BODY_BYTES = 16384;
 
 const windows = { key: 'windows-desktop', name: 'Windows 主机', kind: 'desktop' };
 const iphone = { key: 'iphone-18-pro', name: 'iPhone 18 Pro', kind: 'phone' };
 
-export function parseSnapshot(body, now, device = windows) {
-  const data = JSON.parse(body);
+function parseDiskList(raw) {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 32) throw new Error('Invalid disks');
+  const seen = new Set();
+  const out = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('Invalid disk entry');
+    const keys = Object.keys(item);
+    if (keys.some(k => k !== 'id' && k !== 'name' && k !== 'usedGb' && k !== 'totalGb')) throw new Error('Unexpected disk field');
+    if (typeof item.id !== 'string' || !item.id.trim() || item.id.trim().length > 64) throw new Error('Invalid disk id');
+    if (typeof item.name !== 'string' || !item.name.trim() || item.name.trim().length > 60) throw new Error('Invalid disk name');
+    if (typeof item.usedGb !== 'number' || !Number.isFinite(item.usedGb) || item.usedGb < 0) throw new Error('Invalid disk usedGb');
+    if (typeof item.totalGb !== 'number' || !Number.isFinite(item.totalGb) || item.totalGb <= 0) throw new Error('Invalid disk totalGb');
+    if (item.usedGb > item.totalGb) throw new Error('Invalid disk capacity');
+    const id = item.id.trim();
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id,
+      name: item.name.trim(),
+      usedGb: Math.round(item.usedGb * 10) / 10,
+      totalGb: Math.round(item.totalGb * 10) / 10,
+    });
+  }
+  if (!out.length) throw new Error('Invalid disks');
+  return out;
+}
+
+export function parseSnapshot(body, now, device = windows, { allowEmpty = false } = {}) {
+  const trimmed = body.trim();
+  if (!trimmed && allowEmpty) return { device, at: now.toISOString() };
+  const data = JSON.parse(trimmed);
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid snapshot');
   const fields = Object.keys(data);
-  if (!fields.length || fields.some(key => !modelFields.includes(key) && !numericFields.includes(key))) {
+  if (!fields.length) {
+    if (allowEmpty) return { device, at: now.toISOString() };
     throw new Error('Unexpected field');
   }
+  if (fields.some(key => !modelFields.includes(key) && !numericFields.includes(key) && key !== 'disks')) {
+    throw new Error('Unexpected field');
+  }
+  const clean = {};
   for (const [key, value] of Object.entries(data)) {
-    if (modelFields.includes(key)) {
+    if (key === 'disks') {
+      clean.disks = parseDiskList(value);
+    } else if (modelFields.includes(key)) {
       if (typeof value !== 'string' || !value.trim() || value.length > 160) throw new Error('Invalid model');
+      clean[key] = value.trim();
     } else if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || (key === 'cpuPercent' && value > 100)) {
       throw new Error('Invalid measurement');
+    } else {
+      clean[key] = value;
     }
   }
   for (const prefix of ['mem', 'disk']) {
-    const used = data[prefix + 'UsedGb'];
-    const total = data[prefix + 'TotalGb'];
+    const used = clean[prefix + 'UsedGb'];
+    const total = clean[prefix + 'TotalGb'];
     if ((used == null) !== (total == null) || total === 0 || used > total) throw new Error('Invalid capacity');
   }
-  return { ...data, device, at: now.toISOString() };
+  return { ...clean, device, at: now.toISOString() };
 }
 
-export function receiver(peerIp, isPaired, forward, iphoneScript) {
-  const device = iphoneScript ? iphone : windows;
-  const route = iphoneScript ? '/iphone/metrics' : '/windows/metrics';
+function buildPeerRoutes(peers) {
+  const routes = [];
+  for (const peer of peers) {
+    const isIphone = peer.profile === 'iphone' || Boolean(peer.iphoneScript);
+    const device = peer.device ?? (isIphone ? iphone : windows);
+    if (isIphone) {
+      if (peer.iphoneScript) {
+        routes.push({ method: 'GET', url: '/iphone.py', kind: 'download', peer, device, script: peer.iphoneScript });
+      }
+      routes.push({ method: 'POST', url: '/iphone/metrics', kind: 'metrics', allowEmpty: false, peer, device });
+      routes.push({ method: 'POST', url: '/iphone/ping', kind: 'metrics', allowEmpty: true, peer, device });
+    } else {
+      routes.push({ method: 'POST', url: '/windows/metrics', kind: 'metrics', allowEmpty: false, peer, device });
+    }
+  }
+  return routes;
+}
+
+export function multiPeerReceiver(peers, forward) {
+  const routes = buildPeerRoutes(peers);
   const server = http.createServer({ requestTimeout: 10000, headersTimeout: 5000 }, async (req, res) => {
     const end = status => res.writeHead(status, { 'Cache-Control': 'no-store' }).end();
-    const download = iphoneScript && req.method === 'GET' && req.url === '/iphone.py';
-    if (!download && (req.method !== 'POST' || req.url !== route)) return end(404);
-    if (req.socket.remoteAddress !== peerIp) return end(403);
+    const path = (req.url ?? '').split('?')[0];
+    const matched = routes.find(r => r.method === req.method && r.url === path);
+    if (!matched) return end(404);
+    if (req.socket.remoteAddress !== matched.peer.peerIp) return end(403);
     try {
-      if (!await isPaired(req.socket.remoteAddress)) return end(403);
-      if (download) {
+      if (!await matched.peer.isPaired(req.socket.remoteAddress)) return end(403);
+      if (matched.kind === 'download') {
         res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
-        return res.end(iphoneScript);
+        return res.end(matched.script);
       }
-      const length = Number(req.headers['content-length']);
-      if (!Number.isInteger(length) || length < 2 || length > 4096) return end(413);
-      if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') return end(415);
+      const rawLength = req.headers['content-length'];
+      const length = rawLength == null ? 0 : Number(rawLength);
+      if (!Number.isInteger(length) || length < 0 || length > MAX_BODY_BYTES) return end(413);
+      if (!matched.allowEmpty && length < 2) return end(413);
+      const contentType = req.headers['content-type']?.split(';')[0].trim();
+      if (length > 0 && contentType !== 'application/json') return end(415);
       const chunks = [];
-      for await (const chunk of req) chunks.push(chunk);
+      let totalBytes = 0;
+      for await (const chunk of req) {
+        totalBytes += chunk.length;
+        if (totalBytes > MAX_BODY_BYTES) return end(413);
+        chunks.push(chunk);
+      }
       let payload;
-      try { payload = parseSnapshot(Buffer.concat(chunks).toString('utf8'), new Date(), device); }
-      catch { return end(400); }
+      try {
+        payload = parseSnapshot(Buffer.concat(chunks).toString('utf8'), new Date(), matched.device, { allowEmpty: matched.allowEmpty });
+      } catch {
+        return end(400);
+      }
       const receipt = await forward(payload);
       end(receipt.status === 200 && receipt.accepted === 1 ? 204 : 502);
-    } catch { end(502); }
+    } catch {
+      end(502);
+    }
   });
   server.setTimeout(12000, socket => socket.destroy());
   return server;
+}
+
+export function receiver(peerIp, isPaired, forward, iphoneScript) {
+  return multiPeerReceiver([{
+    profile: iphoneScript ? 'iphone' : 'windows',
+    peerIp,
+    isPaired,
+    iphoneScript,
+  }], forward);
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const config = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
   const host = JSON.parse(fs.readFileSync(config.hostConfig, 'utf8'));
   const tailnetIp = ip => typeof ip === 'string' && /^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}$/.test(ip);
-  if (![config.bindIp, config.peerIp].every(tailnetIp) || !config.peerId) throw new Error('Expected a paired tailnet node');
-  const whois = async ip => {
-    const { stdout } = await exec(config.tailscaleBin, ['whois', '--json', ip], { timeout: 4000 });
-    return JSON.parse(stdout).Node?.StableID === config.peerId;
+  if (!tailnetIp(config.bindIp)) throw new Error('Expected a tailnet bindIp');
+  const makeWhois = expectedId => async ip => {
+    const { stdout } = await exec(config.tailscaleBin ?? 'tailscale', ['whois', '--json', ip], { timeout: 4000 });
+    return JSON.parse(stdout).Node?.StableID === expectedId;
   };
   const forward = payload => sendHeartbeat({ endpoint: host.endpoint, hostHeader: host.hostHeader, token: loadToken(host), payload });
-  let script;
-  if (config.profile === 'iphone') {
-    script = fs.readFileSync(new URL('./iphone-metrics.py', import.meta.url), 'utf8')
-      .replace('__STONEHOUSE_RECEIVER__', 'http://' + config.bindIp + ':' + config.port + '/iphone/metrics');
-  } else if (config.profile != null) {
-    throw new Error('Unknown receiver profile');
+  const renderIphoneScript = () => fs.readFileSync(new URL('./iphone-metrics.py', import.meta.url), 'utf8')
+    .replace('__STONEHOUSE_RECEIVER__', 'http://' + config.bindIp + ':' + config.port + '/iphone/metrics');
+
+  let peers;
+  if (Array.isArray(config.peers) && config.peers.length > 0) {
+    peers = config.peers.map(p => {
+      if (!tailnetIp(p.peerIp) || !p.peerId) throw new Error('Expected a paired tailnet peer');
+      if (p.profile !== 'windows' && p.profile !== 'iphone') throw new Error('Unknown peer profile');
+      return {
+        profile: p.profile,
+        peerIp: p.peerIp,
+        isPaired: makeWhois(p.peerId),
+        device: p.device,
+        iphoneScript: p.profile === 'iphone' ? renderIphoneScript() : undefined,
+      };
+    });
+  } else {
+    if (!tailnetIp(config.peerIp) || !config.peerId) throw new Error('Expected a paired tailnet node');
+    if (config.profile != null && config.profile !== 'iphone' && config.profile !== 'windows') {
+      throw new Error('Unknown receiver profile');
+    }
+    const isIphone = config.profile === 'iphone';
+    peers = [{
+      profile: isIphone ? 'iphone' : 'windows',
+      peerIp: config.peerIp,
+      isPaired: makeWhois(config.peerId),
+      iphoneScript: isIphone ? renderIphoneScript() : undefined,
+    }];
   }
-  receiver(config.peerIp, whois, forward, script).listen(config.port, config.bindIp);
+  multiPeerReceiver(peers, forward).listen(config.port, config.bindIp);
 }

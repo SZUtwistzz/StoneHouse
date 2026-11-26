@@ -38674,6 +38674,16 @@ export interface paths {
                                     label: string;
                                     freeLabel: string;
                                 } | null;
+                                disks: {
+                                    id: string;
+                                    name: string;
+                                    usedGb: number;
+                                    totalGb: number;
+                                    freeGb: number;
+                                    usedPercent: number;
+                                    label: string;
+                                    freeLabel: string;
+                                }[];
                                 pendingEvents: number;
                                 /** @description Where the numbers come from; explains missing data when no agent reports */
                                 sourceNote: string;
@@ -38961,6 +38971,16 @@ export interface paths {
                                 label: string;
                                 freeLabel: string;
                             } | null;
+                            disks: {
+                                id: string;
+                                name: string;
+                                usedGb: number;
+                                totalGb: number;
+                                freeGb: number;
+                                usedPercent: number;
+                                label: string;
+                                freeLabel: string;
+                            }[];
                             pendingEvents: number;
                             /** @description Where the numbers come from; explains missing data when no agent reports */
                             sourceNote: string;
@@ -42276,6 +42296,12 @@ export interface paths {
                         memTotalGb?: number;
                         diskUsedGb?: number;
                         diskTotalGb?: number;
+                        disks?: {
+                            id: string;
+                            name: string;
+                            usedGb: number;
+                            totalGb: number;
+                        }[];
                         /** @default [] */
                         apps?: {
                             key: string;

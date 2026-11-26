@@ -2229,4 +2229,66 @@ describe('设备概览迷你曲线、详情范围与在线来源', () => {
     expect(await read('网络手机')).toMatchObject({ statusLabel: '网络在线', presenceSource: 'network' });
     expect((await t.get('/v1/homelab/devices')).body.items.find((d: any) => d.id === 'dev_win').presenceSource).toBe('agent');
   });
+
+  it('stores multi-disk volumes, aggregates TB/GB summary, preserves disks on lightweight pings, and respects out-of-order replays', async () => {
+    const device = { key: 'win-multi', name: 'Windows 工作站', kind: 'desktop' as const };
+    expect((await push('/v1/ingest/homelab/heartbeat', {
+      device,
+      at: '2026-11-19T13:40:00+08:00',
+      disks: [{ id: 'c', name: 'C: 系统', usedGb: 250, totalGb: 200 }],
+    })).statusCode).toBe(400);
+
+    expect((await push('/v1/ingest/homelab/heartbeat', {
+      device,
+      at: '2026-11-19T13:40:00+08:00',
+      cpuPercent: 21,
+      disks: [
+        { id: 'c', name: 'C: 系统', usedGb: 230.3, totalGb: 238 },
+        { id: 'd', name: 'D: 数据', usedGb: 512, totalGb: 1024 },
+        { id: 'e', name: 'E: 素材', usedGb: 200, totalGb: 1024 },
+        { id: 'c', name: 'C: 重复忽略', usedGb: 1, totalGb: 10 },
+      ],
+    })).statusCode).toBe(200);
+
+    // Delayed older heartbeat must not overwrite newer multi-disk state.
+    expect((await push('/v1/ingest/homelab/heartbeat', {
+      device,
+      at: '2026-11-19T13:35:00+08:00',
+      diskUsedGb: 10,
+      diskTotalGb: 100,
+    })).statusCode).toBe(200);
+
+    // Lightweight heartbeat (no disk fields) must preserve existing multi-disk snapshot.
+    expect((await push('/v1/ingest/homelab/heartbeat', {
+      device,
+      at: '2026-11-19T13:41:00+08:00',
+    })).statusCode).toBe(200);
+
+    const listed = (await t.get('/v1/homelab/devices')).body.items.find((d: any) => d.name === device.name);
+    expect(listed.disk).toMatchObject({
+      usedGb: 942.3,
+      totalGb: 2286,
+      label: '942.3 GB / 2.2 TB',
+      freeLabel: '总剩余 1.3 TB',
+    });
+    expect(listed.disks).toEqual([
+      { id: 'c', name: 'C: 系统', usedGb: 230.3, totalGb: 238, freeGb: 7.7, usedPercent: 96.8, label: '230.3 / 238 GB', freeLabel: '剩余 7.7 GB' },
+      { id: 'd', name: 'D: 数据', usedGb: 512, totalGb: 1024, freeGb: 512, usedPercent: 50, label: '512 GB / 1 TB', freeLabel: '剩余 512 GB' },
+      { id: 'e', name: 'E: 素材', usedGb: 200, totalGb: 1024, freeGb: 824, usedPercent: 19.5, label: '200 GB / 1 TB', freeLabel: '剩余 824 GB' },
+    ]);
+
+    const detail = (await t.get(`/v1/homelab/devices/${listed.id}`)).body;
+    expect(detail.disks).toHaveLength(3);
+
+    // Switching back to a single-disk legacy heartbeat clears stale multi-disk JSON.
+    expect((await push('/v1/ingest/homelab/heartbeat', {
+      device,
+      at: '2026-11-19T13:42:00+08:00',
+      diskUsedGb: 50,
+      diskTotalGb: 100,
+    })).statusCode).toBe(200);
+    const downgraded = (await t.get(`/v1/homelab/devices/${listed.id}`)).body;
+    expect(downgraded.disks).toEqual([]);
+    expect(downgraded.disk).toMatchObject({ usedGb: 50, totalGb: 100, freeLabel: '剩余 50 GB' });
+  });
 });

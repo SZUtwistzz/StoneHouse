@@ -118354,6 +118354,49 @@
                               }
                             ]
                           },
+                          "disks": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "usedGb": {
+                                  "type": "number"
+                                },
+                                "totalGb": {
+                                  "type": "number"
+                                },
+                                "freeGb": {
+                                  "type": "number"
+                                },
+                                "usedPercent": {
+                                  "type": "number"
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "freeLabel": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name",
+                                "usedGb",
+                                "totalGb",
+                                "freeGb",
+                                "usedPercent",
+                                "label",
+                                "freeLabel"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
                           "pendingEvents": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -118408,6 +118451,7 @@
                           "gpuModel",
                           "memory",
                           "disk",
+                          "disks",
                           "pendingEvents",
                           "sourceNote",
                           "demo",
@@ -119257,6 +119301,49 @@
                         }
                       ]
                     },
+                    "disks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "usedGb": {
+                            "type": "number"
+                          },
+                          "totalGb": {
+                            "type": "number"
+                          },
+                          "freeGb": {
+                            "type": "number"
+                          },
+                          "usedPercent": {
+                            "type": "number"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "freeLabel": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "usedGb",
+                          "totalGb",
+                          "freeGb",
+                          "usedPercent",
+                          "label",
+                          "freeLabel"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "pendingEvents": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -119596,6 +119683,7 @@
                     "gpuModel",
                     "memory",
                     "disk",
+                    "disks",
                     "pendingEvents",
                     "sourceNote",
                     "demo",
@@ -129264,6 +129352,40 @@
                   "diskTotalGb": {
                     "type": "number",
                     "minimum": 0
+                  },
+                  "disks": {
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 60
+                        },
+                        "usedGb": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "totalGb": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "usedGb",
+                        "totalGb"
+                      ]
+                    }
                   },
                   "apps": {
                     "default": [],

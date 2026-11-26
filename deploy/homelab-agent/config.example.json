@@ -13,7 +13,12 @@
     "cpu": true,
     "cpuSampleMs": 500,
     "memory": true,
-    "diskPath": "/"
+    "hardware": true,
+    "diskPaths": [
+      { "id": "root", "name": "系统盘 /", "path": "/" },
+      { "id": "private", "name": "主加密卷", "path": "/srv/stone-house-private" },
+      { "id": "chat", "name": "聊天加密卷", "path": "/srv/stone-house-chat" }
+    ]
   },
   "apps": [
     {

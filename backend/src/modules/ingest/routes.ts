@@ -26,6 +26,12 @@ type Scope = (typeof SCOPES)[number];
 const Time = z.string().datetime({ offset: true });
 const Key = z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/);
 const DeviceIdentity = z.object({ key: Key, name: z.string().max(60).optional(), kind: z.enum(['desktop', 'laptop', 'phone', 'server', 'other']).optional() });
+const DiskInput = z.object({
+  id: z.string().trim().min(1).max(64),
+  name: z.string().trim().min(1).max(60),
+  usedGb: z.number().min(0),
+  totalGb: z.number().positive(),
+}).refine((d) => d.usedGb <= d.totalGb, { message: 'usedGb 不能大于 totalGb' });
 const SeriesKey = z.string().regex(/^(custom|app|device|path):[A-Za-z0-9_.:-]{1,120}$/);
 const SERIES_RE = /^(custom|app|device|path):[A-Za-z0-9_.:-]{1,120}$/;
 const DateStr = z.iso.date();
@@ -162,6 +168,7 @@ export function registerIngestRoutes(app: FastifyInstance, ctx: AppContext): voi
         memTotalGb: z.number().min(0).optional(),
         diskUsedGb: z.number().min(0).optional(),
         diskTotalGb: z.number().min(0).optional(),
+        disks: z.array(DiskInput).min(1).max(32).optional(),
         apps: z
           .array(z.object({ key: Key, name: z.string().max(60).optional(), status: z.enum(['up', 'degraded', 'down']), latencyMs: z.number().min(0).optional(), portLabel: z.string().max(60).optional(), description: z.string().max(200).optional() }))
           .max(100)
@@ -180,12 +187,38 @@ export function registerIngestRoutes(app: FastifyInstance, ctx: AppContext): voi
           ? prevDevice
           : upsertDevice(ctx, ownerId, b.device.key, { name: b.device.name, kind: b.device.kind });
         if (isLatestDevice) {
+          let nextDiskUsed = b.diskUsedGb ?? null;
+          let nextDiskTotal = b.diskTotalGb ?? null;
+          let nextDisksJson: string | null = null;
+          let updateDisksJson = false;
+          if (b.disks && b.disks.length > 0) {
+            const seenIds = new Set<string>();
+            const deduped = [];
+            for (const item of b.disks) {
+              if (seenIds.has(item.id)) continue;
+              seenIds.add(item.id);
+              deduped.push({
+                id: item.id,
+                name: item.name,
+                usedGb: Math.round(item.usedGb * 10) / 10,
+                totalGb: Math.round(item.totalGb * 10) / 10,
+              });
+            }
+            nextDiskUsed = Math.round(deduped.reduce((s, x) => s + x.usedGb, 0) * 10) / 10;
+            nextDiskTotal = Math.round(deduped.reduce((s, x) => s + x.totalGb, 0) * 10) / 10;
+            nextDisksJson = JSON.stringify(deduped);
+            updateDisksJson = true;
+          } else if (b.diskUsedGb != null && b.diskTotalGb != null) {
+            nextDisksJson = null;
+            updateDisksJson = true;
+          }
           ctx.db.run(
             `UPDATE hl_devices SET last_seen_at = ?, cpu_percent = COALESCE(?, cpu_percent), mem_used_gb = COALESCE(?, mem_used_gb),
                mem_total_gb = COALESCE(?, mem_total_gb), disk_used_gb = COALESCE(?, disk_used_gb), disk_total_gb = COALESCE(?, disk_total_gb),
+               disks_json = CASE WHEN ? = 1 THEN ? ELSE disks_json END,
                cpu_model = COALESCE(?, cpu_model), gpu_model = COALESCE(?, gpu_model),
                source_note = '本机 Agent 上报', is_demo = 0 WHERE id = ?`,
-            [t, b.cpuPercent ?? null, b.memUsedGb ?? null, b.memTotalGb ?? null, b.diskUsedGb ?? null, b.diskTotalGb ?? null, b.cpuModel ?? null, b.gpuModel ?? null, d.id],
+            [t, b.cpuPercent ?? null, b.memUsedGb ?? null, b.memTotalGb ?? null, nextDiskUsed, nextDiskTotal, updateDisksJson ? 1 : 0, nextDisksJson, b.cpuModel ?? null, b.gpuModel ?? null, d.id],
           );
           if (ctx.clock.now() - t <= OFFLINE_AFTER_MS) {
             applyEventSignal(ctx, ownerId, {

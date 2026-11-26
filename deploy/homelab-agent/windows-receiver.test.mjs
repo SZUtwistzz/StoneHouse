@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { receiver } from './windows-receiver.mjs';
+import { multiPeerReceiver, receiver } from './windows-receiver.mjs';
 
 test('only paired hardware snapshots with a confirmed upstream receipt succeed', async t => {
   let paired = false;
@@ -48,4 +48,61 @@ test('iPhone download and submission require the paired node and keep the phone 
   assert.equal((await post('/windows/metrics')).status, 404);
   assert.equal((await post('/iphone/metrics')).status, 204);
   assert.deepEqual(lastSample.device, { key: 'iphone-18-pro', name: 'iPhone 18 Pro', kind: 'phone' });
+});
+
+test('multi-disk snapshots, multi-peer hub routing, and silent iPhone ping heartbeat', async t => {
+  const forwarded = [];
+  const server = multiPeerReceiver([
+    { profile: 'windows', peerIp: '127.0.0.1', isPaired: async () => true },
+    { profile: 'iphone', peerIp: '127.0.0.1', isPaired: async () => true, iphoneScript: '# hub iphone' },
+  ], async payload => {
+    forwarded.push(payload);
+    return { status: 200, accepted: 1 };
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const root = 'http://127.0.0.1:' + server.address().port;
+
+  // Rejects invalid disks (usedGb > totalGb or unexpected fields)
+  for (const bad of [
+    { disks: [] },
+    { disks: [{ id: 'c', name: 'C:', usedGb: 250, totalGb: 200 }] },
+    { disks: [{ id: 'c', name: 'C:', usedGb: 10, totalGb: 100, extra: 1 }] },
+  ]) {
+    const res = await fetch(root + '/windows/metrics', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(bad),
+    });
+    assert.equal(res.status, 400);
+  }
+
+  // Accepts valid multi-disk Windows payload
+  const winRes = await fetch(root + '/windows/metrics', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      cpuPercent: 18,
+      gpuModel: 'NVIDIA GeForce RTX 4060 Ti',
+      diskUsedGb: 942.3,
+      diskTotalGb: 2286,
+      disks: [
+        { id: 'c', name: 'C: 系统', usedGb: 230.3, totalGb: 238 },
+        { id: 'd', name: 'D: 数据', usedGb: 512, totalGb: 1024 },
+      ],
+    }),
+  });
+  assert.equal(winRes.status, 204);
+  assert.equal(forwarded[0].device.key, 'windows-desktop');
+  assert.equal(forwarded[0].disks.length, 2);
+  assert.equal(forwarded[0].disks[0].id, 'c');
+
+  // Silent iPhone ping accepts empty body or {} without touching existing hardware metrics
+  const pingEmpty = await fetch(root + '/iphone/ping', { method: 'POST' });
+  assert.equal(pingEmpty.status, 204);
+  const pingJson = await fetch(root + '/iphone/ping', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+  });
+  assert.equal(pingJson.status, 204);
+  assert.equal(forwarded[1].device.key, 'iphone-18-pro');
+  assert.equal('disks' in forwarded[1], false);
+  assert.equal(await (await fetch(root + '/iphone.py')).text(), '# hub iphone');
 });

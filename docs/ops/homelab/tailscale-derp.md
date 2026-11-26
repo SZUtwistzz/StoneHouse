@@ -46,7 +46,7 @@
 | --- | --- |
 | 稳定非敏感节点键（`tailnet[].key`） | 优先使用配置文件 `nodes` 中本人指定的稳定键（如 `ts-mac`、`ts-iphone`）；未显式映射的节点按 `ts-<sha256(ID)[:12]>` 生成稳定非敏感键，不暴露节点 ID 或公钥。 |
 | 关联设备（`deviceKey`） | 可选匹配 `hl_devices.agent_key`；匹配成功时 `/tailscale` 卡片显示「查看设备」入口，未匹配时为 `null`。 |
-| 延迟（`latencyMs`） | 标准 `tailscale status --json` **不提供**对端实测 RTT；采集器在缺数据时**省略 `latencyMs`**，后端存为 `NULL`，`/tailscale` 返回 `latencyLabel: null` 并显示「暂无延迟采样」，**绝不伪造 `0 ms`**。若后续通过独立测速或隔离样例传入实测 `latencyMs`，则正常展示。 |
+| 延迟（`latencyMs`） | 标准 `tailscale status --json` **不提供**对端实测 RTT；默认缺数据时**省略 `latencyMs`**，后端存为 `NULL`，`/tailscale` 返回 `latencyLabel: null` 并显示「暂无延迟采样」，**绝不伪造 `0 ms`**。当配置开启 `probeLatency: true` 时，采集器在本地对已映射对端执行 `tailscale ping -c 1`（目标 IP 仅留在采集端内存，绝不上报）并上报真实实测 RTT；开启 `probeOfflineNodes: true` 时可对控制面误报离线的移动节点进行按需可达性核验。 |
 | 最近握手（`lastHandshakeAt`） | 自动过滤 Go 零值时间（`0001-01-01T00:00:00Z` 或早于 1971 年）与无时区时间；缺数据时省略，`/tailscale` 显示「未知」。 |
 | 仅写 `tailnet` 保留 `paths` | 采集器上报体仅含 `{ at, tailnet }`，不含 `paths`。后端首次收到真实 `tailnet` 时仅清理 `hl_tailnet_nodes` 中 `is_demo = 1` 的演示行，**绝不触碰 `hl_network_paths` 或其延迟样本**。 |
 | 旧样本防回卷 | 当实报节点（`is_demo = 0`）已有更新的 `updated_at` 时，更早时间戳 `at < prev.updated_at` 的重放样本不会覆盖最新连接状态、路径文案或名称。 |

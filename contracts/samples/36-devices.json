@@ -27,6 +27,7 @@
             "label": "8.2 / 32 GB"
           },
           "disk": null,
+          "disks": [],
           "pendingEvents": 0,
           "sourceNote": "演示采集数据（真实节点需接入本机 Agent 后替换）",
           "demo": true,
@@ -98,6 +99,7 @@
             "label": "9.4 / 16 GB"
           },
           "disk": null,
+          "disks": [],
           "pendingEvents": 0,
           "sourceNote": "演示采集数据（真实节点需接入本机 Agent 后替换）",
           "demo": true,
@@ -169,6 +171,7 @@
             "label": "3.1 / 8 GB"
           },
           "disk": null,
+          "disks": [],
           "pendingEvents": 0,
           "sourceNote": "演示采集数据（移动端仅展示上报摘要）",
           "demo": true,
@@ -245,6 +248,7 @@
             "label": "115.2 / 120 GB",
             "freeLabel": "剩余 4.8 GB"
           },
+          "disks": [],
           "pendingEvents": 2,
           "sourceNote": "演示采集数据（含磁盘容量监控示例）",
           "demo": true,

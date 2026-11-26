@@ -5,7 +5,10 @@ $settings = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'receiver.jso
 function Send-Snapshot {
     $sample = (& (Join-Path $PSScriptRoot 'windows-metrics.ps1')) | ConvertFrom-Json
     $sample.PSObject.Properties.Remove('at')
-    $body = [Text.Encoding]::UTF8.GetBytes(($sample | ConvertTo-Json -Compress))
+    if ($null -ne $sample.PSObject.Properties['disks'] -and $null -ne $sample.disks) {
+        $sample.disks = @($sample.disks)
+    }
+    $body = [Text.Encoding]::UTF8.GetBytes(($sample | ConvertTo-Json -Compress -Depth 4))
     $request = [Net.HttpWebRequest]::Create($settings.endpoint)
     $request.Method = 'POST'
     $request.Proxy = $null

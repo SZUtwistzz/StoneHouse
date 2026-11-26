@@ -5,6 +5,7 @@ export type DeviceItem = Get<'/v1/homelab/devices'>['items'][number];
 export type DeviceDetail = Get<'/v1/homelab/devices/{id}'>;
 export type TailnetNode = Get<'/v1/homelab/tailnet'>['nodes'][number];
 export type DeviceBase = Omit<DeviceItem, 'cpuSpark'>;
+export type DiskItem = DeviceItem['disks'][number];
 export type SeriesPoint = DeviceItem['cpuSpark'][number];
 
 export type Level = 'ok' | 'warn' | 'danger';
@@ -57,6 +58,34 @@ export function shortCpu(model: string): string {
 
 const isCoreCount = (model: string) => /^\d+\s*核/.test(model);
 
+const VIRTUAL_GPU_RE = /\b(Virtual|GameViewer|Parsec|Sunlogin|Oray|ToDesk|AnyDesk|TeamViewer|RustDesk|Spacedesk|IddSample|Indirect Display|Remote Display|Basic Display|Basic Render|Mirage|Citrix|VMware|VirtualBox|Hyper-V|QXL|VirtIO|Bochs|LuminonCore|Meta Virtual|Oculus Virtual)\b/i;
+const DISCRETE_GPU_RE = /\b(NVIDIA|GeForce|RTX|GTX|Quadro|Tesla|Radeon\s+(?:RX|Pro|VII|R[579])|Intel.*\bArc\b)\b/i;
+
+/** Prefer real discrete GPUs and hide remote/virtual display adapters such as GameViewer. */
+export function shortGpu(model: string): string | null {
+  const parts = [...new Set(model.split(/\s*\/\s*/).map(s => s.trim()).filter(Boolean))];
+  if (!parts.length) return null;
+  const real = parts.filter(p => !VIRTUAL_GPU_RE.test(p));
+  const discrete = real.filter(p => DISCRETE_GPU_RE.test(p));
+  const picked = discrete.length ? discrete : real.length ? real : parts;
+  return picked.join(' / ');
+}
+
+export function formatStorageGb(gb: number): string {
+  const safe = Math.max(0, gb);
+  return safe >= 1024 ? `${Math.round((safe / 1024) * 10) / 10} TB` : `${Math.round(safe * 10) / 10} GB`;
+}
+
+/** Returns the single tightest disk when at least one volume reaches the warning threshold. */
+export function criticalDisk(disks: readonly DiskItem[] | undefined): DiskItem | null {
+  if (!disks?.length) return null;
+  let worst: DiskItem | null = null;
+  for (const d of disks) {
+    if (d.usedPercent >= WARN_AT && (!worst || d.usedPercent > worst.usedPercent)) worst = d;
+  }
+  return worst;
+}
+
 /**
  * Apple silicon (every iPhone, Apple-chip Macs) is one system-on-chip: show it as 「芯片」 and never as a separate graphics card.
  * On an iPhone the CPU brand string is empty, so the chip name comes from the Metal device name (「Apple A19 Pro GPU」).
@@ -75,7 +104,7 @@ const CONNECTION_LABEL = { direct: '直连', relay: '中继', offline: '离线' 
 export function profileOf(d: DeviceBase, node?: TailnetNode | null): Profile {
   const chip = chipName(d);
   const cpu = d.cpuModel && !isCoreCount(d.cpuModel) ? shortCpu(d.cpuModel) : null;
-  const gpu = chip ? null : d.gpuModel?.trim() || null;
+  const gpu = chip ? null : (d.gpuModel ? shortGpu(d.gpuModel) : null);
   const ghost = d.presenceSource == null && !node;
 
   const identityTail = chip ? `${chip} 芯片` : d.kind === 'server' ? cpu : gpu ?? cpu;
@@ -88,7 +117,10 @@ export function profileOf(d: DeviceBase, node?: TailnetNode | null): Profile {
     if (gpu) specs.push({ label: '图形', value: gpu });
   }
   if (d.memory) specs.push({ label: '内存', value: `${d.memory.totalGb} GB` });
-  if (d.disk) specs.push({ label: '存储', value: `${d.disk.totalGb} GB` });
+  if (d.disk) {
+    const cap = formatStorageGb(d.disk.totalGb);
+    specs.push({ label: '存储', value: d.disks.length > 1 ? `${cap}（${d.disks.length} 个卷）` : cap });
+  }
 
   let connection: Connection;
   let linkLabel: string;

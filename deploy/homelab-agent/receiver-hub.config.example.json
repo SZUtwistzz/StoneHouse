@@ -1,0 +1,18 @@
+{
+  "bindIp": "100.64.0.10",
+  "port": 18765,
+  "hostConfig": "/etc/stonehouse-homelab/config.json",
+  "tailscaleBin": "/usr/bin/tailscale",
+  "peers": [
+    {
+      "profile": "windows",
+      "peerIp": "100.64.0.20",
+      "peerId": "REPLACE_WITH_WINDOWS_STABLE_ID"
+    },
+    {
+      "profile": "iphone",
+      "peerIp": "100.64.0.30",
+      "peerId": "REPLACE_WITH_IPHONE_STABLE_ID"
+    }
+  ]
+}
