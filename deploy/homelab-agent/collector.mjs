@@ -1491,28 +1491,30 @@ export async function collectTailscaleStatus(validatedConfig, deps = {}) {
     const target = ipByKey.get(node.key);
     if (!target) return;
     if (node.connection === 'offline' && !validatedConfig.probeOfflineNodes) return;
+    let stdout = '';
     try {
-      const res = await execFn(bin, ['ping', '-c', '1', '--timeout', `${probeSec}s`, target.ip], { timeout: (probeSec + 2) * 1000 });
-      const pong = parseTailscalePingResult(res.stdout);
-      if (!pong) return;
-      node.latencyMs = pong.latencyMs;
-      if (node.connection === 'offline') {
-        node.connection = pong.connection;
-        if (pong.connection === 'direct') {
-          delete node.relayRegion;
-          node.pathLabel = target.rule?.directPathLabel ?? '直连点对点';
+      const res = await execFn(bin, ['ping', '--until-direct=false', '-c', '1', '--timeout', `${probeSec}s`, target.ip], { timeout: (probeSec + 2) * 1000 });
+      stdout = res.stdout ?? '';
+    } catch (err) {
+      stdout = typeof err?.stdout === 'string' ? err.stdout : '';
+    }
+    const pong = parseTailscalePingResult(stdout);
+    if (!pong) return;
+    node.latencyMs = pong.latencyMs;
+    if (node.connection === 'offline') {
+      node.connection = pong.connection;
+      if (pong.connection === 'direct') {
+        delete node.relayRegion;
+        node.pathLabel = target.rule?.directPathLabel ?? '直连点对点';
+      } else {
+        const region = resolveDerpRegionLabel(pong.derpCode, validatedConfig.derpRegions ?? {});
+        if (region) {
+          node.relayRegion = region;
+          node.pathLabel = `DERP ${region}`.slice(0, 40);
         } else {
-          const region = resolveDerpRegionLabel(pong.derpCode, validatedConfig.derpRegions ?? {});
-          if (region) {
-            node.relayRegion = region;
-            node.pathLabel = `DERP ${region}`.slice(0, 40);
-          } else {
-            node.pathLabel = 'DERP（地区未知）';
-          }
+          node.pathLabel = 'DERP（地区未知）';
         }
       }
-    } catch {
-      // Unreachable peer keeps status-reported state without fabricating latency.
     }
   }));
 
