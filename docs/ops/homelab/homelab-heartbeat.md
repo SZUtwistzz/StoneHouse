@@ -200,3 +200,9 @@ node --test deploy/homelab-agent/collector.test.mjs
    - **完整硬件采样**：在 iPhone 的 `a-Shell mini` 中下载 `http://<新加坡 Tailscale IP>:<端口>/iphone.py` 保存为 `stonephone.py`（内置 3 次冷启动握手重试），手动或通过充电/打开 App 自动化运行 `python3 stonephone.py` 刷新 CPU、内存、存储与芯片型号。
 
 CPU 利用率取一秒内系统 CPU 时间增量，内存用量按物理总量减去空闲页计算，存储取手机数据卷的文件系统容量与用量，容量单位为 GiB。GPU 名称来自 Metal，CPU 品牌字符串缺失时展示实测核心数。系统未提供的指标留空。网络在线状态由 24 小时在线节点的 Tailscale 采集器独立更新。手机硬件样本经私网接收器校验后保存在新加坡主加密卷。
+
+### Windows 本机服务探针与服务过期口径
+
+Windows [只读采集脚本](../../../deploy/homelab-agent/windows-metrics.ps1)支持在同一目录可选放置 `apps.json`（格式同 Linux `apps[]`，支持 `http` 与 `tcp` 本机探针）；若未放置该文件则保持纯硬件采集。脚本仅向上游发送脱敏后的 `key`、`name`、`status`、`latencyMs`、`portLabel`、`description`，[私网接收器](../../../deploy/homelab-agent/windows-receiver.mjs)白名单校验并拒绝任何 `url` / `host` / 凭据字段，且按 `1 + apps.length` 核对正式版 `accepted` 回执。
+
+在 `/apps` 视图中，若某项真实服务超过 5 分钟（`OFFLINE_AFTER_MS`）未收到新的探针检查：宿主机本身离线时显示「宿主离线」，宿主机仍在线但该服务不再出现在心跳中时显示「未再上报」并隐藏持续运行时长，不将陈旧检查伪装为当前「运行中」。

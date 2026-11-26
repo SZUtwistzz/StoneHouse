@@ -8,6 +8,9 @@ import { loadToken, sendHeartbeat } from './collector.mjs';
 const exec = promisify(execFile);
 const modelFields = ['cpuModel', 'gpuModel'];
 const numericFields = ['cpuPercent', 'memUsedGb', 'memTotalGb', 'diskUsedGb', 'diskTotalGb'];
+const appKeyPattern = /^[A-Za-z0-9_.:-]{1,64}$/;
+const appFields = new Set(['key', 'name', 'status', 'latencyMs', 'portLabel', 'description']);
+const appStatuses = new Set(['up', 'degraded', 'down']);
 const MAX_BODY_BYTES = 16384;
 
 const windows = { key: 'windows-desktop', name: 'Windows 主机', kind: 'desktop' };
@@ -40,6 +43,41 @@ function parseDiskList(raw) {
   return out;
 }
 
+function parseAppList(raw) {
+  if (!Array.isArray(raw) || raw.length > 32) throw new Error('Invalid apps');
+  const seen = new Set();
+  const out = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('Invalid app entry');
+    for (const k of Object.keys(item)) {
+      if (!appFields.has(k)) throw new Error('Unexpected app field');
+    }
+    if (typeof item.key !== 'string' || !appKeyPattern.test(item.key)) throw new Error('Invalid app key');
+    if (typeof item.status !== 'string' || !appStatuses.has(item.status)) throw new Error('Invalid app status');
+    const clean = { key: item.key, status: item.status };
+    if (item.name !== undefined) {
+      if (typeof item.name !== 'string' || !item.name.trim() || item.name.trim().length > 60) throw new Error('Invalid app name');
+      clean.name = item.name.trim();
+    }
+    if (item.portLabel !== undefined) {
+      if (typeof item.portLabel !== 'string' || item.portLabel.trim().length > 60) throw new Error('Invalid app portLabel');
+      clean.portLabel = item.portLabel.trim();
+    }
+    if (item.description !== undefined) {
+      if (typeof item.description !== 'string' || item.description.trim().length > 200) throw new Error('Invalid app description');
+      clean.description = item.description.trim();
+    }
+    if (item.latencyMs !== undefined) {
+      if (typeof item.latencyMs !== 'number' || !Number.isFinite(item.latencyMs) || item.latencyMs < 0) throw new Error('Invalid app latencyMs');
+      clean.latencyMs = Math.round(item.latencyMs);
+    }
+    if (seen.has(clean.key)) continue;
+    seen.add(clean.key);
+    out.push(clean);
+  }
+  return out;
+}
+
 export function parseSnapshot(body, now, device = windows, { allowEmpty = false } = {}) {
   const trimmed = body.trim();
   if (!trimmed && allowEmpty) return { device, at: now.toISOString() };
@@ -50,13 +88,15 @@ export function parseSnapshot(body, now, device = windows, { allowEmpty = false 
     if (allowEmpty) return { device, at: now.toISOString() };
     throw new Error('Unexpected field');
   }
-  if (fields.some(key => !modelFields.includes(key) && !numericFields.includes(key) && key !== 'disks')) {
+  if (fields.some(key => !modelFields.includes(key) && !numericFields.includes(key) && key !== 'disks' && key !== 'apps')) {
     throw new Error('Unexpected field');
   }
   const clean = {};
   for (const [key, value] of Object.entries(data)) {
     if (key === 'disks') {
       clean.disks = parseDiskList(value);
+    } else if (key === 'apps') {
+      clean.apps = parseAppList(value);
     } else if (modelFields.includes(key)) {
       if (typeof value !== 'string' || !value.trim() || value.length > 160) throw new Error('Invalid model');
       clean[key] = value.trim();
@@ -126,7 +166,8 @@ export function multiPeerReceiver(peers, forward) {
         return end(400);
       }
       const receipt = await forward(payload);
-      end(receipt.status === 200 && receipt.accepted === 1 ? 204 : 502);
+      const expectedAccepted = 1 + (payload.apps?.length ?? 0);
+      end(receipt.status === 200 && receipt.accepted === expectedAccepted ? 204 : 502);
     } catch {
       end(502);
     }

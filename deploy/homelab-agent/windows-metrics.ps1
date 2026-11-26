@@ -48,4 +48,54 @@ if ($pickedGpus.Count -gt 0) {
     if ($gpuText.Length -gt 160) { $gpuText = $gpuText.Substring(0, 160) }
     $result.gpuModel = $gpuText
 }
+
+# Optional local service probes configured in apps.json alongside this script.
+# Emits only descriptive labels and status/latency — never raw URLs, IPs, or credentials.
+$appsConfigPath = Join-Path $PSScriptRoot 'apps.json'
+if (Test-Path -LiteralPath $appsConfigPath) {
+    $specs = @(Get-Content -LiteralPath $appsConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json)
+    $appResults = @()
+    foreach ($spec in $specs) {
+        if (-not $spec.key -or -not $spec.check -or -not $spec.check.type) { continue }
+        $timeoutMs = if ($spec.check.timeoutMs) { [int]$spec.check.timeoutMs } else { 2000 }
+        $degradedMs = if ($spec.check.degradedMs) { [int]$spec.check.degradedMs } else { 800 }
+        $sw = [System.Diagnostics.Stopwatch]::StartNew()
+        $status = 'down'
+        $latencyMs = $null
+        try {
+            if ($spec.check.type -eq 'http' -and $spec.check.url) {
+                $expected = if ($spec.check.expectedStatus) { [int]$spec.check.expectedStatus } else { 200 }
+                $resp = Invoke-WebRequest -Uri $spec.check.url -Method Get -TimeoutSec ([math]::Max(1, [math]::Ceiling($timeoutMs / 1000.0))) -UseBasicParsing
+                $sw.Stop()
+                $latencyMs = [math]::Round($sw.Elapsed.TotalMilliseconds)
+                if ([int]$resp.StatusCode -eq $expected) {
+                    $status = if ($latencyMs -ge $degradedMs) { 'degraded' } else { 'up' }
+                }
+            } elseif ($spec.check.type -eq 'tcp' -and $spec.check.host -and $spec.check.port) {
+                $client = [System.Net.Sockets.TcpClient]::new()
+                try {
+                    $task = $client.ConnectAsync($spec.check.host, [int]$spec.check.port)
+                    if ($task.Wait($timeoutMs) -and $client.Connected) {
+                        $sw.Stop()
+                        $latencyMs = [math]::Round($sw.Elapsed.TotalMilliseconds)
+                        $status = if ($latencyMs -ge $degradedMs) { 'degraded' } else { 'up' }
+                    }
+                } finally {
+                    $client.Dispose()
+                }
+            }
+        } catch {
+            $sw.Stop()
+            $status = 'down'
+        }
+        $entry = [ordered]@{ key = [string]$spec.key; status = $status }
+        if ($spec.name) { $entry.name = [string]$spec.name }
+        if ($spec.portLabel) { $entry.portLabel = [string]$spec.portLabel }
+        if ($spec.description) { $entry.description = [string]$spec.description }
+        if ($null -ne $latencyMs) { $entry.latencyMs = $latencyMs }
+        $appResults += $entry
+    }
+    if ($appResults.Count -gt 0) { $result.apps = $appResults }
+}
+
 $result | ConvertTo-Json -Compress -Depth 4

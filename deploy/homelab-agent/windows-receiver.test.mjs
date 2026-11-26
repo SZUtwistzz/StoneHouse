@@ -106,3 +106,46 @@ test('multi-disk snapshots, multi-peer hub routing, and silent iPhone ping heart
   assert.equal('disks' in forwarded[1], false);
   assert.equal(await (await fetch(root + '/iphone.py')).text(), '# hub iphone');
 });
+
+test('forwards optional sanitized apps[] and rejects sensitive app fields', async t => {
+  let forwarded;
+  let accepted = 3;
+  const server = receiver('127.0.0.1', async () => true, async payload => {
+    forwarded = payload;
+    return { status: 200, accepted };
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const post = async body => (await fetch('http://127.0.0.1:' + server.address().port + '/windows/metrics', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  })).status;
+
+  // Reject raw URL or host fields on app items.
+  assert.equal(await post({ cpuPercent: 12, apps: [{ key: 'ollama', status: 'up', url: 'http://127.0.0.1:11434' }] }), 400);
+  assert.equal(await post({ cpuPercent: 12, apps: [{ key: 'bad key!', status: 'up' }] }), 400);
+  assert.equal(await post({ cpuPercent: 12, apps: [{ key: 'ollama', status: 'unknown' }] }), 400);
+  assert.equal(forwarded, undefined);
+
+  // Valid payload with 2 apps expects accepted === 3 (1 device + 2 apps).
+  const ok = await post({
+    cpuPercent: 15,
+    apps: [
+      { key: 'ollama', name: 'Ollama', status: 'up', latencyMs: 14.4, portLabel: '本机推理服务', description: '本地大模型推理。' },
+      { key: 'docker-web', name: '本地容器', status: 'degraded', latencyMs: 920 },
+    ],
+  });
+  assert.equal(ok, 204);
+  assert.equal(forwarded.apps.length, 2);
+  assert.deepEqual(forwarded.apps[0], {
+    key: 'ollama',
+    status: 'up',
+    name: 'Ollama',
+    portLabel: '本机推理服务',
+    description: '本地大模型推理。',
+    latencyMs: 14,
+  });
+
+  // Upstream reporting fewer accepted items than expected must fail with 502.
+  accepted = 1;
+  assert.equal(await post({ cpuPercent: 15, apps: [{ key: 'ollama', status: 'up' }] }), 502);
+});
