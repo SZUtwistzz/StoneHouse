@@ -115,6 +115,11 @@ it('blocks homelab heartbeat on the public domain and enforces homelab-only toke
       headers: { host: domain, authorization: `Bearer ${homelabToken.token}` }, payload,
     });
     expect(pubWithAuth.statusCode).toBe(404);
+    const pubProxy = await service.app.inject({
+      method: 'POST', url: '/v1/ingest/homelab/proxy',
+      headers: { host: domain, authorization: `Bearer ${homelabToken.token}` }, payload: { routes: [] },
+    });
+    expect(pubProxy.statusCode).toBe(404);
 
     // Private host requires a valid homelab-scoped token.
     expect((await service.app.inject({

@@ -1,0 +1,36 @@
+{
+  "endpoint": "http://127.0.0.1:5175/v1/ingest/homelab/proxy",
+  "hostHeader": "localhost:5175",
+  "tokenFile": "/Users/YOU/.config/stonehouse/homelab-token",
+  "intervalSeconds": 300,
+  "deepCheckHours": 6,
+  "timeoutMs": 8000,
+  "mihomo": {
+    "controller": "http://127.0.0.1:19090",
+    "secretFile": "/Users/YOU/.config/stonehouse/probe-controller-secret",
+    "delayUrl": "https://www.gstatic.com/generate_204",
+    "samples": 5,
+    "timeoutMs": 5000
+  },
+  "unlock": ["claude", "chatgpt"],
+  "services": [
+    { "key": "air-a", "kind": "airport", "name": "机场甲", "provider": "air-a", "autoNodes": true, "subscriptionUrlFile": "/Users/YOU/.config/stonehouse/air-a.sub" },
+    { "key": "air-b", "kind": "airport", "name": "机场乙", "provider": "air-b", "autoNodes": true, "subscriptionUrlFile": "/Users/YOU/.config/stonehouse/air-b.sub" },
+    { "key": "vps-lax", "kind": "vps", "name": "VPS · 洛杉矶", "regionLabel": "洛杉矶" },
+    { "key": "res-1", "kind": "residential", "name": "住宅 IP-1", "regionLabel": "洛杉矶" },
+    { "key": "res-2", "kind": "residential", "name": "住宅 IP-2", "regionLabel": "洛杉矶" }
+  ],
+  "nodes": [
+    { "key": "a-jp1", "serviceKey": "air-a", "name": "东京 01", "regionCode": "JP-TYO", "pinned": true, "proxy": "🇯🇵 东京 01" },
+    { "key": "b-hk2", "serviceKey": "air-b", "name": "香港 02", "regionCode": "HK", "pinned": true, "proxy": "🇭🇰 香港 02" },
+    { "key": "vps-1", "serviceKey": "vps-lax", "name": "VPS · 洛杉矶", "regionCode": "US-LAX", "pinned": true, "proxy": "vps-lax" },
+    { "key": "res-1-exit", "serviceKey": "res-1", "name": "住宅 IP-1", "regionCode": "US-LAX", "pinned": true },
+    { "key": "res-2-exit", "serviceKey": "res-2", "name": "住宅 IP-2", "regionCode": "US-LAX", "pinned": true }
+  ],
+  "routes": [
+    { "key": "a-jp-res1", "name": "机场甲·东京 → 住宅 IP-1", "hops": ["a-jp1", "res-1-exit"], "target": "claude", "proxy": "chain-a-jp-res1", "listenPort": 17891, "degradedMs": 400 },
+    { "key": "vps-res2", "name": "VPS → 住宅 IP-2", "hops": ["vps-1", "res-2-exit"], "target": "claude", "proxy": "chain-vps-res2", "listenPort": 17892, "degradedMs": 400 },
+    { "key": "vps-direct", "name": "VPS 直出", "hops": ["vps-1"], "target": "chatgpt", "proxy": "vps-lax", "listenPort": 17893, "degradedMs": 300 },
+    { "key": "b-hk-res1", "name": "机场乙·香港 → 住宅 IP-1", "hops": ["b-hk2", "res-1-exit"], "target": "claude", "proxy": "chain-b-hk-res1", "listenPort": 17894, "degradedMs": 400 }
+  ]
+}

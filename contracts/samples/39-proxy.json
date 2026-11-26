@@ -1,0 +1,1058 @@
+{
+  "note": "路由与代理：机场、VPS、住宅 IP 与链路（无 IP；推荐链路只是建议）",
+  "request": {
+    "method": "GET",
+    "url": "/v1/homelab/proxy"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "recommendation": {
+        "routeKey": "vps-res2",
+        "sentence": "访问 Claude 此刻最稳：VPS → 住宅 IP-2 · 168 ms"
+      },
+      "attention": null,
+      "routes": [
+        {
+          "key": "a-jp-res1",
+          "name": "机场甲·东京 → 住宅 IP-1",
+          "target": "claude",
+          "targetLabel": "Claude",
+          "hops": [
+            {
+              "nodeKey": "a-jp1",
+              "name": "东京 01",
+              "serviceKey": "air-a",
+              "serviceName": "机场甲",
+              "kind": "airport",
+              "regionCode": "JP-TYO",
+              "regionLabel": "东京",
+              "latencyMs": 64,
+              "latencyLabel": "64 ms"
+            },
+            {
+              "nodeKey": "res-1-exit",
+              "name": "住宅 IP-1",
+              "serviceKey": "res-1",
+              "serviceName": "住宅 IP-1",
+              "kind": "residential",
+              "regionCode": "US-LAX",
+              "regionLabel": "洛杉矶",
+              "latencyMs": 118,
+              "latencyLabel": "118 ms"
+            }
+          ],
+          "status": "ok",
+          "statusLabel": "正常",
+          "latencyMs": 182,
+          "latencyLabel": "182 ms",
+          "lossPct": 0,
+          "lossLabel": "0%",
+          "jitterMs": 6,
+          "jitterLabel": "6 ms",
+          "egress": {
+            "countryCode": "US",
+            "city": "洛杉矶",
+            "org": "AT&T",
+            "asn": 7018,
+            "kind": "residential",
+            "kindLabel": "住宅",
+            "riskScore": 41,
+            "riskLevel": "medium",
+            "riskLabel": "风险中",
+            "label": "洛杉矶 · AT&T · 住宅 · 风险中"
+          },
+          "unlock": [
+            {
+              "service": "claude",
+              "label": "Claude",
+              "status": "ok",
+              "statusLabel": "可用"
+            },
+            {
+              "service": "chatgpt",
+              "label": "ChatGPT",
+              "status": "ok",
+              "statusLabel": "可用"
+            },
+            {
+              "service": "gemini",
+              "label": "Gemini",
+              "status": "ok",
+              "statusLabel": "可用"
+            },
+            {
+              "service": "netflix",
+              "label": "Netflix",
+              "status": "ok",
+              "statusLabel": "可用"
+            }
+          ],
+          "checkedLabel": "11:40",
+          "updatedLabel": "0 秒前",
+          "alert": false,
+          "spark": [
+            {
+              "at": "2026-11-19T12:40:00+08:00",
+              "time": "12:40",
+              "value": 181
+            },
+            {
+              "at": "2026-11-19T12:50:00+08:00",
+              "time": "12:50",
+              "value": 180
+            },
+            {
+              "at": "2026-11-19T13:00:00+08:00",
+              "time": "13:00",
+              "value": 183
+            },
+            {
+              "at": "2026-11-19T13:10:00+08:00",
+              "time": "13:10",
+              "value": 181
+            },
+            {
+              "at": "2026-11-19T13:20:00+08:00",
+              "time": "13:20",
+              "value": 183
+            },
+            {
+              "at": "2026-11-19T13:30:00+08:00",
+              "time": "13:30",
+              "value": 186
+            },
+            {
+              "at": "2026-11-19T13:40:00+08:00",
+              "time": "13:40",
+              "value": 183
+            }
+          ],
+          "href": "/routes?route=a-jp-res1"
+        },
+        {
+          "key": "vps-res2",
+          "name": "VPS → 住宅 IP-2",
+          "target": "claude",
+          "targetLabel": "Claude",
+          "hops": [
+            {
+              "nodeKey": "vps-1",
+              "name": "VPS · 洛杉矶",
+              "serviceKey": "vps-lax",
+              "serviceName": "VPS · 洛杉矶",
+              "kind": "vps",
+              "regionCode": "US-LAX",
+              "regionLabel": "洛杉矶",
+              "latencyMs": 165,
+              "latencyLabel": "165 ms"
+            },
+            {
+              "nodeKey": "res-2-exit",
+              "name": "住宅 IP-2",
+              "serviceKey": "res-2",
+              "serviceName": "住宅 IP-2",
+              "kind": "residential",
+              "regionCode": "US-LAX",
+              "regionLabel": "洛杉矶",
+              "latencyMs": 3,
+              "latencyLabel": "3 ms"
+            }
+          ],
+          "status": "ok",
+          "statusLabel": "正常",
+          "latencyMs": 168,
+          "latencyLabel": "168 ms",
+          "lossPct": 0,
+          "lossLabel": "0%",
+          "jitterMs": 3,
+          "jitterLabel": "3 ms",
+          "egress": {
+            "countryCode": "US",
+            "city": "洛杉矶",
+            "org": "Spectrum",
+            "asn": 20001,
+            "kind": "residential",
+            "kindLabel": "住宅",
+            "riskScore": 8,
+            "riskLevel": "low",
+            "riskLabel": "风险低",
+            "label": "洛杉矶 · Spectrum · 住宅 · 风险低"
+          },
+          "unlock": [
+            {
+              "service": "claude",
+              "label": "Claude",
+              "status": "ok",
+              "statusLabel": "可用"
+            },
+            {
+              "service": "chatgpt",
+              "label": "ChatGPT",
+              "status": "ok",
+              "statusLabel": "可用"
+            },
+            {
+              "service": "gemini",
+              "label": "Gemini",
+              "status": "ok",
+              "statusLabel": "可用"
+            },
+            {
+              "service": "netflix",
+              "label": "Netflix",
+              "status": "ok",
+              "statusLabel": "可用"
+            }
+          ],
+          "checkedLabel": "11:40",
+          "updatedLabel": "0 秒前",
+          "alert": false,
+          "spark": [
+            {
+              "at": "2026-11-19T12:40:00+08:00",
+              "time": "12:40",
+              "value": 167
+            },
+            {
+              "at": "2026-11-19T12:50:00+08:00",
+              "time": "12:50",
+              "value": 166
+            },
+            {
+              "at": "2026-11-19T13:00:00+08:00",
+              "time": "13:00",
+              "value": 169
+            },
+            {
+              "at": "2026-11-19T13:10:00+08:00",
+              "time": "13:10",
+              "value": 167
+            },
+            {
+              "at": "2026-11-19T13:20:00+08:00",
+              "time": "13:20",
+              "value": 169
+            },
+            {
+              "at": "2026-11-19T13:30:00+08:00",
+              "time": "13:30",
+              "value": 172
+            },
+            {
+              "at": "2026-11-19T13:40:00+08:00",
+              "time": "13:40",
+              "value": 169
+            }
+          ],
+          "href": "/routes?route=vps-res2"
+        },
+        {
+          "key": "vps-direct",
+          "name": "VPS 直出",
+          "target": "chatgpt",
+          "targetLabel": "ChatGPT",
+          "hops": [
+            {
+              "nodeKey": "vps-1",
+              "name": "VPS · 洛杉矶",
+              "serviceKey": "vps-lax",
+              "serviceName": "VPS · 洛杉矶",
+              "kind": "vps",
+              "regionCode": "US-LAX",
+              "regionLabel": "洛杉矶",
+              "latencyMs": 162,
+              "latencyLabel": "162 ms"
+            }
+          ],
+          "status": "ok",
+          "statusLabel": "正常",
+          "latencyMs": 162,
+          "latencyLabel": "162 ms",
+          "lossPct": 0,
+          "lossLabel": "0%",
+          "jitterMs": 4,
+          "jitterLabel": "4 ms",
+          "egress": {
+            "countryCode": "US",
+            "city": "洛杉矶",
+            "org": "DMIT",
+            "asn": 906,
+            "kind": "datacenter",
+            "kindLabel": "机房",
+            "riskScore": 58,
+            "riskLevel": "medium",
+            "riskLabel": "风险中",
+            "label": "洛杉矶 · DMIT · 机房 · 风险中"
+          },
+          "unlock": [
+            {
+              "service": "claude",
+              "label": "Claude",
+              "status": "blocked",
+              "statusLabel": "不可用"
+            },
+            {
+              "service": "chatgpt",
+              "label": "ChatGPT",
+              "status": "ok",
+              "statusLabel": "可用"
+            },
+            {
+              "service": "gemini",
+              "label": "Gemini",
+              "status": "ok",
+              "statusLabel": "可用"
+            },
+            {
+              "service": "netflix",
+              "label": "Netflix",
+              "status": "blocked",
+              "statusLabel": "不可用"
+            }
+          ],
+          "checkedLabel": "11:40",
+          "updatedLabel": "0 秒前",
+          "alert": false,
+          "spark": [
+            {
+              "at": "2026-11-19T12:40:00+08:00",
+              "time": "12:40",
+              "value": 162
+            },
+            {
+              "at": "2026-11-19T12:50:00+08:00",
+              "time": "12:50",
+              "value": 160
+            },
+            {
+              "at": "2026-11-19T13:00:00+08:00",
+              "time": "13:00",
+              "value": 163
+            },
+            {
+              "at": "2026-11-19T13:10:00+08:00",
+              "time": "13:10",
+              "value": 161
+            },
+            {
+              "at": "2026-11-19T13:20:00+08:00",
+              "time": "13:20",
+              "value": 164
+            },
+            {
+              "at": "2026-11-19T13:30:00+08:00",
+              "time": "13:30",
+              "value": 166
+            },
+            {
+              "at": "2026-11-19T13:40:00+08:00",
+              "time": "13:40",
+              "value": 163
+            }
+          ],
+          "href": "/routes?route=vps-direct"
+        },
+        {
+          "key": "b-hk-res1",
+          "name": "机场乙·香港 → 住宅 IP-1",
+          "target": "claude",
+          "targetLabel": "Claude",
+          "hops": [
+            {
+              "nodeKey": "b-hk2",
+              "name": "香港 02",
+              "serviceKey": "air-b",
+              "serviceName": "机场乙",
+              "kind": "airport",
+              "regionCode": "HK",
+              "regionLabel": "香港",
+              "latencyMs": 141,
+              "latencyLabel": "141 ms"
+            },
+            {
+              "nodeKey": "res-1-exit",
+              "name": "住宅 IP-1",
+              "serviceKey": "res-1",
+              "serviceName": "住宅 IP-1",
+              "kind": "residential",
+              "regionCode": "US-LAX",
+              "regionLabel": "洛杉矶",
+              "latencyMs": 171,
+              "latencyLabel": "171 ms"
+            }
+          ],
+          "status": "degraded",
+          "statusLabel": "变慢",
+          "latencyMs": 312,
+          "latencyLabel": "312 ms",
+          "lossPct": 8,
+          "lossLabel": "8%",
+          "jitterMs": 41,
+          "jitterLabel": "41 ms",
+          "egress": {
+            "countryCode": "US",
+            "city": "洛杉矶",
+            "org": "AT&T",
+            "asn": 7018,
+            "kind": "residential",
+            "kindLabel": "住宅",
+            "riskScore": 41,
+            "riskLevel": "medium",
+            "riskLabel": "风险中",
+            "label": "洛杉矶 · AT&T · 住宅 · 风险中"
+          },
+          "unlock": [
+            {
+              "service": "claude",
+              "label": "Claude",
+              "status": "ok",
+              "statusLabel": "可用"
+            },
+            {
+              "service": "chatgpt",
+              "label": "ChatGPT",
+              "status": "ok",
+              "statusLabel": "可用"
+            }
+          ],
+          "checkedLabel": "11:40",
+          "updatedLabel": "0 秒前",
+          "alert": false,
+          "spark": [
+            {
+              "at": "2026-11-19T12:40:00+08:00",
+              "time": "12:40",
+              "value": 308
+            },
+            {
+              "at": "2026-11-19T12:50:00+08:00",
+              "time": "12:50",
+              "value": 307
+            },
+            {
+              "at": "2026-11-19T13:00:00+08:00",
+              "time": "13:00",
+              "value": 311
+            },
+            {
+              "at": "2026-11-19T13:10:00+08:00",
+              "time": "13:10",
+              "value": 310
+            },
+            {
+              "at": "2026-11-19T13:20:00+08:00",
+              "time": "13:20",
+              "value": 313
+            },
+            {
+              "at": "2026-11-19T13:30:00+08:00",
+              "time": "13:30",
+              "value": 316
+            },
+            {
+              "at": "2026-11-19T13:40:00+08:00",
+              "time": "13:40",
+              "value": 313
+            }
+          ],
+          "href": "/routes?route=b-hk-res1"
+        },
+        {
+          "key": "b-jp",
+          "name": "机场乙·日本",
+          "target": "chatgpt",
+          "targetLabel": "ChatGPT",
+          "hops": [
+            {
+              "nodeKey": "b-jp1",
+              "name": "日本 01",
+              "serviceKey": "air-b",
+              "serviceName": "机场乙",
+              "kind": "airport",
+              "regionCode": "JP",
+              "regionLabel": "日本",
+              "latencyMs": null,
+              "latencyLabel": null
+            }
+          ],
+          "status": "down",
+          "statusLabel": "中断",
+          "latencyMs": null,
+          "latencyLabel": null,
+          "lossPct": 100,
+          "lossLabel": "100%",
+          "jitterMs": null,
+          "jitterLabel": null,
+          "egress": null,
+          "unlock": [],
+          "checkedLabel": "11:40",
+          "updatedLabel": "0 秒前",
+          "alert": false,
+          "spark": [],
+          "href": "/routes?route=b-jp"
+        }
+      ],
+      "services": [
+        {
+          "key": "air-a",
+          "kind": "airport",
+          "kindLabel": "机场",
+          "name": "机场甲",
+          "regionLabel": "",
+          "traffic": {
+            "usedBytes": 66571993088,
+            "totalBytes": 214748364800,
+            "share": 0.31,
+            "label": "62 / 200 GB",
+            "resetsLabel": "12 月 1 日重置"
+          },
+          "renewal": null,
+          "link": {
+            "subscriptionId": null,
+            "version": 0
+          },
+          "egress": null,
+          "nodes": [
+            {
+              "key": "a-hk1",
+              "name": "香港 01",
+              "regionCode": "HK",
+              "regionLabel": "香港",
+              "pinned": true,
+              "status": "ok",
+              "statusLabel": "正常",
+              "latencyMs": 46,
+              "latencyLabel": "46 ms",
+              "lossPct": 0,
+              "lossLabel": "0%",
+              "jitterLabel": "2 ms",
+              "updatedLabel": "0 秒前"
+            },
+            {
+              "key": "a-hk2",
+              "name": "香港 02",
+              "regionCode": "HK",
+              "regionLabel": "香港",
+              "pinned": false,
+              "status": "ok",
+              "statusLabel": "正常",
+              "latencyMs": 52,
+              "latencyLabel": "52 ms",
+              "lossPct": 0,
+              "lossLabel": "0%",
+              "jitterLabel": "3 ms",
+              "updatedLabel": "0 秒前"
+            },
+            {
+              "key": "a-hk3",
+              "name": "香港 03",
+              "regionCode": "HK",
+              "regionLabel": "香港",
+              "pinned": false,
+              "status": "degraded",
+              "statusLabel": "变慢",
+              "latencyMs": 168,
+              "latencyLabel": "168 ms",
+              "lossPct": 4,
+              "lossLabel": "4%",
+              "jitterLabel": "8 ms",
+              "updatedLabel": "0 秒前"
+            },
+            {
+              "key": "a-jp1",
+              "name": "东京 01",
+              "regionCode": "JP-TYO",
+              "regionLabel": "东京",
+              "pinned": true,
+              "status": "ok",
+              "statusLabel": "正常",
+              "latencyMs": 64,
+              "latencyLabel": "64 ms",
+              "lossPct": 0,
+              "lossLabel": "0%",
+              "jitterLabel": "3 ms",
+              "updatedLabel": "0 秒前"
+            },
+            {
+              "key": "a-jp2",
+              "name": "东京 02",
+              "regionCode": "JP-TYO",
+              "regionLabel": "东京",
+              "pinned": false,
+              "status": "ok",
+              "statusLabel": "正常",
+              "latencyMs": 71,
+              "latencyLabel": "71 ms",
+              "lossPct": 0,
+              "lossLabel": "0%",
+              "jitterLabel": "4 ms",
+              "updatedLabel": "0 秒前"
+            },
+            {
+              "key": "a-jp3",
+              "name": "大阪 01",
+              "regionCode": "JP-OSA",
+              "regionLabel": "大阪",
+              "pinned": false,
+              "status": "ok",
+              "statusLabel": "正常",
+              "latencyMs": 78,
+              "latencyLabel": "78 ms",
+              "lossPct": 0,
+              "lossLabel": "0%",
+              "jitterLabel": "4 ms",
+              "updatedLabel": "0 秒前"
+            },
+            {
+              "key": "a-sg1",
+              "name": "新加坡 01",
+              "regionCode": "SG",
+              "regionLabel": "新加坡",
+              "pinned": false,
+              "status": "ok",
+              "statusLabel": "正常",
+              "latencyMs": 88,
+              "latencyLabel": "88 ms",
+              "lossPct": 0,
+              "lossLabel": "0%",
+              "jitterLabel": "4 ms",
+              "updatedLabel": "0 秒前"
+            },
+            {
+              "key": "a-sg2",
+              "name": "新加坡 02",
+              "regionCode": "SG",
+              "regionLabel": "新加坡",
+              "pinned": false,
+              "status": "down",
+              "statusLabel": "中断",
+              "latencyMs": null,
+              "latencyLabel": null,
+              "lossPct": 100,
+              "lossLabel": "100%",
+              "jitterLabel": null,
+              "updatedLabel": "0 秒前"
+            },
+            {
+              "key": "a-tw1",
+              "name": "台湾 01",
+              "regionCode": "TW",
+              "regionLabel": "台湾",
+              "pinned": false,
+              "status": "ok",
+              "statusLabel": "正常",
+              "latencyMs": 58,
+              "latencyLabel": "58 ms",
+              "lossPct": 0,
+              "lossLabel": "0%",
+              "jitterLabel": "3 ms",
+              "updatedLabel": "0 秒前"
+            },
+            {
+              "key": "a-tw2",
+              "name": "台湾 02",
+              "regionCode": "TW",
+              "regionLabel": "台湾",
+              "pinned": false,
+              "status": "ok",
+              "statusLabel": "正常",
+              "latencyMs": 61,
+              "latencyLabel": "61 ms",
+              "lossPct": 0,
+              "lossLabel": "0%",
+              "jitterLabel": "3 ms",
+              "updatedLabel": "0 秒前"
+            },
+            {
+              "key": "a-us1",
+              "name": "洛杉矶 01",
+              "regionCode": "US-LAX",
+              "regionLabel": "洛杉矶",
+              "pinned": false,
+              "status": "ok",
+              "statusLabel": "正常",
+              "latencyMs": 172,
+              "latencyLabel": "172 ms",
+              "lossPct": 0,
+              "lossLabel": "0%",
+              "jitterLabel": "9 ms",
+              "updatedLabel": "0 秒前"
+            },
+            {
+              "key": "a-us2",
+              "name": "圣何塞 01",
+              "regionCode": "US-SJC",
+              "regionLabel": "圣何塞",
+              "pinned": false,
+              "status": "degraded",
+              "statusLabel": "变慢",
+              "latencyMs": 236,
+              "latencyLabel": "236 ms",
+              "lossPct": 3,
+              "lossLabel": "3%",
+              "jitterLabel": "12 ms",
+              "updatedLabel": "0 秒前"
+            }
+          ],
+          "counts": {
+            "ok": 9,
+            "degraded": 2,
+            "down": 1
+          },
+          "alert": null,
+          "updatedLabel": "0 秒前"
+        },
+        {
+          "key": "air-b",
+          "kind": "airport",
+          "kindLabel": "机场",
+          "name": "机场乙",
+          "regionLabel": "",
+          "traffic": {
+            "usedBytes": 197568495616,
+            "totalBytes": 214748364800,
+            "share": 0.92,
+            "label": "184 / 200 GB",
+            "resetsLabel": "12 月 8 日重置"
+          },
+          "renewal": null,
+          "link": {
+            "subscriptionId": null,
+            "version": 0
+          },
+          "egress": null,
+          "nodes": [
+            {
+              "key": "b-hk1",
+              "name": "香港 01",
+              "regionCode": "HK",
+              "regionLabel": "香港",
+              "pinned": false,
+              "status": "ok",
+              "statusLabel": "正常",
+              "latencyMs": 49,
+              "latencyLabel": "49 ms",
+              "lossPct": 0,
+              "lossLabel": "0%",
+              "jitterLabel": "2 ms",
+              "updatedLabel": "0 秒前"
+            },
+            {
+              "key": "b-hk2",
+              "name": "香港 02",
+              "regionCode": "HK",
+              "regionLabel": "香港",
+              "pinned": true,
+              "status": "degraded",
+              "statusLabel": "变慢",
+              "latencyMs": 141,
+              "latencyLabel": "141 ms",
+              "lossPct": 6,
+              "lossLabel": "6%",
+              "jitterLabel": "7 ms",
+              "updatedLabel": "0 秒前"
+            },
+            {
+              "key": "b-hk3",
+              "name": "香港 03",
+              "regionCode": "HK",
+              "regionLabel": "香港",
+              "pinned": false,
+              "status": "ok",
+              "statusLabel": "正常",
+              "latencyMs": 55,
+              "latencyLabel": "55 ms",
+              "lossPct": 0,
+              "lossLabel": "0%",
+              "jitterLabel": "3 ms",
+              "updatedLabel": "0 秒前"
+            },
+            {
+              "key": "b-hk4",
+              "name": "香港 04",
+              "regionCode": "HK",
+              "regionLabel": "香港",
+              "pinned": false,
+              "status": "ok",
+              "statusLabel": "正常",
+              "latencyMs": 57,
+              "latencyLabel": "57 ms",
+              "lossPct": 0,
+              "lossLabel": "0%",
+              "jitterLabel": "3 ms",
+              "updatedLabel": "0 秒前"
+            },
+            {
+              "key": "b-jp1",
+              "name": "日本 01",
+              "regionCode": "JP",
+              "regionLabel": "日本",
+              "pinned": true,
+              "status": "down",
+              "statusLabel": "中断",
+              "latencyMs": null,
+              "latencyLabel": null,
+              "lossPct": 100,
+              "lossLabel": "100%",
+              "jitterLabel": null,
+              "updatedLabel": "0 秒前"
+            },
+            {
+              "key": "b-jp2",
+              "name": "日本 02",
+              "regionCode": "JP",
+              "regionLabel": "日本",
+              "pinned": false,
+              "status": "ok",
+              "statusLabel": "正常",
+              "latencyMs": 74,
+              "latencyLabel": "74 ms",
+              "lossPct": 0,
+              "lossLabel": "0%",
+              "jitterLabel": "4 ms",
+              "updatedLabel": "0 秒前"
+            },
+            {
+              "key": "b-jp3",
+              "name": "日本 03",
+              "regionCode": "JP",
+              "regionLabel": "日本",
+              "pinned": false,
+              "status": "ok",
+              "statusLabel": "正常",
+              "latencyMs": 69,
+              "latencyLabel": "69 ms",
+              "lossPct": 0,
+              "lossLabel": "0%",
+              "jitterLabel": "3 ms",
+              "updatedLabel": "0 秒前"
+            },
+            {
+              "key": "b-sg1",
+              "name": "新加坡 01",
+              "regionCode": "SG",
+              "regionLabel": "新加坡",
+              "pinned": false,
+              "status": "ok",
+              "statusLabel": "正常",
+              "latencyMs": 92,
+              "latencyLabel": "92 ms",
+              "lossPct": 0,
+              "lossLabel": "0%",
+              "jitterLabel": "5 ms",
+              "updatedLabel": "0 秒前"
+            },
+            {
+              "key": "b-sg2",
+              "name": "新加坡 02",
+              "regionCode": "SG",
+              "regionLabel": "新加坡",
+              "pinned": false,
+              "status": "ok",
+              "statusLabel": "正常",
+              "latencyMs": 95,
+              "latencyLabel": "95 ms",
+              "lossPct": 0,
+              "lossLabel": "0%",
+              "jitterLabel": "5 ms",
+              "updatedLabel": "0 秒前"
+            },
+            {
+              "key": "b-us1",
+              "name": "美国 01",
+              "regionCode": "US",
+              "regionLabel": "美国",
+              "pinned": false,
+              "status": "ok",
+              "statusLabel": "正常",
+              "latencyMs": 181,
+              "latencyLabel": "181 ms",
+              "lossPct": 0,
+              "lossLabel": "0%",
+              "jitterLabel": "9 ms",
+              "updatedLabel": "0 秒前"
+            },
+            {
+              "key": "b-us2",
+              "name": "美国 02",
+              "regionCode": "US",
+              "regionLabel": "美国",
+              "pinned": false,
+              "status": "ok",
+              "statusLabel": "正常",
+              "latencyMs": 188,
+              "latencyLabel": "188 ms",
+              "lossPct": 0,
+              "lossLabel": "0%",
+              "jitterLabel": "9 ms",
+              "updatedLabel": "0 秒前"
+            },
+            {
+              "key": "b-kr1",
+              "name": "韩国 01",
+              "regionCode": "KR",
+              "regionLabel": "韩国",
+              "pinned": false,
+              "status": "ok",
+              "statusLabel": "正常",
+              "latencyMs": 83,
+              "latencyLabel": "83 ms",
+              "lossPct": 0,
+              "lossLabel": "0%",
+              "jitterLabel": "4 ms",
+              "updatedLabel": "0 秒前"
+            }
+          ],
+          "counts": {
+            "ok": 10,
+            "degraded": 1,
+            "down": 1
+          },
+          "alert": null,
+          "updatedLabel": "0 秒前"
+        },
+        {
+          "key": "vps-lax",
+          "kind": "vps",
+          "kindLabel": "VPS",
+          "name": "VPS · 洛杉矶",
+          "regionLabel": "洛杉矶",
+          "traffic": null,
+          "renewal": null,
+          "link": {
+            "subscriptionId": null,
+            "version": 0
+          },
+          "egress": null,
+          "nodes": [
+            {
+              "key": "vps-1",
+              "name": "VPS · 洛杉矶",
+              "regionCode": "US-LAX",
+              "regionLabel": "洛杉矶",
+              "pinned": true,
+              "status": "ok",
+              "statusLabel": "正常",
+              "latencyMs": 165,
+              "latencyLabel": "165 ms",
+              "lossPct": 0,
+              "lossLabel": "0%",
+              "jitterLabel": "8 ms",
+              "updatedLabel": "0 秒前"
+            }
+          ],
+          "counts": {
+            "ok": 1,
+            "degraded": 0,
+            "down": 0
+          },
+          "alert": null,
+          "updatedLabel": "0 秒前"
+        },
+        {
+          "key": "res-1",
+          "kind": "residential",
+          "kindLabel": "住宅 IP",
+          "name": "住宅 IP-1",
+          "regionLabel": "洛杉矶",
+          "traffic": null,
+          "renewal": null,
+          "link": {
+            "subscriptionId": null,
+            "version": 0
+          },
+          "egress": {
+            "countryCode": "US",
+            "city": "洛杉矶",
+            "org": "AT&T",
+            "asn": 7018,
+            "kind": "residential",
+            "kindLabel": "住宅",
+            "riskScore": 41,
+            "riskLevel": "medium",
+            "riskLabel": "风险中",
+            "label": "洛杉矶 · AT&T · 住宅 · 风险中"
+          },
+          "nodes": [
+            {
+              "key": "res-1-exit",
+              "name": "住宅 IP-1",
+              "regionCode": "US-LAX",
+              "regionLabel": "洛杉矶",
+              "pinned": true,
+              "status": "ok",
+              "statusLabel": "正常",
+              "latencyMs": null,
+              "latencyLabel": null,
+              "lossPct": 0,
+              "lossLabel": "0%",
+              "jitterLabel": null,
+              "updatedLabel": "0 秒前"
+            }
+          ],
+          "counts": {
+            "ok": 1,
+            "degraded": 0,
+            "down": 0
+          },
+          "alert": null,
+          "updatedLabel": "0 秒前"
+        },
+        {
+          "key": "res-2",
+          "kind": "residential",
+          "kindLabel": "住宅 IP",
+          "name": "住宅 IP-2",
+          "regionLabel": "洛杉矶",
+          "traffic": null,
+          "renewal": null,
+          "link": {
+            "subscriptionId": null,
+            "version": 0
+          },
+          "egress": {
+            "countryCode": "US",
+            "city": "洛杉矶",
+            "org": "Spectrum",
+            "asn": 20001,
+            "kind": "residential",
+            "kindLabel": "住宅",
+            "riskScore": 8,
+            "riskLevel": "low",
+            "riskLabel": "风险低",
+            "label": "洛杉矶 · Spectrum · 住宅 · 风险低"
+          },
+          "nodes": [
+            {
+              "key": "res-2-exit",
+              "name": "住宅 IP-2",
+              "regionCode": "US-LAX",
+              "regionLabel": "洛杉矶",
+              "pinned": true,
+              "status": "ok",
+              "statusLabel": "正常",
+              "latencyMs": null,
+              "latencyLabel": null,
+              "lossPct": 0,
+              "lossLabel": "0%",
+              "jitterLabel": null,
+              "updatedLabel": "0 秒前"
+            }
+          ],
+          "counts": {
+            "ok": 1,
+            "degraded": 0,
+            "down": 0
+          },
+          "alert": null,
+          "updatedLabel": "0 秒前"
+        }
+      ],
+      "updatedAt": "2026-11-19T13:40:00+08:00",
+      "updatedLabel": "0 秒前",
+      "stale": false,
+      "demo": true
+    }
+  }
+}
