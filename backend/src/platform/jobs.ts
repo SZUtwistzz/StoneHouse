@@ -53,7 +53,7 @@ export class JobQueue {
     private readonly db: Db,
     private readonly log: FastifyBaseLogger,
     private readonly pollMs = 250,
-    private readonly now: () => number = Date.now,
+    private readonly now: () => number = () => Date.now(),
   ) {}
 
   register<P>(kind: string, handler: (ctx: JobContext<P>) => Promise<void | Reschedule>, opts?: { concurrency: number }): void {
