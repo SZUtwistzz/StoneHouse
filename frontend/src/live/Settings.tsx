@@ -1,27 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { type Get, useOwnerId, useResource, write } from './api';
 import { AiAssistantSettings } from './AiAssistant';
 import { OutageNotifications, pushOrigin } from './OutageNotifications';
 import { Page, PageHeader, Section, Skeleton } from '../components/ui';
-import { applyStoredTheme, rememberAppearance } from '../components/theme';
 
-export function Appearance() {
-  const { data } = useResource<Get<'/v1/settings'>>('/v1/settings');
-  useEffect(() => {
-    if (!data) return;
-    const media = window.matchMedia?.('(prefers-color-scheme: dark)');
-    if (data.appearance) rememberAppearance(data.appearance);
-    function apply() {
-      document.documentElement.dataset.theme = (data?.appearance === 'system' ? (media?.matches ? 'dark' : 'light') : data?.appearance) ?? 'light';
-    }
-    apply();
-    media?.addEventListener('change', apply);
-    // Leaving the workspace (sign-out, expiry) keeps the remembered theme instead of flashing to light.
-    return () => { media?.removeEventListener('change', apply); applyStoredTheme(); };
-  }, [data?.appearance]);
-  return null;
-}
+export { Appearance } from './WorkbenchChrome';
 
 const SECTIONS = [
   { id: 'general', label: '通用' },

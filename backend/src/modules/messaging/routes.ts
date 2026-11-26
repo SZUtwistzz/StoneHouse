@@ -3,7 +3,7 @@ import { qqOpening, readQqThrough, resolveQqUnread } from './qq-unread.js';
 import { conversationAvatar, messageMedia, messageMediaPage, prioritizeVisibleMedia } from '../bridge/media.js';
 import { Errors } from '../../platform/errors.js';
 import { chatActivity } from '../feishu/sync.js';
-import { chatMeta, messageMeta, feishuCoverage, recount, conversationMessages } from '../feishu/store.js';
+import { chatMeta, messageMeta, feishuCoverage, recount, conversationMessages, type ChatMeta } from '../feishu/store.js';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -74,18 +74,71 @@ const ChannelStatusSchema = z.object({
   canSendAsSelf: z.boolean(),
 });
 
-export function toConversationSummary(ctx: AppContext, c: ConversationRow, conn: ConnectionRow): z.infer<typeof ConversationSummarySchema> {
+interface PreloadedSummaryData {
+  last?: MessageRow;
+  unconfirmed: number;
+  meta?: ChatMeta;
+}
+
+function preloadConversationSummaries(ctx: AppContext, rows: ConversationRow[]): Map<string, PreloadedSummaryData> {
+  const result = new Map<string, PreloadedSummaryData>();
+  if (!rows.length) return result;
+  const ids = rows.map(c => c.id);
+  const placeholders = ids.map(() => '?').join(',');
+  const metaByConv = new Map<string, ChatMeta>();
+  if (ctx.db.chatStorageReady) {
+    for (const m of ctx.db.all<ChatMeta>(
+      `SELECT x.*,s.error read_error FROM ${ctx.db.chatTable('feishu_chat_meta')} x LEFT JOIN ${ctx.db.chatTable('feishu_scopes')} s ON s.conversation_id=x.conversation_id WHERE x.conversation_id IN (${placeholders})`,
+      ids,
+    )) metaByConv.set(m.conversation_id, m);
+  }
+  const unconfirmedByConv = new Map<string, number>();
+  for (const row of ctx.db.all<{ conversation_id: string; n: number }>(
+    `SELECT conversation_id, COUNT(*) AS n FROM messages WHERE conversation_id IN (${placeholders}) AND status IN ('sending','pending_confirmation') GROUP BY conversation_id`,
+    ids,
+  )) unconfirmedByConv.set(row.conversation_id, row.n);
+  const lastByConv = new Map<string, MessageRow>();
+  const regularIds = ids.filter(id => !metaByConv.get(id)?.thread_id);
+  if (regularIds.length) {
+    const regPlaceholders = regularIds.map(() => '?').join(',');
+    for (const msg of ctx.db.all<MessageRow>(
+      `SELECT * FROM (SELECT m.*, ROW_NUMBER() OVER (PARTITION BY m.conversation_id ORDER BY m.sent_at DESC, m.id DESC) AS rn FROM messages m WHERE m.conversation_id IN (${regPlaceholders})) WHERE rn = 1`,
+      regularIds,
+    )) lastByConv.set(msg.conversation_id, msg);
+  }
+  for (const id of ids) {
+    if (metaByConv.get(id)?.thread_id) {
+      const membership = conversationMessages(ctx, id);
+      const last = ctx.db.get<MessageRow>(
+        `SELECT * FROM messages WHERE ${membership.where} ORDER BY sent_at DESC,id DESC LIMIT 1`,
+        membership.params,
+      );
+      if (last) lastByConv.set(id, last);
+    }
+    result.set(id, { last: lastByConv.get(id), unconfirmed: unconfirmedByConv.get(id) ?? 0, meta: metaByConv.get(id) });
+  }
+  return result;
+}
+
+export function toConversationSummary(
+  ctx: AppContext,
+  c: ConversationRow,
+  conn: ConnectionRow,
+  preloaded?: PreloadedSummaryData,
+): z.infer<typeof ConversationSummarySchema> {
   const now = ctx.clock.now();
-  const membership = conversationMessages(ctx, c.id);
-  const last = ctx.db.get<MessageRow>(
-    `SELECT * FROM messages WHERE ${membership.where} ORDER BY sent_at DESC,id DESC LIMIT 1`,
-    membership.params,
-  );
-  const unconfirmed = ctx.db.get<{ n: number }>(
+  const last = preloaded ? preloaded.last : (() => {
+    const membership = conversationMessages(ctx, c.id);
+    return ctx.db.get<MessageRow>(
+      `SELECT * FROM messages WHERE ${membership.where} ORDER BY sent_at DESC,id DESC LIMIT 1`,
+      membership.params,
+    );
+  })();
+  const unconfirmed = preloaded ? preloaded.unconfirmed : ctx.db.get<{ n: number }>(
     `SELECT COUNT(*) AS n FROM messages WHERE conversation_id = ? AND status IN ('sending','pending_confirmation')`,
     [c.id],
   )!.n;
-  const meta = chatMeta(ctx, c.id);
+  const meta = preloaded ? preloaded.meta : chatMeta(ctx, c.id);
   const preview = last
     ? last.direction === 'out'
       ? `我：${last.text}`
@@ -186,10 +239,12 @@ export function registerMessagingRoutes(app: FastifyInstance, ctx: AppContext): 
       };
       const counts = Object.fromEntries(FILTERS.map((f) => [f, rows.filter(match[f]).length])) as Record<(typeof FILTERS)[number], number>;
       const now = ctx.clock.now();
+      const matched = rows.filter(match[req.query.filter]);
+      const preloaded = preloadConversationSummaries(ctx, matched);
       return {
         filter: req.query.filter,
-        items: rows.filter(match[req.query.filter]).map(c => ({
-          ...toConversationSummary(ctx, c, conns.get(c.connection_id)!),
+        items: matched.map(c => ({
+          ...toConversationSummary(ctx, c, conns.get(c.connection_id)!, preloaded.get(c.id)),
           connectionLabel: qqLabels.size > 1 ? qqLabels.get(c.connection_id) : undefined,
         })),
         counts,

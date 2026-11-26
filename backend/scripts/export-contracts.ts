@@ -221,6 +221,7 @@ await sample('30-import-monthly-confirm', '本人确认该文件后的实际入�
 const oversized = await call('POST', importUrl, { fileName: '示例.csv', contentBase64: Buffer.alloc(10 * 1024 * 1024 + 1).toString('base64') });
 save('30-import-too-large', { method: 'POST', url: importUrl }, oversized, '以 10,485,761 字节合成文件实调。为控制样例体积省略请求正文。');
 await sample('30-import-unreadable', '文件内容编码无效，未创建预览。', 'POST', importUrl, { source: 'auto', fileName: '示例.csv', contentBase64: '?' });
+await sample('00-workbench-chrome', '工作台外壳轻量聚合：侧栏待处理计数、外观偏好与 AI 助手开关', 'GET', '/v1/workbench/chrome');
 
 await built.close();
 

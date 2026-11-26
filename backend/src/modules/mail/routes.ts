@@ -102,16 +102,22 @@ export function registerMailRoutes(app: FastifyInstance, ctx: AppContext): void 
       const rows = ctx.db.all<MailRow>(`SELECT id, connection_id, from_name, from_email, subject, preview, received_at, unread, attachments
         FROM mail_messages WHERE owner_id = ? AND body_state <> 'removed' ORDER BY received_at DESC`, [req.ownerId]);
       const now = ctx.clock.now();
+      const unreadByConn = new Map<string, number>();
+      const items: z.infer<typeof MailSummarySchema>[] = [];
+      for (const m of rows) {
+        if (m.unread === 1) unreadByConn.set(m.connection_id, (unreadByConn.get(m.connection_id) ?? 0) + 1);
+        if ((!req.query.account || m.connection_id === req.query.account) && (!req.query.unread || m.unread === 1)) {
+          items.push(summary(m, map.get(m.connection_id)!));
+        }
+      }
       return {
-        items: rows
-          .filter((m) => (!req.query.account || m.connection_id === req.query.account) && (!req.query.unread || m.unread === 1))
-          .map((m) => summary(m, map.get(m.connection_id)!)),
+        items,
         accounts: [...map.values()].map((c) => ({
           connectionId: c.id,
           provider: c.provider,
           accountLabel: c.account_label,
           name: c.display_name,
-          unread: rows.filter((m) => m.connection_id === c.id && m.unread === 1).length,
+          unread: unreadByConn.get(c.id) ?? 0,
           status: c.status,
           statusLabel: STATUS_LABEL[c.status],
           lastSuccessLabel: agoLabel(c.last_success_at, now),

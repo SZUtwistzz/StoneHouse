@@ -35,7 +35,7 @@ it('⌘K only opens search and ⌘J only toggles the assistant in the signed-in 
     expect(screen.queryByRole('dialog', { name: 'Stone House AI 助手' })).toBeNull();
 
     await act(async () => { fireEvent.keyDown(window, { key: 'j', metaKey: true }); });
-    expect(screen.getByRole('dialog', { name: 'Stone House AI 助手' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Stone House AI 助手' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: '全局搜索' })).toBeNull();
     await act(async () => { fireEvent.keyDown(window, { key: 'j', metaKey: true }); });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Stone House AI 助手' })).toBeNull());

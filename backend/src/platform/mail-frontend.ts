@@ -7,7 +7,8 @@ const noStore = 'private, no-store';
 const immutable = 'private, max-age=31536000, immutable';
 const projectHtmlCache = 'public, max-age=300, must-revalidate';
 const projectAssetCache = 'public, max-age=86400';
-const buildAsset = /^assets\/[a-zA-Z0-9_-]+-[a-zA-Z0-9_-]{8,}\.(js|css)$/;
+const buildAsset = /^assets\/(?!.*\.\.)[a-zA-Z0-9_-][a-zA-Z0-9._-]*-[a-zA-Z0-9_-]{8,}\.(js|css|woff|woff2|svg|png|webp|jpg)$/;
+const safeAssetFile = /^(?!.*\.\.)[a-zA-Z0-9_-][a-zA-Z0-9._-]*\.[a-zA-Z0-9]+$/;
 const projectSlug = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const projectSegment = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 const spaCsp =
@@ -39,7 +40,13 @@ function immutableAssets(dist: string): Set<string> {
     if (manifest === null || typeof manifest !== 'object' || Array.isArray(manifest)) return assets;
     for (const entry of Object.values(manifest)) {
       if (entry === null || typeof entry !== 'object') continue;
-      for (const asset of [entry.file, ...(Array.isArray(entry.css) ? entry.css : [])]) {
+      const record = entry as { file?: unknown; css?: unknown; assets?: unknown };
+      const candidates = [
+        record.file,
+        ...(Array.isArray(record.css) ? record.css : []),
+        ...(Array.isArray(record.assets) ? record.assets : []),
+      ];
+      for (const asset of candidates) {
         if (typeof asset === 'string' && buildAsset.test(asset)) assets.add(asset);
       }
     }
@@ -112,7 +119,7 @@ export function serveMailFrontend(app: FastifyInstance, dist: string) {
   app.get<{ Params: { file: string } }>('/assets/:file', options, (req, reply) => {
     const file = req.params.file;
     const ext = file.split('.').at(-1)!;
-    if (!/^[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/.test(file) || !Object.hasOwn(types, ext)) {
+    if (!safeAssetFile.test(file) || !Object.hasOwn(types, ext)) {
       return reply.header('cache-control', noStore).callNotFound();
     }
     return serveFile(reply, 'assets/' + file, types[ext]!);

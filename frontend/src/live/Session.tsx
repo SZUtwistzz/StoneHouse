@@ -1,20 +1,76 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ApiError, invalidate, invalidateQqRead, LiveContext, RecentChatImages, localSimulation, read, write, type Get } from './api';
+import {
+  ApiError,
+  clearResourceCache,
+  invalidate,
+  invalidateQqRead,
+  LiveContext,
+  RecentChatImages,
+  localSimulation,
+  read,
+  write,
+  type Get,
+  type ResourceDomain,
+} from './api';
 import { PrivateDrafts, purgeStoredDraftContent, type DraftSession } from './MessagingDraft';
 import { ConnectingScreen, LoginScreen, OfflineScreen, SetupScreen } from './SessionScreens';
 import { OwnerProfile } from './ownerProfile';
 
 type Session = Get<'/v1/auth/session'>;
-const changes = [
-  'assignment.created','assignment.updated','assignment.personal_updated','course.personal_updated','timetable.imported','timetable.term_configured',
-  'sync.completed','connection.updated','message.received','message.status','draft.updated','conversation.read',
-  'task.created','task.updated','task.deleted','inbox.added','inbox.updated','mail.read','mail.removed','mail.updated','settings.updated',
-  'collection.created','collection.updated','collection.deleted','collection.position','collection.category_created','collection.category_renamed','collection.category_deleted',
-  'portfolio.created','portfolio.updated','portfolio.deleted','portfolio.reordered','journal.created','journal.updated','journal.deleted',
-  'footprint.created','health.updated','ledger.created','ledger.updated','ledger.deleted','ledger.imported',
-  'subscription.created','subscription.updated','subscription.deleted','subscription.reminder_updated',
-  'homelab.device','homelab.event','homelab.network',
-];
+
+const EVENT_DOMAINS: Record<string, ResourceDomain[]> = {
+  'assignment.created': ['campus', 'today', 'search'],
+  'assignment.updated': ['campus', 'today', 'search'],
+  'assignment.personal_updated': ['campus', 'today', 'search'],
+  'course.personal_updated': ['campus', 'today', 'search'],
+  'timetable.imported': ['campus', 'today', 'search'],
+  'timetable.term_configured': ['campus', 'today'],
+  'sync.completed': ['connections', 'campus', 'mail', 'messaging', 'collections', 'portfolio', 'ledger', 'today', 'chrome'],
+  'connection.updated': ['connections', 'campus', 'mail', 'messaging', 'collections', 'portfolio', 'ledger', 'today', 'chrome'],
+  'message.received': ['messaging', 'inbox', 'today', 'chrome'],
+  'message.status': ['messaging', 'inbox', 'today', 'chrome'],
+  'draft.updated': ['messaging'],
+  'conversation.read': ['messaging', 'today', 'chrome'],
+  'task.created': ['tasks', 'today', 'search'],
+  'task.updated': ['tasks', 'today', 'search'],
+  'task.deleted': ['tasks', 'today', 'search'],
+  'inbox.added': ['inbox', 'chrome'],
+  'inbox.updated': ['inbox', 'chrome'],
+  'mail.read': ['mail', 'inbox', 'chrome'],
+  'mail.removed': ['mail', 'inbox', 'chrome', 'search'],
+  'mail.updated': ['mail', 'inbox', 'chrome', 'search'],
+  'settings.updated': ['settings', 'ai', 'chrome'],
+  'collection.created': ['collections', 'search'],
+  'collection.updated': ['collections', 'search'],
+  'collection.deleted': ['collections', 'search'],
+  'collection.position': ['collections'],
+  'collection.category_created': ['collections'],
+  'collection.category_renamed': ['collections'],
+  'collection.category_deleted': ['collections'],
+  'portfolio.created': ['portfolio', 'search'],
+  'portfolio.updated': ['portfolio', 'search'],
+  'portfolio.deleted': ['portfolio', 'search'],
+  'portfolio.reordered': ['portfolio'],
+  'journal.created': ['life', 'search'],
+  'journal.updated': ['life', 'search'],
+  'journal.deleted': ['life', 'search'],
+  'footprint.created': ['life'],
+  'health.updated': ['life'],
+  'ledger.created': ['ledger', 'today'],
+  'ledger.updated': ['ledger', 'today'],
+  'ledger.deleted': ['ledger', 'today'],
+  'ledger.imported': ['ledger', 'today'],
+  'subscription.created': ['ledger', 'today'],
+  'subscription.updated': ['ledger', 'today'],
+  'subscription.deleted': ['ledger', 'today'],
+  'subscription.reminder_updated': ['ledger', 'today'],
+  'homelab.device': ['homelab'],
+  'homelab.event': ['homelab', 'homelab_events', 'chrome'],
+  'homelab.network': ['homelab'],
+};
+
+const changes = Object.keys(EVENT_DOMAINS);
+const FOCUS_REVALIDATE_THROTTLE_MS = 10_000;
 
 function SignedInWorkspace({ ownerId, simulation, children }: {
   ownerId: string; simulation: boolean; children: React.ReactNode;
@@ -44,6 +100,7 @@ function SignedInWorkspace({ ownerId, simulation, children }: {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [ownerId, simulation, drafts]);
+  useEffect(() => () => { clearResourceCache(); }, [ownerId]);
   return <LiveContext value={{ ownerId, localSimulation: simulation }}><RecentChatImages value={recentImages}><PrivateDrafts value={drafts}>{children}</PrivateDrafts></RecentChatImages></LiveContext>;
 }
 
@@ -70,8 +127,10 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
       const firstUse = error instanceof ApiError && error.code === 'MAIL_OWNER_SETUP_REQUIRED';
       setNeedsSetup(firstUse);
       if (firstUse) {
+        clearResourceCache();
         setSession(null); setNeedsLogin(false); setFailure('');
       } else if (error instanceof ApiError && error.status === 401) {
+        clearResourceCache();
         setSession(null); setNeedsLogin(true); setFailure('');
       } else {
         setFailure(error instanceof Error ? error.message : '无法连接到工作台');
@@ -84,6 +143,7 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
     void check();
     function expired() {
       ++counter.current;
+      clearResourceCache();
       setSession(null); setNeedsLogin(true); setFailure(''); setPassword(''); invalidate();
     }
     window.addEventListener('stonehouse-session-expired', expired);
@@ -93,9 +153,29 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!ownerId) return;
     let timer: number | undefined;
-    const refresh = () => {
+    let pendingAll = false;
+    const pendingDomains = new Set<ResourceDomain>();
+    let hasOpenedOnce = false;
+    let hadStreamError = false;
+    let lastVisibleCheckAt = Date.now();
+
+    const flush = () => {
+      timer = undefined;
+      if (pendingAll) {
+        pendingAll = false;
+        pendingDomains.clear();
+        invalidate();
+      } else if (pendingDomains.size) {
+        const batch = [...pendingDomains];
+        pendingDomains.clear();
+        invalidate(batch);
+      }
+    };
+    const scheduleRefresh = (domains?: ResourceDomain[]) => {
+      if (!domains) pendingAll = true;
+      else if (!pendingAll) domains.forEach(d => pendingDomains.add(d));
       if (timer !== undefined) return;
-      timer = window.setTimeout(() => { timer = undefined; invalidate(); }, 40);
+      timer = window.setTimeout(flush, 40);
     };
     const events = typeof EventSource === 'function' ? new EventSource('/v1/stream') : null;
     const messageStatus = (event: MessageEvent<string>) => {
@@ -115,7 +195,7 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
           }));
         }
       } catch { /* Older event streams can omit details. Refresh them normally. */ }
-      refresh();
+      scheduleRefresh(EVENT_DOMAINS['message.status']);
     };
     changes.forEach(name => {
       if (name === 'message.status') events?.addEventListener(name, messageStatus);
@@ -123,24 +203,38 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
         try {
           if (JSON.parse(event.data).payload?.channel === 'qq') { invalidateQqRead(); return; }
         } catch { /* Older versions send an unscoped receipt. */ }
-        refresh();
+        scheduleRefresh(EVENT_DOMAINS['conversation.read']);
       });
-      else events?.addEventListener(name, refresh);
+      else events?.addEventListener(name, () => scheduleRefresh(EVENT_DOMAINS[name]));
     });
-    events?.addEventListener('open', refresh);
-    const visible = () => {
-      if (document.visibilityState !== 'hidden') { void check(); refresh(); }
+    // Initial EventSource open does not need to double-fetch resources that just mounted;
+    // only refresh after a stream disconnect/reconnect so missed events are reconciled.
+    events?.addEventListener('error', () => { hadStreamError = true; });
+    events?.addEventListener('open', () => {
+      if (hasOpenedOnce || hadStreamError) scheduleRefresh();
+      hasOpenedOnce = true;
+      hadStreamError = false;
+    });
+    const visible = (force = false) => {
+      if (document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (!force && now - lastVisibleCheckAt < FOCUS_REVALIDATE_THROTTLE_MS) return;
+      lastVisibleCheckAt = now;
+      void check();
+      scheduleRefresh();
     };
-    window.addEventListener('focus', visible);
-    window.addEventListener('online', visible);
-    document.addEventListener('visibilitychange', visible);
+    const onFocus = () => visible(false);
+    const onOnline = () => visible(true);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onFocus);
     const fallback = window.setInterval(() => {
-      if (document.visibilityState !== 'hidden' && (!events || events.readyState !== 1)) visible();
+      if (document.visibilityState !== 'hidden' && (!events || events.readyState !== 1)) visible(true);
     }, 15000);
     return () => {
       clearInterval(fallback); clearTimeout(timer); events?.close();
-      window.removeEventListener('focus', visible); window.removeEventListener('online', visible);
-      document.removeEventListener('visibilitychange', visible);
+      window.removeEventListener('focus', onFocus); window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onFocus);
     };
   }, [ownerId, check]);
 

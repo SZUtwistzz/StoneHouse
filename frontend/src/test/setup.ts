@@ -1,4 +1,10 @@
 import '@testing-library/jest-dom';
+import { afterEach } from 'vitest';
+import { clearResourceCache } from '../live/api';
+
+afterEach(() => {
+  clearResourceCache();
+});
 
 // Node 26 experimental localStorage shadows jsdom's Storage unless polyfilled in test setup
 const createMemoryStorage = (): Storage => {

@@ -7,6 +7,7 @@ import { errorResponses, ifMatchVersion, setEtag } from '../../platform/http.js'
 import { newId } from '../../platform/ids.js';
 import { IdParams } from '../shared.js';
 import {
+  COLLECTION_SUMMARY_COLUMNS,
   CollectionDetailSchema,
   CollectionSummarySchema,
   PatchSchema,
@@ -25,7 +26,7 @@ import {
   toDetail,
   toSummaries,
   toSummary,
-  type ItemRow,
+  type CollectionSummaryRow,
 } from './service.js';
 import { registerSearchResolver } from '../search/routes.js';
 import { AutoOrganizeResponseSchema, enqueueAutoOrganize } from './enrichment.js';
@@ -92,7 +93,10 @@ export function registerCollectionRoutes(app: FastifyInstance, ctx: AppContext):
     },
     handler: async (req) => {
       const wanted = (req.query.categories ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-      const rows = ctx.db.all<ItemRow>('SELECT * FROM collection_items WHERE owner_id = ? ORDER BY saved_at DESC', [req.ownerId]);
+      const rows = ctx.db.all<CollectionSummaryRow>(
+        `SELECT ${COLLECTION_SUMMARY_COLUMNS} FROM collection_items WHERE owner_id = ? ORDER BY saved_at DESC`,
+        [req.ownerId],
+      );
       const items = toSummaries(ctx, req.ownerId, rows)
         .filter((i) => wanted.every((c) => i.categories.includes(c)))
         .filter((i) => !req.query.format || i.format === req.query.format)
@@ -131,7 +135,10 @@ export function registerCollectionRoutes(app: FastifyInstance, ctx: AppContext):
     },
     handler: async (req) => {
       const { parsed, canonical, platform } = await resolveUserUrl(ctx, req.body.url);
-      const existing = ctx.db.get<ItemRow>('SELECT * FROM collection_items WHERE owner_id = ? AND canonical_url = ?', [req.ownerId, canonical]);
+      const existing = ctx.db.get<CollectionSummaryRow>(
+        `SELECT ${COLLECTION_SUMMARY_COLUMNS} FROM collection_items WHERE owner_id = ? AND canonical_url = ?`,
+        [req.ownerId, canonical],
+      );
       const xCleanUrl = platform === 'x' ? cleanXStatusUrl(parsed) : null;
       const wechatCleanUrl = platform === 'wechat_mp' ? extractWechatArticle(parsed)?.canonical ?? null : null;
       const zhihuCleanUrl = platform === 'zhihu' ? extractZhihuItem(parsed)?.canonical ?? null : null;
