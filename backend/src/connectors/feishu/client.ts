@@ -58,6 +58,18 @@ export interface FeishuChat {
   id: string;
   title: string;
   kind: 'direct' | 'group' | 'unknown';
+  avatarUrl?: string;
+}
+
+export function safeFeishuAvatarUrl(raw: unknown): string | undefined {
+  if (typeof raw !== 'string' || raw.length > 2048 || !URL.canParse(raw)) return undefined;
+  const u = new URL(raw);
+  if (u.protocol !== 'https:' || u.username || u.password) return undefined;
+  const host = u.hostname.toLowerCase();
+  const ok = ['.feishu.cn', '.larkoffice.com', '.byteimg.com', '.larksuitecdn.com', '.feishucdn.com'].some(
+    (suffix) => host === suffix.slice(1) || host.endsWith(suffix),
+  );
+  return ok ? u.href : undefined;
 }
 export interface FeishuAttachment { kind: 'image' | 'file'; key: string; name: string }
 export interface FeishuMessage {
@@ -342,6 +354,45 @@ export class FeishuClient {
     } finally { await reader.cancel().catch(() => {}); }
   }
 
+  async downloadAvatar(rawUrl: string): Promise<Buffer | null> {
+    const safe = safeFeishuAvatarUrl(rawUrl);
+    if (!safe) return null;
+    try {
+      const res = await this.request(safe, {
+        redirect: 'error',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        signal: AbortSignal.timeout(5_000),
+      });
+      if (!res.ok || !res.body) {
+        await res.body?.cancel();
+        return null;
+      }
+      const max = 2 * 1024 * 1024;
+      if (Number(res.headers.get('content-length')) > max) {
+        await res.body.cancel();
+        return null;
+      }
+      const reader = res.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let length = 0;
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          length += value.byteLength;
+          if (length > max) return null;
+          chunks.push(value);
+        }
+        return length ? Buffer.concat(chunks, length) : null;
+      } finally {
+        await reader.cancel().catch(() => {});
+      }
+    } catch {
+      return null;
+    }
+  }
+
   async exchange(config: FeishuAppConfig, code: string, verifier: string, scopes = requestedScopes(config)) {
     if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) throw new FeishuApiError('invalid_response');
     return this.grant(config, {
@@ -379,7 +430,8 @@ export class FeishuClient {
       let kind: FeishuChat['kind'] = 'unknown';
       if (mode === 'p2p' || peer) kind = 'direct';
       if (mode === 'group' || mode === 'topic') kind = 'group';
-      return { id: requiredString(chat.chat_id), title: string(chat.name), kind };
+      const avatarUrl = safeFeishuAvatarUrl(chat.avatar);
+      return { id: requiredString(chat.chat_id), title: string(chat.name), kind, ...(avatarUrl ? { avatarUrl } : {}) };
     });
   }
   async getChat(token: string, id: string): Promise<FeishuChat> {
@@ -387,7 +439,8 @@ export class FeishuClient {
     const data = await this.api(token, 'im/v1/chats/' + encodeURIComponent(id));
     const kind =
       data.chat_mode === 'p2p' ? 'direct' : ['group', 'topic'].includes(string(data.chat_mode)) ? 'group' : 'unknown';
-    return { id, title: string(data.name), kind };
+    const avatarUrl = safeFeishuAvatarUrl(data.avatar);
+    return { id, title: string(data.name), kind, ...(avatarUrl ? { avatarUrl } : {}) };
   }
   async searchMessages(
     token: string,

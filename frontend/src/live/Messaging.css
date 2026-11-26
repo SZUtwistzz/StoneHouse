@@ -1,8 +1,11 @@
 .msg-workspace, .msg-thread { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .msg-page-head { padding: 24px 28px 14px; }
 .msg-title, .msg-thread-head, .msg-row, .msg-row-main, .msg-row-text > div, .msg-actions, .msg-compose-tools { display: flex; align-items: center; gap: 10px; }
-.msg-title { gap: 14px; margin-bottom: 16px; }
+.msg-title { gap: 14px; margin-bottom: 12px; }
 .msg-title-actions { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+.msg-channel-bar { margin-bottom: 10px; overflow-x: auto; }
+.msg-channel-bar .ui-segmented { max-width: 100%; }
+.msg-channel-tab { display: inline-flex; align-items: center; gap: 6px; }
 .msg-filters { overflow-x: auto; flex-wrap: nowrap; }
 .msg-filters > * { flex-shrink: 0; white-space: nowrap; }
 /* §6.3: a channel line appears only when something is wrong */

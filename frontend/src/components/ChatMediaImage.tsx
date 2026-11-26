@@ -1,8 +1,11 @@
 import { useState } from 'react';
 
-// Private chat images only travel through the authenticated media endpoint.
+// Private chat images only travel through authenticated same-origin media endpoints.
 export function chatMediaUrl(url?: string | null) {
-  return url && /^\/v1\/chat\/media\/[a-zA-Z0-9_-]+(?:\?size=thumb)?$/.test(url) ? url : undefined;
+  if (!url) return undefined;
+  if (/^\/v1\/chat\/media\/[a-zA-Z0-9_-]+(?:\?size=thumb)?$/.test(url)) return url;
+  if (/^\/v1\/messages\/[a-zA-Z0-9_%-]+\/feishu-attachments\/[0-9]{1,2}\/preview(?:\?size=thumb)?$/.test(url)) return url;
+  return undefined;
 }
 
 export function ChatAvatarImage({url, fallback}: {url?: string | null; fallback: string}) {

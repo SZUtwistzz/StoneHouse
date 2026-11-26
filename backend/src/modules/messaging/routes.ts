@@ -1,5 +1,6 @@
 import { feishuAttachmentView } from '../feishu/resources.js';
 import { qqOpening, readQqThrough, resolveQqUnread } from './qq-unread.js';
+import { cachedChatMediaItems } from '../bridge/chat-media-store.js';
 import { conversationAvatar, messageMedia, messageMediaPage, prioritizeVisibleMedia } from '../bridge/media.js';
 import { Errors } from '../../platform/errors.js';
 import { chatActivity } from '../feishu/sync.js';
@@ -34,6 +35,13 @@ import {
 } from './service.js';
 
 const FILTERS = ['attention', 'all', 'unread', 'mentions', 'direct', 'group'] as const;
+const CHANNELS = ['wechat', 'feishu', 'qq'] as const;
+const ChannelCountSchema = z.object({
+  all: z.number().int().nonnegative(),
+  unread: z.number().int().nonnegative(),
+  attention: z.number().int().nonnegative(),
+  mentions: z.number().int().nonnegative(),
+});
 
 export const ConversationSummarySchema = z.object({
   id: z.string(),
@@ -196,11 +204,15 @@ export function registerMessagingRoutes(app: FastifyInstance, ctx: AppContext): 
   r.get('/v1/conversations', {
     schema: {
       tags: ['messages'],
-      summary: '消息列表（06）。counts 与列表由同一份数据计算',
-      querystring: z.object({ filter: z.enum(FILTERS).default('attention') }),
+      summary: '消息列表（06）。counts 与列表由同一份数据计算，支持按 channel 独立筛选',
+      querystring: z.object({
+        filter: z.enum(FILTERS).default('attention'),
+        channel: z.enum(CHANNELS).optional(),
+      }),
       response: {
         200: z.object({
           filter: z.enum(FILTERS),
+          channel: z.enum(CHANNELS).optional(),
           items: z.array(ConversationSummarySchema.extend({
             connectionLabel: z.string().optional().describe('多 QQ 账号时显示此会话所属的连接名称'),
           })),
@@ -211,6 +223,12 @@ export function registerMessagingRoutes(app: FastifyInstance, ctx: AppContext): 
             mentions: z.number(),
             direct: z.number(),
             group: z.number(),
+          }),
+          channelCounts: z.object({
+            all: ChannelCountSchema,
+            qq: ChannelCountSchema,
+            feishu: ChannelCountSchema,
+            wechat: ChannelCountSchema,
           }),
           channels: z.array(ChannelStatusSchema).describe('Status strip「微信 ● 正常 · 刚刚」— same source as 46'),
         }),
@@ -237,17 +255,33 @@ export function registerMessagingRoutes(app: FastifyInstance, ctx: AppContext): 
         direct: (c) => c.chat_type === 'direct',
         group: (c) => c.chat_type === 'group',
       };
-      const counts = Object.fromEntries(FILTERS.map((f) => [f, rows.filter(match[f]).length])) as Record<(typeof FILTERS)[number], number>;
+      const summarizeBucket = (list: ConversationRow[]) => ({
+        all: list.length,
+        unread: list.reduce((sum, c) => sum + (c.unread_count > 0 ? c.unread_count : 0), 0),
+        attention: list.filter(match.attention).length,
+        mentions: list.filter(match.mentions).length,
+      });
+      const byChannel = (ch: (typeof CHANNELS)[number]) => rows.filter(c => conns.get(c.connection_id)?.provider === ch);
+      const channelCounts = {
+        all: summarizeBucket(rows),
+        qq: summarizeBucket(byChannel('qq')),
+        feishu: summarizeBucket(byChannel('feishu')),
+        wechat: summarizeBucket(byChannel('wechat')),
+      };
+      const scopedRows = req.query.channel ? byChannel(req.query.channel) : rows;
+      const counts = Object.fromEntries(FILTERS.map((f) => [f, scopedRows.filter(match[f]).length])) as Record<(typeof FILTERS)[number], number>;
       const now = ctx.clock.now();
-      const matched = rows.filter(match[req.query.filter]);
+      const matched = scopedRows.filter(match[req.query.filter]);
       const preloaded = preloadConversationSummaries(ctx, matched);
       return {
         filter: req.query.filter,
+        ...(req.query.channel ? { channel: req.query.channel } : {}),
         items: matched.map(c => ({
           ...toConversationSummary(ctx, c, conns.get(c.connection_id)!, preloaded.get(c.id)),
           connectionLabel: qqLabels.size > 1 ? qqLabels.get(c.connection_id) : undefined,
         })),
         counts,
+        channelCounts,
         channels: [...conns.values()]
           .filter((c) => c.status !== 'disconnected')
           .map((c) => ({
@@ -331,7 +365,8 @@ export function registerMessagingRoutes(app: FastifyInstance, ctx: AppContext): 
         `SELECT 1 FROM messages WHERE ${membership.where} AND (sent_at,id) ${comparison} (?,?) LIMIT 1`,
         [...membership.params, row.sent_at, row.id],
       ));
-      const media = messageMediaPage(ctx, conn, msgs);
+      const media = messageMediaPage(ctx, conn, msgs, c);
+      const cachedFeishuMedia = conn.adapter === 'feishu-user' ? cachedChatMediaItems(ctx, msgs.map((m) => m.id)) : undefined;
       return {
         conversation: toConversationSummary(ctx, c, conn),
         ...(conn.provider === 'qq' && qqOpening(ctx, c)),
@@ -340,7 +375,7 @@ export function registerMessagingRoutes(app: FastifyInstance, ctx: AppContext): 
         newerCursor: last && (forward ? hasMore : anchor && hasNeighbor(last,'>')) ? last.id : null,
         messages: msgs.map((m) => {
           const info = meta && messageMeta(ctx, m.id);
-          return { ...feishuAttachmentView(ctx, conn, m, meta, info), ...media.get(m.id), ...toMessageView(
+          return { ...feishuAttachmentView(ctx, conn, m, meta, info, cachedFeishuMedia), ...media.get(m.id), ...toMessageView(
             m,
             now,
             Boolean(meta && m.external_id && c.chat_type === 'group' && permission.canSendAsSelf && !info?.deleted),
@@ -451,7 +486,8 @@ export function registerMessagingRoutes(app: FastifyInstance, ctx: AppContext): 
       const m = getMessageRow(ctx, req.ownerId, req.params.id);
       const conn = getConnectionRow(ctx, req.ownerId, m.connection_id);
       if (conn.provider === 'qq' && !conn.can_read) throw Errors.notFound('消息');
-      return { ...toMessageView(m, ctx.clock.now()), ...messageMedia(ctx, conn, m), ...feishuAttachmentView(ctx, conn, m) };
+      const conv = getConversationRow(ctx, req.ownerId, m.conversation_id);
+      return { ...toMessageView(m, ctx.clock.now()), ...messageMedia(ctx, conn, m, conv), ...feishuAttachmentView(ctx, conn, m) };
     },
   });
 

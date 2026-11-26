@@ -107,14 +107,33 @@ function directlyMentions(segments, accountId) {
 
 const MEDIA_BYTES = 8 * 1024 * 1024;
 const MEDIA_QUEUE = 64;
-const RASTER_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+const BLOCKED_MEDIA_MIMES = new Set(['text/html', 'text/plain', 'application/json', 'application/xml', 'text/xml', 'image/svg+xml']);
 const mediaKey = ref => JSON.stringify([ref.chatType, ref.conversationExternalId, ref.messageExternalId]);
 const mediaRef = item => ({ chatType: item.conversation.chatType, conversationExternalId: item.conversation.externalId, messageExternalId: item.externalId });
 
-function qqImageUrl(raw) {
+function allowHost(raw, matcher) {
   if (typeof raw !== 'string' || raw.length > 4096 || !URL.canParse(raw)) return null;
   const u = new URL(raw);
-  return u.protocol === 'https:' && u.host === 'multimedia.nt.qq.com.cn' && !u.username && !u.password ? u.href : null;
+  if ((u.protocol !== 'https:' && u.protocol !== 'http:') || u.username || u.password) return null;
+  const host = u.hostname.toLowerCase();
+  return matcher(host) ? u.href : null;
+}
+
+function qqImageUrl(raw) {
+  return allowHost(raw, host =>
+    host === 'multimedia.nt.qq.com.cn' || host.endsWith('.nt.qq.com.cn') || host === 'qpic.cn' || host.endsWith('.qpic.cn'));
+}
+
+function qqAvatarUrl(raw) {
+  return allowHost(raw, host => host === 'qlogo.cn' || host.endsWith('.qlogo.cn'));
+}
+
+function safeImageFileToken(raw) {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 512) return null;
+  if (/^(?:file|https?|data|base64):/i.test(trimmed) || trimmed.startsWith('/') || trimmed.includes('\\') || trimmed.includes('..')) return null;
+  return trimmed;
 }
 
 function ephemeralOrRecalled(event) {
@@ -125,7 +144,7 @@ function ephemeralOrRecalled(event) {
 
 function mediaParts(event, item) {
   if (item.text.length > 8000) return null;
-  const parts = [], images = [];
+  const parts = [], images = [], imageFiles = [];
   let length = 0;
   visitSegments(event.message, event.self_id, (text, segment) => {
     if (parts.length > 128 || images.length > 32 || length > 8000) return;
@@ -133,6 +152,7 @@ function mediaParts(event, item) {
       parts.push({ type: 'image', index: images.length });
       const tooLarge = Number(segment.data?.file_size) > MEDIA_BYTES;
       images.push(tooLarge ? null : (qqImageUrl(segment.data?.url) ?? qqImageUrl(segment.data?.file)));
+      imageFiles.push(tooLarge ? null : safeImageFileToken(segment.data?.file));
     } else if (text) {
       length += text.length;
       if (parts.at(-1)?.type === 'text') parts.at(-1).text += text;
@@ -143,7 +163,7 @@ function mediaParts(event, item) {
   if (parts[0]?.type === 'text') parts[0].text = parts[0].text.trimStart();
   if (parts.at(-1)?.type === 'text') parts.at(-1).text = parts.at(-1).text.trimEnd();
   const clean = parts.filter(p => p.type === 'image' || p.text);
-  return { parts: clean.length ? clean : [{ type: 'text', text: item.text }], images };
+  return { parts: clean.length ? clean : [{ type: 'text', text: item.text }], images, imageFiles };
 }
 
 /** A OneBot message / message_sent event → one Stone House inbound item, or null. */
@@ -313,6 +333,7 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
   const descriptors = new Map();
   const waitingMedia = [], scheduledMedia = new Map(), activeMedia = new Map();
   const recalls = new Map(), avatarSuccess = new Map(), avatarPending = new Map();
+  const groupAvatarSuccess = new Map(), groupAvatarPending = new Map();
   let budgetStart = Date.now(), bytesRead = 0;
   let foregroundTurns = 0, supportsVisibleMedia = false;
 
@@ -324,6 +345,11 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
 
   function avatarFresh(sender) {
     const lastUpload = avatarSuccess.get(sender);
+    return lastUpload != null && Date.now() - lastUpload < 24 * 60 * 60_000;
+  }
+
+  function groupAvatarFresh(groupId) {
+    const lastUpload = groupAvatarSuccess.get(groupId);
     return lastUpload != null && Date.now() - lastUpload < 24 * 60 * 60_000;
   }
 
@@ -344,7 +370,7 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
     const mention = event.message_type === 'group' && directlyMentions(event.message, pinned);
     const scope = { message_type: event.message_type, group_id: event.group_id,
       message: mention ? [{ type: 'at', data: { qq: pinned } }] : [] };
-    remember(descriptors, item, { images: layout?.images ?? [], sender, scope }, MEDIA_QUEUE);
+    remember(descriptors, item, { images: layout?.images ?? [], imageFiles: layout?.imageFiles ?? [], sender, scope }, MEDIA_QUEUE);
     return item;
   }
 
@@ -727,37 +753,69 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
   }
 
   // A null result is permanently unusable for this source. Exceptions leave the durable job retryable.
-  async function downloadRaster(url, signal) {
-    if (!url) return null;
+  async function downloadRaster(url, signal, allowUrl = qqImageUrl) {
+    let current = allowUrl(url);
+    if (!current) return null;
     if (Date.now() - budgetStart >= 60_000) { budgetStart = Date.now(); bytesRead = 0; }
     if (bytesRead >= 64 * 1024 * 1024) throw Error('QQ media budget exhausted');
-    const timeout = AbortSignal.timeout(12_000);
-    const response = await fetchImpl(url, { redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
-      signal: AbortSignal.any([signal, timeout]) });
-    try {
-      if ([403, 404, 410].includes(response.status)) return null;
-      if (!response.ok) throw Error('QQ media fetch failed');
-      const mime = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
-      if (!RASTER_MIMES.has(mime) || Number(response.headers.get('content-length')) > MEDIA_BYTES || !response.body) return null;
-      const chunks = [];
-      let size = 0;
-      for await (const chunk of response.body) {
-        size += chunk.length;
-        bytesRead += chunk.length;
-        if (size > MEDIA_BYTES) return null;
-        if (bytesRead > 64 * 1024 * 1024) throw Error('QQ media budget exhausted');
-        chunks.push(chunk);
+    for (let hops = 0; hops < 3; hops++) {
+      const timeout = AbortSignal.timeout(12_000);
+      const response = await fetchImpl(current, { redirect: 'manual', credentials: 'omit', referrerPolicy: 'no-referrer',
+        signal: AbortSignal.any([signal, timeout]) });
+      try {
+        if ([301, 302, 303, 307, 308].includes(response.status)) {
+          const loc = response.headers.get('location');
+          if (!loc || !URL.canParse(loc, current)) return null;
+          const next = allowUrl(new URL(loc, current).href);
+          if (!next) return null;
+          current = next;
+          continue;
+        }
+        if ([403, 404, 410].includes(response.status)) return null;
+        if (!response.ok) throw Error('QQ media fetch failed');
+        const mime = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? '';
+        if (BLOCKED_MEDIA_MIMES.has(mime) || Number(response.headers.get('content-length')) > MEDIA_BYTES || !response.body) return null;
+        const chunks = [];
+        let size = 0;
+        for await (const chunk of response.body) {
+          size += chunk.length;
+          bytesRead += chunk.length;
+          if (size > MEDIA_BYTES) return null;
+          if (bytesRead > 64 * 1024 * 1024) throw Error('QQ media budget exhausted');
+          chunks.push(chunk);
+        }
+        if (!size) return null;
+        const bytes = Buffer.concat(chunks, size);
+        // Trust raster magic bytes over QQ CDN content-type headers (which frequently send application/octet-stream or mismatched image/*).
+        const actual = bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) ? 'image/png'
+          : bytes.subarray(0, 3).equals(Buffer.from([255,216,255])) ? 'image/jpeg'
+          : ['GIF87a','GIF89a'].includes(bytes.toString('ascii', 0, 6)) ? 'image/gif'
+          : bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP' ? 'image/webp' : null;
+        return actual ? bytes.toString('base64') : null;
+      } finally {
+        if (response.body && !response.bodyUsed) await response.body.cancel();
       }
-      if (!size) return null;
-      const bytes = Buffer.concat(chunks, size);
-      const actual = bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) ? 'image/png'
-        : bytes.subarray(0, 3).equals(Buffer.from([255,216,255])) ? 'image/jpeg'
-        : ['GIF87a','GIF89a'].includes(bytes.toString('ascii', 0, 6)) ? 'image/gif'
-        : bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP' ? 'image/webp' : null;
-      return actual === mime ? bytes.toString('base64') : null;
-    } finally {
-      if (response.body && !response.bodyUsed) await response.body.cancel();
     }
+    return null;
+  }
+
+  async function resolveFreshImageUrl(fileToken, signal) {
+    if (!fileToken || signal.aborted) return null;
+    try {
+      const res = await onebot.call('get_image', { file: fileToken }, 5000);
+      if (res?.status !== 'ok') return null;
+      return qqImageUrl(res.data?.url) ?? qqImageUrl(res.data?.file);
+    } catch {
+      return null;
+    }
+  }
+
+  async function downloadAvatarCandidates(urls, signal) {
+    for (const candidate of urls) {
+      const data = await downloadRaster(candidate, signal, qqAvatarUrl);
+      if (data) return data;
+    }
+    return null;
   }
 
   async function* transferMedia(ref, descriptor, epoch, signal, imageIndexes) {
@@ -766,15 +824,33 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
       assertMediaAccount(epoch, signal);
       if (recalled(ref) || !inReadScope(descriptor.scope)) throw Error('QQ media scope unavailable');
     }
-    async function upload(url, kind, index) {
+    async function uploadImage(url, fileToken, index) {
       guard();
       await verifyMediaAccount(epoch, signal);
       guard();
-      const data = await downloadRaster(url, signal);
+      let data = url ? await downloadRaster(url, signal, qqImageUrl) : null;
+      if (!data && fileToken) {
+        const refreshed = await resolveFreshImageUrl(fileToken, signal);
+        if (refreshed && refreshed !== url) data = await downloadRaster(refreshed, signal, qqImageUrl);
+      }
       if (!data) return false;
       await verifyMediaAccount(epoch, signal);
       guard();
-      await api('POST', '/v1/bridge/qq/media', { ...body, kind, index, data }, 20_000, signal);
+      await api('POST', '/v1/bridge/qq/media', { ...body, kind: 'image', index, data }, 20_000, signal);
+      return true;
+    }
+    async function uploadSenderAvatar(sender) {
+      guard();
+      await verifyMediaAccount(epoch, signal);
+      guard();
+      const data = await downloadAvatarCandidates([
+        `https://q1.qlogo.cn/g?b=qq&nk=${sender}&s=100`,
+        `https://q.qlogo.cn/headimg_dl?dst_uin=${sender}&spec=100`,
+      ], signal);
+      if (!data) return false;
+      await verifyMediaAccount(epoch, signal);
+      guard();
+      await api('POST', '/v1/bridge/qq/media', { ...body, kind: 'avatar', index: 0, data }, 20_000, signal);
       return true;
     }
     let missing = false, transient = false;
@@ -783,9 +859,10 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
       if (imageIndexes && !imageIndexes.has(index)) continue;
       if (!firstImage) yield 'image';
       firstImage = false;
-      try { if (!await upload(url, 'image', index)) missing = true; }
+      try { if (!await uploadImage(url, descriptor.imageFiles?.[index] ?? null, index)) missing = true; }
       catch (error) {
         guard();
+        log('warn', 'qq media upload failed', { kind: 'image', status: error.status ?? 0 });
         if (error.status === 413 || error.status === 415 || error.status === 422) missing = true;
         else transient = true;
       }
@@ -795,7 +872,7 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
     if (!avatarFresh(sender)) {
       let pending = avatarPending.get(sender);
       if (!pending) {
-        pending = upload(`https://q1.qlogo.cn/g?b=qq&nk=${sender}&s=100`, 'avatar', 0)
+        pending = uploadSenderAvatar(sender)
           .then(stored => {
             if (stored) remember(avatarSuccess, sender, Date.now(), 2048);
             return stored;
@@ -804,12 +881,49 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
       }
       try { if (!await pending) missing = true; }
       catch (error) {
+        log('warn', 'qq media upload failed', { kind: 'avatar', status: error.status ?? 0 });
         if (error.status === 413 || error.status === 415 || error.status === 422) missing = true;
         else transient = true;
       }
     }
     guard();
     return missing && !transient;
+  }
+
+  async function* directAvatarTask(target, epoch, signal) {
+    const isGroup = target.kind === 'group';
+    const freshMap = isGroup ? groupAvatarSuccess : avatarSuccess;
+    const pendingMap = isGroup ? groupAvatarPending : avatarPending;
+    const isFresh = isGroup ? groupAvatarFresh(target.targetId) : avatarFresh(target.targetId);
+    if (isFresh) return;
+    let pending = pendingMap.get(target.targetId);
+    if (!pending) {
+      pending = (async () => {
+        await verifyMediaAccount(epoch, signal);
+        const urls = isGroup
+          ? [`https://p.qlogo.cn/gh/${target.targetId}/${target.targetId}/100`]
+          : [
+              `https://q1.qlogo.cn/g?b=qq&nk=${target.targetId}&s=100`,
+              `https://q.qlogo.cn/headimg_dl?dst_uin=${target.targetId}&spec=100`,
+            ];
+        const data = await downloadAvatarCandidates(urls, signal);
+        if (!data) return false;
+        await verifyMediaAccount(epoch, signal);
+        await api('POST', '/v1/bridge/qq/avatars', {
+          accountId: pinned,
+          kind: target.kind,
+          targetId: target.targetId,
+          data,
+        }, 20_000, signal);
+        remember(freshMap, target.targetId, Date.now(), 2048);
+        return true;
+      })().finally(() => pendingMap.delete(target.targetId));
+      pendingMap.set(target.targetId, pending);
+    }
+    try { await pending; }
+    catch (error) {
+      log('warn', 'qq direct avatar failed', { kind: target.kind, status: error.status ?? 0 });
+    }
   }
 
   async function* historicalMedia(ref, epoch, signal, imageIndexes) {
@@ -830,14 +944,24 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
       else definitiveMiss = found.retcode === 1404;
     }
     if (!m) {
-      assertMediaAccount(epoch, signal);
-      const history = await onebot.call(group ? 'get_group_msg_history' : 'get_friend_msg_history',
-        { [group ? 'group_id' : 'user_id']: Number(cid), count: LOOKUP_COUNT }, 7000);
-      if (history.status !== 'ok' || !Array.isArray(history.data?.messages)) return;
-      const rows = history.data.messages.slice(0, LOOKUP_COUNT);
-      m = rows.find(row => String(row.message_id) === id);
+      let cursorSeq;
+      let exhausted = false;
+      for (let page = 0; page < 3 && !m; page++) {
+        assertMediaAccount(epoch, signal);
+        const params = { [group ? 'group_id' : 'user_id']: Number(cid), count: LOOKUP_COUNT, ...(cursorSeq != null ? { message_seq: cursorSeq } : {}) };
+        const history = await onebot.call(group ? 'get_group_msg_history' : 'get_friend_msg_history', params, 7000);
+        if (history.status !== 'ok' || !Array.isArray(history.data?.messages)) return;
+        const rows = history.data.messages.slice(0, LOOKUP_COUNT);
+        m = rows.find(row => String(row.message_id) === id);
+        if (m) break;
+        if (rows.length < LOOKUP_COUNT) { exhausted = true; break; }
+        const seqs = rows.map(row => Number(row.message_seq)).filter(Number.isSafeInteger);
+        const oldest = seqs.length ? Math.min(...seqs) : null;
+        if (!group || oldest == null || (cursorSeq != null && oldest >= cursorSeq)) break;
+        cursorSeq = oldest;
+      }
       if (!m) {
-        if (definitiveMiss && rows.length < LOOKUP_COUNT) await unavailable();
+        if (definitiveMiss && exhausted) await unavailable();
         return;
       }
     }
@@ -885,6 +1009,13 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
         || job.imageIndexes.some(i => !Number.isInteger(i) || i < 0 || i >= 32))) continue;
       const imageIndexes = job.imageIndexes === undefined ? undefined : new Set(job.imageIndexes);
       jobs.push(scheduleMedia(ref, visible.has(mediaKey(ref)), (e, signal) => historicalMedia(ref, e, signal, imageIndexes)));
+    }
+    if (!visibleOnly && Array.isArray(result.avatars)) {
+      for (const target of result.avatars.slice(0, 16)) {
+        if (!['group', 'user', 'self'].includes(target?.kind) || !QQ_ID.test(String(target.targetId ?? ''))) continue;
+        const avatarRef = { chatType: target.kind === 'group' ? 'group' : 'direct', conversationExternalId: String(target.targetId), messageExternalId: `avatar:${target.kind}:${target.targetId}` };
+        jobs.push(scheduleMedia(avatarRef, false, (e, signal) => directAvatarTask({ kind: target.kind, targetId: String(target.targetId) }, e, signal)));
+      }
     }
     if (waitForCompletion) await Promise.all(jobs);
   }
