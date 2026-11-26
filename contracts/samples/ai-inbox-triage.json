@@ -7,16 +7,16 @@
   "response": {
     "status": 200,
     "body": {
-      "id": "ai_01m89ajgav2y1612gkzghtb51d",
+      "id": "ai_01m8b4fvhjbayfamrqwj0r6vd2",
       "status": "ok",
       "reason": null,
       "errorCode": null,
       "model": "scripted",
-      "latencyMs": 1,
+      "latencyMs": 0,
       "result": {
         "items": [
           {
-            "inboxItemId": "inb_01m89ajg96e74t08m9zkn4sdf5",
+            "inboxItemId": "inb_01m8b4fvg0mtgbd1q9mv01pwaw",
             "summary": "在畅课提交实验三",
             "action": "to_task",
             "taskTitle": "提交数据库实验三",
@@ -25,7 +25,7 @@
             "source": {
               "type": "email",
               "label": "实验提交说明 · Gmail",
-              "href": "/email/mail_01m89ajg96e74t08m9zkn4sdew"
+              "href": "/email/mail_01m8b4fvg0mtgbd1q9mv01pwak"
             }
           }
         ]

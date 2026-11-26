@@ -194,3 +194,38 @@ it('飞书附件逐个按需下载，过期、越权的附件只提供原会话�
   expect(await screen.findByRole('link', {name:'在飞书查看 讲义.pdf'})).toHaveAttribute('href', chatUrl);
   expect(fetch.mock.calls.filter(([url]) => url === download)).toHaveLength(1);
 });
+
+it('飞书与非 QQ 渠道同样支持会话头像、内联图片预览与大图灯箱，且不重复显示已内联图片附件', async () => {
+  const preview = '/v1/messages/msg_feishu_img/feishu-attachments/0/preview';
+  const feishuAvatar = media + 'avatar-feishu-grp?size=thumb';
+  const feishuConv = { ...sample.response.body.conversation, channel: 'feishu', channelLabel: '飞书', avatarUrl: feishuAvatar, unreadCount: 0, mentionsMe: false };
+  const feishuMsg = {
+    ...sample.response.body.messages[0],
+    id: 'msg_feishu_img',
+    authorAvatarUrl: media + 'avatar-feishu-user?size=thumb',
+    text: '设计稿［图片］',
+    parts: [
+      { type: 'text', text: '设计稿' },
+      { type: 'image', index: 0, status: 'ready', url: preview, thumbnailUrl: preview + '?size=thumb', width: 400, height: 300 },
+    ],
+    feishuAttachments: [
+      { kind: 'image', name: '图片', downloadUrl: '/v1/messages/msg_feishu_img/feishu-attachments/0' },
+      { kind: 'file', name: '规格说明.pdf', downloadUrl: '/v1/messages/msg_feishu_img/feishu-attachments/1' },
+    ],
+  };
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/v1/auth/session') return response({ owner: { id: 'synthetic' } });
+    if (url.includes('?filter=')) return response({ ...list.response.body, items: [feishuConv] });
+    if (url === '/v1/conversations/conv_design?limit=30') return response({ ...sample.response.body, conversation: feishuConv, messages: [feishuMsg] });
+    return response({});
+  }));
+  render(<SessionGate><MemoryRouter initialEntries={['/messages/conv_design']}><Routes><Route path="/messages/:threadId" element={<LiveMessages/>}/></Routes></MemoryRouter></SessionGate>);
+  const thumbBtn = await screen.findByRole('button', { name: '查看大图' });
+  expect(thumbBtn.querySelector('img')).toHaveAttribute('src', preview + '?size=thumb');
+  expect(document.querySelectorAll(`img[src="${feishuAvatar}"]`)).toHaveLength(2);
+  expect(screen.getByRole('button', { name: '下载 规格说明.pdf' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '下载 图片' })).toBeNull();
+  fireEvent.click(thumbBtn);
+  const dialog = await screen.findByRole('dialog', { name: '消息图片' });
+  expect(within(dialog).getByRole('img')).toHaveAttribute('src', preview);
+});

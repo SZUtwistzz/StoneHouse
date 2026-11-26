@@ -33,7 +33,11 @@ it('communicates over a Unix socket, bounds unsafe source data and keeps refusal
     expect(await browser.sync(credentials, false)).toEqual(next);
     expect(incoming[0]).toEqual({ url: '/sync', body: { ...credentials, allowLogin: false } });
     next = { status: 'ok', courses: [{ externalCourseId: '1', name: '样例', sourceUrl: 'https://lms.szu.edu.cn.example.org/course/1', assignments: [] }] };
-    expect(await browser.sync(credentials, true)).toEqual({ status: 'unavailable' });
+    expect(await browser.sync(credentials, true)).toEqual({ status: 'unavailable', reason: 'invalid_snapshot' });
+    next = { status: 'unavailable', reason: 'filter_failed' };
+    expect(await browser.sync(credentials, true)).toEqual({ status: 'unavailable', reason: 'filter_failed' });
+    next = { status: 'ok', courses: [{ externalCourseId: '1', name: '零作业课程', sourceUrl: 'https://lms.szu.edu.cn/course/1/index', assignments: [] }], warnings: ['home_todos_partial'] };
+    expect(await browser.sync(credentials, true)).toEqual(next);
     next = { status: 'ok' };
     expect(await browser.status()).toBe('ok');
     expect(incoming.at(-1)).toEqual({url:'/status',body:{}});

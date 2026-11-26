@@ -13,6 +13,7 @@ services:
           create_host_path: false
   changke:
     image: "${STONE_HOUSE_CHANGKE_IMAGE:-stone-house-changke:latest}"
+    hostname: stone-house-changke
     build:
       context: .
       dockerfile: Dockerfile.changke

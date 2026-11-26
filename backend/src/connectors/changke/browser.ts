@@ -20,14 +20,40 @@ const assignment = z.object({
   deadlinePrecision: z.enum(['datetime', 'date', 'none']), platformStatus: z.enum(['pending', 'submitted', 'unknown']),
   sourceUrl: campusUrl,
 }).refine(a => (a.deadlinePrecision === 'none') === (a.deadlineAt === null));
+export const CampusFailureReason = z.enum([
+  'busy',
+  'browser_unavailable',
+  'invalid_state',
+  'page_timeout',
+  'timezone_failed',
+  'filter_failed',
+  'roster_failed',
+  'parking_failed',
+  'scrape_failed',
+  'invalid_snapshot',
+  'socket_unavailable',
+]);
+export type CampusFailureReason = z.infer<typeof CampusFailureReason>;
+
+export const CampusWarning = z.enum([
+  'home_todos_unavailable',
+  'home_todos_partial',
+  'home_extra_activity',
+]);
+export type CampusWarning = z.infer<typeof CampusWarning>;
+
 export const CampusSnapshot = z.discriminatedUnion('status', [
   z.object({
     status: z.literal('ok'), courses: z.array(z.object({
       externalCourseId: z.string().min(1).max(256), name: z.string().min(1).max(1024), sourceUrl: campusUrl.optional(),
       assignments: z.array(assignment).nullable(),
-    }))
+    })),
+    warnings: z.array(CampusWarning).max(8).optional(),
   }),
-  z.object({ status: z.enum(['needs_verification', 'credentials_rejected', 'unavailable']) }),
+  z.object({
+    status: z.enum(['needs_verification', 'credentials_rejected', 'unavailable']),
+    reason: CampusFailureReason.optional(),
+  }),
 ]).refine(result => {
   if (result.status !== 'ok') return true;
   const courses = new Set<string>(), activities = new Set<string>();
@@ -90,8 +116,14 @@ export class SocketCampusBrowser implements CampusBrowser {
   }
 
   async sync(credentials: CampusCredentials, allowLogin: boolean) {
-    const result = CampusSnapshot.safeParse(await this.call('/sync', { ...credentials, allowLogin }));
-    return result.success ? result.data : { status: 'unavailable' as const };
+    let raw: unknown;
+    try {
+      raw = await this.call('/sync', { ...credentials, allowLogin });
+    } catch {
+      return { status: 'unavailable' as const, reason: 'socket_unavailable' as const };
+    }
+    const result = CampusSnapshot.safeParse(raw);
+    return result.success ? result.data : { status: 'unavailable' as const, reason: 'invalid_snapshot' as const };
   }
   async status() {
     const result = z.object({status: browserStatus}).safeParse(await this.call('/status', {}));

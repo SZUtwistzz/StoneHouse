@@ -321,3 +321,51 @@ it('promotes only visible pending pictures in the owner’s conversation and coa
     expect(queries.mock.calls.filter(([sql]) => /FROM chat_data\.qq_media_(messages|images) /.test(sql))).toHaveLength(2);
   } finally { queries.mockRestore(); }
 });
+
+it('supports QQ group avatars, direct/self bubble avatar fallbacks, and visible unqueued legacy images', async () => {
+  const group = { chatType: 'group', externalId: '300003', title: '测试群' };
+  expect((await inbound({ conversation: group, externalId: '901', parts: undefined, senderId: undefined, text: '旧群消息' })).body.accepted).toBe(1);
+  expect((await inbound({ externalId: '902', parts: undefined, senderId: undefined, text: '旧私聊消息' })).body.accepted).toBe(1);
+  expect((await inbound({ externalId: '903', direction: 'out', parts: undefined, senderId: undefined, text: '我发的旧消息' })).body.accepted).toBe(1);
+
+  // Public host hides the direct avatar upload endpoint.
+  expect((await t.send('POST', '/v1/bridge/qq/avatars', {}, { ...auth, host: 'stonehousedesk.cn' })).status).toBe(404);
+
+  const jobReply = (await jobs()).body;
+  expect(jobReply.avatars).toEqual(expect.arrayContaining([
+    { kind: 'self', targetId: accountId },
+    { kind: 'group', targetId: '300003' },
+    { kind: 'user', targetId: peer },
+  ]));
+
+  expect((await t.send('POST', '/v1/bridge/qq/avatars', { accountId, kind: 'group', targetId: '300003', data: png }, auth)).status).toBe(200);
+  expect((await t.send('POST', '/v1/bridge/qq/avatars', { accountId, kind: 'user', targetId: peer, data: png }, auth)).status).toBe(200);
+  expect((await t.send('POST', '/v1/bridge/qq/avatars', { accountId, kind: 'self', targetId: accountId, data: png }, auth)).status).toBe(200);
+
+  const listBody = (await t.get('/v1/conversations?filter=all&channel=qq', owner)).body;
+  const groupRow = listBody.items.find((c: { chatType: string }) => c.chatType === 'group');
+  const directRow = listBody.items.find((c: { chatType: string }) => c.chatType === 'direct');
+  expect(groupRow.avatarUrl).toMatch(/^\/v1\/chat\/media\/avatar_.+\?size=thumb$/);
+  expect((await t.get(groupRow.avatarUrl, owner)).status).toBe(200);
+  expect(directRow.avatarUrl).toMatch(/^\/v1\/chat\/media\/avatar_.+\?size=thumb$/);
+
+  // Direct chat bubbles fall back to peer avatar for incoming and self avatar for outgoing even without sender_id rows.
+  const directDetail = (await t.get('/v1/conversations/' + directRow.id, owner)).body;
+  const inMsg = directDetail.messages.find((m: { direction: string }) => m.direction === 'in');
+  const outMsg = directDetail.messages.find((m: { direction: string }) => m.direction === 'out');
+  expect(inMsg.authorAvatarUrl).toBe(directRow.avatarUrl);
+  expect(outMsg.authorAvatarUrl).toMatch(/^\/v1\/chat\/media\/avatar_.+\?size=thumb$/);
+
+  // An unqueued legacy [图片] message becomes pending & prioritized as soon as it enters the viewport.
+  expect((await inbound({ conversation: group, externalId: '904', parts: undefined, senderId: undefined, text: '[图片]' })).body.accepted).toBe(1);
+  const legacyMsg = t.ctx.db.get<{ id: string; conversation_id: string }>(
+    'SELECT id, conversation_id FROM chat_data.messages WHERE connection_id=? AND external_id=?',
+    [connection, '904'],
+  )!;
+  expect((await t.send('POST', '/v1/chat/activity', {
+    conversationId: legacyMsg.conversation_id,
+    visibleMessageIds: [legacyMsg.id],
+  }, owner)).status).toBe(200);
+  const focused = (await post('/jobs?visibleOnly=1', { accountId })).body;
+  expect(focused.jobs.map((j: { messageExternalId: string }) => j.messageExternalId)).toContain('904');
+});

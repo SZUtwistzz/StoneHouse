@@ -10,7 +10,7 @@ type ImagePart = Extract<NonNullable<Message['parts']>[number], {type: 'image'}>
 
 // Observe the actual placeholders: a tall message can contain several images,
 // only one of which is currently inside the clipped message pane.
-export function observePendingQqImages(root: HTMLElement, changed: () => void) {
+export function observePendingImages(root: HTMLElement, changed: () => void) {
   const targets = new Set<HTMLElement>();
   const visible = new Set<HTMLElement>();
   const observer = new IntersectionObserver(entries => {
@@ -53,6 +53,7 @@ export function observePendingQqImages(root: HTMLElement, changed: () => void) {
     disconnect() { observer.disconnect(); mutations.disconnect(); },
   };
 }
+export const observePendingQqImages = observePendingImages;
 
 function ImageViewer({src, close, trigger}: {src: string; close: () => void; trigger: HTMLButtonElement | null}) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -83,7 +84,19 @@ function ImageViewer({src, close, trigger}: {src: string; close: () => void; tri
   </dialog>;
 }
 
-function QqImage({part, message, retry}: {part: ImagePart; message: Message; retry: () => Promise<void>}) {
+function MessageImage({
+  part,
+  message,
+  canRetry,
+  platformUrl,
+  retry,
+}: {
+  part: ImagePart;
+  message: Message;
+  canRetry: boolean;
+  platformUrl?: string | null;
+  retry: () => Promise<void>;
+}) {
   const original = chatMediaUrl(part.url);
   const thumbnail = chatMediaUrl(part.thumbnailUrl);
   const [viewing, setViewing] = useState(false);
@@ -125,12 +138,13 @@ function QqImage({part, message, retry}: {part: ImagePart; message: Message; ret
   const pending = part.status === 'pending' || retrying;
   return <span className="msg-image-status" data-pending-image={pending ? message.id : undefined} data-conversation={message.conversationId}>
     <ImageIcon size={16} aria-hidden="true"/><span role="status">{pending ? '正在读取图片…' : error || '图片暂不可用'}</span>
-    {!pending && <Button variant="ghost" size="sm" onClick={() => void requestRetry()}>重试图片</Button>}
+    {!pending && canRetry && <Button variant="ghost" size="sm" onClick={() => void requestRetry()}>重试图片</Button>}
+    {!pending && !canRetry && platformUrl && <a href={platformUrl} target="_blank" rel="noreferrer noopener">在飞书查看</a>}
   </span>;
 }
 
-export function QqMessageParts({message, paginated, updateHistoricalMessage}: {
-  message: Message; paginated: boolean; updateHistoricalMessage: (updated: Message) => void;
+export function MessageParts({message, channel = 'qq', platformUrl = null, paginated, updateHistoricalMessage}: {
+  message: Message; channel?: string; platformUrl?: string | null; paginated: boolean; updateHistoricalMessage: (updated: Message) => void;
 }) {
   const [requestedFor, setRequestedFor] = useState<Message | null>(null);
   const snapshot = useRef(message);
@@ -166,13 +180,15 @@ export function QqMessageParts({message, paginated, updateHistoricalMessage}: {
   if (current.apiError && [401, 403, 404, 410].includes(current.apiError.status)) return <span>此消息暂不可用</span>;
   const content = latest ?? message;
   if (!content.parts?.length) return <span className="msg-bubble">{content.text}</span>;
+  const canRetry = channel === 'qq';
   return <>{content.parts.map((part, index) => part.type === 'text' ? (part.text && <span className="msg-bubble" key={index}>{part.text}</span>) :
-    <QqImage key={index} part={part} message={message} retry={async () => {
+    <MessageImage key={index} part={part} message={message} canRetry={canRetry} platformUrl={platformUrl} retry={async () => {
       await write('POST', path + '/media/' + part.index + '/retry', undefined, {refresh:false});
       setRequestedFor(message);
       current.reload();
     }}/>)}</>;
 }
+export const QqMessageParts = MessageParts;
 
 type Attachment = NonNullable<Message['feishuAttachments']>[number];
 
@@ -231,8 +247,11 @@ function FeishuAttachment({attachment, expected, platformUrl}: {attachment: Atta
   </div>;
 }
 
-export function FeishuAttachments({message, platformUrl}: {message: Message; platformUrl: string | null}) {
-  return <div className="msg-attachments">{message.feishuAttachments?.map((attachment, index) => {
+export function FeishuAttachments({message, platformUrl, skipImages = false}: {message: Message; platformUrl: string | null; skipImages?: boolean}) {
+  const items = message.feishuAttachments?.map((attachment, index) => ({ attachment, index }))
+    .filter(({ attachment }) => !(skipImages && attachment.kind === 'image')) ?? [];
+  if (!items.length) return null;
+  return <div className="msg-attachments">{items.map(({ attachment, index }) => {
     const expected = '/v1/messages/' + encodeURIComponent(message.id) + '/feishu-attachments/' + index;
     return <FeishuAttachment key={JSON.stringify([index, attachment.name, attachment.downloadUrl])} attachment={attachment} expected={expected} platformUrl={platformUrl}/>;
   })}</div>;

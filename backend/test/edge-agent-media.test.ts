@@ -43,7 +43,7 @@ function setup(opts: {
       if (!url.startsWith('http://localhost:5175/')) {
         downloads.push(url);
         expect(new Headers(opt.headers).has('authorization')).toBe(false);
-        expect(opt.redirect).toBe('error');
+        expect(opt.redirect).toBe('manual');
         return opts.cdn?.(url) ?? new Response(png, { headers: { 'content-type': 'image/png' } });
       }
       expect(new Headers(opt.headers).get('authorization')).toBe('Bearer synthetic');
@@ -255,5 +255,73 @@ describe('广州 QQ 小号图片与头像', () => {
     await h.agent.pollMediaOnce();
     expect(h.downloads.every(url => url === avatar || urls.slice(4).includes(url))).toBe(true);
     expect(h.uploads.map(x => x.kind)).toEqual(['avatar']);
+  });
+
+  it('supports qpic hosts, allowlisted redirects, magic-byte MIME tolerance, get_image fallback, and group avatar jobs', async () => {
+    const qpicUrl = 'http://gchat.qpic.cn/gchatpic_new/demo/sample';
+    const redirectedUrl = 'https://c2cpicdw.qpic.cn/offpic_new/demo/final';
+    const refreshedUrl = 'https://multimedia.nt.qq.com.cn/download?refreshed=1';
+    const avatarUploads: Body[] = [];
+    const h = setup({
+      napcat: (action, p) => {
+        if (action === 'get_image' && p.file === 'expired_token.png') return ok({ url: refreshedUrl });
+        return undefined;
+      },
+      cdn: url => {
+        if (url === qpicUrl) return new Response(null, { status: 302, headers: { location: redirectedUrl } });
+        if (url === redirectedUrl) return new Response(png, { headers: { 'content-type': 'application/octet-stream' } });
+        if (url === source) return new Response(null, { status: 403 });
+        if (url === refreshedUrl) return new Response(png, { headers: { 'content-type': 'image/jpeg' } });
+        return new Response(png, { headers: { 'content-type': 'image/png' } });
+      },
+    });
+    // Also test direct avatar jobs returned by /media/jobs
+    const directAgent = createAgent({
+      server: 'http://localhost:5175',
+      token: 'synthetic',
+      accountId: self,
+      secondaryFullGroupIds: group,
+      onebot: {
+        connected: true,
+        async call(action: string) {
+          return action === 'get_login_info' ? ok({ user_id: self }) : ok({ online: true });
+        },
+      },
+      fetchImpl: async (url: string, opt: RequestInit) => {
+        if (!url.startsWith('http://localhost:5175/')) {
+          return new Response(png, { headers: { 'content-type': 'application/octet-stream' } });
+        }
+        const b = JSON.parse(String(opt.body));
+        if (new URL(url).pathname.endsWith('/media/jobs')) {
+          return Response.json({
+            jobs: [],
+            visible: [],
+            avatars: [{ kind: 'group', targetId: group }, { kind: 'self', targetId: self }],
+          });
+        }
+        if (url.endsWith('/bridge/qq/avatars')) {
+          avatarUploads.push(b);
+          return Response.json({ ok: true });
+        }
+        return Response.json({});
+      },
+    });
+
+    await h.agent.checkLogin();
+    h.agent.onEvent({
+      ...event('51', qpicUrl),
+      message: [
+        { type: 'image', data: { url: qpicUrl, file: 'ok.png' } },
+        { type: 'image', data: { url: source, file: 'expired_token.png' } },
+      ],
+    });
+    await h.agent.flushOnce();
+    await vi.waitFor(() => expect(h.uploads.filter(u => u.kind === 'image')).toHaveLength(2));
+    expect(h.downloads).toContain(redirectedUrl);
+    expect(h.downloads).toContain(refreshedUrl);
+
+    await directAgent.checkLogin();
+    await directAgent.pollMediaOnce();
+    expect(avatarUploads.map(u => `${u.kind}:${u.targetId}`).sort()).toEqual([`group:${group}`, `self:${self}`]);
   });
 });

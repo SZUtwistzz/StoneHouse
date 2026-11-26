@@ -379,3 +379,28 @@ it('streams shared database writes in order when dev and preview are both runnin
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it('filters conversations by channel while keeping cross-channel counts consistent', async () => {
+  const all = (await t.get('/v1/conversations?filter=all')).body;
+  expect(all.channel).toBeUndefined();
+  expect(all.channelCounts.all.all).toBe(all.counts.all);
+  expect(all.channelCounts.feishu.all + all.channelCounts.wechat.all + all.channelCounts.qq.all).toBe(all.counts.all);
+
+  const feishu = (await t.get('/v1/conversations?filter=all&channel=feishu')).body;
+  expect(feishu.channel).toBe('feishu');
+  expect(feishu.items.length).toBeGreaterThan(0);
+  expect(feishu.items.every((c: { channel: string }) => c.channel === 'feishu')).toBe(true);
+  expect(feishu.counts.all).toBe(feishu.channelCounts.feishu.all);
+  expect(feishu.channelCounts).toEqual(all.channelCounts);
+
+  const wechat = (await t.get('/v1/conversations?filter=all&channel=wechat')).body;
+  expect(wechat.channel).toBe('wechat');
+  expect(wechat.items.length).toBeGreaterThan(0);
+  expect(wechat.items.every((c: { channel: string }) => c.channel === 'wechat')).toBe(true);
+  expect(wechat.counts.all).toBe(wechat.channelCounts.wechat.all);
+
+  const qq = (await t.get('/v1/conversations?filter=all&channel=qq')).body;
+  expect(qq.channel).toBe('qq');
+  expect(qq.items.every((c: { channel: string }) => c.channel === 'qq')).toBe(true);
+  expect(qq.counts.all).toBe(qq.channelCounts.qq.all);
+});

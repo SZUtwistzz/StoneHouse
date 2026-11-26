@@ -27,8 +27,25 @@ VNC_PASSWORD = Path("/run/secrets/szu_vnc_password")
 BJ = timezone(timedelta(hours=8))
 
 
+FAILURE_REASONS = frozenset({
+    "busy",
+    "browser_unavailable",
+    "invalid_state",
+    "page_timeout",
+    "timezone_failed",
+    "filter_failed",
+    "roster_failed",
+    "parking_failed",
+    "scrape_failed",
+})
+
+
 class Incomplete(Exception):
     """The student UI has not confirmed the requested data."""
+
+    def __init__(self, stage="scrape_failed"):
+        super().__init__(stage)
+        self.stage = stage if stage in FAILURE_REASONS else "scrape_failed"
 
 
 class AuthInterrupted(Exception):
@@ -36,8 +53,11 @@ class AuthInterrupted(Exception):
         self.status = status
 
 
-def result(status):
-    return {"status": status}
+def result(status, reason=None):
+    payload = {"status": status}
+    if status == "unavailable" and reason in FAILURE_REASONS:
+        payload["reason"] = reason
+    return payload
 
 
 # Credentials travel in local WebDriver arguments. The script returns one boolean.
@@ -94,13 +114,13 @@ const busy = scope => all('[aria-busy=true],.loading-spinner,.loading-indicator'
 # with no identifiable next action is incomplete and cannot certify an empty page.
 PAGER = r"""
 function pagination(scope) {
-    const wrappers = all('.pagination,.pager,.ui-pagination,[class~="pagination-container"],[aria-label="分页"]', scope);
+    const wrappers = all('.pagination,.pager,.ui-pagination,.el-pagination,.ant-pagination,[class~="pagination-container"],[aria-label*="分页"]', scope);
     const links = wrappers.flatMap(w => all('a,button',w));
     const disabled = el => !!el?.closest(':disabled,.disabled,[aria-disabled=true]');
     const nextLabel = el => [text(el),el.title,el.getAttribute('aria-label')].some(s =>
         /^(?:下一页|下页|下一頁|next(?: page)?|›|»|❯|>)$/i.test((s||'').trim()));
-    const next = links.find(el => el.closest('[rel=next],.next,.pagination-next,.page-next') || nextLabel(el));
-    const active = wrappers.map(w => w.querySelector('.active,[aria-current=page],.current')).find(Boolean);
+    const next = links.find(el => el.closest('[rel=next],.next,.pagination-next,.page-next,.btn-next') || nextLabel(el));
+    const active = wrappers.map(w => w.querySelector('.active,[aria-current=page],.current,.is-active')).find(Boolean);
     const page = /^\d+$/.test(text(active)) ? Number(text(active)) : null;
     const numbered = links.filter(el => /^\d+$/.test(text(el)));
     const later = numbered.find(el => page !== null && Number(text(el)) === page+1 && !disabled(el));
@@ -157,7 +177,9 @@ for (const a of anchors) {
         if (distinct.size>1) break;
         if (!value.includes('待提交') || !/课\s*程\s*[:：]/.test(value) || !/截止时间\s*[:：]/.test(value)) continue;
         if (distinct.size!==1 || (value.match(/截止时间\s*[:：]/g)||[]).length!==1) break;
-        const deadline = '截止时间：'+(/截止时间\s*[:：]\s*([^\n]+)/.exec(value)?.[1].trim() || '');
+        const rawDeadline = /截止时间\s*[:：]\s*([^\n]+)/.exec(value)?.[1].trim() || '';
+        const stamp = /^\d{4}[./-]\d{1,2}[./-]\d{1,2}(?:[ \t]+\d{1,2}:\d{2}(?::\d{2})?)?/.exec(rawDeadline)?.[0] || rawDeadline;
+        const deadline = '截止时间：'+stamp;
         const previous=records.get(a.pathname+a.hash);
         if (previous && previous.deadline!==deadline) invalid=true;
         records.set(a.pathname+a.hash,{url:a.href,deadline});
@@ -165,19 +187,26 @@ for (const a of anchors) {
     }
 }
 const pendingLabels = all('body *').filter(el => !el.children.length && text(el)==='待提交');
-// A rendered task with no link/date must not disappear and silently lose a personal extension.
+// Walk all ancestors up to the card boundary (distinct activity links <= 1) because the
+// activity anchor is a sibling of the metadata block containing 待提交 / 课程 / 截止时间.
 const unparsed = invalid || pendingLabels.some(label => {
     let el=label;
+    let sawCard=false;
     for (let i=0;el && i<9;i++,el=el.parentElement) {
         const value=text(el);
         if (!/课\s*程\s*[:：]/.test(value)) continue;
         const links=all('a[href]',el).filter(ids);
         if (new Set(links.map(a=>a.pathname+a.hash)).size>1) break;
-        if (links.length || /截止时间\s*[:：]/.test(value)) return !links.some(a=>records.has(a.pathname+a.hash));
+        if (links.length) {
+            if (links.some(a=>records.has(a.pathname+a.hash))) return false;
+            sawCard=true;
+        } else if (/截止时间\s*[:：]/.test(value)) {
+            sawCard=true;
+        }
     }
-    return false;
+    return sawCard;
 });
-const empty = /^(?:暂无待办事项|没有待办事项|暂无待提交作业|没有待提交的作业)[。！!]?$/m.test(text(document.body));
+const empty = /^(?:暂无待办事项|暂无待办|没有待办事项|没有待办|暂无待提交作业|没有待提交的作业|当前没有待办(?:事项)?|暂无数据)[。！!]?$/m.test(text(document.body));
 """
 WORK_PAGE = r"""
 const section = document.querySelector('.homework-section');
@@ -266,19 +295,24 @@ return {timeText, statusText: signals.join('\n').slice(0,160)};
 """
 
 
-def page_script(observe, rows, scope="document", fallback_limit=10):
+def page_script(observe, rows, scope="document", fallback_limit=20, allow_unparsed=False):
+    guard = "!rows.length && !empty || busy(document)"
+    if not allow_unparsed:
+        guard += " || typeof unparsed!=='undefined' && unparsed"
     return PAGER + observe + """
 const pager=pagination(%s);
 const rows=%s;
-if (!rows.length && !empty || busy(document) || typeof unparsed!=='undefined' && unparsed) return null;
+if (%s) return null;
 if (arguments[0]==='next') {if (!pager.action) return null; pager.action.click(); return true;}
 return {rows, page:pager.page, next:!!pager.action,
-        uncertain:pager.unknown || (!pager.known && rows.length >= %d)};
-""" % (scope, rows, fallback_limit)
+        uncertain:pager.unknown || (!pager.known && rows.length >= %d),
+        unparsed:typeof unparsed!=='undefined' ? !!unparsed : false};
+""" % (scope, rows, guard, fallback_limit)
 
 
 ROSTER = page_script(ROSTER_PAGE, "[...courses.values()]")
 HOME = page_script(HOME_PAGE, "[...records.values()]")
+HOME_TOLERANT = page_script(HOME_PAGE, "[...records.values()]", allow_unparsed=True)
 HOMEWORK = page_script(WORK_PAGE, "workRows")
 
 
@@ -385,14 +419,14 @@ def assignment(course, title, url, detail_label, personal, list_status="", detai
             "sourceUrl": f"{LMS}/course/{cid}/learning-activity#/{aid}"}
 
 
-def wait(read, timeout=12):
+def wait(read, timeout=20, stage="scrape_failed"):
     end = time.monotonic()+timeout
     while True:
         value = read()
         if value:
             return value
         if time.monotonic() >= end:
-            raise Incomplete()
+            raise Incomplete(stage)
         time.sleep(0.3)
 
 
@@ -486,7 +520,7 @@ class StudentBrowser(Browser):
         current = self.command("GET", "/window")
         handles = self.command("GET", "/window/handles")
         if current not in handles:
-            raise Incomplete()
+            raise Incomplete("parking_failed")
         removed = set()
         try:
             for handle in handles:
@@ -500,7 +534,7 @@ class StudentBrowser(Browser):
             if len(handles) > 1:
                 self.command("POST", "/window", {"handle": current})
         if set(self.command("GET", "/window/handles")) != set(handles) - removed:
-            raise Incomplete()
+            raise Incomplete("parking_failed")
         if preserve_current:
             return
         kind = self.js(PARK_KIND)
@@ -509,48 +543,96 @@ class StudentBrowser(Browser):
         if kind in ("auth", "school"):
             raise AuthInterrupted(self.passive_state())
         if kind != "student":
-            raise Incomplete()
+            raise Incomplete("parking_failed")
         # Do not keep the application's JavaScript or notification polling running
         # during the three-hour interval. The existing Chrome session stays alive.
         self.command("POST", "/url", {"url":"about:blank"})
         if self.js(PARK_KIND) != "blank":
-            raise Incomplete()
+            raise Incomplete("parking_failed")
 
     def filter_courses(self):
         for element, value in [("academic-year-select", None), ("semester-select", None),
                                ("course-status-select", "进行中"), ("course-role-select", "学生")]:
-            wait(lambda: self.read(FILTER, element, value)=="ok")
+            wait(lambda: self.read(FILTER, element, value)=="ok", stage="filter_failed")
         # Let the page's filter onchange replace the grid before recording its first page.
         time.sleep(0.8)
 
-    def page(self, script, previous=None):
+    def page(self, script, previous=None, stage="scrape_failed", timeout=20):
         def read():
             page = self.read(script)
             if page and page["uncertain"]:
-                raise Incomplete()
+                raise Incomplete(stage)
             if page and (previous is None or (page["page"],page["rows"]) != (previous["page"],previous["rows"])):
                 return page
-        page = wait(read)
+        page = wait(read, timeout=timeout, stage=stage)
         return page
 
-    def pages(self, script):
+    def pages(self, script, stage="scrape_failed", timeout=20):
         previous = None
         seen = set()
         for _ in range(100):
-            page = self.page(script, previous)
+            page = self.page(script, previous, stage=stage, timeout=timeout)
             key = json.dumps([page["page"], page["rows"]], ensure_ascii=False)
             if key in seen or previous is None and page["page"] not in (None,1):
-                raise Incomplete()
+                raise Incomplete(stage)
             seen.add(key)
             yield page
             if not page["next"]:
                 return
             if not self.read(script, "next"):
-                raise Incomplete()
+                raise Incomplete(stage)
             previous = page
-        raise Incomplete()
+        raise Incomplete(stage)
 
-    def scrape_course(self, course, personal):
+    def scrape_home(self):
+        personal = {}
+        warnings = []
+        partial = False
+        try:
+            self.go(LMS+"/user/index")
+            for page in self.pages(HOME, stage="scrape_failed", timeout=14):
+                for row in page["rows"]:
+                    try:
+                        ids = activity_ids(row["url"])
+                        date = parse_deadline(row["deadline"])
+                    except Incomplete:
+                        partial = True
+                        continue
+                    if ids in personal and personal[ids] != date:
+                        partial = True
+                        continue
+                    personal[ids] = date
+        except Incomplete:
+            # Fallback to tolerant home-page read so unparsed non-homework cards or
+            # unrecognized empty-state copy never abort per-course assignment scraping.
+            try:
+                page = self.read(HOME_TOLERANT)
+                if page and isinstance(page.get("rows"), list):
+                    for row in page["rows"]:
+                        try:
+                            ids = activity_ids(row["url"])
+                            date = parse_deadline(row["deadline"])
+                        except Incomplete:
+                            partial = True
+                            continue
+                        if ids not in personal:
+                            personal[ids] = date
+                    warnings.append("home_todos_partial" if (page.get("unparsed") or page.get("uncertain") or page.get("next") or partial) else "home_todos_unavailable")
+                else:
+                    warnings.append("home_todos_unavailable")
+            except (Incomplete, DriverError):
+                warnings.append("home_todos_unavailable")
+        except DriverError:
+            here = self.state()
+            if here not in ("landing", "ready", "loading"):
+                raise AuthInterrupted(here) from None
+            warnings.append("home_todos_unavailable")
+        else:
+            if partial:
+                warnings.append("home_todos_partial")
+        return personal, warnings
+
+    def scrape_course(self, course, personal, warnings=None):
         cid = course["externalCourseId"]
         self.go(course["sourceUrl"])
         nav = """
@@ -630,38 +712,43 @@ titles[arguments[1]].click(); return true;
                         returned = self.page(HOMEWORK, returned)
                     if (returned["page"],returned["rows"]) != (page["page"],page["rows"]):
                         raise Incomplete()
-        if any(key[0]==cid and key not in seen for key in personal):
-            raise Incomplete()
+        if warnings is not None and any(key[0]==cid and key not in seen for key in personal):
+            if "home_extra_activity" not in warnings:
+                warnings.append("home_extra_activity")
         return rows
 
     def scrape(self):
-        self.prepare_course_timezone()
+        try:
+            self.prepare_course_timezone()
+        except DriverError as exc:
+            raise Incomplete("timezone_failed") from exc
         self.filter_courses()
-        courses = [c for page in self.pages(ROSTER) for c in page["rows"]]
+        courses = [c for page in self.pages(ROSTER, stage="roster_failed") for c in page["rows"]]
         if len({c["externalCourseId"] for c in courses}) != len(courses):
-            raise Incomplete()
+            raise Incomplete("roster_failed")
         if not courses:
-            return []
-        self.go(LMS+"/user/index")
-        personal = {}
-        for page in self.pages(HOME):
-            for row in page["rows"]:
-                ids = activity_ids(row["url"])
-                date = parse_deadline(row["deadline"])
-                if ids in personal and personal[ids] != date:
-                    raise Incomplete()
-                personal[ids] = date
+            return [], []
+        personal, warnings = self.scrape_home()
         for course in courses:
-            try:
-                course["assignments"] = self.scrape_course(course, personal)
-            except Incomplete:
-                course["assignments"] = None
-            except DriverError:
-                here = self.state()
-                if here not in ("landing","ready"):
-                    raise AuthInterrupted(here) from None
-                course["assignments"] = None
-        return courses
+            course["assignments"] = None
+            for attempt in range(2):
+                try:
+                    course["assignments"] = self.scrape_course(course, personal, warnings)
+                    break
+                except Incomplete:
+                    if attempt == 0:
+                        here = self.state()
+                        if here not in ("landing", "ready", "loading"):
+                            raise AuthInterrupted(here) from None
+                        continue
+                    course["assignments"] = None
+                except DriverError:
+                    here = self.state()
+                    if here not in ("landing","ready"):
+                        raise AuthInterrupted(here) from None
+                    course["assignments"] = None
+                    break
+        return courses, warnings
 
 
 def sessions():
@@ -669,6 +756,18 @@ def sessions():
     if not nodes:
         raise DriverError("Grid unavailable")
     return [slot["session"] for node in nodes for slot in node["slots"] if slot.get("session")]
+
+
+def clear_stale_locks(profile):
+    if not profile.exists() or not profile_idle(profile):
+        return
+    for name in ("SingletonLock", "SingletonSocket", "SingletonCookie"):
+        target = profile / name
+        if target.is_symlink() or target.exists():
+            try:
+                target.unlink()
+            except OSError:
+                pass
 
 
 def managed_browser(profile, create=True):
@@ -680,6 +779,9 @@ def managed_browser(profile, create=True):
     if not create:
         return None
     profile.mkdir(mode=0o700, exist_ok=True)
+    if not profile_idle(profile):
+        raise DriverError("Browser profile is busy")
+    clear_stale_locks(profile)
     chrome = {"args": ["--user-data-dir="+str(profile), "--lang=zh-CN", "--disable-sync",
                        "--disable-breakpad", "--disable-crash-reporter", "--disable-extensions",
                        "--no-first-run", "--no-default-browser-check"],
@@ -688,7 +790,7 @@ def managed_browser(profile, create=True):
                         "download.prompt_for_download": True, "download.default_directory": str(profile/"Downloads"),
                         "profile.default_content_setting_values.automatic_downloads": 2}}
     opts = {"browserName": "chrome", "pageLoadStrategy": "eager", "goog:chromeOptions": chrome,
-            "unhandledPromptBehavior":"ignore", "timeouts": {"pageLoad": 20000, "script": 8000}}
+            "unhandledPromptBehavior":"ignore", "timeouts": {"pageLoad": 30000, "script": 10000}}
     session = grid("POST", "/session", {"capabilities": {"alwaysMatch": opts}})
     browser = StudentBrowser(session["sessionId"])
     if session.get("capabilities", {}).get("chrome", {}).get("userDataDir") != str(profile):
@@ -845,10 +947,10 @@ class Service:
         account, password = body.get("account"), body.get("password")
         allow = body.get("allowLogin",True)
         if not all(isinstance(s,str) and s and len(s)<=4096 for s in (account,password)) or not isinstance(allow,bool):
-            return result("unavailable")
+            return result("unavailable", "invalid_state")
         state = self.bind(account)
         if not state:
-            return result("unavailable")
+            return result("unavailable", "invalid_state")
         if state["phase"] in ("rejected","blocked"):
             return self.halt(state,state["phase"])
         browser = managed_browser(self.profile)
@@ -872,7 +974,7 @@ class Service:
 
         tried = False
         opened_landing = False
-        end = time.monotonic()+22
+        end = time.monotonic()+30
         while time.monotonic() < end:
             here = browser.state()
             if here=="ready":
@@ -895,14 +997,22 @@ class Service:
                 tried = True
                 if not browser.login(account,password):
                     return self.halt(state,"verify")
-                end = time.monotonic()+22
+                end = time.monotonic()+30
             time.sleep(0.35)
-        return self.halt(state,"verify") if tried or state["phase"] in ("attempt","verify") else result("unavailable")
+        return self.halt(state,"verify") if tried or state["phase"] in ("attempt","verify") else result("unavailable", "page_timeout")
 
     def read_and_park(self, browser, state):
         preserve_current = False
         try:
-            return {"status": "ok", "courses": browser.scrape()}
+            scraped = browser.scrape()
+            if isinstance(scraped, tuple) and len(scraped) == 2:
+                courses, warnings = scraped
+            else:
+                courses, warnings = scraped, []
+            payload = {"status": "ok", "courses": courses}
+            if warnings:
+                payload["warnings"] = warnings
+            return payload
         except AuthInterrupted as e:
             preserve_current = True
             return self.halt(state, e.status)
@@ -928,19 +1038,23 @@ class Service:
     def handle(self, path, payload):
         # No queue of old credentials or delayed logins after a client times out.
         if not self.lock.acquire(blocking=False):
-            return result("unavailable")
+            return result("unavailable", "busy")
         try:
             if path == "/sync":
                 return self.sync(payload)
             if payload:
-                return result("unavailable")
+                return result("unavailable", "invalid_state")
             if path == "/reset":
                 return self.reset()
             if path == "/status":
                 return self.status()
             return self.viewer()
-        except (OSError, ValueError, KeyError, TypeError, Incomplete, DriverError):
-            return result("unavailable")
+        except Incomplete as exc:
+            return result("unavailable", exc.stage)
+        except DriverError:
+            return result("unavailable", "browser_unavailable")
+        except (OSError, ValueError, KeyError, TypeError):
+            return result("unavailable", "scrape_failed")
         finally:
             self.lock.release()
 

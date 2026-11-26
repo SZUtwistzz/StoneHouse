@@ -10,6 +10,7 @@ import { DEMO_IDS } from '../src/scenarios/ids.js';
 import { ingestFeishuMessage, rememberChat, setupFeishuChatStore, expireFeishuChat } from '../src/modules/feishu/sync.js';
 import { startChatRetention, CHAT_RETENTION } from '../src/modules/feishu/store.js';
 import { applyDelivered, sendMessage } from '../src/modules/messaging/service.js';
+import { createSession } from '../src/modules/auth/routes.js';
 
 let t: TestApp;
 let fixtureFolder: string | undefined;
@@ -792,4 +793,83 @@ it('keeps repeated overlapping sync cycles idempotent with zero duplicate messag
   const grpConv = t.ctx.db.get<{ id: string }>("SELECT id FROM conversations WHERE external_id='oc_dup_grp'")!;
   expect((await t.get('/v1/conversations/' + p2pConv.id)).body.conversation.unreadCount).toBe(1);
   expect((await t.get('/v1/conversations/' + grpConv.id)).body.conversation.unreadCount).toBe(1);
+});
+
+it('caches allowlisted Feishu chat avatars and serves sanitized WebP inline previews for approved group images', async () => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGOQt3+PFTEMLQkAU6hTQYhU49cAAAAASUVORK5CYII=', 'base64');
+  const { owner, conn, now } = await fixture();
+  const session = { cookie: 'sh_session=' + createSession(t.ctx, owner, 'cookie', '测试').token };
+  const imgMsg = {
+    message_id: 'om_img_preview',
+    chat_id: 'oc_grp_img',
+    msg_type: 'image',
+    create_time: String(now - 2000),
+    sender: { id: 'ou_peer', sender_type: 'user', sender_name: '飞书成员' },
+    body: { content: JSON.stringify({ image_key: 'img_v3_demo' }) },
+  };
+  let resourceDownloads = 0;
+  configureTransport(conn, async (input) => {
+    const url = new URL(String(input));
+    if (url.hostname === 's1-imfile.feishucdn.com') {
+      return new Response(png, { headers: { 'content-type': 'image/png' } });
+    }
+    if (url.pathname.endsWith('/tenant_access_token/internal')) {
+      return new Response(JSON.stringify({ code: 0, tenant_access_token: 't_bot' }), { headers: { 'content-type': 'application/json' } });
+    }
+    if (url.pathname === '/open-apis/im/v1/messages/om_img_preview/resources/img_v3_demo') {
+      resourceDownloads++;
+      return new Response(png, { headers: { 'content-type': 'image/png' } });
+    }
+    if (url.pathname === '/open-apis/im/v1/chats') {
+      return response({
+        items: [{ chat_id: 'oc_grp_img', chat_mode: 'group', name: '图片测试群', avatar: 'https://s1-imfile.feishucdn.com/static-resource/v1/avatar.png' }],
+        has_more: false,
+      });
+    }
+    if (url.pathname === '/open-apis/im/v1/chats/oc_grp_img') {
+      return response({ chat_mode: 'group', name: '图片测试群', avatar: 'https://s1-imfile.feishucdn.com/static-resource/v1/avatar.png' });
+    }
+    if (url.pathname === '/open-apis/im/v1/messages') {
+      const chatId = url.searchParams.get('container_id');
+      return response({ items: chatId === 'oc_grp_img' ? [imgMsg] : [], has_more: false });
+    }
+    if (url.pathname.endsWith('/mget')) {
+      return response({ items: [imgMsg] });
+    }
+    return response({ items: [], has_more: false });
+  });
+  const baseCfg = t.ctx.feishuConfig()!;
+  t.ctx.feishuConfig = () => ({ ...baseCfg, resourceChatIds: ['oc_grp_img'] });
+
+  await t.send('POST', '/v1/connections/' + conn + '/sync', {});
+  await t.ctx.jobs.drain();
+  t.ctx.clock.pin(now + 15000);
+  await t.send('POST', '/v1/connections/' + conn + '/sync', {});
+  await t.ctx.jobs.drain();
+
+  const convRow = t.ctx.db.get<{ id: string }>("SELECT id FROM conversations WHERE external_id='oc_grp_img'")!;
+  const detail = (await t.get('/v1/conversations/' + convRow.id, session)).body;
+  expect(detail.conversation.avatarUrl).toMatch(/^\/v1\/chat\/media\/avatar_.+\?size=thumb$/);
+  const avatarRes = await t.app.inject({ url: detail.conversation.avatarUrl, headers: session });
+  expect(avatarRes.statusCode).toBe(200);
+  expect(avatarRes.headers['content-type']).toBe('image/webp');
+
+  const msg = detail.messages.find((m: { feishuAttachments?: unknown[] }) => m.feishuAttachments?.length);
+  expect(msg.parts).toHaveLength(1);
+  expect(msg.parts[0]).toMatchObject({ type: 'image', index: 0, status: 'ready' });
+  expect(msg.parts[0].thumbnailUrl).toMatch(/\/feishu-attachments\/0\/preview\?size=thumb$/);
+
+  const previewRes = await t.app.inject({ url: msg.parts[0].thumbnailUrl, headers: session });
+  expect(previewRes.statusCode).toBe(200);
+  expect(previewRes.headers['content-type']).toBe('image/webp');
+  expect(previewRes.rawPayload.toString('ascii', 8, 12)).toBe('WEBP');
+  expect(resourceDownloads).toBe(1);
+
+  // Second conversation load uses the cached /v1/chat/media/:id URL with stored dimensions.
+  const cachedDetail = (await t.get('/v1/conversations/' + convRow.id, session)).body;
+  const cachedMsg = cachedDetail.messages.find((m: { id: string }) => m.id === msg.id);
+  expect(cachedMsg.parts[0].url).toMatch(/^\/v1\/chat\/media\/cimg_/);
+  expect(cachedMsg.parts[0].width).toBe(8);
+  expect((await t.app.inject({ url: cachedMsg.parts[0].thumbnailUrl, headers: session })).statusCode).toBe(200);
+  expect(resourceDownloads).toBe(1);
 });

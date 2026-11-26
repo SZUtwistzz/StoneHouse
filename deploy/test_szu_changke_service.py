@@ -112,7 +112,7 @@ class ManagedLogin(unittest.TestCase):
 
     def test_passive_sync_and_account_switch(self):
         self.assertEqual(self.sync(False), {"status": "needs_verification"})
-        self.assertEqual(self.service.sync({"account": "other", "password": "OtherPass"}), {"status": "unavailable"})
+        self.assertEqual(self.service.sync({"account": "other", "password": "OtherPass"}), {"status": "unavailable", "reason": "invalid_state"})
         self.browser.login.assert_not_called()
 
     def test_passive_mfa_confirmation_survives_restart_and_rearms_next_due_login(self):
@@ -139,7 +139,7 @@ class ManagedLogin(unittest.TestCase):
         self.sync()
         self.browser.passive_state.return_value = "authenticated"
         self.browser.park.side_effect = svc.DriverError("uncertain parking")
-        self.assertEqual(self.service.handle("/status",{}), {"status":"unavailable"})
+        self.assertEqual(self.service.handle("/status",{}), {"status":"unavailable", "reason":"browser_unavailable"})
         self.browser.park.side_effect = None
         self.service = svc.Service(self.directory)
         self.browser.passive_state.return_value = "blank"
@@ -183,11 +183,20 @@ class ManagedLogin(unittest.TestCase):
         self.browser.scrape.return_value = []
         self.browser.park.side_effect = svc.DriverError("close uncertain")
         body = {"account":"fixture-student", "password":"fixture-password"}
-        self.assertEqual(self.service.handle("/sync",body), {"status":"unavailable"})
+        self.assertEqual(self.service.handle("/sync",body), {"status":"unavailable", "reason":"browser_unavailable"})
         self.service = svc.Service(self.directory)
         self.browser.state.return_value = "sign_in"
-        self.assertEqual(self.service.handle("/sync",body), {"status":"unavailable"})
+        self.assertEqual(self.service.handle("/sync",body), {"status":"unavailable", "reason":"browser_unavailable"})
         self.browser.login.assert_not_called()
+
+    def test_scrape_stage_reason_and_warnings_are_sanitized(self):
+        self.browser.state.return_value = "ready"
+        self.browser.scrape.side_effect = svc.Incomplete("filter_failed")
+        body = {"account": "fixture-student", "password": "fixture-password"}
+        self.assertEqual(self.service.handle("/sync", body), {"status": "unavailable", "reason": "filter_failed"})
+        self.browser.scrape.side_effect = None
+        self.browser.scrape.return_value = ([], ["home_todos_partial"])
+        self.assertEqual(self.service.handle("/sync", body), {"status": "ok", "courses": [], "warnings": ["home_todos_partial"]})
 
     def test_clear_only_after_browser_shutdown_and_no_unrelated_files_removed(self):
         self.sync(False)
@@ -200,7 +209,7 @@ class ManagedLogin(unittest.TestCase):
             with self.assertRaises(svc.DriverError):
                 self.service.reset()
         self.assertTrue(profile.exists())
-        self.assertEqual(self.sync(), {"status": "unavailable"})
+        self.assertEqual(self.sync(), {"status": "unavailable", "reason": "invalid_state"})
         with patch.object(svc, "stop_browser"):
             self.assertEqual(self.service.reset(), {"status": "ok"})
         self.assertFalse(profile.exists())
@@ -279,8 +288,8 @@ class LocalControl(unittest.TestCase):
                         self.assertEqual(post("/status",{}), {"status":"unavailable"})
                         self.assertEqual(post("/viewer",{}), {"status":"unavailable"})
                         with service.lock:
-                            self.assertEqual(post("/sync",{"account":"fixture","password":"secret"}), {"status":"unavailable"})
-                            self.assertEqual(post("/status",{}), {"status":"unavailable"})
+                            self.assertEqual(post("/sync",{"account":"fixture","password":"secret"}), {"status":"unavailable", "reason":"busy"})
+                            self.assertEqual(post("/status",{}), {"status":"unavailable", "reason":"busy"})
                         attach.assert_not_called()
                 finally:
                     server.shutdown()
@@ -299,6 +308,7 @@ class RenderedFixtures(unittest.TestCase):
     def browser(self, fixture):
         scripts = {
             "login": svc.FILL_AND_SUBMIT, "home": svc.LMS_GUARD+svc.HOME,
+            "home_tolerant": svc.LMS_GUARD+svc.HOME_TOLERANT,
             "roster": svc.LMS_GUARD+svc.ROSTER, "work": svc.LMS_GUARD+svc.HOMEWORK,
             "detail": svc.LMS_GUARD+svc.DETAIL_TIME, "detail_meta": svc.LMS_GUARD+svc.DETAIL_META,
             "filter": svc.LMS_GUARD+svc.FILTER,
@@ -417,6 +427,73 @@ outcomes.push(page('detail_meta',d));
         self.assertEqual(svc.parse_submission_status(detail_status=results[0]["statusText"]), "submitted")
         self.assertEqual(results[1]["statusText"], "未提交\n提交作业")
         self.assertEqual(svc.parse_submission_status(detail_status=results[1]["statusText"]), "pending")
+
+    def test_clear_stale_locks_removes_orphan_symlinks_only_when_profile_idle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            profile = Path(tmp) / "profile"
+            profile.mkdir()
+            lock = profile / "SingletonLock"
+            lock.symlink_to("deadcontainer-212")
+            cookie = profile / "SingletonCookie"
+            cookie.symlink_to("123456")
+            prefs = profile / "Local State"
+            prefs.write_text("{}")
+            with patch.object(svc, "profile_idle", return_value=False):
+                svc.clear_stale_locks(profile)
+            self.assertTrue(lock.is_symlink())
+            self.assertTrue(cookie.is_symlink())
+            with patch.object(svc, "profile_idle", return_value=True):
+                svc.clear_stale_locks(profile)
+            self.assertFalse(lock.is_symlink())
+            self.assertFalse(cookie.is_symlink())
+            self.assertTrue(prefs.is_file())
+
+    def test_tronclass_nested_todo_card_and_tolerant_home_fallback(self):
+        results = self.browser(r"""
+const h=lms+'/user/index';
+// Real TronClass DOM: <a> is a sibling of the metadata wrapper holding 待提交 / 课程 / 截止时间 (with ASCII colon).
+html(
+  '<div class="todo-card">' +
+    '<div class="title"><a href="'+lms+'/course/21/learning-activity#/71">实验一</a></div>' +
+    '<div class="meta"><div><span>待提交</span></div><div>课程: 合成课</div><div>截止时间: 2026.11.25 23:59 剩余2小时</div></div>' +
+  '</div>'
+);
+const nested = page('home', h);
+outcomes.push(nested && {rows: nested.rows, unparsed: nested.unparsed});
+// Add a second card missing deadline: strict home returns null, tolerant home keeps the valid card and flags unparsed.
+document.querySelector('main').insertAdjacentHTML('beforeend',
+  '<div class="todo-card"><div class="title"><a href="'+lms+'/course/21/learning-activity#/72">问卷</a></div>' +
+  '<div class="meta"><span>待提交</span><div>课程: 合成课</div></div></div>'
+);
+outcomes.push(page('home', h));
+const tolerant = page('home_tolerant', h);
+outcomes.push(tolerant && {rows: tolerant.rows, unparsed: tolerant.unparsed});
+// Recognized empty state when no pending tasks exist.
+html('<section>暂无待办</section>');
+outcomes.push(page('home', h).rows);
+""")
+        u = svc.LMS
+        self.assertEqual(results, [
+            {"rows": [{"url": u + "/course/21/learning-activity#/71", "deadline": "截止时间：2026.11.25 23:59"}], "unparsed": False},
+            None,
+            {"rows": [{"url": u + "/course/21/learning-activity#/71", "deadline": "截止时间：2026.11.25 23:59"}], "unparsed": True},
+            [],
+        ])
+
+    def test_scrape_continues_when_home_fails_and_retries_transient_course_failure(self):
+        browser = svc.StudentBrowser("synthetic")
+        browser.prepare_course_timezone = Mock()
+        browser.filter_courses = Mock()
+        course = {"externalCourseId": "21", "name": "合成课", "sourceUrl": svc.LMS + "/course/21/index"}
+        browser.pages = Mock(side_effect=[[{"rows": [course]}]])
+        browser.scrape_home = Mock(return_value=({}, ["home_todos_unavailable"]))
+        assignment_row = {"externalId": "21:1", "externalCourseId": "21", "courseName": "合成课", "title": "作业1"}
+        browser.scrape_course = Mock(side_effect=[svc.Incomplete(), [assignment_row]])
+        browser.state = Mock(return_value="landing")
+        courses, warnings = browser.scrape()
+        self.assertEqual(warnings, ["home_todos_unavailable"])
+        self.assertEqual(courses[0]["assignments"], [assignment_row])
+        self.assertEqual(browser.scrape_course.call_count, 2)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,10 @@ import { LiveAssignmentsPage, LiveCampusAccountPage } from './Campus';
 import { invalidate, LiveContext } from './api';
 
 const base = '/v1/campus/changke';
-const setup = { enabled: true, connected: false, status: 'unconfigured', lastSuccessAt: null as string | null, intervalMinutes: 180 };
+const setup = {
+  enabled: true, connected: false, status: 'unconfigured', lastSuccessAt: null as string | null,
+  intervalMinutes: 180, lastErrorCode: null as string | null, lastNote: null as string | null, retryAvailableAt: null as string | null,
+};
 const course = { externalCourseId: 'course-1', name: '文学赏析', courseId: null, sourceUrl: 'https://lms.szu.edu.cn/course/1', status: 'ok', lastSuccessAt: '2026-11-20T13:00:00+08:00' };
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 
@@ -249,4 +252,47 @@ it('等待的连接显示北京时间最早读取时刻，兼容没有该时刻�
   state.nextReadAt = '2026-11-20T06:15:00Z';
   fireEvent.click(screen.getByRole('button', { name: '刷新状态' }));
   expect(await screen.findByText(/最早下次读取/)).toHaveTextContent(/最早下次读取.*14:15.*北京时间/);
+});
+
+it('同步失败时展示非敏感诊断与手动重试入口，并在冷却期提示等待', async () => {
+  let state: typeof setup = {
+    ...setup, connected: true, status: 'unavailable',
+    lastErrorCode: 'SZU_FILTER_FAILED', lastNote: '未能完成本学期课程筛选，请稍后重试',
+    retryAvailableAt: '2026-11-25T19:06:55+08:00',
+  };
+  let cooldown = true;
+  const fetch = openPage(path => {
+    if (path === base + '/retry') {
+      if (cooldown) {
+        cooldown = false;
+        return json({ error: { code: 'SZU_RETRY_COOLDOWN', message: '距离上次尝试未满 10 分钟，请稍后再试' } }, 409);
+      }
+      state = { ...setup, connected: true, status: 'pending', lastNote: '已安排手动重试同步' };
+      return json(state);
+    }
+    return json(state);
+  });
+  expect(await screen.findByText(/未能完成本学期课程筛选/)).toBeVisible();
+  expect(screen.getByText(/诊断代码 · SZU_FILTER_FAILED/)).toBeVisible();
+  expect(screen.getByText(/最早手动重试/)).toHaveTextContent(/19:06/);
+  fireEvent.click(screen.getByRole('button', { name: '重试同步' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/未满 10 分钟/);
+  fireEvent.click(screen.getByRole('button', { name: '重试同步' }));
+  expect(await screen.findByText('已排入同步计划')).toBeVisible();
+  expect(fetch).toHaveBeenCalledWith(base + '/retry', expect.objectContaining({ method: 'POST' }));
+});
+
+it('空作业列表在同步失败时引导到校园来源查看原因并重试', async () => {
+  const fetch = vi.fn(async (path: string) => {
+    if (path === '/v1/campus/assignments') return json({
+      items: [],
+      source: { ...sample.response.body.lms, demo: false, status: 'error', lastSuccessAt: null, coverage: { total: 0, ok: 0, failed: [] } },
+    });
+    if (path === base) return json({ ...setup, connected: true, status: 'unavailable', lastErrorCode: 'SZU_UNAVAILABLE' });
+    throw Error('unexpected path');
+  });
+  vi.stubGlobal('fetch', fetch);
+  render(<MemoryRouter><LiveAssignmentsPage /></MemoryRouter>);
+  expect(await screen.findByText('畅课同步暂未完成')).toBeVisible();
+  expect(screen.getByText(/查看原因并手动重试/)).toBeVisible();
 });

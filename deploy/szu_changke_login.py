@@ -102,7 +102,7 @@ def grid(method, path, payload=None):
                           headers={"Content-Type": "application/json"})
     try:
         # The local Grid is reached directly even when the host has an HTTP proxy.
-        with request.build_opener(request.ProxyHandler({})).open(req, timeout=25) as response:
+        with request.build_opener(request.ProxyHandler({})).open(req, timeout=45) as response:
             return json.load(response)["value"]
     except error.HTTPError as exc:
         try:

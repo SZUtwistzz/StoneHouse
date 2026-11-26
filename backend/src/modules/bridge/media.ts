@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import type { z } from 'zod';
 import type { AppContext } from '../../context.js';
 import { AppError, Errors } from '../../platform/errors.js';
@@ -6,7 +5,16 @@ import { newId } from '../../platform/ids.js';
 import type { ConnectionRow } from '../connections/repo.js';
 import type { ConversationRow, MessageRow } from '../messaging/service.js';
 import { edgeHub, type InboundItem } from './service.js';
-import type { MediaRef, MediaUpload, Part, ViewPart } from './media-schema.js';
+import {
+  AVATAR_LIFETIME_MS,
+  chatAvatarFresh,
+  chatAvatarId,
+  decodeRasterBytes,
+  invalidMediaImage,
+  storeBlob,
+  upsertChatAvatar,
+} from './chat-media-store.js';
+import type { AvatarJobTarget, AvatarUpload, MediaRef, MediaUpload, Part, ViewPart } from './media-schema.js';
 import { MAX_MEDIA_BYTES, QqId } from './media-schema.js';
 
 interface MediaMessage {
@@ -16,12 +24,13 @@ interface MediaMessage {
 }
 type Target = z.infer<typeof MediaRef>;
 type MediaJob = Target & { imageIndexes?: number[] };
+type AvatarJob = z.infer<typeof AvatarJobTarget>;
 type Upload = z.infer<typeof MediaUpload>;
+type DirectAvatarUpload = z.infer<typeof AvatarUpload>;
 const mediaUrl = (id: string) => '/v1/chat/media/' + id;
 const queueDelay = 90_000;
-const avatarLifetime = 24 * 3600_000;
+const avatarLifetime = AVATAR_LIFETIME_MS;
 const maxAttempts = 5;
-const storageBudget = 1024 ** 3;
 
 function meta(ctx: AppContext, id: string) {
   return ctx.db.get<MediaMessage>(
@@ -144,10 +153,37 @@ function avatarId(ctx: AppContext, connId: string, sender: string) {
   )?.id;
 }
 
+function feishuChatExternalId(externalId: string): string {
+  if (!externalId.startsWith('[')) return externalId;
+  try {
+    const parsed = JSON.parse(externalId);
+    if (Array.isArray(parsed) && typeof parsed[0] === 'string' && parsed[0]) return parsed[0];
+  } catch { /* fall through */ }
+  return externalId;
+}
+
 export function conversationAvatar(ctx: AppContext, conn: ConnectionRow, c: ConversationRow) {
-  if (!allowed(ctx, conn) || c.chat_type !== 'direct') return;
-  const id = avatarId(ctx, conn.id, c.external_id);
-  return id && mediaUrl(id) + '?size=thumb';
+  if (!ctx.db.chatStorageReady || conn.is_demo || conn.can_read !== 1 || conn.status === 'disconnected') return;
+  if (conn.provider === 'qq') {
+    if (!allowed(ctx, conn)) return;
+    if (c.chat_type === 'direct') {
+      const id = avatarId(ctx, conn.id, c.external_id) ?? chatAvatarId(ctx, conn.id, 'qq:user:' + c.external_id);
+      return id && mediaUrl(id) + '?size=thumb';
+    }
+    if (c.chat_type === 'group') {
+      const id = chatAvatarId(ctx, conn.id, 'qq:group:' + c.external_id);
+      return id && mediaUrl(id) + '?size=thumb';
+    }
+    return;
+  }
+  if (conn.provider === 'feishu') {
+    const id = chatAvatarId(ctx, conn.id, 'feishu:chat:' + feishuChatExternalId(c.external_id));
+    return id && mediaUrl(id) + '?size=thumb';
+  }
+  if (conn.provider === 'wechat') {
+    const id = chatAvatarId(ctx, conn.id, 'wechat:peer:' + c.external_id);
+    return id && mediaUrl(id) + '?size=thumb';
+  }
 }
 
 function legacyParts(text: string): Part[] | undefined {
@@ -188,7 +224,7 @@ type ImageSlot = {
   width: number | null; height: number | null;
 };
 
-export function messageMediaPage(ctx: AppContext, conn: ConnectionRow, rows: MessageRow[]) {
+export function messageMediaPage(ctx: AppContext, conn: ConnectionRow, rows: MessageRow[], conv?: ConversationRow) {
   const result = new Map<string, MessageMediaView>();
   if (!rows.length || !allowed(ctx, conn)) return result;
   const ids = JSON.stringify(rows.map(row => row.id));
@@ -213,6 +249,8 @@ export function messageMediaPage(ctx: AppContext, conn: ConnectionRow, rows: Mes
   const bound = needsLegacy && ctx.db.get<{ bound_at: number }>(
     'SELECT bound_at FROM chat_data.qq_recovery_accounts WHERE connection_id=?', [conn.id],
   );
+  let directFallback: string | undefined | null = null;
+  let selfFallback: string | undefined | null = null;
   for (const row of rows) {
     const stored = byMessage.get(row.id);
     const layout: Part[] | undefined = stored?.parts ? JSON.parse(stored.parts)
@@ -224,13 +262,26 @@ export function messageMediaPage(ctx: AppContext, conn: ConnectionRow, rows: Mes
       return { ...p, status: 'ready', url: mediaUrl(slot.id), thumbnailUrl: mediaUrl(slot.id) + '?size=thumb',
         width: slot.width ?? undefined, height: slot.height ?? undefined };
     });
-    result.set(row.id, { parts, authorAvatarUrl: stored?.avatar ? mediaUrl(stored.avatar) + '?size=thumb' : undefined });
+    let authorAvatarUrl = stored?.avatar ? mediaUrl(stored.avatar) + '?size=thumb' : undefined;
+    if (!authorAvatarUrl) {
+      if (row.direction === 'out') {
+        if (selfFallback === null) {
+          const id = chatAvatarId(ctx, conn.id, 'qq:self');
+          selfFallback = id ? mediaUrl(id) + '?size=thumb' : undefined;
+        }
+        authorAvatarUrl = selfFallback;
+      } else if (conv?.chat_type === 'direct') {
+        if (directFallback === null) directFallback = conversationAvatar(ctx, conn, conv);
+        authorAvatarUrl = directFallback;
+      }
+    }
+    result.set(row.id, { parts, authorAvatarUrl });
   }
   return result;
 }
 
-export function messageMedia(ctx: AppContext, conn: ConnectionRow, row: MessageRow): MessageMediaView {
-  return messageMediaPage(ctx, conn, [row]).get(row.id) ?? {};
+export function messageMedia(ctx: AppContext, conn: ConnectionRow, row: MessageRow, conv?: ConversationRow): MessageMediaView {
+  return messageMediaPage(ctx, conn, [row], conv).get(row.id) ?? {};
 }
 
 // Viewport interest expires independently on each device. Only opaque workbench message IDs live here.
@@ -247,6 +298,19 @@ export function prioritizeVisibleMedia(ctx: AppContext, ownerId: string, convers
      WHERE c.owner_id=? AND v.id=?`, [ownerId, conversationId],
   );
   if (!conn || !allowed(ctx, conn)) return false;
+  const unqueued = ctx.db.all<MessageRow>(
+    `SELECT m.* FROM chat_data.messages m WHERE m.conversation_id=? AND m.connection_id=? AND m.owner_id=?
+     AND m.id IN (SELECT value FROM json_each(?)) AND instr(m.text,'[图片]')>0
+     AND NOT EXISTS (SELECT 1 FROM chat_data.qq_media_messages q WHERE q.message_id=m.id)`,
+    [conversationId, conn.id, ownerId, JSON.stringify(ids)],
+  );
+  if (unqueued.length) {
+    ctx.db.tx(() => {
+      for (const row of unqueued) {
+        if (eligibleLegacy(ctx, conn, row) && legacyParts(row.text)) ensureLegacy(ctx, conn, row);
+      }
+    });
+  }
   const pending = ctx.db.all<{ id: string }>(
     `SELECT m.id FROM chat_data.messages m WHERE m.conversation_id=? AND m.connection_id=? AND m.owner_id=?
      AND m.id IN (SELECT value FROM json_each(?)) AND EXISTS (SELECT 1 FROM chat_data.qq_media_images i
@@ -289,7 +353,7 @@ export function unavailable(ctx: AppContext, conn: ConnectionRow, target: Target
   return { ok: true as const };
 }
 
-export function mediaJobs(ctx: AppContext, conn: ConnectionRow, visibleOnly = false) {
+export function mediaJobs(ctx: AppContext, conn: ConnectionRow, visibleOnly = false, accountId?: string) {
   const now = Date.now();
   const views = Array.from(visibleMedia.get(ctx)?.values() ?? []);
   const ids = JSON.stringify([...new Set(views.filter(v => v.connectionId === conn.id && v.expires > now)
@@ -333,6 +397,23 @@ export function mediaJobs(ctx: AppContext, conn: ConnectionRow, visibleOnly = fa
           'INSERT INTO chat_data.qq_media_messages(message_id,connection_id,next_attempt) VALUES(?,?,0)',
           [row.id, conn.id],
         );
+      }
+    }
+    if (!visibleOnly && recent.length < 8) {
+      // Backfill older [图片] messages (beyond the newest 512 rows, up to 30 days) incrementally.
+      const olderImages = ctx.db.all<MessageRow & { peer: string }>(
+        `SELECT m.*, c.external_id AS peer FROM chat_data.messages m
+         JOIN chat_data.conversations c ON c.id=m.conversation_id AND c.connection_id=m.connection_id AND c.owner_id=m.owner_id
+         WHERE m.connection_id=? AND m.owner_id=? AND m.sent_at>=? AND m.external_id IS NOT NULL
+         AND instr(m.text,'[图片]')>0
+         AND m.text<>(m.author_name || ' 撤回了一条消息') AND m.text<>'你撤回了一条消息'
+         AND NOT EXISTS (SELECT 1 FROM chat_data.qq_media_messages q WHERE q.message_id=m.id)
+         ORDER BY m.sent_at DESC LIMIT ?`,
+        [conn.id, conn.owner_id, now - 30 * 86_400_000, 8 - recent.length],
+      );
+      for (const row of olderImages) {
+        if (!eligibleLegacy(ctx, conn, row) || !QqId.safeParse(row.peer).success) continue;
+        if (legacyParts(row.text)) ensureLegacy(ctx, conn, row);
       }
     }
     type Candidate = MessageRow & Target & { attempts: number; verified: number; parts: string | null };
@@ -387,12 +468,60 @@ export function mediaJobs(ctx: AppContext, conn: ConnectionRow, visibleOnly = fa
         messageExternalId: row.messageExternalId,
       });
     }
-    return { jobs, visible };
+    const avatars: AvatarJob[] = [];
+    if (!visibleOnly) {
+      const seenAvatars = new Set<string>();
+      const pushAvatar = (kind: 'group' | 'user' | 'self', targetId: string) => {
+        if (avatars.length >= 16 || !QqId.safeParse(targetId).success) return;
+        const key = `${kind}:${targetId}`;
+        if (seenAvatars.has(key)) return;
+        seenAvatars.add(key);
+        avatars.push({ kind, targetId });
+      };
+      if (accountId && !chatAvatarFresh(ctx, conn.id, 'qq:self', now)) {
+        pushAvatar('self', accountId);
+      }
+      const staleGroups = ctx.db.all<{ external_id: string }>(
+        `SELECT c.external_id FROM chat_data.conversations c
+         WHERE c.connection_id=? AND c.owner_id=? AND c.chat_type='group'
+         AND NOT EXISTS (
+           SELECT 1 FROM chat_data.chat_avatars a
+           WHERE a.connection_id=c.connection_id AND a.entity_key=('qq:group:' || c.external_id) AND a.checked_at>?
+         )
+         ORDER BY c.last_message_at DESC LIMIT 8`,
+        [conn.id, conn.owner_id, now - avatarLifetime],
+      );
+      for (const row of staleGroups) pushAvatar('group', row.external_id);
+      const staleDirects = ctx.db.all<{ external_id: string }>(
+        `SELECT c.external_id FROM chat_data.conversations c
+         WHERE c.connection_id=? AND c.owner_id=? AND c.chat_type='direct'
+         AND NOT EXISTS (
+           SELECT 1 FROM chat_data.qq_media_avatars a
+           WHERE a.connection_id=c.connection_id AND a.sender_id=c.external_id AND a.checked_at>?
+         )
+         ORDER BY c.last_message_at DESC LIMIT 8`,
+        [conn.id, conn.owner_id, now - avatarLifetime],
+      );
+      for (const row of staleDirects) pushAvatar('user', row.external_id);
+      const staleSenders = ctx.db.all<{ sender_id: string }>(
+        `SELECT DISTINCT q.sender_id FROM chat_data.qq_media_messages q
+         WHERE q.connection_id=? AND q.sender_id IS NOT NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM chat_data.qq_media_avatars a
+           WHERE a.connection_id=q.connection_id AND a.sender_id=q.sender_id AND a.checked_at>?
+         )
+         LIMIT 8`,
+        [conn.id, now - avatarLifetime],
+      );
+      for (const row of staleSenders) pushAvatar('user', row.sender_id);
+    }
+    return { jobs, visible, ...(avatars.length ? { avatars } : {}) };
   });
 }
 
 export function retryMedia(ctx: AppContext, conn: ConnectionRow, row: MessageRow, index: number) {
   if (!allowed(ctx, conn)) throw new AppError(403, 'CHANNEL_DISABLED', '暂时无法读取此图片');
+  let queued = false;
   ctx.db.tx(() => {
     ensureLegacy(ctx, conn, row);
     const slot = ctx.db.get<{ hash: string | null; unavailable: number }>(
@@ -408,8 +537,10 @@ export function retryMedia(ctx: AppContext, conn: ConnectionRow, row: MessageRow
       ]);
       ctx.db.run('UPDATE chat_data.qq_media_messages SET attempts=0,next_attempt=0 WHERE message_id=?', [row.id]);
       notify(ctx, row, 'image');
+      queued = true;
     }
   });
+  if (queued) edgeHub(ctx).notifyEdge('media/' + conn.id);
   return { ok: true as const };
 }
 
@@ -429,45 +560,11 @@ function uploadScope(ctx: AppContext, conn: ConnectionRow, input: Upload) {
   return { row, info };
 }
 
-function invalidImage() {
-  return new AppError(422, 'QQ_MEDIA_INVALID', '图片格式或大小不支持');
-}
-
-async function decode(input: Upload) {
-  const bytes = Buffer.from(input.data, 'base64');
-  if (!bytes.length || bytes.length > MAX_MEDIA_BYTES || bytes.toString('base64') !== input.data)
-    throw invalidImage();
-  const magic = bytes.toString('ascii', 0, 4);
-  if (
-    !(
-      bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) ||
-      (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) ||
-      magic === 'GIF8' ||
-      (magic === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP')
-    )
-  )
-    throw invalidImage();
-  const { default: sharp } = await import('sharp');
-  try {
-    const raster = sharp(bytes, { limitInputPixels: 32_000_000, failOn: 'warning', pages: 1 });
-    const metadata = await raster.metadata();
-    if (!['jpeg', 'png', 'gif', 'webp'].includes(metadata.format) || metadata.width * metadata.height > 32_000_000)
-      throw invalidImage();
-    const limit = input.kind === 'avatar' ? 160 : 8192;
-    const full = await raster
-      .rotate()
-      .resize({ width: limit, height: limit, fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: 90 })
-      .toBuffer();
-    if (full.length > MAX_MEDIA_BYTES) throw invalidImage();
-    const thumbnail = input.kind === 'image' ? await sharp(full)
-      .resize({ width: 640, height: 640, fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: 80 })
-      .toBuffer({ resolveWithObject: true }) : undefined;
-    return { full, thumb: thumbnail?.data ?? full, dimensions: thumbnail?.info, hash: createHash('sha256').update(full).digest('hex') };
-  } catch {
-    throw invalidImage();
-  }
+async function decodeBase64(data: string, kind: 'image' | 'avatar') {
+  const bytes = Buffer.from(data, 'base64');
+  if (!bytes.length || bytes.length > MAX_MEDIA_BYTES || bytes.toString('base64') !== data)
+    throw invalidMediaImage();
+  return decodeRasterBytes(bytes, kind);
 }
 
 let decoding = 0;
@@ -476,7 +573,7 @@ export async function uploadMedia(ctx: AppContext, getConnection: () => Connecti
   if (decoding >= 2) throw Errors.rateLimited(3);
   decoding++;
   try {
-    const { full, thumb, dimensions, hash } = await decode(input);
+    const decoded = await decodeBase64(input.data, input.kind);
     ctx.db.tx(() => {
       // The edge token, source message and read grant can change while libvips decodes.
       const conn = getConnection();
@@ -489,33 +586,17 @@ export async function uploadMedia(ctx: AppContext, getConnection: () => Connecti
         )
       )
         return;
-      if (!ctx.db.get('SELECT 1 FROM chat_data.qq_media_blobs WHERE hash=?', [hash])) {
-        const used = ctx.db.get<{ n: number }>(
-          'SELECT coalesce(sum(size),0) AS n FROM chat_data.qq_media_blobs',
-        )!.n;
-        if (used + full.length + thumb.length > storageBudget)
-          throw new AppError(507, 'QQ_MEDIA_FULL', '聊天图片空间已满');
-        ctx.db.run('INSERT INTO chat_data.qq_media_blobs VALUES (?,?,?,?)', [
-          hash,
-          full,
-          thumb,
-          full.length + thumb.length,
-        ]);
-      }
-      if (dimensions) ctx.db.run(
-        'INSERT OR IGNORE INTO chat_data.qq_media_dimensions(hash,width,height) VALUES (?,?,?)',
-        [hash, dimensions.width, dimensions.height],
-      );
+      storeBlob(ctx, decoded);
       const changes =
         input.kind === 'image'
           ? ctx.db.run(
               'UPDATE chat_data.qq_media_images SET hash=?,unavailable=0 WHERE message_id=? AND part_index=?',
-              [hash, row.id, input.index],
+              [decoded.hash, row.id, input.index],
             ).changes
           : ctx.db.run(
               `INSERT INTO chat_data.qq_media_avatars(id,connection_id,sender_id,hash,checked_at) VALUES (?,?,?,?,?)
           ON CONFLICT(connection_id,sender_id) DO UPDATE SET id=excluded.id,hash=excluded.hash,checked_at=excluded.checked_at WHERE hash<>excluded.hash`,
-              [newId('avatar'), conn.id, info.sender_id, hash, Date.now()],
+              [newId('avatar'), conn.id, info.sender_id, decoded.hash, Date.now()],
             ).changes;
       if (input.kind === 'avatar' && !changes) {
         ctx.db.run('UPDATE chat_data.qq_media_avatars SET checked_at=? WHERE connection_id=? AND sender_id=?', [
@@ -533,24 +614,109 @@ export async function uploadMedia(ctx: AppContext, getConnection: () => Connecti
   return { ok: true as const };
 }
 
+function avatarUploadScope(ctx: AppContext, conn: ConnectionRow, input: DirectAvatarUpload) {
+  if (!allowed(ctx, conn)) throw Errors.notFound('头像目标');
+  if (input.kind === 'self') {
+    if (input.targetId !== input.accountId) throw Errors.notFound('自身头像');
+    return { conversationId: null as string | null };
+  }
+  if (input.kind === 'group') {
+    const conv = ctx.db.get<{ id: string }>(
+      "SELECT id FROM chat_data.conversations WHERE connection_id=? AND owner_id=? AND chat_type='group' AND external_id=?",
+      [conn.id, conn.owner_id, input.targetId],
+    );
+    if (!conv) throw Errors.notFound('群会话');
+    return { conversationId: conv.id };
+  }
+  const direct = ctx.db.get<{ id: string }>(
+    "SELECT id FROM chat_data.conversations WHERE connection_id=? AND owner_id=? AND chat_type='direct' AND external_id=?",
+    [conn.id, conn.owner_id, input.targetId],
+  );
+  const sender = direct || ctx.db.get<{ id: string }>(
+    'SELECT message_id AS id FROM chat_data.qq_media_messages WHERE connection_id=? AND sender_id=? LIMIT 1',
+    [conn.id, input.targetId],
+  );
+  if (!sender) throw Errors.notFound('联系人头像');
+  return { conversationId: direct?.id ?? null };
+}
+
+export async function uploadQqAvatar(ctx: AppContext, getConnection: () => ConnectionRow, input: DirectAvatarUpload) {
+  avatarUploadScope(ctx, getConnection(), input);
+  if (decoding >= 2) throw Errors.rateLimited(3);
+  decoding++;
+  try {
+    const decoded = await decodeBase64(input.data, 'avatar');
+    ctx.db.tx(() => {
+      const conn = getConnection();
+      const scope = avatarUploadScope(ctx, conn, input);
+      const now = Date.now();
+      let changed = false;
+      if (input.kind === 'group') {
+        changed = upsertChatAvatar(ctx, conn.id, 'qq:group:' + input.targetId, decoded, now).changed;
+      } else {
+        storeBlob(ctx, decoded);
+        const changes = ctx.db.run(
+          `INSERT INTO chat_data.qq_media_avatars(id,connection_id,sender_id,hash,checked_at) VALUES (?,?,?,?,?)
+           ON CONFLICT(connection_id,sender_id) DO UPDATE SET id=excluded.id,hash=excluded.hash,checked_at=excluded.checked_at WHERE hash<>excluded.hash`,
+          [newId('avatar'), conn.id, input.targetId, decoded.hash, now],
+        ).changes;
+        if (!changes) {
+          ctx.db.run('UPDATE chat_data.qq_media_avatars SET checked_at=? WHERE connection_id=? AND sender_id=?', [
+            now,
+            conn.id,
+            input.targetId,
+          ]);
+        }
+        changed = changes > 0;
+        if (input.kind === 'self') {
+          const selfRes = upsertChatAvatar(ctx, conn.id, 'qq:self', decoded, now);
+          changed = changed || selfRes.changed;
+        }
+      }
+      if (changed) {
+        ctx.events.record(conn.owner_id, 'conversation.updated', 'conversation', scope.conversationId ?? conn.id, {
+          reason: 'avatar',
+        });
+      }
+    });
+  } finally {
+    decoding--;
+  }
+  return { ok: true as const };
+}
+
 export function readMedia(ctx: AppContext, ownerId: string, id: string, thumb: boolean) {
   if (!ctx.db.chatStorageReady) throw new AppError(503, 'CHAT_STORAGE_UNAVAILABLE', '聊天存储暂不可用');
-  const ref = ctx.db.get<{ hash: string; connection_id: string }>(
-    `SELECT i.hash,m.connection_id FROM chat_data.qq_media_images i
-    JOIN chat_data.messages m ON m.id=i.message_id WHERE i.id=? AND m.owner_id=? AND i.hash IS NOT NULL
-    UNION ALL SELECT a.hash,a.connection_id FROM chat_data.qq_media_avatars a JOIN connections c ON c.id=a.connection_id
-    WHERE a.id=? AND c.owner_id=? LIMIT 1`,
+  let ref = ctx.db.get<{ hash: string; connection_id: string }>(
+    `SELECT ca.hash,ca.connection_id FROM chat_data.chat_avatars ca JOIN connections c ON c.id=ca.connection_id
+    WHERE ca.id=? AND c.owner_id=?
+    UNION ALL SELECT cm.hash,m.connection_id FROM chat_data.chat_media_items cm
+    JOIN chat_data.messages m ON m.id=cm.message_id WHERE cm.id=? AND m.owner_id=? AND cm.hash IS NOT NULL
+    LIMIT 1`,
     [id, ownerId, id, ownerId],
   );
+  if (!ref && ctx.db.get("SELECT 1 FROM chat_data.sqlite_master WHERE type='table' AND name='qq_media_images'")) {
+    ref = ctx.db.get<{ hash: string; connection_id: string }>(
+      `SELECT i.hash,m.connection_id FROM chat_data.qq_media_images i
+      JOIN chat_data.messages m ON m.id=i.message_id WHERE i.id=? AND m.owner_id=? AND i.hash IS NOT NULL
+      UNION ALL SELECT a.hash,a.connection_id FROM chat_data.qq_media_avatars a JOIN connections c ON c.id=a.connection_id
+      WHERE a.id=? AND c.owner_id=?
+      LIMIT 1`,
+      [id, ownerId, id, ownerId],
+    );
+  }
   if (!ref) throw Errors.notFound('图片');
   const conn = ctx.db.get<ConnectionRow>('SELECT * FROM connections WHERE id=? AND owner_id=?', [
     ref.connection_id,
     ownerId,
   ]);
+  if (!conn || conn.is_demo || conn.can_read !== 1 || conn.status === 'disconnected') {
+    throw new AppError(403, 'CHANNEL_DISABLED', '暂时无法读取此图片');
+  }
   if (
-    !conn ||
-    !allowed(ctx, conn) ||
-    !ctx.db.get('SELECT 1 FROM chat_data.qq_recovery_accounts WHERE connection_id=?', [conn.id])
+    conn.provider === 'qq' &&
+    (!allowed(ctx, conn) ||
+      !ctx.db.get('SELECT 1 FROM chat_data.qq_recovery_accounts WHERE connection_id=?', [conn.id]))
   ) {
     throw new AppError(403, 'CHANNEL_DISABLED', '暂时无法读取此图片');
   }
