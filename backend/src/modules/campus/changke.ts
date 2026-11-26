@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { CampusCredentials, type CampusSnapshot } from '../../connectors/changke/browser.js';
+import { CampusCredentials, type CampusFailureReason, type CampusSnapshot, type CampusWarning } from '../../connectors/changke/browser.js';
 import type { AppContext } from '../../context.js';
 import { AppError, Errors } from '../../platform/errors.js';
 import { errorResponses } from '../../platform/http.js';
@@ -17,14 +17,39 @@ const JOB = 'szu.sync';
 const JOB_KEY = 'szu-private-browser';
 const RESET_JOB = 'szu.reset';
 const VERIFY_JOB = 'szu.verification';
+const RETRY_COOLDOWN_MS = 10 * 60_000;
 const resetting = new WeakMap<AppContext, Promise<void>>();
 const statusSchema = z.enum(['unconfigured', 'pending', 'ok', 'needs_verification', 'credentials_rejected', 'unavailable']);
 type CampusStatus = z.infer<typeof statusSchema>;
 const stateSchema = z.object({
   enabled: z.boolean(), connected: z.boolean(), status: statusSchema,
   lastSuccessAt: z.string().nullable(), nextReadAt: z.string().nullable().describe('最早允许下一次读取的北京时间；暂停时为空'),
-  intervalMinutes: z.number().int().nullable()
+  intervalMinutes: z.number().int().nullable(),
+  lastErrorCode: z.string().nullable().describe('最近一次非敏感同步错误码；正常时为空'),
+  lastNote: z.string().nullable().describe('最近一次同步状态说明或诊断提示'),
+  retryAvailableAt: z.string().nullable().describe('失败状态下最早允许手动重试的北京时间；不可重试时为空'),
 });
+
+const FAILURE_DIAGNOSTICS: Record<CampusFailureReason, { code: string; note: string }> = {
+  busy: { code: 'SZU_BUSY', note: '畅课浏览器正在执行上一次任务，请稍后重试' },
+  browser_unavailable: { code: 'SZU_BROWSER_UNAVAILABLE', note: '专用畅课浏览器暂时不可用，请稍后重试' },
+  socket_unavailable: { code: 'SZU_SOCKET_UNAVAILABLE', note: '工作台暂时无法连接畅课采集服务，请稍后重试' },
+  invalid_state: { code: 'SZU_INVALID_STATE', note: '畅课会话状态异常，可重试或断开后重新连接' },
+  page_timeout: { code: 'SZU_PAGE_TIMEOUT', note: '打开深大畅课页面超时，请稍后重试' },
+  timezone_failed: { code: 'SZU_TIMEZONE_FAILED', note: '畅课浏览器未能切换至北京时间，请稍后重试' },
+  filter_failed: { code: 'SZU_FILTER_FAILED', note: '未能完成本学期课程筛选，请稍后重试' },
+  roster_failed: { code: 'SZU_ROSTER_FAILED', note: '暂时无法读取本学期课程名单，请稍后重试' },
+  parking_failed: { code: 'SZU_PARKING_FAILED', note: '读取后清理浏览器标签页未完成，请稍后重试' },
+  invalid_snapshot: { code: 'SZU_INVALID_SNAPSHOT', note: '读取到的畅课数据未通过格式核验，请稍后重试' },
+  scrape_failed: { code: 'SZU_UNAVAILABLE', note: '暂时无法完整同步，可查看上次缓存' },
+};
+
+function okNote(warnings?: CampusWarning[]) {
+  if (!warnings?.length) return '已同步本人课程和作业';
+  if (warnings.includes('home_todos_unavailable')) return '已按各课作业列表同步（首页待办暂未读取，个人延期状态将在下次同步补核）';
+  if (warnings.includes('home_todos_partial')) return '已按各课作业列表同步（部分首页待办卡片已跳过）';
+  return '已同步本人课程和作业（首页存在非作业类待办已忽略）';
+}
 const courseSchema = z.object({
   externalCourseId: z.string(), name: z.string(), courseId: z.string().nullable(),
   sourceUrl: z.string().nullable(), status: z.enum(['ok', 'failed']), lastSuccessAt: z.string().nullable()
@@ -59,16 +84,25 @@ function enabled(ctx: AppContext, ownerId: string) {
   primaryOwner(ctx, ownerId);
   return ctx.changke;
 }
+function retryAtMs(ctx: AppContext, p: Profile) {
+  return Math.max(ctx.changke!.notBefore ?? 0, p.last_attempt_at ? p.last_attempt_at + RETRY_COOLDOWN_MS : 0);
+}
 function state(ctx: AppContext, ownerId: string) {
   if (ctx.changke) primaryOwner(ctx, ownerId);
   const p = profile(ctx);
   const row = p?.owner_id === ownerId ? getConnectionRow(ctx, ownerId, p.connection_id) : null;
-  const nextRead = ctx.changke && row?.credentials_enc && p && p.status !== 'credentials_rejected' && p.status !== 'unconfigured'
+  const connected = !!row?.credentials_enc;
+  const nextRead = ctx.changke && connected && p && p.status !== 'credentials_rejected' && p.status !== 'unconfigured'
     ? Math.max(row.created_at, dueAt(ctx, p)) : null;
+  const retryAt = ctx.changke && connected && p && !p.reset_pending && p.status === 'unavailable'
+    ? Math.max(row.created_at, retryAtMs(ctx, p)) : null;
   return {
-    enabled: !!ctx.changke, connected: !!row?.credentials_enc, status: row && p ? p.status : 'unconfigured' as const,
+    enabled: !!ctx.changke, connected, status: row && p ? p.status : 'unconfigured' as const,
     nextReadAt: toBjIsoOrNull(nextRead === null ? null : Math.ceil(nextRead / 1000) * 1000),
-    lastSuccessAt: toBjIsoOrNull(row?.last_success_at ?? null), intervalMinutes: ctx.changke?.intervalMinutes ?? null
+    lastSuccessAt: toBjIsoOrNull(row?.last_success_at ?? null), intervalMinutes: ctx.changke?.intervalMinutes ?? null,
+    lastErrorCode: row?.last_error_code ?? null,
+    lastNote: row?.note ?? null,
+    retryAvailableAt: toBjIsoOrNull(retryAt === null ? null : Math.ceil(retryAt / 1000) * 1000),
   };
 }
 function dueAt(ctx: AppContext, p: Profile) {
@@ -172,7 +206,7 @@ async function sync(ctx: AppContext, owner: string, generation: number) {
     }
     const credentials = CampusCredentials.parse(JSON.parse(ctx.secrets.open(row.credentials_enc)));
     result = await conf.browser.sync(credentials, p.status !== 'needs_verification');
-  } catch { result = { status: 'unavailable' }; }
+  } catch { result = { status: 'unavailable', reason: 'socket_unavailable' }; }
   const snapshot = result;
   return ctx.db.tx(() => {
     if (profile(ctx)?.generation !== generation) return;
@@ -182,11 +216,20 @@ async function sync(ctx: AppContext, owner: string, generation: number) {
     const complete = summary !== null && summary.scopesTotal === summary.scopesOk;
     const partial = !complete && (summary?.scopesOk ?? 0) > 0;
     const status = snapshot.status === 'ok' && !complete ? 'unavailable' : snapshot.status;
-    const error = complete ? null : summary ? 'PARTIAL_SYNC' : 'SZU_' + status.toUpperCase();
+    const failureDiag = snapshot.status !== 'ok' && snapshot.reason ? FAILURE_DIAGNOSTICS[snapshot.reason] : null;
+    const error = complete ? null : summary ? 'PARTIAL_SYNC' : failureDiag ? failureDiag.code : 'SZU_' + status.toUpperCase();
     if (!summary) ctx.db.run("UPDATE sync_scopes SET status='failed',last_error_code=?,last_attempt_at=? WHERE connection_id=?", [error, now, row.id]);
     const total = summary?.scopesTotal ?? ctx.db.get<{ n: number }>('SELECT count(*) AS n FROM sync_scopes WHERE connection_id=?', [row.id])!.n;
     const ok = summary?.scopesOk ?? 0;
-    const note = { ok: '已同步本人课程和作业', needs_verification: '需要本人在深大页面完成验证', credentials_rejected: '学校拒绝了凭据，请更新校园密码', unavailable: '暂时无法完整同步，可查看上次缓存' }[status];
+    const note = status === 'ok'
+      ? okNote(snapshot.status === 'ok' ? snapshot.warnings : undefined)
+      : status === 'needs_verification'
+        ? '需要本人在深大页面完成验证'
+        : status === 'credentials_rejected'
+          ? '学校拒绝了凭据，请更新校园密码'
+          : summary
+            ? `部分课程同步未完成（${ok}/${total} 门课已同步），可查看上次缓存或稍后重试`
+            : failureDiag?.note ?? '暂时无法完整同步，可查看上次缓存';
     updateConnectionState(ctx, row, {
       status: complete || partial ? 'ok' : status === 'unavailable' ? 'error' : 'needs_reauth',
       can_read: complete || partial ? 1 : 0, last_error_code: error,
@@ -222,7 +265,8 @@ function enqueueCleanup(ctx: AppContext, ownerId: string, generation: number) {
   });
 }
 
-// Check the existing browser window only. Verification never advances the separate course-read schedule.
+// Check the existing browser window only. Initial verification queues the first course read;
+// subsequent re-verifications keep the regular 180-minute schedule and existing cache.
 async function observeVerification(ctx: AppContext, ownerId: string, generation: number) {
   const p = profile(ctx);
   if (!ctx.changke || p?.owner_id !== ownerId || p.generation !== generation || p.status !== 'needs_verification' || p.reset_pending) return;
@@ -231,18 +275,55 @@ async function observeVerification(ctx: AppContext, ownerId: string, generation:
 
   ctx.db.tx(() => {
     const approved = observed === 'ok';
-    const change = ctx.db.run(`UPDATE szu_profile SET status=? WHERE singleton=1 AND owner_id=? AND generation=?
-      AND status='needs_verification' AND reset_pending=0`, [approved ? 'pending' : 'credentials_rejected', ownerId, generation]);
-    if (!change.changes) return;
+    const now = Date.now();
     const row = getConnectionRow(ctx, ownerId, p.connection_id);
+    const initialRead = approved && row.last_success_at === null;
+    const firstReadAt = Math.max(now, ctx.changke!.notBefore ?? 0);
+    const change = initialRead
+      ? ctx.db.run(`UPDATE szu_profile SET status='pending',last_attempt_at=0,next_read_at=? WHERE singleton=1 AND owner_id=? AND generation=?
+          AND status='needs_verification' AND reset_pending=0`, [firstReadAt, ownerId, generation])
+      : ctx.db.run(`UPDATE szu_profile SET status=? WHERE singleton=1 AND owner_id=? AND generation=?
+          AND status='needs_verification' AND reset_pending=0`, [approved ? 'pending' : 'credentials_rejected', ownerId, generation]);
+    if (!change.changes) return;
     if (approved) {
-      updateConnectionState(ctx, row, {status:'unverified', last_error_code:null, last_verified_at:Date.now(),
-        note:'学校验证已完成，等待下一次课程同步'}, 'szu_verified');
+      if (initialRead) {
+        ctx.db.run('DELETE FROM jobs WHERE dedupe_key=?', [JOB_KEY]);
+        queueChangke(ctx, ownerId, p.connection_id);
+      }
+      updateConnectionState(ctx, row, {status:'unverified', last_error_code:null, last_verified_at:now,
+        note: initialRead ? '学校验证已完成，即将开始首次课程和作业同步' : '学校验证已完成，等待下一次课程同步'}, 'szu_verified');
     } else {
       ctx.db.run('DELETE FROM jobs WHERE dedupe_key=?', [JOB_KEY]);
       updateConnectionState(ctx, row, {status:'needs_reauth', last_error_code:'SZU_CREDENTIALS_REJECTED',
         note:'学校拒绝了凭据，请更新校园密码'}, 'szu_credentials_rejected');
     }
+  });
+}
+
+function retry(ctx: AppContext, ownerId: string) {
+  enabled(ctx, ownerId);
+  return ctx.db.tx(() => {
+    const p = profile(ctx);
+    const row = p?.owner_id === ownerId ? getConnectionRow(ctx, ownerId, p.connection_id) : null;
+    if (!p || !row?.credentials_enc || p.reset_pending || p.status === 'unconfigured') {
+      throw Errors.conflict('SZU_NOT_CONNECTED', '请先在校园来源连接本人畅课账号');
+    }
+    if (p.status === 'credentials_rejected') {
+      throw Errors.conflict('SZU_PASSWORD_REJECTED', '学校拒绝了凭据，请更新校园密码');
+    }
+    if (p.status !== 'unavailable') {
+      throw Errors.conflict('SZU_RETRY_NOT_NEEDED', '当前状态无需手动重试');
+    }
+    const now = Date.now();
+    const earliest = retryAtMs(ctx, p);
+    if (now < earliest) {
+      throw new AppError(409, 'SZU_RETRY_COOLDOWN', '距离上次尝试未满 10 分钟，请稍后再试', { retryable: true });
+    }
+    ctx.db.run("UPDATE szu_profile SET status='pending',last_attempt_at=0,next_read_at=? WHERE singleton=1 AND generation=?", [now, p.generation]);
+    cancelSync(ctx);
+    queueChangke(ctx, ownerId, p.connection_id);
+    updateConnectionState(ctx, row, { status: row.last_success_at ? 'ok' : 'unverified', last_error_code: null, note: '已安排手动重试同步' }, 'szu_retry');
+    return state(ctx, ownerId);
   });
 }
 
@@ -315,5 +396,6 @@ export function registerChangkeRoutes(app: FastifyInstance, ctx: AppContext) {
     reply.header('cache-control', 'no-store').header('referrer-policy', 'no-referrer');
     return { url: 'http://127.0.0.1:5177/vnc.html?autoconnect=true&resize=scale#password=' + encodeURIComponent(password) };
   });
+  r.post(root + '/retry', { schema: standard }, async req => retry(ctx, req.ownerId));
   r.post(root + '/disconnect', { schema: standard }, async req => disconnect(ctx, req.ownerId));
 }

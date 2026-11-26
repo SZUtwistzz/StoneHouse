@@ -124,6 +124,10 @@ function Settings({ snapshot, source, reload, readError }: { snapshot: Setup; so
     } else if (cause instanceof ApiError && ['SZU_RESET_REQUIRED', 'SZU_RESET_UNAVAILABLE'].includes(cause.code ?? '')) {
       setMode(null);
       setNotice('学校会话尚未清理完成，可重试清理连接。');
+    } else if (cause instanceof ApiError && cause.code === 'SZU_RETRY_COOLDOWN') {
+      setNotice('距离上次尝试未满 10 分钟，请稍后再试。');
+    } else if (cause instanceof ApiError && cause.code === 'SZU_RETRY_NOT_NEEDED') {
+      setNotice('当前连接状态无需手动重试，已刷新最新进度。');
     } else {
       setNotice('');
     }
@@ -170,15 +174,27 @@ function Settings({ snapshot, source, reload, readError }: { snapshot: Setup; so
       result => setNotice(result.queued ? '同步已加入队列。' : '已沿用现有同步计划，到期后会自动读取。'), failed);
   }
 
+  function retry() {
+    if (action.busy || readError) return;
+    setNotice('');
+    void action.run('retry', key => write<Setup>('POST', path + '/retry', undefined, { key }), after => {
+      accept(after);
+      setNotice('已安排重试同步，稍后刷新查看最新结果。');
+    }, failed);
+  }
+
   const disabled = action.busy || readError;
   return <div className="campus-stack changke-setup">
     <strong role="status">{headings[setup.status]}</strong>
     {setup.status === 'needs_verification' && <p>请打开学校验证窗口，按深大页面的提示完成验证。返回后会自动更新状态。</p>}
     {setup.status === 'pending' && <p className="campus-muted">工作台将按同步计划读取，返回此页可查看进度。</p>}
     {setup.status === 'credentials_rejected' && <p>请用原账号更新密码。若要更换账号，请先断开当前连接。</p>}
-    {setup.status === 'unavailable' && <p>{cleanupPending ? '保存的凭据已撤销，正在清理学校会话。' : '暂时无法从学校取得新数据。'}已有课程和作业仍可查看。</p>}
+    {setup.status === 'unavailable' && <p>{cleanupPending ? '保存的凭据已撤销，正在清理学校会话。' : (setup.lastNote ? setup.lastNote + '。' : '暂时无法从学校取得新数据。')}已有课程和作业仍可查看。</p>}
+    {setup.status === 'unavailable' && !cleanupPending && setup.lastErrorCode && <p className="campus-muted">诊断代码 · {setup.lastErrorCode}</p>}
+    {setup.status === 'ok' && setup.lastNote && setup.lastNote !== '已同步本人课程和作业' && <p className="campus-muted">{setup.lastNote}</p>}
     {setup.intervalMinutes && <p className="campus-muted">自动同步间隔 · {setup.intervalMinutes} 分钟</p>}
     {setup.nextReadAt && <p className="campus-muted">最早下次读取 · <time dateTime={setup.nextReadAt}>{beijingTime(setup.nextReadAt)}</time>（北京时间）</p>}
+    {setup.status === 'unavailable' && !cleanupPending && setup.retryAvailableAt && <p className="campus-muted">最早手动重试 · <time dateTime={setup.retryAvailableAt}>{beijingTime(setup.retryAvailableAt)}</time>（北京时间）</p>}
     {setup.lastSuccessAt && <p className="campus-muted">{setup.status === 'ok' ? '最近成功同步' : '上次成功同步的缓存'} · {beijingTime(setup.lastSuccessAt)}（北京时间）</p>}
     {readError && <p role="alert">暂时无法核对连接状态。 <button className="btn" onClick={refresh}>重新读取</button></p>}
     {mode === 'edit' ? <form className="card-subtle campus-stack changke-form" autoComplete="off" noValidate onSubmit={connect}
@@ -198,6 +214,7 @@ function Settings({ snapshot, source, reload, readError }: { snapshot: Setup; so
         <button className="btn" disabled={disabled} onClick={() => void action.run('disconnect', key => write<Setup>('POST', path + '/disconnect', undefined, { key }), accept, failed)}>确认断开</button></div>
     </div> : <div className="campus-actions">
       {setup.status === 'needs_verification' && <button className="btn btn-primary" disabled={disabled} onClick={verify}>打开学校验证</button>}
+      {setup.connected && setup.status === 'unavailable' && !cleanupPending && <button className="btn btn-primary" disabled={disabled} onClick={retry}>重试同步</button>}
       {viewerLink && setup.status === 'needs_verification' && <a className="btn" href={viewerLink} target="_blank" rel="noopener noreferrer" onClick={() => setViewerLink('')}>在新标签页继续验证</a>}
       {!cleanupPending && <button ref={edit} className={setup.connected && setup.status !== 'credentials_rejected' ? 'btn' : 'btn btn-primary'} disabled={disabled} onClick={() => show('edit')}>{setup.connected ? '更新登录信息' : '连接深大畅课'}</button>}
       {(setup.connected || cleanupPending) && <button ref={disconnect} className="btn" disabled={disabled} onClick={() => show('disconnect')}>{cleanupPending ? '重试清理连接' : '断开连接'}</button>}

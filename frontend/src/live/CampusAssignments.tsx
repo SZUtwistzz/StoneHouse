@@ -174,6 +174,9 @@ function EmptyAssignments({
       description = '请在校园来源完成学校验证。';
     } else if (state?.status === 'credentials_rejected') {
       description = '请在校园来源更新深大登录信息。';
+    } else if (state?.status === 'unavailable') {
+      title = '畅课同步暂未完成';
+      description = '可在校园来源查看原因并手动重试。';
     } else if (state?.status === 'unconfigured') {
       description = '连接深大畅课后，可以在这里查看作业和截止时间。';
     }

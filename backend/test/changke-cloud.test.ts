@@ -222,6 +222,71 @@ it('observes MFA approval in the existing browser without importing or advancing
   expect((await state()).status).toBe('ok');
 });
 
+it('immediately schedules the first course read after initial MFA verification instead of waiting 180 minutes', async () => {
+  const t0 = Date.parse('2026-11-26T15:56:46+08:00');
+  const tVerify = Date.parse('2026-11-26T15:58:30+08:00');
+  const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(t0);
+  browser.sync.mockResolvedValueOnce({ status: 'needs_verification' });
+  await connect();
+  await t.ctx.jobs.drain({ asOf: t0 });
+  expect(await state()).toMatchObject({ status: 'needs_verification', lastSuccessAt: null });
+
+  nowSpy.mockReturnValue(tVerify);
+  browser.status.mockResolvedValueOnce('ok');
+  browser.sync.mockResolvedValueOnce(snapshot);
+  maintainChangke(t.ctx);
+  await t.ctx.jobs.drain({ asOf: tVerify });
+  expect(browser.status).toHaveBeenCalledOnce();
+  expect(browser.sync).toHaveBeenCalledTimes(2);
+  expect(await state()).toMatchObject({
+    status: 'ok',
+    lastSuccessAt: '2026-11-26T15:58:30+08:00',
+    nextReadAt: '2026-11-26T18:58:30+08:00',
+    retryAvailableAt: null,
+  });
+});
+
+it('exposes non-PII diagnostic failure reasons, enforces manual retry cooldown, and records home-todo warnings on ok sync', async () => {
+  const t0 = Date.parse('2026-11-26T18:56:55+08:00');
+  const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(t0);
+  browser.sync.mockResolvedValueOnce({ status: 'unavailable', reason: 'filter_failed' });
+  await connect();
+  await t.ctx.jobs.drain({ asOf: t0 });
+  expect(await state()).toMatchObject({
+    status: 'unavailable',
+    lastErrorCode: 'SZU_FILTER_FAILED',
+    lastNote: expect.stringContaining('课程筛选'),
+    retryAvailableAt: '2026-11-26T19:06:55+08:00',
+  });
+
+  // Retrying within the 10-minute cooldown is rejected.
+  nowSpy.mockReturnValue(t0 + 5 * 60_000);
+  const early = await request('POST', root + '/retry');
+  expect(early.code).toBe(409);
+  expect(early.body.error.code).toBe('SZU_RETRY_COOLDOWN');
+  expect(browser.sync).toHaveBeenCalledTimes(1);
+
+  // Retrying after 10 minutes runs immediately and surfaces warning notes without failing the sync.
+  nowSpy.mockReturnValue(t0 + 11 * 60_000);
+  browser.sync.mockResolvedValueOnce({ ...snapshot, warnings: ['home_todos_partial'] });
+  const retried = await request('POST', root + '/retry');
+  expect(retried.code).toBe(200);
+  expect(retried.body.status).toBe('pending');
+  await t.ctx.jobs.drain({ asOf: t0 + 11 * 60_000 });
+  expect(browser.sync).toHaveBeenCalledTimes(2);
+  expect(await state()).toMatchObject({
+    status: 'ok',
+    lastErrorCode: null,
+    lastNote: expect.stringContaining('部分首页待办'),
+    retryAvailableAt: null,
+  });
+
+  // Retry is rejected once healthy so it cannot bypass the 180-minute cadence.
+  const healthyRetry = await request('POST', root + '/retry');
+  expect(healthyRetry.code).toBe(409);
+  expect(healthyRetry.body.error.code).toBe('SZU_RETRY_NOT_NEEDED');
+});
+
 it('stops scheduled reads when the passive browser check sees an explicit rejection', async () => {
   browser.sync.mockResolvedValue({status:'needs_verification'});
   await connect(); await t.ctx.jobs.drain({asOf:Date.now()});
