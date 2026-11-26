@@ -1433,6 +1433,7 @@ test('parseTailscalePingResult and probeLatency record RTT without leaking peer 
     now: () => Date.parse('2026-11-26T23:00:00+08:00'),
     execFile: async (_bin, args) => {
       if (args[0] === 'status') return { stdout: JSON.stringify(rawStatus), stderr: '' };
+      assert.equal(args.includes('--until-direct=false'), true);
       if (args.includes('100.64.0.20')) return { stdout: 'pong from desktop (100.64.0.20) via 198.51.100.2:41641 in 11.2ms\n', stderr: '' };
       if (args.includes('100.64.0.30')) return { stdout: 'pong from iphone (100.64.0.30) via DERP(sin) in 42.6ms\n', stderr: '' };
       throw new Error('timeout');

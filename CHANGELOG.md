@@ -4,6 +4,14 @@
 
 ---
 
+## 2026-11-27
+
+### 00:05 · 新加坡正式版发布 `5d76afaeb33e`（多盘存储、真实独显优先与 24h 云端 Tailnet/iPhone 观测枢纽）
+
+- 候选提交 `af0fad5`（PR #18）：后端新增 `homelab_device_disks` 增量迁移与 `/v1/ingest/homelab/heartbeat` 多盘 `disks[]` 契约、设备概览多盘汇总 + 紧缺分区标红与详情全卷展示、Windows `DriveType=3` 本地固定盘采集与虚拟显卡过滤（优先展示真实独显）、Linux `diskPaths[]` 按 `st.dev` 去重多卷采集、`windows-receiver.mjs` 单进程多端 Hub（含 iPhone 锁屏静默 `POST /iphone/ping`）及 `tailscale-derp` 主动 RTT 探测（`--until-direct=false`）。
+- 新加坡活动发布包 `5d76afaeb33ef5bb671e49a54cbd76d49d66424a2c1c7633354a0122bd40614c`（回滚点保留 `022a2c6dfa2be1633c36a4a1837170bc4dd80dd963525c73fb36e5deadb1188a`），工作台镜像 `sha256:a91b473ca024c1d8ad6bede4f530d0fe71a5eb6ef956dbb8eac2623f70fc5b94`，沿用生产畅课镜像 `sha256:5c751a3024d1bebb1c069e4128eafe88e5ee61cc9079892448c5bf4655042fd1`；广州 QQ 接收器协议 `v2` 对账一致（`5c4a864926d7…`）。
+- 线上真实回执：公网 `https://stonehousedesk.cn/v1/health` 返回 `200`、HTTP→HTTPS `308`、匿名 `/v1/auth/session` 返回 `401`、公网 `POST /v1/ingest/homelab/heartbeat` 返回 `404`、环回 `/v1/ops/ready/chat` 返回 `{"ok":true}`；新加坡服务器三卷（`/`、`/srv/stone-house-private`、`/srv/stone-house-chat`）与广州服务器系统盘已实采入库；新加坡节点 `stonehouse-sg` 已加入 Tailnet 并启起 24h `stonehouse-tailscale-derp` 与 `stonehouse-homelab-receiver` 服务，Mac 旧观测器已停用。
+
 ## 2026-11-26
 
 ### 12:46 · 新加坡正式版发布 `022a2c6dfa2b`（含 `#1`~`#15` 与 SQLite `temp_store=MEMORY` 修复）
