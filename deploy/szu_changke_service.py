@@ -671,6 +671,18 @@ def sessions():
     return [slot["session"] for node in nodes for slot in node["slots"] if slot.get("session")]
 
 
+def clear_stale_locks(profile):
+    if not profile.exists() or not profile_idle(profile):
+        return
+    for name in ("SingletonLock", "SingletonSocket", "SingletonCookie"):
+        target = profile / name
+        if target.is_symlink() or target.exists():
+            try:
+                target.unlink()
+            except OSError:
+                pass
+
+
 def managed_browser(profile, create=True):
     live = sessions()
     if live:
@@ -680,6 +692,9 @@ def managed_browser(profile, create=True):
     if not create:
         return None
     profile.mkdir(mode=0o700, exist_ok=True)
+    if not profile_idle(profile):
+        raise DriverError("Browser profile is busy")
+    clear_stale_locks(profile)
     chrome = {"args": ["--user-data-dir="+str(profile), "--lang=zh-CN", "--disable-sync",
                        "--disable-breakpad", "--disable-crash-reporter", "--disable-extensions",
                        "--no-first-run", "--no-default-browser-check"],

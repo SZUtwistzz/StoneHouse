@@ -418,6 +418,26 @@ outcomes.push(page('detail_meta',d));
         self.assertEqual(results[1]["statusText"], "未提交\n提交作业")
         self.assertEqual(svc.parse_submission_status(detail_status=results[1]["statusText"]), "pending")
 
+    def test_clear_stale_locks_removes_orphan_symlinks_only_when_profile_idle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            profile = Path(tmp) / "profile"
+            profile.mkdir()
+            lock = profile / "SingletonLock"
+            lock.symlink_to("deadcontainer-212")
+            cookie = profile / "SingletonCookie"
+            cookie.symlink_to("123456")
+            prefs = profile / "Local State"
+            prefs.write_text("{}")
+            with patch.object(svc, "profile_idle", return_value=False):
+                svc.clear_stale_locks(profile)
+            self.assertTrue(lock.is_symlink())
+            self.assertTrue(cookie.is_symlink())
+            with patch.object(svc, "profile_idle", return_value=True):
+                svc.clear_stale_locks(profile)
+            self.assertFalse(lock.is_symlink())
+            self.assertFalse(cookie.is_symlink())
+            self.assertTrue(prefs.is_file())
+
 
 if __name__ == "__main__":
     unittest.main()
