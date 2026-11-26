@@ -1,15 +1,18 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { Bell, Cable, LayoutGrid, MessageCircle, Monitor, Network } from 'lucide-react';
+import { Bell, Cable, LayoutGrid, MessageCircle, Network } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useOwnerId, useResource, write, type Get } from './api';
 import { toBeijingParts } from '../utils/dateTime';
 import { ActionLink, ErrorText, Heading, Result, useSubmit } from './LifeUI';
-import { EmptyState, StatTile } from '../components/ui';
+import { EmptyState, Section, Segmented, Skeleton, StatTile, relativeTime } from '../components/ui';
+import { DeviceChart, DeviceGlyph, DeviceTable, Meter, NetworkMap, isTrend, level, nodesByDevice, ordered, percentOf, profileOf, summaryLine } from '../components/homelab';
 import type React from 'react';
 
 const devices = '/v1/homelab/devices';
 const apps = '/v1/homelab/apps';
 const events = '/v1/homelab/events';
+const tailnet = '/v1/homelab/tailnet';
+type DeviceDetail = Get<'/v1/homelab/devices/{id}'>;
 type EventDetail = Get<'/v1/homelab/events/{id}'>;
 type EventItem = Get<typeof events>['items'][number];
 type Point = { at: string; time: string; value: number; note?: string | null };
@@ -49,12 +52,23 @@ function SourceDetails({ children }: { children: React.ReactNode }) {
 
 export function DevicesPage() {
   const list = useResource<Get<typeof devices>>(devices);
-  return <div className="records"><Heading title="设备概览" icon={Monitor}><ActionLink to="/apps">查看应用</ActionLink><ActionLink to="/messages/alerts">线上告警</ActionLink></Heading>
-    <Result resource={list}>{d => <div className="records-grid">{!d.items.length && <EmptyState title="还没有设备" description="设备上报后会出现在这里。" />}{d.items.map(v => <Link key={v.id} className="ui-surface records-item records-device" to={v.href}>
-      <div className="records-row"><h2>{v.name}</h2><Status good={v.status === 'online'} label={v.statusLabel} /></div><p className="records-meta">{v.kindLabel} · {v.lastUpdatedLabel || '暂无更新'}</p>
-      <dl className="records-device-stats"><div><dt>处理器</dt><dd className="tabular">{v.cpuPercent == null ? '—' : v.cpuPercent + '%'}</dd></div><div><dt>内存</dt><dd className="tabular">{v.memory?.label ?? '—'}</dd></div><div><dt>存储</dt><dd className="tabular">{v.disk?.label ?? '—'}</dd></div></dl>
-      {v.pendingEvents > 0 && <p className="records-device-alert">{v.pendingEvents} 条待处理告警</p>}
-    </Link>)}</div>}</Result></div>;
+  const net = useResource<Get<typeof tailnet>>(tailnet);
+  return <div className="records hl-page"><Result resource={list}>{d => {
+    if (!net.data && !net.error) return <Skeleton lines={4} />;
+    const rows = ordered(d.items, nodesByDevice(net.data?.nodes));
+    const alerting = rows.filter(r => r.device.pendingEvents > 0);
+    return <>
+      <Heading title="设备概览" detail={d.items.length ? summaryLine(rows) : undefined}><ActionLink to="/apps">查看应用</ActionLink><ActionLink to="/messages/alerts">线上告警</ActionLink></Heading>
+      {!d.items.length ? <EmptyState title="还没有设备" description="设备上报后会出现在这里。" /> : <>
+        {alerting.length > 0 && <p className="hl-attention" role="status">
+          {alerting.length === 1 ? `${alerting[0]!.device.name}有 ${alerting[0]!.device.pendingEvents} 条待处理告警` : `${alerting.length} 台设备有待处理告警`}
+          <Link className="btn btn-sm" to={alerting.length === 1 ? `/events?device=${encodeURIComponent(alerting[0]!.device.id)}&status=pending` : '/events?status=pending'}>查看告警</Link>
+        </p>}
+        <NetworkMap rows={rows} />
+        <DeviceTable rows={rows} />
+      </>}
+    </>;
+  }}</Result></div>;
 }
 
 const EVENT_SOURCE_LABEL: Record<string, string> = {
@@ -72,18 +86,68 @@ function EventLink({ item }: { item: EventItem }) {
     <div><strong>{item.title}</strong><div className="records-meta">{[item.timeLabel, item.service].filter(Boolean).join(' · ')}</div></div><Status good={item.status === 'recovered'} label={item.statusLabel} /></Link>;
 }
 
+const RANGE_OPTIONS = [{ value: '1h', label: '1 小时' }, { value: '24h', label: '24 小时' }, { value: '7d', label: '7 天' }] as const;
+type Range = typeof RANGE_OPTIONS[number]['value'];
+const isRange = (v: string | null): v is Range => RANGE_OPTIONS.some(o => o.value === v);
+
+function Snapshot({ d }: { d: DeviceDetail }) {
+  if (!d.lastSeenAt) return <p className="hl-snapshot records-meta">还没有收到这台设备的用量数据。</p>;
+  return <div className="hl-snapshot">
+    <p>这段时间的采样不足 3 次，下面是上次采样（{relativeTime(d.lastSeenAt)}）的读数。</p>
+    <dl className="hl-facts">
+      <div><dt>处理器</dt><dd>{d.cpuPercent == null ? '—' : d.cpuPercent + '%'}</dd></div>
+      <div><dt>内存</dt><dd>{d.memory?.label ?? '—'}</dd></div>
+    </dl>
+  </div>;
+}
+
 export function DeviceDetailPage() {
   const { deviceId } = useParams();
-  const result = useResource<Get<'/v1/homelab/devices/{id}'>>(devices + '/' + encodeURIComponent(deviceId ?? ''));
-  return <div className="records"><Result resource={result}>{d => <><Heading title={d.name} icon={Monitor} detail={<><Status good={d.status === 'online'} label={d.statusLabel} />{d.lastUpdatedLabel}</>}><ActionLink to="/devices">设备概览</ActionLink></Heading>
-    <div className="records-stack"><div className="records-grid"><section className="ui-surface"><h2>处理器</h2>{d.cpuModel && <p>{d.cpuModel}</p>}<strong className="records-value">{d.cpuPercent == null ? '暂无数据' : d.cpuPercent + '%'}</strong><Trend title="近一小时处理器利用率" unit="%" points={d.cpuSeries} upper={100} /></section>
-      <section className="ui-surface"><h2>内存</h2><strong className="records-value">{d.memory?.label ?? '暂无数据'}</strong><Trend title="内存使用量" unit="GB" points={d.memorySeries} upper={d.memory?.totalGb} /></section>
-      <section className="ui-surface"><h2>存储</h2><strong className="records-value">{d.disk?.label ?? '暂无数据'}</strong>{d.disk && <p>{d.disk.freeLabel}</p>}</section>
-      <section className="ui-surface"><h2>显卡</h2><p>{d.gpuModel ?? '暂无型号'}</p></section></div>
-      <div className="two-col records-sections"><section className="records-section"><h2>设备应用</h2>{!d.apps.length && <p>尚无应用记录。</p>}{d.apps.map(a => <Link to={appPath(a.id)} className="records-flat" key={a.id}>{a.name}<Status good={a.status === 'up'} label={a.statusLabel} /></Link>)}<ActionLink to={'/apps?device=' + d.id}>查看此设备的应用</ActionLink></section>
-      <section className="records-section"><h2>最近事件</h2>{!d.recentEvents.length && <p>尚无事件。</p>}{d.recentEvents.map(e => <EventLink key={e.id} item={e} />)}<ActionLink to={'/events?device=' + d.id}>查看设备事件</ActionLink></section></div>
+  const [params, setParams] = useSearchParams();
+  const range: Range = isRange(params.get('range')) ? params.get('range') as Range : '1h';
+  const base = devices + '/' + encodeURIComponent(deviceId ?? '');
+  const result = useResource<DeviceDetail>(range === '1h' ? base : base + '?range=' + range);
+  const net = useResource<Get<typeof tailnet>>(tailnet);
+  // Keep the last reading on screen while another range loads, so switching never flashes a skeleton.
+  const last = useRef<DeviceDetail | null>(null);
+  if (result.data) last.current = result.data;
+  const shown = result.data ?? (last.current?.id === deviceId ? last.current : null);
+  function choose(next: Range) {
+    const q = new URLSearchParams(params);
+    if (next === '1h') q.delete('range'); else q.set('range', next);
+    setParams(q, { replace: true });
+  }
+  return <div className="records hl-page"><Result resource={{ ...result, data: shown }}>{d => {
+    const p = profileOf(d, nodesByDevice(net.data?.nodes).get(d.id));
+    const long = d.range === '7d';
+    const trend = isTrend(d.cpuSeries);
+    const disk = d.disk ? percentOf(d.disk.usedGb, d.disk.totalGb) : 0;
+    return <>
+      <Heading title={d.name} detail={<span className="hl-detail-sub"><Status good={d.status === 'online'} label={d.statusLabel} />
+        {(p.connection === 'direct' || p.connection === 'relay') && <span>{p.linkLabel}</span>}{d.lastUpdatedLabel && <span>{d.lastUpdatedLabel}</span>}</span>}>
+        <ActionLink to="/devices">设备概览</ActionLink></Heading>
+      <div className="hl-identity"><DeviceGlyph kind={d.kind} ghost={p.ghost} /><span>{p.identity}</span></div>
+      {p.ghost ? <EmptyState title="这台设备还没接入" description="在这台设备上装好采集程序并完成配对后，这里会显示它的在线状态、网络链路和用量。" /> : <>
+        <Section title="用量" action={d.lastSeenAt ? <Segmented size="sm" label="时间范围" options={[...RANGE_OPTIONS]} value={range} onChange={choose} /> : undefined}>
+          {trend ? <div className="hl-charts">
+            <DeviceChart title="处理器" current={d.cpuPercent == null ? '—' : d.cpuPercent + '%'} points={d.cpuSeries} max={100} unit="%" long={long} />
+            {d.memory && (isTrend(d.memorySeries)
+              ? <DeviceChart title="内存" current={d.memory.label} points={d.memorySeries} max={d.memory.totalGb} unit="GB" long={long} />
+              : <div className="hl-storage"><div className="hl-storage-line"><span className="hl-chart-title">内存</span><span className="hl-num">{d.memory.label}</span></div>
+                <Meter percent={percentOf(d.memory.usedGb, d.memory.totalGb)} label={`内存已用 ${Math.round(percentOf(d.memory.usedGb, d.memory.totalGb))}%`} /></div>)}
+          </div> : <Snapshot d={d} />}
+        </Section>
+        {d.disk && <Section title="存储"><div className="hl-storage">
+          <Meter percent={disk} label={`存储已用 ${Math.round(disk)}%`} />
+          <div className="hl-storage-line"><span className="hl-num">{d.disk.label}</span><span className={'hl-num is-' + level(disk)}>{d.disk.freeLabel}</span></div>
+        </div></Section>}
+        {p.specs.length > 0 && <Section title="规格"><dl className="hl-facts">{p.specs.map(s => <div key={s.label}><dt>{s.label}</dt><dd>{s.value}</dd></div>)}</dl></Section>}
+        <div className="two-col records-sections"><section className="records-section"><h2>设备应用</h2>{!d.apps.length && <p>尚无应用记录。</p>}{d.apps.map(a => <Link to={appPath(a.id)} className="records-flat" key={a.id}>{a.name}<Status good={a.status === 'up'} label={a.statusLabel} /></Link>)}<ActionLink to={'/apps?device=' + d.id}>查看此设备的应用</ActionLink></section>
+          <section className="records-section"><h2>最近事件</h2>{!d.recentEvents.length && <p>尚无事件。</p>}{d.recentEvents.map(e => <EventLink key={e.id} item={e} />)}<ActionLink to={'/events?device=' + d.id}>查看设备事件</ActionLink></section></div>
+      </>}
       {d.sourceNote && <SourceDetails>{d.sourceNote}</SourceDetails>}
-    </div></>}</Result></div>;
+    </>;
+  }}</Result></div>;
 }
 
 function AppDrawer({ id, close }: { id: string; close: () => void }) {

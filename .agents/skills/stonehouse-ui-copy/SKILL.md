@@ -12,7 +12,7 @@ description: Stone House 前端视觉、基础组件库、快捷键注册与三�
 - **色彩与对比度**：
   - 浅色暖纸底 `#FAF9F5`、墨色字 `#1F1E1B`、浮起层 `--bg-raised`（`#FFFFFF`）、细分隔线 `--border-hairline`，同步兼容 `[data-theme="dark"]`（外观偏好存于 `stonehouse.ui.appearance`，登录前生效）。
   - 常规主按钮统一用**墨色**（WCAG AA $\ge 4.5:1$）；**陶土橙**（`#D97757` 及可达标发送色 `--btn-send-*`）仅限品牌标志、发送键与当天最紧急截止卡（每屏最多一处橙色主焦点）。
-  - 局部例外：财务/订阅白卡 SVG 图表（`components/viz/`，`--viz-c0…c11`）与收藏页顶部夜空知识星图（`StarMap3D` / `StarMap2D`）。
+  - 局部例外：财务/订阅白卡 SVG 图表（`components/viz/`，`--viz-c0…c11`）、收藏页顶部夜空知识星图（`StarMap3D` / `StarMap2D`）与设备概览墨线线路图（`components/homelab/`，告警外圈是唯一橙色焦点）。
 - **字体分工**：
   - `--font-serif`：仅用于页面 H1/H2、「今天」问候、登录字标、文章阅读器正文、日记无框编辑器（macOS/iOS 走系统宋体-简，非 Apple 平台经 `styles/serif-cjk.ts` 异步分片加载，禁止把大体积中文字体打入首屏 CSS）。
   - `--font-sans` + `tabular-nums`：控件、列表元信息、金额、日期与统计指标。

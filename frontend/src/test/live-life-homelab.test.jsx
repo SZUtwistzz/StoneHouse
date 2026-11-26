@@ -5,10 +5,11 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { makeApp } from '../../../backend/test/helpers';
 import { LiveContext } from '../live/api';
 import { JournalPage, JournalEditPage, LedgerPage, TransactionDetailPage, SubscriptionsPage, RenewalPage, FootprintsPage } from '../live/Life';
-import { AlertsPage, AppsPage, DeviceDetailPage, EventDetailPage, RoutesPage, TailscalePage } from '../live/Homelab';
+import { AlertsPage, AppsPage, DeviceDetailPage, DevicesPage, EventDetailPage, RoutesPage, TailscalePage } from '../live/Homelab';
 
 let server;
 let writes;
+let reads;
 // Picking a bill previews it at once; a bill without an official summary is opted in only after its details are opened.
 const pickBill = (file) => fireEvent.change(screen.getByLabelText('账单文件'), { target: { files: [file] } });
 function optIn() {
@@ -21,7 +22,7 @@ function open(path) {
     <Route path="/footprints" element={<FootprintsPage />} /><Route path="/ledger" element={<LedgerPage />} /><Route path="/ledger/:txId/edit" element={<LedgerPage />} /><Route path="/ledger/new" element={<LedgerPage />} /><Route path="/ledger/:txId" element={<TransactionDetailPage />} />
     <Route path="/subscriptions" element={<SubscriptionsPage />} /><Route path="/subscriptions/:subId" element={<RenewalPage />} />
     <Route path="/tailscale" element={<TailscalePage />} /><Route path="/routes" element={<RoutesPage />} />
-    <Route path="/devices/:deviceId" element={<DeviceDetailPage />} /><Route path="/apps" element={<AppsPage />} />
+    <Route path="/devices" element={<DevicesPage />} /><Route path="/devices/:deviceId" element={<DeviceDetailPage />} /><Route path="/apps" element={<AppsPage />} />
     <Route path="/messages/alerts" element={<AlertsPage />} /><Route path="/events/:eventId" element={<EventDetailPage />} />
   </Routes></MemoryRouter></LiveContext>);
 }
@@ -31,7 +32,9 @@ describe('生活、资产与告警的本地接口联调', () => {
     sessionStorage.clear();
     server = await makeApp();
     writes = [];
+    reads = [];
     vi.stubGlobal('fetch', async (url, init = {}) => {
+      if (init.method === 'GET' || !init.method) reads.push(url);
       if (init.method !== 'GET') writes.push({ path: url, method: init.method, headers: init.headers, body: init.body });
       const reply = await server.app.inject({ method: init.method, url, headers: init.headers, payload: init.body });
       return new Response(reply.payload, { status: reply.statusCode, headers: reply.headers });
@@ -119,13 +122,64 @@ describe('生活、资产与告警的本地接口联调', () => {
     expect(within(screen.getByRole('region', { name: '事件列表' })).queryByText('存储空间不足')).toBeNull();
   });
 
+  it('设备概览：有告警的设备排在最前，线路图节点可读，手机按网络链路展示', async () => {
+    const view = open('/devices');
+    const list = await screen.findByRole('list', { name: '设备' });
+    const names = within(list).getAllByRole('listitem').map(li => li.querySelector('.hl-name').textContent);
+    expect(names[0]).toBe('存储服务器');
+    expect(screen.getByText('4 台在线')).toBeVisible();
+    expect(screen.getByText(/存储服务器有 2 条待处理告警/)).toBeVisible();
+    expect(screen.getByRole('link', { name: '查看告警' })).toHaveAttribute('href', '/events?device=dev_nas&status=pending');
+    const map = screen.getByRole('group', { name: '私有网络线路图' });
+    expect(within(map).getByRole('link', { name: /^iPhone，在线，中继/ })).toHaveAttribute('href', '/devices/dev_iphone');
+    expect(within(map).getByRole('link', { name: /^存储服务器，.*2 条待处理告警$/ })).toBeTruthy();
+    expect(screen.queryByText('显卡')).toBeNull();
+    view.unmount();
+  });
+
+  it('只采样过一次的手机显示芯片与上次采样，从未接入的设备折叠成一行', async () => {
+    const tok = await server.send('POST', '/v1/ingest-tokens', { name: 'homelab test', scopes: ['homelab'] });
+    const push = (url, payload) => server.app.inject({ method: 'POST', url, headers: { authorization: `Bearer ${tok.body.token}` }, payload });
+    await push('/v1/ingest/homelab/inventory', { devices: [{ key: 'k70', name: '红米 K70', kind: 'phone' }] });
+    const at = new Date(server.ctx.clock.now()).toISOString();
+    expect((await push('/v1/ingest/homelab/heartbeat', { device: { key: 'i18', name: 'iPhone 18 Pro', kind: 'phone' }, at, cpuPercent: 18, memUsedGb: 5.2, memTotalGb: 12, diskUsedGb: 168, diskTotalGb: 256, cpuModel: '6 核 CPU', gpuModel: 'Apple A19 Pro GPU' })).statusCode).toBe(200);
+
+    const view = open('/devices');
+    const list = await screen.findByRole('list', { name: '设备' });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows.at(-1).textContent).toContain('红米 K70');
+    expect(within(rows.at(-1)).getByRole('link', { name: '查看接入方法' })).toBeTruthy();
+    const phone = rows.find(r => r.textContent.includes('iPhone 18 Pro'));
+    expect(within(phone).getByText('手机 · A19 Pro 芯片')).toBeVisible();
+    expect(within(phone).getByText(/上次采样/)).toBeVisible();
+    expect(screen.getByText(/1 台还没接入/)).toBeVisible();
+    fireEvent.click(within(phone).getByRole('link', { name: 'iPhone 18 Pro' }));
+    expect(await screen.findByText(/下面是上次采样/)).toBeVisible();
+    expect(screen.queryByRole('img', { name: /^处理器，/ })).toBeNull();
+    expect(screen.queryByText('显卡')).toBeNull();
+    expect(screen.queryByText('图形')).toBeNull();
+    expect(screen.getByText('A19 Pro')).toBeVisible();
+    view.unmount();
+  });
+
+  it('设备详情切换时间范围会按范围读取，曲线和读数保持在屏', async () => {
+    open('/devices/dev_win');
+    expect(await screen.findByRole('img', { name: /^处理器，/ })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '24 小时' }));
+    expect(screen.getByRole('img', { name: /^处理器，/ })).toBeVisible();
+    await waitFor(() => expect(reads.some(u => String(u).includes('/v1/homelab/devices/dev_win?range=24h'))).toBe(true));
+    await waitFor(() => expect(screen.getByRole('button', { name: '24 小时' })).toHaveAttribute('aria-pressed', 'true'));
+    expect(await screen.findByRole('img', { name: /^处理器，/ })).toBeVisible();
+  });
+
   it('从中继节点到设备详情，应用抽屉显示所选宿主，网络只读通路展示各自的采样', async () => {
     const view = open('/tailscale');
     const phone = (await screen.findByRole('heading', { name: 'iPhone' })).closest('section');
     expect(within(phone).getByText('中继')).toBeVisible();
     fireEvent.click(within(phone).getByRole('link', { name: '查看设备' }));
     expect(await screen.findByText('3.1 / 8 GB')).toBeVisible();
-    expect(await screen.findByRole('img', { name: /近一小时处理器利用率/ })).toBeVisible();
+    expect(await screen.findByRole('img', { name: /^处理器，/ })).toBeVisible();
+    expect(screen.queryByText('显卡')).toBeNull();
     view.unmount();
     const apps = open('/apps?device=dev_nas');
     expect(await screen.findByRole('button', { name: /文件服务/ })).toBeVisible();

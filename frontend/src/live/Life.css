@@ -104,14 +104,6 @@ a.records-flat:hover::before, a.records-flat:hover + .records-flat::before { dis
 .status-dot.is-warn { color: var(--status-warn); }
 .status-dot.is-warn i { background: var(--status-warn); }
 .records .ui-surface h2 { font-family: var(--font-sans); font-size: 16px; font-weight: 600; margin: 0; }
-.records-device { display: grid; gap: 6px; transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
-.records-device:hover { border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
-.records-device p { margin: 0; }
-.records-device-stats { display: flex; gap: 24px; margin: 6px 0 0; }
-.records-device-stats > div { display: grid; gap: 2px; }
-.records-device-stats dt { font-size: 12px; color: var(--text-secondary); }
-.records-device-stats dd { margin: 0; font-family: var(--font-serif); font-size: 20px; }
-.records-device-alert { font-size: 13px; color: var(--status-warn); }
 .records-grid--wide { grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); }
 .records-list { display: grid; }
 .records-node { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border-hairline); }
