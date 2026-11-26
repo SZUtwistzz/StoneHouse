@@ -6,7 +6,14 @@
 
 ## 2026-11-26
 
-### 11:17 · 页面首屏加载与跨页切换性能优化（分支 `perf/page-load-optimization`，PR #15，未发布）
+### 12:46 · 新加坡正式版发布 `022a2c6dfa2b`（含 `#1`~`#15` 与 SQLite `temp_store=MEMORY` 修复）
+
+- 候选提交 `6cff11b`（含合并至 `main` 的 `#13` 畅课按课导航与提交状态解析、`#14` 设备概览墨线线路图、`#15` 首屏分包/纯内存 SWR/按域 SSE/`/v1/workbench/chrome`/静态资源 `immutable` 缓存与 Caddy 压缩，以及为只读发布兼容校验补齐的 `PRAGMA temp_store = MEMORY`）。
+- 新加坡活动发布包 `022a2c6dfa2be1633c36a4a1837170bc4dd80dd963525c73fb36e5deadb1188a`（回滚点保留 `c79cab9443bd762ff09e802367d973cfedb9548129a8154d5633483b327d4b0d`），工作台镜像 `sha256:9b0416dbd78202ebca92d79685f3f0a6cd9f02ba95b10b74624388452d9dd30c`，畅课镜像 `sha256:5c751a3024d1bebb1c069e4128eafe88e5ee61cc9079892448c5bf4655042fd1`。
+- 经 `SHA256SUMS` 与 `workbench-release.py apply` 完成旧版 → 新版 → 旧版隔离 SQLite 读写兼容校验（容器内 `private-journal.test.ts` 与崩溃冒烟通过）；广州接收器经 `./deploy/push-workbench.sh --reconcile` 核对至协议 `v2`（`37e84adc8e6e027086db5a8835a1e5ba2faaa62c6237314f88c55778b74fa168`）；新加坡 `/etc/caddy/Caddyfile` 校验重载生效（`605d1bbb8af8…`）。
+- 线上公网验收通过：`https://stonehousedesk.cn/v1/health` 返回 `200`（`env: production`、`clockPinned: false`）、HTTP→HTTPS 返回 `308`、匿名访问 `/v1/auth/session` / `/v1/workbench/chrome` / `/v1/mail` 均返回 `401`、公网 `/v1/ops/ready/chat` 与 `/v1/collections/saved-accounts` 返回 `404`、新加坡环回 `/v1/ops/ready/chat` 返回 `{"ok":true}`；`GET /` 命中 `content-encoding: zstd`，主 JS 线上传输由 `284 KB` 降至 `143 KB`，字体 `.woff2` 命中 `private, max-age=31536000, immutable`。本机 Colima 已停止并清理临时构建产物。
+
+### 11:17 · 页面首屏加载与跨页切换性能优化（分支 `perf/page-load-optimization`，PR #15，已合并发布）
 
 - 传输与静态缓存：`deploy/Caddyfile` 对除 `/v1/stream`（SSE）外的路径开启 `zstd gzip` 压缩；`backend/src/platform/mail-frontend.ts` 扩展 manifest 闭环白名单至 `.vite/manifest.json` 的 `assets` 字段，使带哈希的 `.woff2`/`.webp`/`.svg`/`.png`/`.jpg`（含带 `.app` 的品牌图标）命中 `private, max-age=31536000, immutable`，伪造文件名与安装入口仍维持 `private, no-store`。
 - 后端聚合与重列表优化：新增 `GET /v1/workbench/chrome`（同步更新 `contracts/` 契约与样例），一次返回侧栏三项角标计数、外观与 AI 助手开关以替代壳层 5 个并发重请求；收藏列表/概览去掉大字段 `content` 查询，会话列表批量预加载消除 N+1，邮箱列表未读统计优化为单次扫描。
