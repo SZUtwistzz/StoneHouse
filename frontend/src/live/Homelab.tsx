@@ -1,11 +1,11 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
-import { Bell, Cable, LayoutGrid, MessageCircle, Network } from 'lucide-react';
+import { useLayoutEffect, useRef } from 'react';
+import { Bell, Cable, MessageCircle, Network } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useOwnerId, useResource, write, type Get } from './api';
 import { toBeijingParts } from '../utils/dateTime';
 import { ActionLink, ErrorText, Heading, Result, useSubmit } from './LifeUI';
 import { EmptyState, Section, Segmented, Skeleton, StatTile, relativeTime } from '../components/ui';
-import { DeviceChart, DeviceGlyph, DeviceTable, Meter, NetworkMap, isTrend, level, nodesByDevice, ordered, percentOf, profileOf, summaryLine } from '../components/homelab';
+import { AppSheet, AppTable, DeviceChart, DeviceGlyph, DeviceTable, Meter, NetworkMap, appSummaryLine, isAttentionApp, isTrend, level, nodesByDevice, ordered, orderedApps, percentOf, profileOf, summaryLine } from '../components/homelab';
 import type React from 'react';
 
 const devices = '/v1/homelab/devices';
@@ -166,50 +166,85 @@ export function DeviceDetailPage() {
   }}</Result></div>;
 }
 
-function AppDrawer({ id, close }: { id: string; close: () => void }) {
-  const result = useResource<Get<'/v1/homelab/apps/{id}'>>(apps + '/' + encodeURIComponent(id));
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const el = dialog.current;
-    const trigger = document.activeElement;
-    if (el && typeof el.showModal === 'function') el.showModal();
-    else el?.setAttribute('open', '');
-    return () => { if (el?.open && typeof el.close === 'function') el.close(); if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus(); };
-  }, []);
-  return <dialog ref={dialog} className="records-dialog records" aria-label="应用详情" onCancel={e => { e.preventDefault(); close(); }} onClick={e => {
-    if (e.target === dialog.current) {
-      const rect = dialog.current.getBoundingClientRect();
-      if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) close();
-    }
-  }}><button className="btn" onClick={close}>关闭</button>
-    <Result resource={result}>{a => <div className="records-stack"><div className="records-row"><h2>{a.name}</h2><Status label={a.statusLabel} good={a.status === 'up'} /></div>
-      <p>{a.description}</p><dl className="records-facts"><div><dt>持续运行</dt><dd>{a.uptimeLabel ?? '未知'}</dd></div><div><dt>最近检查</dt><dd>{a.lastCheckLabel || '暂无检查记录'}</dd></div></dl>
-      <Trend title="应用延迟" unit="ms" points={a.latencySeries} />
-      {a.host && <ActionLink to={devicePath(a.host.id)}>查看宿主设备 · {a.host.name}</ActionLink>}
-      <section><h3>关联事件</h3>{a.events.length ? a.events.map(e => <EventLink key={e.id} item={e} />) : <p>暂无关联事件。</p>}</section>
-      <SourceDetails>接入方式 · {a.portLabel || '未知'} · {a.demo ? '演示采集数据' : '采集上报'}</SourceDetails>
-    </div>}</Result></dialog>;
-}
-
 export function AppsPage() {
   const [params, setParams] = useSearchParams();
   const host = params.get('device') ?? '';
+  const onlyAttention = params.get('only') === 'attention';
   const selected = params.get('app');
   const list = useResource<Get<typeof apps>>(apps);
-  function choose(key: 'app' | 'device', value: string) {
+  function choose(key: 'app' | 'device' | 'only', value: string) {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value); else next.delete(key);
     setParams(next, { replace: true });
   }
-  return <div className="records"><Heading title="应用" icon={LayoutGrid} detail="查看服务、宿主设备与最近检查" />
-    <Result resource={list}>{v => {
-      const hosts = new Map(v.items.flatMap(a => a.host ? [[a.host.id,a.host.name] as const] : []));
-      const shown = v.items.filter(a => !host || a.host?.id === host);
-      return <div className="records-stack"><div className="filter-bar">{[['','所有设备'], ...hosts].map(([id,label]) => <button aria-pressed={host === id} key={id} className={'filter-chip ' + (host === id ? 'active-soft' : '')} onClick={() => choose('device', id)}>{label}</button>)}</div>
-        <section className="records-list">{!shown.length && <p>没有符合条件的应用。</p>}{shown.map(a => <button className="records-flat" key={a.id} onClick={() => choose('app', a.id)}>
-          <div><strong>{a.name}</strong><div className="records-meta">{a.host?.name ?? '未关联设备'} · {a.lastCheckLabel ?? '暂无检查记录'}</div></div><Status good={a.status === 'up'} label={a.statusLabel} />
-        </button>)}</section></div>;
-    }}</Result>{selected && <AppDrawer key={selected} id={selected} close={() => choose('app', '')} />}</div>;
+  function clearFilters() {
+    const next = new URLSearchParams(params);
+    next.delete('device');
+    next.delete('only');
+    setParams(next, { replace: true });
+  }
+  return <div className="records hl-page"><Result resource={list}>{v => {
+    const all = orderedApps(v.items);
+    const hosts = new Map(all.flatMap(a => a.host ? [[a.host.id, a.host.name] as const] : []));
+    const attention = all.filter(isAttentionApp);
+    const shown = all.filter(a => (!host || a.host?.id === host) && (!onlyAttention || isAttentionApp(a)));
+    return <>
+      <Heading title="应用" detail={all.length ? appSummaryLine(all) : undefined}>
+        <ActionLink to="/devices">设备概览</ActionLink>
+        <ActionLink to="/events">事件与告警</ActionLink>
+      </Heading>
+      {!all.length ? (
+        <EmptyState
+          title="还没有服务"
+          description="设备开始上报本机服务后，这里会显示运行状态、延迟与关联告警。"
+          action={<ActionLink to="/devices">查看设备概览</ActionLink>}
+        />
+      ) : <>
+        {attention.length > 0 && <p className="hl-attention" role="status">
+          {attention.length === 1
+            ? `${attention[0]!.name}当前${attention[0]!.statusLabel}${attention[0]!.pendingEvents > 0 ? `，有 ${attention[0]!.pendingEvents} 条待处理告警` : ''}`
+            : `${attention.length} 项服务存在异常或待处理告警`}
+          <Link className="btn btn-sm" to="/events?status=pending">查看告警</Link>
+        </p>}
+        <div className="hl-apps-controls">
+          <div className="filter-bar">
+            {[['', '所有设备'], ...hosts].map(([id, label]) => (
+              <button
+                type="button"
+                aria-pressed={host === id}
+                key={id}
+                className={'filter-chip ' + (host === id ? 'active-soft' : '')}
+                onClick={() => choose('device', id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {(attention.length > 0 || onlyAttention) && (
+            <div className="filter-bar">
+              <button
+                type="button"
+                aria-pressed={onlyAttention}
+                className={'filter-chip ' + (onlyAttention ? 'active-soft' : '')}
+                onClick={() => choose('only', onlyAttention ? '' : 'attention')}
+              >
+                仅看异常 {attention.length}
+              </button>
+            </div>
+          )}
+        </div>
+        {!shown.length ? (
+          <EmptyState
+            title="没有符合条件的服务"
+            description="可以切换其他设备或清空筛选条件。"
+            action={<button type="button" className="btn" onClick={clearFilters}>显示全部应用</button>}
+          />
+        ) : (
+          <AppTable items={shown} onSelect={id => choose('app', id)} />
+        )}
+      </>}
+    </>;
+  }}</Result>{selected && <AppSheet key={selected} id={selected} close={() => choose('app', '')} />}</div>;
 }
 
 export function RoutesPage() {

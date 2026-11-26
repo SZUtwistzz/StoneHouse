@@ -229,6 +229,32 @@ describe('生活、资产与告警的本地接口联调', () => {
     expect(writes).toHaveLength(0);
   });
 
+  it('应用页按异常优先排序，支持筛选异常与详情时间范围切换，并诚实降级过期服务', async () => {
+    const view = open('/apps');
+    const list = await screen.findByRole('list', { name: '应用' });
+    const names = within(list).getAllByRole('listitem').map(li => li.querySelector('.hl-name').textContent);
+    expect(names[0]).toBe('文件服务');
+    expect(screen.getByText(/文件服务当前延迟偏高/)).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: /^仅看异常/ }));
+    expect(within(screen.getByRole('list', { name: '应用' })).getAllByRole('listitem')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: '文件服务' }));
+    const sheet = await screen.findByRole('dialog');
+    expect(await within(sheet).findByRole('img', { name: /^响应延迟，/ })).toBeVisible();
+    fireEvent.click(within(sheet).getByRole('button', { name: '24 小时' }));
+    await waitFor(() => expect(reads.some(u => String(u).includes('/v1/homelab/apps/app_files?range=24h'))).toBe(true));
+    expect(within(sheet).getByRole('img', { name: /^响应延迟，/ })).toBeVisible();
+    view.unmount();
+
+    // Empty state hides the filter bar and shows a direct link to devices.
+    server.ctx.db.run('DELETE FROM hl_apps');
+    const empty = open('/apps');
+    expect(await screen.findByText('还没有服务')).toBeVisible();
+    expect(screen.queryByRole('button', { name: '所有设备' })).toBeNull();
+    expect(screen.getByRole('link', { name: '查看设备概览' })).toHaveAttribute('href', '/devices');
+    empty.unmount();
+  });
+
   it('足迹已提交但未收到响应时，重试相同内容复用幂等键', async () => {
     const deliver = globalThis.fetch;
     let dropped = false;
