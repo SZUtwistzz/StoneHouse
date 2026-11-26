@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { sweepHomelab } from '../src/modules/homelab/service.js';
+import { addSamples, sweepHomelab } from '../src/modules/homelab/service.js';
 import { makeApp, type TestApp } from './helpers.js';
 
 let t: TestApp;
@@ -2195,4 +2195,38 @@ it('separates network-only availability from device measurements and expires the
   expect(await read()).toMatchObject({ status: 'online', statusLabel: '网络在线', lastSeenAt: null, cpuPercent: null });
   t.ctx.clock.pin(Date.parse('2026-11-19T13:46:00+08:00'));
   expect(await read()).toMatchObject({ status: 'unknown', statusLabel: '网络状态待更新' });
+});
+
+describe('设备概览迷你曲线、详情范围与在线来源', () => {
+  const owner = () => t.ctx.db.get<{ owner_id: string }>('SELECT owner_id FROM hl_devices WHERE id = ?', ['dev_win'])!.owner_id;
+  it('lists each device with a bucketed one-hour cpu sparkline', async () => {
+    const win = (await t.get('/v1/homelab/devices')).body.items.find((d: any) => d.id === 'dev_win');
+    expect(win.cpuSpark.map((p: any) => p.value)).toEqual([14, 19, 22, 17, 25, 21, 18, 16, 18]);
+    expect(win.cpuSpark.at(-1)).toMatchObject({ at: '2026-11-19T14:30:00+08:00', time: '14:30' });
+    addSamples(t.ctx, owner(), 'device:dev_win:cpu', Array.from({ length: 60 }, (_, i) => ({ at: Date.parse('2026-11-19T13:31:00+08:00') + i * 60_000, value: i })));
+    const dense = (await t.get('/v1/homelab/devices')).body.items.find((d: any) => d.id === 'dev_win');
+    expect(dense.cpuSpark.length).toBeLessThanOrEqual(30);
+  });
+
+  it('detail range buckets samples into averages and rejects unknown ranges', async () => {
+    const hour = await t.get('/v1/homelab/devices/dev_win');
+    expect(hour.body.range).toBe('1h');
+    const day = await t.get('/v1/homelab/devices/dev_win?range=24h');
+    expect(day.body.range).toBe('24h');
+    expect(day.body.cpuSeries.map((p: any) => `${p.time} ${p.value}`)).toEqual(['13:55 16.5', '14:05 19.5', '14:15 23', '14:25 17', '14:30 18']);
+    addSamples(t.ctx, owner(), 'device:dev_win:cpu', Array.from({ length: 300 }, (_, i) => ({ at: Date.parse('2026-11-19T14:30:00+08:00') - (i + 1) * 60 * 60_000, value: 50 })));
+    const week = await t.get('/v1/homelab/devices/dev_win?range=7d');
+    expect(week.body.cpuSeries.length).toBeLessThanOrEqual(168);
+    expect(week.body.cpuSeries.length).toBeGreaterThan(160);
+    expect((await t.app.inject({ method: 'GET', url: '/v1/homelab/devices/dev_win?range=30d' })).statusCode).toBe(400);
+  });
+
+  it('says whether presence comes from the device itself, the private network, or nothing yet', async () => {
+    const read = async (name: string) => (await t.get('/v1/homelab/devices')).body.items.find((d: any) => d.name === name);
+    await push('/v1/ingest/homelab/inventory', { devices: [{ key: 'ghost', name: '未接入手机', kind: 'phone' }, { key: 'net', name: '网络手机', kind: 'phone' }] });
+    expect(await read('未接入手机')).toMatchObject({ status: 'unknown', presenceSource: null });
+    await push('/v1/ingest/homelab/network', { at: '2026-11-19T13:40:00+08:00', tailnet: [{ key: 'peer-net', name: '网络手机', deviceKey: 'net', connection: 'relay' }] });
+    expect(await read('网络手机')).toMatchObject({ statusLabel: '网络在线', presenceSource: 'network' });
+    expect((await t.get('/v1/homelab/devices')).body.items.find((d: any) => d.id === 'dev_win').presenceSource).toBe('agent');
+  });
 });

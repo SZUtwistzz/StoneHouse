@@ -115368,7 +115368,7 @@
     },
     "/v1/homelab/devices": {
       "get": {
-        "summary": "设备概览（36）",
+        "summary": "设备概览（36）：每台设备带近一小时处理器迷你曲线（2 分钟均值，最多 30 点）",
         "tags": [
           "homelab"
         ],
@@ -115415,6 +115415,21 @@
                           "statusLabel": {
                             "type": "string",
                             "description": "在线 / 离线 / 未接入"
+                          },
+                          "presenceSource": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "agent",
+                                  "network"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "agent = status comes from the device's own hardware reports; network = from private-network observation; null = never reported"
                           },
                           "lastSeenAt": {
                             "anyOf": [
@@ -115524,6 +115539,29 @@
                           },
                           "href": {
                             "type": "string"
+                          },
+                          "cpuSpark": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "at": {
+                                  "type": "string"
+                                },
+                                "time": {
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "at",
+                                "time",
+                                "value"
+                              ],
+                              "additionalProperties": false
+                            }
                           }
                         },
                         "required": [
@@ -115533,6 +115571,7 @@
                           "kindLabel",
                           "status",
                           "statusLabel",
+                          "presenceSource",
                           "lastSeenAt",
                           "lastUpdatedLabel",
                           "cpuPercent",
@@ -115543,7 +115582,8 @@
                           "pendingEvents",
                           "sourceNote",
                           "demo",
-                          "href"
+                          "href",
+                          "cpuSpark"
                         ],
                         "additionalProperties": false
                       }
@@ -116210,11 +116250,25 @@
     },
     "/v1/homelab/devices/{id}": {
       "get": {
-        "summary": "设备详情（37）：近一小时处理器曲线、设备应用、最近事件",
+        "summary": "设备详情（37）：处理器与内存曲线（1h 原始点 / 24h 10 分钟均值 / 7d 1 小时均值）、设备应用、最近事件",
         "tags": [
           "homelab"
         ],
         "parameters": [
+          {
+            "schema": {
+              "default": "1h",
+              "type": "string",
+              "enum": [
+                "1h",
+                "24h",
+                "7d"
+              ]
+            },
+            "in": "query",
+            "name": "range",
+            "required": false
+          },
           {
             "schema": {
               "type": "string",
@@ -116264,6 +116318,21 @@
                     "statusLabel": {
                       "type": "string",
                       "description": "在线 / 离线 / 未接入"
+                    },
+                    "presenceSource": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "agent",
+                            "network"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "agent = status comes from the device's own hardware reports; network = from private-network observation; null = never reported"
                     },
                     "lastSeenAt": {
                       "anyOf": [
@@ -116373,6 +116442,14 @@
                     },
                     "href": {
                       "type": "string"
+                    },
+                    "range": {
+                      "type": "string",
+                      "enum": [
+                        "1h",
+                        "24h",
+                        "7d"
+                      ]
                     },
                     "cpuSeries": {
                       "type": "array",
@@ -116682,6 +116759,7 @@
                     "kindLabel",
                     "status",
                     "statusLabel",
+                    "presenceSource",
                     "lastSeenAt",
                     "lastUpdatedLabel",
                     "cpuPercent",
@@ -116693,6 +116771,7 @@
                     "sourceNote",
                     "demo",
                     "href",
+                    "range",
                     "cpuSeries",
                     "memorySeries",
                     "apps",

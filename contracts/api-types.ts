@@ -37706,7 +37706,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 设备概览（36） */
+        /** 设备概览（36）：每台设备带近一小时处理器迷你曲线（2 分钟均值，最多 30 点） */
         get: {
             parameters: {
                 query?: never;
@@ -37733,6 +37733,8 @@ export interface paths {
                                 status: "online" | "offline" | "unknown";
                                 /** @description 在线 / 离线 / 未接入 */
                                 statusLabel: string;
+                                /** @description agent = status comes from the device's own hardware reports; network = from private-network observation; null = never reported */
+                                presenceSource: ("agent" | "network") | null;
                                 lastSeenAt: string | null;
                                 /** @description 最近更新 14:30 */
                                 lastUpdatedLabel: string | null;
@@ -37755,6 +37757,11 @@ export interface paths {
                                 sourceNote: string;
                                 demo: boolean;
                                 href: string;
+                                cpuSpark: {
+                                    at: string;
+                                    time: string;
+                                    value: number;
+                                }[];
                             }[];
                         };
                     };
@@ -37983,10 +37990,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 设备详情（37）：近一小时处理器曲线、设备应用、最近事件 */
+        /** 设备详情（37）：处理器与内存曲线（1h 原始点 / 24h 10 分钟均值 / 7d 1 小时均值）、设备应用、最近事件 */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    range?: "1h" | "24h" | "7d";
+                };
                 header?: never;
                 path: {
                     id: string;
@@ -38011,6 +38020,8 @@ export interface paths {
                             status: "online" | "offline" | "unknown";
                             /** @description 在线 / 离线 / 未接入 */
                             statusLabel: string;
+                            /** @description agent = status comes from the device's own hardware reports; network = from private-network observation; null = never reported */
+                            presenceSource: ("agent" | "network") | null;
                             lastSeenAt: string | null;
                             /** @description 最近更新 14:30 */
                             lastUpdatedLabel: string | null;
@@ -38033,6 +38044,8 @@ export interface paths {
                             sourceNote: string;
                             demo: boolean;
                             href: string;
+                            /** @enum {string} */
+                            range: "1h" | "24h" | "7d";
                             cpuSeries: {
                                 at: string;
                                 time: string;

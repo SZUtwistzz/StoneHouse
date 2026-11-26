@@ -32,37 +32,62 @@ function series(ctx: AppContext, ownerId: string, key: string, since: number) {
     .all<{ ts: number; value: number }>('SELECT ts, value FROM hl_samples WHERE owner_id = ? AND series = ? AND ts >= ? ORDER BY ts', [ownerId, key, since])
     .map((p) => ({ at: sampleTimestamp(p.ts), time: hhmm(bjParts(p.ts).minuteOfDay), value: p.value }));
 }
+/** Average samples into fixed buckets; each point carries the latest timestamp of its bucket. */
+function bucketSeries(ctx: AppContext, ownerId: string, key: string, since: number, bucketMs: number) {
+  return ctx.db
+    .all<{ ts: number; value: number }>(
+      'SELECT MAX(ts) AS ts, AVG(value) AS value FROM hl_samples WHERE owner_id = ? AND series = ? AND ts >= ? GROUP BY CAST(ts / ? AS INTEGER) ORDER BY ts',
+      [ownerId, key, since, bucketMs],
+    )
+    .map((p) => ({ at: sampleTimestamp(p.ts), time: hhmm(bjParts(p.ts).minuteOfDay), value: Math.round(p.value * 10) / 10 }));
+}
 const PointSchema = z.object({ at: z.string(), time: z.string(), value: z.number() });
+const RANGES = { '1h': { span: 60 * 60_000, bucket: 0 }, '24h': { span: 24 * 60 * 60_000, bucket: 10 * 60_000 }, '7d': { span: 7 * 24 * 60 * 60_000, bucket: 60 * 60_000 } } as const;
+const RangeSchema = z.enum(['1h', '24h', '7d']);
+const SPARK_BUCKET_MS = 2 * 60_000;
 
 export function registerHomelabRoutes(app: FastifyInstance, ctx: AppContext): void {
   const r = app.withTypeProvider<ZodTypeProvider>();
   const windowStart = (latest: number | null) => (latest ?? ctx.clock.now()) - 60 * 60_000;
 
   r.get('/v1/homelab/devices', {
-    schema: { tags: ['homelab'], summary: '设备概览（36）', response: { 200: z.object({ items: z.array(DeviceViewSchema) }), ...errorResponses } },
+    schema: {
+      tags: ['homelab'],
+      summary: '设备概览（36）：每台设备带近一小时处理器迷你曲线（2 分钟均值，最多 30 点）',
+      response: { 200: z.object({ items: z.array(DeviceViewSchema.extend({ cpuSpark: z.array(PointSchema) })) }), ...errorResponses },
+    },
     handler: async (req) => ({
-      items: ctx.db.all<DeviceRow>('SELECT * FROM hl_devices WHERE owner_id = ? ORDER BY created_at, rowid', [req.ownerId]).map((d) => deviceView(ctx, d)),
+      items: ctx.db.all<DeviceRow>('SELECT * FROM hl_devices WHERE owner_id = ? ORDER BY created_at, rowid', [req.ownerId]).map((d) => ({
+        ...deviceView(ctx, d),
+        cpuSpark: bucketSeries(ctx, req.ownerId, `device:${d.id}:cpu`, windowStart(d.last_seen_at), SPARK_BUCKET_MS).slice(-30),
+      })),
     }),
   });
 
   r.get('/v1/homelab/devices/:id', {
     schema: {
       tags: ['homelab'],
-      summary: '设备详情（37）：近一小时处理器曲线、设备应用、最近事件',
+      summary: '设备详情（37）：处理器与内存曲线（1h 原始点 / 24h 10 分钟均值 / 7d 1 小时均值）、设备应用、最近事件',
       params: IdParams,
+      querystring: z.object({ range: RangeSchema.default('1h') }),
       response: {
-        200: DeviceViewSchema.extend({ cpuSeries: z.array(PointSchema), memorySeries: z.array(PointSchema), apps: z.array(AppViewSchema), recentEvents: z.array(EventSummarySchema) }),
+        200: DeviceViewSchema.extend({ range: RangeSchema, cpuSeries: z.array(PointSchema), memorySeries: z.array(PointSchema), apps: z.array(AppViewSchema), recentEvents: z.array(EventSummarySchema) }),
         ...errorResponses,
       },
     },
     handler: async (req) => {
       const d = ctx.db.get<DeviceRow>('SELECT * FROM hl_devices WHERE id = ? AND owner_id = ?', [req.params.id, req.ownerId]);
       if (!d) throw Errors.notFound('设备');
-      const since = windowStart(d.last_seen_at);
+      const range = RANGES[req.query.range];
+      const start = (d.last_seen_at ?? ctx.clock.now()) - range.span;
+      // Start on a bucket boundary so a range never yields a partial extra bucket (24h ≤ 144, 7d ≤ 168 points).
+      const since = range.bucket ? Math.ceil(start / range.bucket) * range.bucket : start;
+      const pick = (key: string) => (range.bucket ? bucketSeries(ctx, req.ownerId, key, since, range.bucket) : series(ctx, req.ownerId, key, since));
       return {
         ...deviceView(ctx, d),
-        cpuSeries: series(ctx, req.ownerId, `device:${d.id}:cpu`, since),
-        memorySeries: series(ctx, req.ownerId, `device:${d.id}:mem_gb`, since),
+        range: req.query.range,
+        cpuSeries: pick(`device:${d.id}:cpu`),
+        memorySeries: pick(`device:${d.id}:mem_gb`),
         apps: ctx.db.all<AppRow>('SELECT * FROM hl_apps WHERE host_device_id = ? ORDER BY name', [d.id]).map((a) => appView(ctx, a)),
         recentEvents: ctx.db.all<EventRow>('SELECT * FROM hl_events WHERE device_id = ? ORDER BY started_at DESC LIMIT 5', [d.id]).map((e) => eventSummary(ctx, e)),
       };

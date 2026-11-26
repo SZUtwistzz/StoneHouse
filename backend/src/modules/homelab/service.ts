@@ -100,6 +100,10 @@ export const DeviceViewSchema = z.object({
   kindLabel: z.string(),
   status: z.enum(['online', 'offline', 'unknown']),
   statusLabel: z.string().describe('在线 / 离线 / 未接入'),
+  presenceSource: z
+    .enum(['agent', 'network'])
+    .nullable()
+    .describe('agent = status comes from the device\'s own hardware reports; network = from private-network observation; null = never reported'),
   lastSeenAt: IsoTime.nullable(),
   lastUpdatedLabel: z.string().nullable().describe('最近更新 14:30'),
   cpuPercent: z.number().nullable(),
@@ -143,6 +147,7 @@ export function deviceView(ctx: AppContext, d: DeviceRow): z.infer<typeof Device
     kindLabel: KIND_LABEL[d.kind],
     status: presence.status,
     statusLabel: presence.label,
+    presenceSource: presence.networkAt != null ? 'network' : d.last_seen_at != null ? 'agent' : null,
     lastSeenAt: toBjIsoOrNull(d.last_seen_at),
     lastUpdatedLabel: presence.networkAt != null ? `网络观测 ${clock(presence.networkAt, now)}` : d.last_seen_at ? `最近更新 ${clock(d.last_seen_at, now)}` : null,
     cpuPercent: d.cpu_percent,
