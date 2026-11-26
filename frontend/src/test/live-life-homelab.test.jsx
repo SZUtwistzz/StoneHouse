@@ -162,6 +162,40 @@ describe('生活、资产与告警的本地接口联调', () => {
     view.unmount();
   });
 
+  it('多盘设备在概览显示总剩余与紧缺分区，过滤虚拟显卡，并在详情展开全部卷', async () => {
+    const tok = await server.send('POST', '/v1/ingest-tokens', { name: 'homelab multidisk', scopes: ['homelab'] });
+    const push = (url, payload) => server.app.inject({ method: 'POST', url, headers: { authorization: `Bearer ${tok.body.token}` }, payload });
+    const at = new Date(server.ctx.clock.now()).toISOString();
+    expect((await push('/v1/ingest/homelab/heartbeat', {
+      device: { key: 'win-rig', name: 'Windows 多盘主机', kind: 'desktop' },
+      at,
+      cpuPercent: 19,
+      cpuModel: 'AMD Ryzen 7 7800X3D 8-Core Processor',
+      gpuModel: 'GameViewer Virtual Display Adapter / NVIDIA GeForce RTX 4060 Ti',
+      memUsedGb: 17.1,
+      memTotalGb: 31.2,
+      disks: [
+        { id: 'c', name: 'C: 系统', usedGb: 230.3, totalGb: 238 },
+        { id: 'd', name: 'D: 数据', usedGb: 512, totalGb: 1024 },
+        { id: 'e', name: 'E: 素材', usedGb: 200, totalGb: 1024 },
+      ],
+    })).statusCode).toBe(200);
+
+    const view = open('/devices');
+    const list = await screen.findByRole('list', { name: '设备' });
+    const row = within(list).getAllByRole('listitem').find(r => r.textContent.includes('Windows 多盘主机'));
+    expect(within(row).getByText('台式机 · NVIDIA GeForce RTX 4060 Ti')).toBeVisible();
+    expect(within(row).getByText('总剩余 1.3 TB')).toBeVisible();
+    expect(within(row).getByText('C: 系统 · 剩余 7.7 GB')).toBeVisible();
+    fireEvent.click(within(row).getByRole('link', { name: 'Windows 多盘主机' }));
+    expect(await screen.findByText('共 3 个卷 · 942.3 GB / 2.2 TB')).toBeVisible();
+    expect(screen.getByText('C: 系统')).toBeVisible();
+    expect(screen.getByText('D: 数据')).toBeVisible();
+    expect(screen.getByText('E: 素材')).toBeVisible();
+    expect(screen.getByText('2.2 TB（3 个卷）')).toBeVisible();
+    view.unmount();
+  });
+
   it('设备详情切换时间范围会按范围读取，曲线和读数保持在屏', async () => {
     open('/devices/dev_win');
     expect(await screen.findByRole('img', { name: /^处理器，/ })).toBeVisible();

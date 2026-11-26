@@ -7,6 +7,9 @@
   "timeoutMs": 8000,
   "includeSelf": false,
   "allowOnlyMappedNodes": false,
+  "probeLatency": true,
+  "probeOfflineNodes": false,
+  "probeTimeoutSeconds": 3,
   "derpRegions": {
     "sin": "新加坡",
     "hkg": "香港",

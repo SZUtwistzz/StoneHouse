@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { relativeTime } from '../ui';
-import { isTrend, percentOf, type DeviceItem, type Profile } from './deviceProfile';
+import { criticalDisk, isTrend, level, percentOf, type DeviceItem, type Profile } from './deviceProfile';
 import { DeviceGlyph, Meter, Sparkline } from './marks';
 
 type Row = { device: DeviceItem; profile: Profile };
@@ -30,8 +30,24 @@ function MemoryCell({ d, stale }: { d: DeviceItem; stale: boolean }) {
 function StorageCell({ d }: { d: DeviceItem }) {
   if (!d.disk) return <span className="hl-muted">—</span>;
   const pct = percentOf(d.disk.usedGb, d.disk.totalGb);
+  if (d.disks.length > 1) {
+    const tight = criticalDisk(d.disks);
+    const barTone = tight ? level(tight.usedPercent) : level(pct);
+    const summaryTone = level(pct);
+    return <div className="hl-gauge">
+      <span className={'hl-num is-' + summaryTone}>{d.disk.freeLabel}</span>
+      <Meter
+        percent={pct}
+        tone={barTone}
+        label={`存储总已用 ${Math.round(pct)}%，${d.disk.label}${tight ? `；${tight.name} 已用 ${Math.round(tight.usedPercent)}%` : ''}`}
+      />
+      {tight
+        ? <span className={'hl-disk-note is-' + level(tight.usedPercent)}>{tight.name} · {tight.freeLabel}</span>
+        : <span className="hl-muted">{d.disks.length} 个卷</span>}
+    </div>;
+  }
   return <div className="hl-gauge">
-    <span className={'hl-num is-' + (pct >= 95 ? 'danger' : pct >= 85 ? 'warn' : 'ok')}>{d.disk.freeLabel}</span>
+    <span className={'hl-num is-' + level(pct)}>{d.disk.freeLabel}</span>
     <Meter percent={pct} label={`存储已用 ${Math.round(pct)}%，${d.disk.label}`} />
   </div>;
 }

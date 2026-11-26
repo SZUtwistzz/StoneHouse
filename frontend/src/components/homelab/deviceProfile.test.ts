@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { chipName, isTrend, level, nodesByDevice, ordered, profileOf, shortCpu, summaryLine, type DeviceBase, type TailnetNode } from './deviceProfile';
+import { chipName, criticalDisk, isTrend, level, nodesByDevice, ordered, profileOf, shortCpu, shortGpu, summaryLine, type DeviceBase, type TailnetNode } from './deviceProfile';
 
 const base: DeviceBase = {
   id: 'dev', name: '设备', kind: 'desktop', kindLabel: '台式机', status: 'online', statusLabel: '在线', presenceSource: 'agent',
   lastSeenAt: '2026-11-25T21:34:00+08:00', lastUpdatedLabel: '最近更新 21:34', cpuPercent: 41, cpuModel: null, gpuModel: null,
   memory: { usedGb: 15.1, totalGb: 31.2, label: '15.1 / 31.2 GB' }, disk: { usedGb: 274, totalGb: 283.1, label: '274 / 283.1 GB', freeLabel: '剩余 9.1 GB' },
+  disks: [],
   pendingEvents: 0, sourceNote: '', demo: false, href: '/devices/dev',
 };
 const dev = (patch: Partial<DeviceBase>): DeviceBase => ({ ...base, ...patch });
@@ -64,5 +65,26 @@ describe('设备档案', () => {
     expect(isTrend([])).toBe(false);
     expect(isTrend([1, 2])).toBe(false);
     expect(isTrend([1, 2, 3])).toBe(true);
+  });
+
+  it('filters virtual display adapters and prefers discrete GPUs, and surfaces tightest critical disk', () => {
+    expect(shortGpu('GameViewer Virtual Display Adapter / AMD Radeon(TM) Graphics / NVIDIA GeForce RTX 4060 Ti')).toBe('NVIDIA GeForce RTX 4060 Ti');
+    const win = profileOf(dev({
+      gpuModel: 'GameViewer Virtual Display Adapter / NVIDIA GeForce RTX 4060 Ti',
+      disk: { usedGb: 942.3, totalGb: 2286, label: '942.3 GB / 2.2 TB', freeLabel: '总剩余 1.3 TB' },
+      disks: [
+        { id: 'c', name: 'C: 系统', usedGb: 230.3, totalGb: 238, freeGb: 7.7, usedPercent: 96.8, label: '230.3 / 238 GB', freeLabel: '剩余 7.7 GB' },
+        { id: 'd', name: 'D: 数据', usedGb: 512, totalGb: 1024, freeGb: 512, usedPercent: 50, label: '512 GB / 1 TB', freeLabel: '剩余 512 GB' },
+      ],
+    }));
+    expect(win.identity).toBe('台式机 · NVIDIA GeForce RTX 4060 Ti');
+    expect(win.specs.find(s => s.label === '存储')).toEqual({ label: '存储', value: '2.2 TB（2 个卷）' });
+    expect(criticalDisk([
+      { id: 'c', name: 'C: 系统', usedGb: 230.3, totalGb: 238, freeGb: 7.7, usedPercent: 96.8, label: '230.3 / 238 GB', freeLabel: '剩余 7.7 GB' },
+      { id: 'd', name: 'D: 数据', usedGb: 512, totalGb: 1024, freeGb: 512, usedPercent: 50, label: '512 GB / 1 TB', freeLabel: '剩余 512 GB' },
+    ])?.id).toBe('c');
+    expect(criticalDisk([
+      { id: 'd', name: 'D: 数据', usedGb: 512, totalGb: 1024, freeGb: 512, usedPercent: 50, label: '512 GB / 1 TB', freeLabel: '剩余 512 GB' },
+    ])).toBeNull();
   });
 });

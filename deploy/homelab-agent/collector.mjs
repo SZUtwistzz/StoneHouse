@@ -149,6 +149,64 @@ export function collectDiskStats(diskPath, statfsFn = fs.statfsSync) {
   }
 }
 
+function defaultVolumeId(mountPath) {
+  if (mountPath === '/') return 'root';
+  const cleaned = mountPath.replace(/^\/+|\/+$/g, '').replace(/[^A-Za-z0-9_.:-]+/g, '-').toLowerCase();
+  return (cleaned || 'disk').slice(0, 64);
+}
+
+export function collectDiskVolumes(diskPaths, deps = {}) {
+  if (!Array.isArray(diskPaths) || diskPaths.length === 0) return [];
+  const statfsFn = deps.statfsSync ?? fs.statfsSync;
+  const statFn = deps.statSync ?? fs.statSync;
+  const seenDevs = new Set();
+  const seenIds = new Set();
+  const volumes = [];
+  for (const raw of diskPaths.slice(0, 32)) {
+    const entry = typeof raw === 'string' ? { path: raw } : raw;
+    if (!entry || typeof entry !== 'object' || typeof entry.path !== 'string' || !entry.path.trim()) continue;
+    const mountPath = entry.path.trim();
+    // Skip unmounted mountpoints that fall back to the parent filesystem device (e.g. locked LUKS mount dir on /).
+    if (statFn) {
+      try {
+        const st = statFn(mountPath);
+        if (st && st.dev != null) {
+          if (seenDevs.has(st.dev)) continue;
+          seenDevs.add(st.dev);
+        }
+      } catch {
+        continue;
+      }
+    }
+    const stats = collectDiskStats(mountPath, statfsFn);
+    if (!stats || stats.diskTotalGb <= 0) continue;
+    const id = (typeof entry.id === 'string' && entry.id.trim() ? entry.id.trim() : defaultVolumeId(mountPath)).slice(0, 64);
+    if (seenIds.has(id)) continue;
+    seenIds.add(id);
+    const name = (typeof entry.name === 'string' && entry.name.trim() ? entry.name.trim() : (mountPath === '/' ? '系统盘 /' : mountPath)).slice(0, 60);
+    volumes.push({
+      id,
+      name,
+      usedGb: Math.min(stats.diskTotalGb, stats.diskUsedGb),
+      totalGb: stats.diskTotalGb,
+    });
+  }
+  return volumes;
+}
+
+const VIRTUAL_GPU_RE = /\b(Virtual|GameViewer|Parsec|Sunlogin|Oray|ToDesk|AnyDesk|TeamViewer|RustDesk|Spacedesk|IddSample|Indirect Display|Remote Display|Basic Display|Basic Render|Mirage|Citrix|VMware|VirtualBox|Hyper-V|QXL|VirtIO|Bochs|LuminonCore|Meta Virtual|Oculus Virtual)\b/i;
+const DISCRETE_GPU_RE = /\b(NVIDIA|GeForce|RTX|GTX|Quadro|Tesla|Radeon\s+(?:RX|Pro|VII|R[579])|Intel.*\bArc\b)\b/i;
+
+export function selectPreferredGpuModels(models) {
+  if (!Array.isArray(models)) return undefined;
+  const cleaned = [...new Set(models.map((name) => (typeof name === 'string' ? name.trim() : '')).filter(Boolean))];
+  if (!cleaned.length) return undefined;
+  const real = cleaned.filter((name) => !VIRTUAL_GPU_RE.test(name));
+  const discrete = real.filter((name) => DISCRETE_GPU_RE.test(name));
+  const picked = discrete.length ? discrete : real.length ? real : cleaned;
+  return picked.join(' / ').slice(0, 160) || undefined;
+}
+
 async function graphicsModel(platform, exec) {
   const options = { timeout: 5000, maxBuffer: 512 * 1024 };
   let models;
@@ -168,7 +226,7 @@ async function graphicsModel(platform, exec) {
   } else {
     return undefined;
   }
-  return [...new Set(models.map(name => name?.trim()).filter(Boolean))].join(' / ').slice(0, 160) || undefined;
+  return selectPreferredGpuModels(models);
 }
 
 export async function collectHostMetrics(metricsConfig = {}, deps = {}) {
@@ -228,7 +286,14 @@ export async function collectHostMetrics(metricsConfig = {}, deps = {}) {
     }
   }
 
-  if (metricsConfig.diskPath) {
+  if (Array.isArray(metricsConfig.diskPaths) && metricsConfig.diskPaths.length > 0) {
+    const volumes = collectDiskVolumes(metricsConfig.diskPaths, deps);
+    if (volumes.length > 0) {
+      result.disks = volumes;
+      result.diskTotalGb = round1(volumes.reduce((s, d) => s + d.totalGb, 0));
+      result.diskUsedGb = Math.min(result.diskTotalGb, round1(volumes.reduce((s, d) => s + d.usedGb, 0)));
+    }
+  } else if (metricsConfig.diskPath) {
     const disk = collectDiskStats(metricsConfig.diskPath, deps.statfsSync ?? fs.statfsSync);
     if (disk && disk.diskTotalGb > 0) {
       result.diskUsedGb = disk.diskUsedGb;
@@ -1195,6 +1260,9 @@ export function validateTailscaleDerpConfig(config) {
     tokenFile: config.tokenFile ?? null,
     includeSelf: Boolean(config.includeSelf),
     allowOnlyMappedNodes: Boolean(config.allowOnlyMappedNodes),
+    probeLatency: Boolean(config.probeLatency),
+    probeOfflineNodes: Boolean(config.probeOfflineNodes),
+    probeTimeoutSeconds: Math.max(1, Math.min(8, Number(config.probeTimeoutSeconds ?? 3))),
     derpRegions,
     nodes,
   };
@@ -1378,13 +1446,77 @@ export function normalizeTailnetPayload(rawPayload, fallbackMs = Date.now()) {
   };
 }
 
+export function parseTailscalePingResult(stdout) {
+  if (typeof stdout !== 'string' || !stdout.trim()) return null;
+  for (const line of stdout.split(/\r?\n/)) {
+    const m = /\bpong from .+? via (DERP\(([A-Za-z0-9_-]+)\)|[^\s]+) in (\d+(?:\.\d+)?)\s*(ms|s|µs|us)\b/i.exec(line);
+    if (!m) continue;
+    const rawVal = Number(m[3]);
+    if (!Number.isFinite(rawVal) || rawVal < 0) continue;
+    const unit = m[4].toLowerCase();
+    const ms = unit === 's' ? rawVal * 1000 : (unit === 'µs' || unit === 'us') ? rawVal / 1000 : rawVal;
+    const derpCode = m[2] ?? null;
+    return {
+      latencyMs: round1(ms),
+      connection: derpCode ? 'relay' : 'direct',
+      derpCode,
+    };
+  }
+  return null;
+}
+
 export async function collectTailscaleStatus(validatedConfig, deps = {}) {
   const execFn = deps.execFile ?? execFileAsync;
   const bin = validatedConfig.tailscaleBin ?? 'tailscale';
   const timeout = Math.max(2000, Math.min(15_000, Number(validatedConfig.timeoutMs ?? 8000)));
   const { stdout } = await execFn(bin, ['status', '--json'], { timeout, maxBuffer: 8 * 1024 * 1024 });
   const parsed = JSON.parse(stdout);
-  return convertTailscaleStatus(parsed, validatedConfig, (deps.now ?? Date.now)());
+  const payload = convertTailscaleStatus(parsed, validatedConfig, (deps.now ?? Date.now)());
+  if (!validatedConfig.probeLatency || !payload.tailnet.length) return payload;
+
+  // Build local-only lookup from sanitized node key -> peer Tailscale IP (never leaves this process).
+  const ipByKey = new Map();
+  const peerMap = parsed?.Peer && typeof parsed.Peer === 'object' ? parsed.Peer : {};
+  for (const [pubKey, peer] of Object.entries(peerMap)) {
+    if (!peer || typeof peer !== 'object') continue;
+    const rule = matchConfiguredNode(peer, validatedConfig.nodes);
+    if (validatedConfig.allowOnlyMappedNodes && !rule) continue;
+    const key = rule?.key ?? stableNodeKey(peer, pubKey);
+    const ip = Array.isArray(peer.TailscaleIPs) ? peer.TailscaleIPs.find((v) => typeof v === 'string' && v.startsWith('100.')) : null;
+    if (ip) ipByKey.set(key, { ip, rule });
+  }
+
+  const probeSec = Math.max(1, Math.min(8, Number(validatedConfig.probeTimeoutSeconds ?? 3)));
+  await Promise.all(payload.tailnet.map(async (node) => {
+    const target = ipByKey.get(node.key);
+    if (!target) return;
+    if (node.connection === 'offline' && !validatedConfig.probeOfflineNodes) return;
+    try {
+      const res = await execFn(bin, ['ping', '-c', '1', '--timeout', `${probeSec}s`, target.ip], { timeout: (probeSec + 2) * 1000 });
+      const pong = parseTailscalePingResult(res.stdout);
+      if (!pong) return;
+      node.latencyMs = pong.latencyMs;
+      if (node.connection === 'offline') {
+        node.connection = pong.connection;
+        if (pong.connection === 'direct') {
+          delete node.relayRegion;
+          node.pathLabel = target.rule?.directPathLabel ?? '直连点对点';
+        } else {
+          const region = resolveDerpRegionLabel(pong.derpCode, validatedConfig.derpRegions ?? {});
+          if (region) {
+            node.relayRegion = region;
+            node.pathLabel = `DERP ${region}`.slice(0, 40);
+          } else {
+            node.pathLabel = 'DERP（地区未知）';
+          }
+        }
+      }
+    } catch {
+      // Unreachable peer keeps status-reported state without fabricating latency.
+    }
+  }));
+
+  return payload;
 }
 
 export function sendTailnetStatus({ endpoint, hostHeader, token, payload, timeoutMs = 8000 }) {

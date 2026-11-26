@@ -25,6 +25,7 @@
         "label": "8.2 / 32 GB"
       },
       "disk": null,
+      "disks": [],
       "pendingEvents": 0,
       "sourceNote": "演示采集数据（真实节点需接入本机 Agent 后替换）",
       "demo": true,

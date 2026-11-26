@@ -1,0 +1,19 @@
+[Unit]
+Description=Stone House Tailscale DERP Observer
+After=network-online.target tailscaled.service
+Wants=network-online.target tailscaled.service
+
+[Service]
+Type=simple
+User=stonehouse-agent
+Group=stonehouse-agent
+ExecStart=/usr/bin/node /opt/stonehouse-homelab-agent/tailscale-derp.mjs --config /etc/stonehouse-homelab/tailscale-derp.json
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

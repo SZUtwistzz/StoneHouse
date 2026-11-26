@@ -993,4 +993,10 @@ ALTER TABLE hl_devices ADD COLUMN cpu_model TEXT;
 ALTER TABLE hl_devices ADD COLUMN gpu_model TEXT;
 `,
   },
+  {
+    id: 'homelab_device_disks',
+    sql: `
+ALTER TABLE hl_devices ADD COLUMN disks_json TEXT;
+`,
+  },
 ];

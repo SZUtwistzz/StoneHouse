@@ -14,6 +14,7 @@ import {
   buildSamplesPayload,
   collectCustomMetric,
   collectDiskStats,
+  collectDiskVolumes,
   collectHostMetrics,
   collectTailscaleStatus,
   computeCpuPercent,
@@ -32,11 +33,13 @@ import {
   parsePrometheusQueryResult,
   parsePrometheusTextValue,
   parseTailscaleHandshakeAt,
+  parseTailscalePingResult,
   parseTimestampToIso,
   probeApp,
   probeNetworkPath,
   readJsonPath,
   resolveDerpRegionLabel,
+  selectPreferredGpuModels,
   sendEvents,
   sendHeartbeat,
   sendNetworkPaths,
@@ -1337,4 +1340,109 @@ test('Windows reports installed GPUs and physical memory using native values', a
     execFile: async () => ({ stdout: 'GPU A\r\nGPU B\r\n' }),
   });
   assert.deepEqual(metrics, { cpuModel: 'Test CPU', gpuModel: 'GPU A / GPU B', memTotalGb: 16, memUsedGb: 11 });
+});
+
+test('selectPreferredGpuModels filters virtual display adapters and prefers discrete GPUs', () => {
+  assert.equal(
+    selectPreferredGpuModels([
+      'GameViewer Virtual Display Adapter',
+      'AMD Radeon(TM) Graphics',
+      'NVIDIA GeForce RTX 4060 Ti',
+      'Parsec Virtual Display Adapter',
+    ]),
+    'NVIDIA GeForce RTX 4060 Ti',
+  );
+  assert.equal(
+    selectPreferredGpuModels(['Microsoft Basic Display Adapter', 'AMD Radeon(TM) Graphics']),
+    'AMD Radeon(TM) Graphics',
+  );
+  assert.equal(
+    selectPreferredGpuModels(['VMware SVGA 3D']),
+    'VMware SVGA 3D',
+  );
+});
+
+test('collectDiskVolumes skips unmounted directories sharing root dev and aggregates totals', async () => {
+  const GiB = 1024 ** 3;
+  const statsByPath = {
+    '/': { dev: 1, blocks: 60, bfree: 36, bsize: GiB },
+    '/srv/stone-house-private': { dev: 2, blocks: 4, bfree: 3.5, bsize: GiB },
+    '/srv/stone-house-chat': { dev: 1, blocks: 60, bfree: 36, bsize: GiB }, // unmounted: same dev as /
+  };
+  const volumes = collectDiskVolumes([
+    { id: 'root', name: '系统盘 /', path: '/' },
+    { id: 'private', name: '主加密卷', path: '/srv/stone-house-private' },
+    { id: 'chat', name: '聊天加密卷', path: '/srv/stone-house-chat' },
+  ], {
+    statSync: (p) => ({ dev: statsByPath[p].dev }),
+    statfsSync: (p) => statsByPath[p],
+  });
+  assert.deepEqual(volumes, [
+    { id: 'root', name: '系统盘 /', usedGb: 24, totalGb: 60 },
+    { id: 'private', name: '主加密卷', usedGb: 0.5, totalGb: 4 },
+  ]);
+
+  const metrics = await collectHostMetrics({
+    cpu: false,
+    memory: false,
+    diskPaths: [
+      { id: 'root', name: '系统盘 /', path: '/' },
+      { id: 'private', name: '主加密卷', path: '/srv/stone-house-private' },
+    ],
+  }, {
+    statSync: (p) => ({ dev: statsByPath[p].dev }),
+    statfsSync: (p) => statsByPath[p],
+  });
+  assert.equal(metrics.diskTotalGb, 64);
+  assert.equal(metrics.diskUsedGb, 24.5);
+  assert.equal(metrics.disks.length, 2);
+});
+
+test('parseTailscalePingResult and probeLatency record RTT without leaking peer IPs', async () => {
+  assert.deepEqual(parseTailscalePingResult('pong from desktop (100.64.0.20) via 198.51.100.2:41641 in 12.4ms'), {
+    latencyMs: 12.4,
+    connection: 'direct',
+    derpCode: null,
+  });
+  assert.deepEqual(parseTailscalePingResult('pong from iphone (100.64.0.30) via DERP(sin) in 38ms'), {
+    latencyMs: 38,
+    connection: 'relay',
+    derpCode: 'sin',
+  });
+
+  const cfg = validateTailscaleDerpConfig({
+    endpoint: 'http://127.0.0.1:5175/v1/ingest/homelab/network',
+    probeLatency: true,
+    probeOfflineNodes: true,
+    allowOnlyMappedNodes: true,
+    nodes: [
+      { matchId: 'nWIN', key: 'ts-win', name: 'Windows 主机', deviceKey: 'windows-desktop' },
+      { matchId: 'nIPHONE', key: 'ts-iphone', name: 'iPhone 18 Pro', deviceKey: 'iphone-18-pro' },
+    ],
+  });
+
+  const rawStatus = {
+    BackendState: 'Running',
+    Peer: {
+      winKey: { ID: 'nWIN', HostName: 'desktop', Online: true, CurAddr: '198.51.100.2:41641', TailscaleIPs: ['100.64.0.20'] },
+      iosKey: { ID: 'nIPHONE', HostName: 'localhost', Online: false, Relay: 'sin', TailscaleIPs: ['100.64.0.30'] },
+    },
+  };
+
+  const payload = await collectTailscaleStatus(cfg, {
+    now: () => Date.parse('2026-11-26T23:00:00+08:00'),
+    execFile: async (_bin, args) => {
+      if (args[0] === 'status') return { stdout: JSON.stringify(rawStatus), stderr: '' };
+      if (args.includes('100.64.0.20')) return { stdout: 'pong from desktop (100.64.0.20) via 198.51.100.2:41641 in 11.2ms\n', stderr: '' };
+      if (args.includes('100.64.0.30')) return { stdout: 'pong from iphone (100.64.0.30) via DERP(sin) in 42.6ms\n', stderr: '' };
+      throw new Error('timeout');
+    },
+  });
+
+  assert.equal(JSON.stringify(payload).includes('100.64.'), false);
+  assert.equal(JSON.stringify(payload).includes('198.51.100.'), false);
+  const win = payload.tailnet.find((n) => n.key === 'ts-win');
+  const ios = payload.tailnet.find((n) => n.key === 'ts-iphone');
+  assert.deepEqual(win, { key: 'ts-win', name: 'Windows 主机', deviceKey: 'windows-desktop', connection: 'direct', pathLabel: '直连点对点', latencyMs: 11.2 });
+  assert.deepEqual(ios, { key: 'ts-iphone', name: 'iPhone 18 Pro', deviceKey: 'iphone-18-pro', connection: 'relay', relayRegion: '新加坡', pathLabel: 'DERP 新加坡', latencyMs: 42.6 });
 });

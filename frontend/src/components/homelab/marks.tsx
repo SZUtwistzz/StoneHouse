@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { level, type DeviceBase, type SeriesPoint } from './deviceProfile';
+import { level, type DeviceBase, type Level, type SeriesPoint } from './deviceProfile';
 
 type Kind = DeviceBase['kind'];
 
@@ -54,9 +54,9 @@ export function DeviceGlyph({ kind, ghost, size = 28 }: { kind: Kind; ghost?: bo
   </svg>;
 }
 
-/** Thin usage bar. Native <meter> for semantics; the colour band follows `level()` so it matches the thresholds exactly. */
-export function Meter({ percent, label }: { percent: number; label: string }) {
-  return <meter className={'hl-meter is-' + level(percent)} min={0} max={100} value={Math.round(percent * 10) / 10} aria-label={label} title={label} />;
+/** Thin usage bar. Native <meter> for semantics; the colour band follows `level()` unless an explicit risk tone is passed. */
+export function Meter({ percent, label, tone }: { percent: number; label: string; tone?: Level }) {
+  return <meter className={'hl-meter is-' + (tone ?? level(percent))} min={0} max={100} value={Math.round(percent * 10) / 10} aria-label={label} title={label} />;
 }
 
 /** One-hour cpu sparkline, 0–100 % on the y axis. */

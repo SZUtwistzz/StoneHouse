@@ -24,6 +24,7 @@ export interface DeviceRow {
   mem_total_gb: number | null;
   disk_used_gb: number | null;
   disk_total_gb: number | null;
+  disks_json: string | null;
   source_note: string;
   is_demo: number;
 }
@@ -91,6 +92,69 @@ function durationLabel(ms: number): string {
 const KIND_LABEL = { desktop: '台式机', laptop: '笔记本', phone: '手机', server: '服务器', other: '设备' } as const;
 const APP_STATUS_LABEL = { up: '运行中', degraded: '延迟偏高', down: '已停止', unknown: '未知' } as const;
 
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+function formatCapacityGb(gb: number): string {
+  const safe = Math.max(0, gb);
+  return safe >= 1024 ? `${round1(safe / 1024)} TB` : `${round1(safe)} GB`;
+}
+
+function formatUsagePairGb(usedGb: number, totalGb: number): string {
+  if (totalGb >= 1024) return `${formatCapacityGb(usedGb)} / ${formatCapacityGb(totalGb)}`;
+  return `${round1(usedGb)} / ${round1(totalGb)} GB`;
+}
+
+export const DiskViewSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  usedGb: z.number(),
+  totalGb: z.number(),
+  freeGb: z.number(),
+  usedPercent: z.number(),
+  label: z.string(),
+  freeLabel: z.string(),
+});
+
+interface StoredDisk {
+  id: string;
+  name: string;
+  usedGb: number;
+  totalGb: number;
+}
+
+function parseStoredDisks(raw: string | null | undefined): z.infer<typeof DiskViewSchema>[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const out: z.infer<typeof DiskViewSchema>[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object') continue;
+      const d = item as Partial<StoredDisk>;
+      if (typeof d.id !== 'string' || !d.id.trim() || typeof d.name !== 'string' || !d.name.trim()) continue;
+      if (typeof d.usedGb !== 'number' || typeof d.totalGb !== 'number' || !Number.isFinite(d.usedGb) || !Number.isFinite(d.totalGb)) continue;
+      if (d.totalGb <= 0 || d.usedGb < 0 || d.usedGb > d.totalGb) continue;
+      const usedGb = round1(d.usedGb);
+      const totalGb = round1(d.totalGb);
+      const freeGb = Math.max(0, round1(totalGb - usedGb));
+      const usedPercent = Math.min(100, Math.max(0, round1((usedGb / totalGb) * 100)));
+      out.push({
+        id: d.id.trim(),
+        name: d.name.trim(),
+        usedGb,
+        totalGb,
+        freeGb,
+        usedPercent,
+        label: formatUsagePairGb(usedGb, totalGb),
+        freeLabel: `剩余 ${formatCapacityGb(freeGb)}`,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 // ---------------------------------------------------------------- views
 
 export const DeviceViewSchema = z.object({
@@ -111,6 +175,7 @@ export const DeviceViewSchema = z.object({
   gpuModel: z.string().nullable(),
   memory: z.object({ usedGb: z.number(), totalGb: z.number(), label: z.string() }).nullable(),
   disk: z.object({ usedGb: z.number(), totalGb: z.number(), label: z.string(), freeLabel: z.string() }).nullable(),
+  disks: z.array(DiskViewSchema),
   pendingEvents: z.number().int(),
   sourceNote: z.string().describe('Where the numbers come from; explains missing data when no agent reports'),
   demo: z.boolean(),
@@ -140,6 +205,24 @@ export function deviceView(ctx: AppContext, d: DeviceRow): z.infer<typeof Device
   const now = ctx.clock.now();
   const presence = devicePresence(ctx, d, now);
   const pending = ctx.db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM hl_events WHERE device_id = ? AND status = 'firing'`, [d.id])!.n;
+  const disks = parseStoredDisks(d.disks_json);
+  const disk = disks.length === 1
+    ? { usedGb: disks[0]!.usedGb, totalGb: disks[0]!.totalGb, label: disks[0]!.label, freeLabel: disks[0]!.freeLabel }
+    : disks.length > 1
+      ? (() => {
+          const usedGb = round1(disks.reduce((s, x) => s + x.usedGb, 0));
+          const totalGb = round1(disks.reduce((s, x) => s + x.totalGb, 0));
+          const freeGb = Math.max(0, round1(totalGb - usedGb));
+          return { usedGb, totalGb, label: formatUsagePairGb(usedGb, totalGb), freeLabel: `总剩余 ${formatCapacityGb(freeGb)}` };
+        })()
+      : d.disk_used_gb != null && d.disk_total_gb
+        ? {
+            usedGb: d.disk_used_gb,
+            totalGb: d.disk_total_gb,
+            label: formatUsagePairGb(d.disk_used_gb, d.disk_total_gb),
+            freeLabel: `剩余 ${formatCapacityGb(d.disk_total_gb - d.disk_used_gb)}`,
+          }
+        : null;
   return {
     id: d.id,
     name: d.name,
@@ -154,10 +237,8 @@ export function deviceView(ctx: AppContext, d: DeviceRow): z.infer<typeof Device
     cpuModel: d.cpu_model,
     gpuModel: d.gpu_model,
     memory: d.mem_used_gb != null && d.mem_total_gb ? { usedGb: d.mem_used_gb, totalGb: d.mem_total_gb, label: `${d.mem_used_gb} / ${d.mem_total_gb} GB` } : null,
-    disk:
-      d.disk_used_gb != null && d.disk_total_gb
-        ? { usedGb: d.disk_used_gb, totalGb: d.disk_total_gb, label: `${d.disk_used_gb} / ${d.disk_total_gb} GB`, freeLabel: `剩余 ${Math.round((d.disk_total_gb - d.disk_used_gb) * 10) / 10} GB` }
-        : null,
+    disk,
+    disks,
     pendingEvents: pending,
     sourceNote: presence.networkAt != null ? '网络状态来自私有网络观测。' + (d.last_seen_at ? `性能数据最后上报于 ${toBjIsoOrNull(d.last_seen_at)}。` : '尚未收到本机性能数据。') : d.source_note || (d.last_seen_at ? '本机 Agent 上报' : '尚未接入采集，安装 Agent 或配置上报后显示'),
     demo: d.is_demo === 1,

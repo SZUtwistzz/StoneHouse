@@ -82,6 +82,9 @@
 .hl-spark polyline { fill: none; stroke: var(--text-primary); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 .hl-gauge { display: grid; gap: 6px; min-width: 0; }
 .hl-gauge .hl-num { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hl-disk-note { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-secondary); }
+.hl-disk-note.is-warn { color: var(--status-warn); }
+.hl-disk-note.is-danger { color: var(--status-danger); }
 .hl-stale { display: grid; gap: 2px; }
 .hl-stale .hl-num { color: var(--text-secondary); }
 
@@ -132,6 +135,12 @@
 .hl-storage { display: grid; gap: 8px; max-width: 560px; }
 .hl-storage .hl-meter, .hl-storage .hl-meter::-webkit-meter-bar { height: 8px; border-radius: 4px; }
 .hl-storage-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; font-size: 14px; }
+.hl-storage-list { display: grid; gap: 14px; max-width: 560px; }
+.hl-storage-summary { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; padding-bottom: 10px; border-bottom: 1px solid var(--border-hairline); font-size: 13px; }
+.hl-storage-item { display: grid; gap: 6px; }
+.hl-storage-item .hl-meter, .hl-storage-item .hl-meter::-webkit-meter-bar { height: 8px; border-radius: 4px; }
+.hl-storage-name { font-size: 14px; font-weight: 500; color: var(--text-primary); }
+.hl-storage-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; }
 
 /* ---------- Narrow screens ---------- */
 @media (max-width: 760px) {

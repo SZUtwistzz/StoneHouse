@@ -1,0 +1,19 @@
+[Unit]
+Description=Stone House Tailnet Device Metrics Receiver Hub (Windows & iPhone)
+After=network-online.target tailscaled.service
+Wants=network-online.target tailscaled.service
+
+[Service]
+Type=simple
+User=stonehouse-agent
+Group=stonehouse-agent
+ExecStart=/usr/bin/node /opt/stonehouse-homelab-agent/windows-receiver.mjs /etc/stonehouse-homelab/receiver-hub.json
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
