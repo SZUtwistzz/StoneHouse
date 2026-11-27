@@ -270,12 +270,17 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
   display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap;
   padding: 12px 22px 18px; border-top: 1px solid var(--border-hairline);
 }
+/* Side placement: docked to the right edge so the page (a chart, a list) stays readable beside it.
+   Motion comes from the shared springs in components/ui/motion.tsx, like every other sheet. */
+.ui-sheet-backdrop--side { justify-content: flex-end; align-items: stretch; padding: 0; background: rgba(31, 30, 27, 0.12); }
+.ui-sheet--side { max-width: 460px; max-height: none; height: 100dvh; border-radius: var(--radius-lg) 0 0 var(--radius-lg); border-right: 0; }
 
 /* ---------- Phone ---------- */
 @media (max-width: 899px) {
   .ui-sheet-backdrop { align-items: flex-end; padding: 0; }
-  .ui-sheet, .ui-sheet--lg {
-    max-width: none; max-height: 92dvh; border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  .ui-sheet-backdrop--side { align-items: flex-end; background: rgba(31, 30, 27, 0.28); }
+  .ui-sheet, .ui-sheet--lg, .ui-sheet--side {
+    max-width: none; height: auto; max-height: 92dvh; border-radius: var(--radius-lg) var(--radius-lg) 0 0; border-right: 1px solid var(--border-hairline);
     padding-bottom: env(safe-area-inset-bottom);
   }
   .ui-sheet-body { padding: 8px 16px 16px; }

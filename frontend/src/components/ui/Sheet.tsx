@@ -3,15 +3,16 @@ import { m, useIsPresent } from 'motion/react';
 import { X } from 'lucide-react';
 import { IconButton } from './Controls';
 import { SHORTCUT_PRIORITY, useShortcut } from '../shortcuts';
-import { MotionScope, PHONE_QUERY, PRESENCE, fade, sheetBottom, sheetCentered, useMediaQuery } from './motion';
+import { MotionScope, PHONE_QUERY, PRESENCE, fade, sheetBottom, sheetCentered, sheetSide, useMediaQuery } from './motion';
 
 /**
- * Modal sheet: centred panel on desktop, bottom sheet on phones. Esc goes through the shortcut registry
+ * Modal sheet: centred panel on desktop (or docked to the right edge with `placement="side"`, leaving the
+ * page visible beside it), bottom sheet on phones. Esc goes through the shortcut registry
  * (above menus, below search); focus moves in on open, stays inside with Tab, and returns to the opener on close.
  * Render it inside `<Presence>` so it can slide away before unmounting; without one it still animates in.
  */
-export function Sheet({ title, onClose, children, footer, size = 'md' }: {
-  title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; size?: 'md' | 'lg';
+export function Sheet({ title, onClose, children, footer, size = 'md', placement = 'center' }: {
+  title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; size?: 'md' | 'lg'; placement?: 'center' | 'side';
 }) {
   const id = useId();
   const panel = useRef<HTMLDivElement | null>(null);
@@ -44,10 +45,10 @@ export function Sheet({ title, onClose, children, footer, size = 'md' }: {
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   }
 
-  return <MotionScope><m.div className={`ui-sheet-backdrop${present ? '' : ' is-leaving'}`} variants={fade} {...PRESENCE}
+  return <MotionScope><m.div className={`ui-sheet-backdrop${placement === 'side' ? ' ui-sheet-backdrop--side' : ''}${present ? '' : ' is-leaving'}`} variants={fade} {...PRESENCE}
     onPointerDown={e => { if (present && e.target === e.currentTarget) onClose(); }}>
-    <m.div ref={panel} className={`ui-sheet ui-sheet--${size}`} role="dialog" aria-modal="true" aria-labelledby={id} onKeyDown={trap}
-      variants={phone ? sheetBottom : sheetCentered} {...PRESENCE}>
+    <m.div ref={panel} className={`ui-sheet ui-sheet--${size}${placement === 'side' ? ' ui-sheet--side' : ''}`} role="dialog" aria-modal="true" aria-labelledby={id} onKeyDown={trap}
+      variants={phone ? sheetBottom : placement === 'side' ? sheetSide : sheetCentered} {...PRESENCE}>
       <div className="ui-sheet-head">
         <h2 id={id} className="ui-sheet-title">{title}</h2>
         <IconButton size="sm" icon={X} label="关闭" tooltip={false} onClick={onClose} />

@@ -4,7 +4,8 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { useOwnerId, useResource, write, type Get } from './api';
 import { toBeijingParts } from '../utils/dateTime';
 import { ActionLink, ErrorText, Heading, Result, useSubmit } from './LifeUI';
-import { EmptyState, Presence, Section, Segmented, Skeleton, StatTile, relativeTime } from '../components/ui';
+import { EmptyState, Presence, Section, Segmented, Skeleton, SourceLine, StatTile, relativeTime } from '../components/ui';
+import { GlobeCard, NodeSheet, QualityCard, RouteList, RouteSheet, ServiceList, type Overview } from '../components/routes';
 import { AppSheet, AppTable, DeviceChart, DeviceGlyph, DeviceTable, Meter, NetworkMap, appSummaryLine, isAttentionApp, isTrend, level, nodesByDevice, ordered, orderedApps, percentOf, profileOf, summaryLine } from '../components/homelab';
 import type React from 'react';
 
@@ -247,16 +248,39 @@ export function AppsPage() {
   }}</Result><Presence>{selected && <AppSheet key={selected} id={selected} close={() => choose('app', '')} />}</Presence></div>;
 }
 
+/** 路由与代理（39）: the starry globe of the owner's proxy chains, the current ladder's quality, then chains, services and home paths. */
 export function RoutesPage() {
-  const path = '/v1/homelab/network';
-  const result = useResource<Get<typeof path>>(path);
-  return <div className="records"><Heading title="路由与代理" icon={Network}><ActionLink to="/events">查看事件</ActionLink></Heading>
-    <Result resource={result}>{v => <div className="records-stack">{v.exit && <div className="records-stats">
-      <StatTile label="出口状态" value={v.exit.statusLabel} detail={v.exit.pathName} />
-      <StatTile label="最近延迟" value={v.exit.latencyLabel ?? '暂无采样'} /></div>}
-      {!v.paths.length && <p>尚无通路记录。</p>}<div className="records-grid records-grid--wide">{v.paths.map(p => <section className="ui-surface" key={p.key}><div className="records-row"><h2>{p.name}</h2><Status good={p.status === 'ok'} label={p.statusLabel} /></div>
-        <p className="records-meta">{[p.role, p.latencyLabel ?? '暂无采样', '最近更新 ' + (p.updatedLabel ?? '未知')].filter(Boolean).join(' · ')}</p><Trend title={p.name + '延迟'} unit="ms" points={p.trend} />
-      </section>)}</div></div>}</Result></div>;
+  const proxy = useResource<Overview>('/v1/homelab/proxy');
+  const net = useResource<Get<'/v1/homelab/network'>>('/v1/homelab/network');
+  const [params, setParams] = useSearchParams();
+  const route = params.get('route');
+  const node = params.get('node');
+  const routeLink = (key: string) => '/routes?route=' + encodeURIComponent(key);
+  const nodeLink = (key: string) => '/routes?node=' + encodeURIComponent(key);
+  const openRoute = (key: string) => setParams(new URLSearchParams({ route: key }));
+  const close = () => setParams(new URLSearchParams(), { replace: true });
+  const v = proxy.data;
+  const headline = v?.attention
+    ? <span className="rt-attention">{v.attention.sentence}{v.attention.href && <Link to={v.attention.href}>查看</Link>}</span>
+    : v?.recommendation?.sentence;
+  return <div className="records hl-page rt-page"><Heading title="路由与代理" icon={Network} detail={headline}><ActionLink to="/events">查看事件</ActionLink></Heading>
+    <Result resource={proxy}>{v => !v.routes.length && !v.services.length
+      ? <EmptyState title="还没有收到测速结果" description="在 Mac 上开始测速后，这里会出现每条链路的位置、质量分和流量。" />
+      : <>
+        <GlobeCard data={v} selected={route} onSelect={openRoute} linkFor={routeLink} />
+        <div className="rt-source"><SourceLine source="Mac 测速" updatedAt={v.updatedAt} updatedLabel={v.updatedLabel ?? undefined} /></div>
+        <QualityCard current={v.current} request={v.checkRequest} stale={v.stale} onOpen={openRoute} />
+        <Section title="链路"><RouteList routes={v.routes} selected={route} linkFor={routeLink} /></Section>
+        {v.services.length > 0 && <Section title="服务"><ServiceList services={v.services} nodeLink={nodeLink} /></Section>}
+      </>}</Result>
+    {!!net.data?.paths.length && <Section title="家里与校园"><div className="records-grid records-grid--wide">{net.data.paths.map(p => <section className="ui-surface" key={p.key}><div className="records-row"><h2>{p.name}</h2><Status good={p.status === 'ok'} label={p.statusLabel} /></div>
+      <p className="records-meta">{[p.role, p.latencyLabel ?? '暂无采样', '最近更新 ' + (p.updatedLabel ?? '未知')].filter(Boolean).join(' · ')}</p><Trend title={p.name + '延迟'} unit="ms" points={p.trend} />
+    </section>)}</div></Section>}
+    <Presence>
+      {route && <RouteSheet key={'r:' + route} routeKey={route} close={close} />}
+      {node && !route && <NodeSheet key={'n:' + node} nodeKey={node} close={close} />}
+    </Presence>
+  </div>;
 }
 
 export function TailscalePage() {

@@ -71,6 +71,7 @@ const EVENT_DOMAINS: Record<string, ResourceDomain[]> = {
   'homelab.device': ['homelab'],
   'homelab.event': ['homelab', 'homelab_events', 'chrome'],
   'homelab.network': ['homelab'],
+  'homelab.proxy': ['homelab'],
 };
 
 const changes = Object.keys(EVENT_DOMAINS);
