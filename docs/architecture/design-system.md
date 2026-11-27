@@ -41,6 +41,7 @@ Stone House 的界面辨识度来自三件事：**衬线标题与阅读排版**�
 | `EmptyState` · `Skeleton` · `StatTile` | 衬线空态引导（一句说明 + 唯一主动作）；带 `role="status"` 读屏文本的骨架屏（禁止裸写「正在读取…」文字）；等宽数字指标卡 |
 | `SourceLine` · `Menu` · `Kbd` · `Tooltip` | 来源与时间溯源浮层、侧栏账户菜单、快捷键提示胶囊 |
 | `PeriodPicker` · `Sheet` | 月 / 季 / 年统计周期切换（‹ › 翻页 + 点选网格，不让用户手输日期，未来周期置灰）；页内模态浮层（桌面居中、iPhone 底部弹层，`Esc` 经快捷键注册表以 `sheet` 优先级关闭并归还焦点） |
+| `DatePicker` · `TimePicker` · `DateTimePicker` · `Popover` | 一切日期 / 时间输入的唯一入口，**禁止再用原生 `type="date" / "time" / "datetime-local"`**。触发器只写人话（「明天 周五 09:00」「11 月 28 日 周六」，跨年才带年份）；弹层顶部放**按场景配置**的一键快捷项，下面是周一起始月历与 15 分钟刻度时间列；时间框可直接键入 `1437` / `14:37`；结束时间用 `after` 只列开始之后并标时长，改开始保持时长。`today` / `now` 由调用方取服务端时钟（`live/clock.ts`），值仍是 `YYYY-MM-DD` / `YYYY-MM-DDTHH:mm`，不改契约、不在前端重算截止。桌面为锚定弹层（传送进所在 Sheet，`Esc` 以 `popover` 优先级先于 Sheet 关闭），iPhone 为可下拉关闭的底部抽屉 |
 | `motion` · `Presence` | 浮层动效唯一来源（[motion.tsx](../../frontend/src/components/ui/motion.tsx)）：`Sheet` / `Menu` / `PeriodPicker` 共用一套「利落克制」弹簧（约 200ms 到位、无可见回弹，离场为短淡出），iPhone 底部弹层自下滑入；条件渲染的 `Sheet` 须包在 `<Presence>` 里才有离场动画；动画引擎按需异步加载，遵守系统「减弱动态效果」；禁止各页自写 `@keyframes` 进出场 |
 
 ### 2.2 三列应用外壳与全局快捷键协议

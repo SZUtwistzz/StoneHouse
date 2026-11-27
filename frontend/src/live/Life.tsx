@@ -2,7 +2,14 @@ import { useState, type FormEvent } from 'react';
 import { Activity, Footprints } from 'lucide-react';
 import { useResource, write, type Get } from './api';
 import { ActionLink, ErrorText, Field, Heading, Result, useCreate, useSubmit } from './LifeUI';
-import { Badge, EmptyState, StatTile } from '../components/ui';
+import { Badge, DatePicker, EmptyState, StatTile, type PickerPreset } from '../components/ui';
+import { addDays } from '../utils/dateLabel';
+import { useServerNow } from './clock';
+
+const RECENT_DAYS: PickerPreset[] = [
+  { label: '今天', value: ({ today }) => today },
+  { label: '昨天', value: ({ today }) => addDays(today, -1) },
+];
 
 export { JournalPage, JournalEditPage } from './LifeJournal';
 export { LedgerPage, FinancePage, TransactionDetailPage } from './LifeFinance';
@@ -14,6 +21,7 @@ export function FootprintsPage() {
   const submit = useSubmit();
   const create = useCreate();
   const [date, setDate] = useState('');
+  const today = useServerNow()?.slice(0, 10);
   const [place, setPlace] = useState('');
   const [detail, setDetail] = useState('');
   function add(e: FormEvent) {
@@ -29,7 +37,7 @@ export function FootprintsPage() {
         {day.items.map(item => <div className="records-flat" key={item.id}><div><strong>{item.place}</strong><div className="records-meta">{item.detail}</div></div><Badge>{item.sourceLabel}</Badge></div>)}
       </section>)}</div>}</Result>
     <form className="records-form" onSubmit={add}><h2>手动记录足迹</h2>
-      <Field title="日期（默认今天）"><input className="input" type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
+      <Field title="日期（默认今天）"><DatePicker value={date} today={today} max={today} presets={RECENT_DAYS} placeholder="今天" onChange={setDate} /></Field>
       <Field title="地点名称"><input className="input" required maxLength={100} value={place} onChange={e => setPlace(e.target.value)} placeholder="例如图书馆" /></Field>
       <Field title="补充说明"><input className="input" maxLength={200} value={detail} onChange={e => setDetail(e.target.value)} /></Field>
       <ErrorText text={submit.error} /><button className="btn btn-primary" disabled={!place.trim() || submit.busy}>添加记录</button>

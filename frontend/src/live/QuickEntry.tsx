@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { CalendarClock, ChevronDown, Wallet } from 'lucide-react';
 import { useResource, write, type Get } from './api';
-import { Button, Segmented, Sheet, Skeleton } from '../components/ui';
+import { Button, DateTimePicker, Segmented, Sheet, Skeleton, type PickerPreset } from '../components/ui';
+import { addDays, humanDateTime } from '../utils/dateLabel';
 import { SubIcon } from '../components/viz/charts';
 import { categorySlot } from '../components/viz/geometry';
 import { useCreate } from './LifeUI';
@@ -18,18 +19,12 @@ type Field = 'type' | 'amount' | 'title' | 'category' | 'time' | 'account';
 
 const yuanText = (cents: number) => (cents % 100 ? (cents / 100).toFixed(2) : String(cents / 100));
 const toCents = (text: string) => { const v = Number(text); return Number.isFinite(v) && v > 0 ? Math.round(v * 100) : 0; };
-const addDays = (date: string, n: number) => { const d = new Date(date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-
-/** 「今天 12:37」「昨天 19:00」「11 月 3 日 19:30」 from a Beijing ISO time. */
-function timeLabel(iso: string, today: string) {
-  const date = iso.slice(0, 10);
-  const hm = iso.slice(11, 16);
-  if (date === today) return `今天 ${hm}`;
-  if (date === addDays(today, -1)) return `昨天 ${hm}`;
-  if (date === addDays(today, -2)) return `前天 ${hm}`;
-  const md = `${Number(date.slice(5, 7))} 月 ${Number(date.slice(8))} 日`;
-  return date.slice(0, 4) === today.slice(0, 4) ? `${md} ${hm}` : `${date.slice(0, 4)} 年 ${md} ${hm}`;
-}
+/** 刚才 / 昨天 / 前天, keeping the time of day already chosen. */
+const TIME_PRESETS: PickerPreset[] = [
+  { label: '刚才', value: ({ now }) => now },
+  { label: '昨天', value: ({ today, current }) => `${addDays(today, -1)}T${(current || '').slice(11, 16) || '12:00'}` },
+  { label: '前天', value: ({ today, current }) => `${addDays(today, -2)}T${(current || '').slice(11, 16) || '12:00'}` },
+];
 
 /** Loads what the form needs, then shows it in a sheet over the ledger. */
 export function QuickEntrySheet({ txId, onClose, onSaved }: { txId?: string; onClose: () => void; onSaved: (tx: Tx, again: boolean) => void }) {
@@ -60,7 +55,7 @@ function QuickEntryForm({ cats, presets, tx, now, onClose, onSaved }: {
   const [time, setTime] = useState((tx?.occurredAt ?? now).slice(0, 16));
   const [account, setAccount] = useState(tx?.account ?? '');
   const [note, setNote] = useState(tx?.note ?? '');
-  const [panel, setPanel] = useState<'category' | 'time' | 'account' | null>(null);
+  const [panel, setPanel] = useState<'category' | 'account' | null>(null);
   const [touched, setTouched] = useState<Set<Field>>(() => new Set(editing ? ['type', 'amount', 'title', 'category', 'time', 'account'] : []));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -192,10 +187,11 @@ function QuickEntryForm({ cats, presets, tx, now, onClose, onSaved }: {
           <SubIcon name={shownCategory} slot={categorySlot(shownCategory)} size="sm" /><span>{shownCategory}</span><ChevronDown size={13} aria-hidden="true" />
           <span className="sr-only">，更改分类</span>
         </button>
-        <button type="button" className="qe-chip" aria-expanded={panel === 'time'} onClick={() => setPanel(p => (p === 'time' ? null : 'time'))}>
-          <CalendarClock size={14} aria-hidden="true" /><span className="tabular">{timeLabel(time, today)}</span><ChevronDown size={13} aria-hidden="true" />
+        <DateTimePicker className="qe-chip" label="记账时间" value={time} now={now.slice(0, 16)} presets={TIME_PRESETS}
+          onChange={v => { if (v) { touch('time'); setTime(v); } }}>
+          <CalendarClock size={14} aria-hidden="true" /><span className="tabular">{humanDateTime(time, today)}</span><ChevronDown size={13} aria-hidden="true" />
           <span className="sr-only">，更改时间</span>
-        </button>
+        </DateTimePicker>
         <button type="button" className="qe-chip" aria-expanded={panel === 'account'} onClick={() => setPanel(p => (p === 'account' ? null : 'account'))}>
           <Wallet size={14} aria-hidden="true" /><span>{account || '账户'}</span><ChevronDown size={13} aria-hidden="true" />
           <span className="sr-only">，更改账户</span>
@@ -208,16 +204,6 @@ function QuickEntryForm({ cats, presets, tx, now, onClose, onSaved }: {
         {list.map(c => <button key={c} type="button" role="radio" aria-checked={c === shownCategory} className="qe-cat"
           onClick={() => { touch('category'); setCategory(c); setPanel(null); }}>
           <SubIcon name={c} slot={categorySlot(c)} size="sm" /><span>{c}</span></button>)}
-      </div>}
-
-      {panel === 'time' && <div className="qe-panel">
-        <div className="qe-quick">{[['今天', 0], ['昨天', -1], ['前天', -2]].map(([label, n]) => {
-          const date = addDays(today, n as number);
-          return <button key={label} type="button" className="qe-pill" aria-pressed={time.slice(0, 10) === date}
-            onClick={() => { touch('time'); setTime(`${date}T${n === 0 && time.slice(0, 10) !== today ? now.slice(11, 16) : time.slice(11, 16)}`); }}>{label}</button>;
-        })}</div>
-        <label className="qe-field"><span>精确时间</span>
-          <input className="input" type="datetime-local" value={time} onChange={e => { if (e.target.value) { touch('time'); setTime(e.target.value); } }} /></label>
       </div>}
 
       {panel === 'account' && <div className="qe-panel">

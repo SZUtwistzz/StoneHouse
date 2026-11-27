@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppProvider, STORAGE_KEY } from '../store/AppStore';
 import { AppRoutes } from '../App';
+import { pickDate } from './pickers';
 import { PAGE_CATALOG } from '../data/pageCatalog';
 
 function renderAt(initialEntry: string) {
@@ -309,7 +310,7 @@ describe('Stone House P0 / P1 回归与 49 页全量验收测试', () => {
   it('P1-4：新增 10 月账单不影响 11 月 ¥142.00 汇总，切至 10 月显示 ¥10.00', async () => {
     renderAt('/ledger/new');
     fireEvent.change(screen.getByLabelText('金额（元）'), { target: { value: '10.00' } });
-    fireEvent.change(screen.getByLabelText('记账日期'), { target: { value: '2026-10-15' } });
+    pickDate(screen.getByLabelText('记账日期'), '2026-10-15');
     fireEvent.change(screen.getByLabelText('项目名称'), { target: { value: '十月早餐' } });
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 

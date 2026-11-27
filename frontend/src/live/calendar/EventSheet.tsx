@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Plus } from 'lucide-react';
 import { ApiError, read, write, type Get } from '../api';
-import { Button, Sheet } from '../../components/ui';
+import { Button, DatePicker, Sheet, TimePicker } from '../../components/ui';
 import { COLOR_NAMES, COLOR_ORDER, hhmm, overlapsWith, shiftDate, toMin, toneClass, weekdayOf, type CalendarData, type CalendarItem, type ColorKey } from './model';
 import type { Slot } from './TimeGrid';
 
@@ -80,6 +80,14 @@ export function EventSheet({ target, data, onClose, onDeleted, onError }: {
   }, [editing]);
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm(f => f && { ...f, [key]: value });
+  /** Moving the start carries the end along, so the length stays what it was. */
+  const setStart = (start: string) => setForm(f => {
+    if (!f) return f;
+    const length = toMin(f.end) - toMin(f.start);
+    return { ...f, start, end: length > 0 ? hhmm(Math.min(toMin(start) + length, 24 * 60 - 1)) : f.end };
+  });
+  const setDate = (date: string) => setForm(f => f && { ...f, date, endDate: f.endDate < date ? date : f.endDate,
+    weekdays: f.freq === 'none' ? [weekdayOf(date)] : f.weekdays });
   const recurring = !!view && view.recurrence.freq !== 'none';
 
   function body(f: Form) {
@@ -202,15 +210,14 @@ export function EventSheet({ target, data, onClose, onDeleted, onError }: {
         <span className="cal-row-label" id="cal-row-when">时间</span>
         <div className="cal-row-body">
           <div className="cal-when">
-            <input className="input tabular" type="date" required aria-label="日期" value={form.date}
-              onChange={e => setForm(f => f && { ...f, date: e.target.value, endDate: f.endDate < e.target.value ? e.target.value : f.endDate,
-                weekdays: f.freq === 'none' ? [weekdayOf(e.target.value)] : f.weekdays })} />
+            <DatePicker ariaLabel="日期" className="cal-date" value={form.date} today={data.today} onChange={d => { if (d) setDate(d); }} />
             {form.allDay
-              ? <><span className="cal-sep">至</span><input className="input tabular" type="date" aria-label="结束日期" min={form.date} value={form.endDate} onChange={e => set('endDate', e.target.value)} /></>
+              ? <><span className="cal-sep">至</span><DatePicker ariaLabel="结束日期" className="cal-date" min={form.date} value={form.endDate} today={data.today}
+                onChange={d => { if (d) set('endDate', d); }} /></>
               : <span className="cal-when-times">
-                <input className="input tabular" type="time" step={300} required aria-label="开始时间" value={form.start} onChange={e => set('start', e.target.value)} />
+                <TimePicker ariaLabel="开始时间" value={form.start} onChange={setStart} />
                 <span className="cal-sep" aria-hidden="true">–</span>
-                <input className="input tabular" type="time" step={300} required aria-label="结束时间" value={form.end} onChange={e => set('end', e.target.value)} />
+                <TimePicker ariaLabel="结束时间" value={form.end} after={form.start} onChange={v => set('end', v)} />
               </span>}
           </div>
           <label className="cal-switch"><input type="checkbox" checked={form.allDay} onChange={e => set('allDay', e.target.checked)} /><span>全天</span></label>
@@ -233,7 +240,8 @@ export function EventSheet({ target, data, onClose, onDeleted, onError }: {
           </div>}
           {form.freq !== 'none' && <div className="cal-until">
             <label className="cal-switch"><input type="checkbox" checked={!!form.until} onChange={e => set('until', e.target.checked ? form.date : null)} /><span>设定结束日期</span></label>
-            {form.until && <input className="input tabular" type="date" aria-label="重复到" min={form.date} value={form.until} onChange={e => set('until', e.target.value)} />}
+            {form.until && <DatePicker ariaLabel="重复到" className="cal-date" min={form.date} value={form.until} today={data.today}
+              onChange={d => { if (d) set('until', d); }} />}
           </div>}
         </div>
       </div>

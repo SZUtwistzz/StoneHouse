@@ -214,7 +214,7 @@
 .cal-row-body { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }
 .cal-row-body > .input, .cal-row-body > .textarea { width: 100%; }
 .cal-when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.cal-when .input { width: auto; }
+.cal-when .ui-picker.cal-date, .cal-until .ui-picker.cal-date { width: auto; min-width: 168px; }
 .cal-when-times { display: inline-flex; align-items: center; gap: 6px; }
 .cal-sep { color: var(--text-muted); font-size: var(--text-small); }
 .cal-freq { width: auto; min-width: 120px; }
@@ -232,7 +232,6 @@
 }
 .cal-weekday[aria-pressed="true"] { background: var(--text-primary); border-color: var(--text-primary); color: var(--bg-main); }
 .cal-until { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.cal-until .input { width: auto; }
 .cal-hint { margin: 0; font-size: var(--text-small); color: var(--text-secondary); }
 .cal-form-error { margin: 0; font-size: var(--text-small); color: var(--status-danger); }
 .cal-muted { margin: 0; font-size: var(--text-small); color: var(--text-secondary); }
@@ -283,5 +282,4 @@
   .cal-weekday { width: 40px; height: 40px; }
   .cal-chip { height: 36px; }
   .cal-row { grid-template-columns: 36px minmax(0, 1fr); gap: 10px; }
-  .cal-when .input { min-height: 40px; }
 }

@@ -89,7 +89,7 @@ describe('记一笔', () => {
     await waitFor(() => expect(within(sheet).getByLabelText('金额（元）')).toHaveValue('26.50'), { timeout: 2000 });
     expect(within(sheet).getByRole('textbox', { name: '标题' })).toHaveValue('打车');
     expect(within(sheet).getByRole('button', { name: /交通\s*，更改分类/ })).toBeInTheDocument();
-    expect(within(sheet).getByRole('button', { name: /昨天 19:00\s*，更改时间/ })).toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: /昨天 周三 19:00\s*，更改时间/ })).toBeInTheDocument();
     expect(within(sheet).getByRole('button', { name: /微信支付\s*，更改账户/ })).toBeInTheDocument();
 
     fireEvent.click(within(sheet).getByRole('button', { name: '记下' }));

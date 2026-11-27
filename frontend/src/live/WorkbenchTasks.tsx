@@ -4,7 +4,9 @@ import { ArrowLeft, ArrowUpRight, Check, CheckSquare, ChevronRight, Plus, Square
 import { ApiError, type Get, useResource, write } from './api';
 import { Filter, LoadNotice, PageTitle, type Task, useListLocation, useReturnTo, useWorkbenchAction } from './WorkbenchShared';
 import { toBeijingParts } from '../utils/dateTime';
-import { EmptyState } from '../components/ui';
+import { DateTimePicker, EmptyState, type PickerPreset } from '../components/ui';
+import { addDays, nextWeekday } from '../utils/dateLabel';
+import { useServerNow } from './clock';
 import './WorkbenchTasks.extracted.css';
 
 const groups = [['today', '今天'], ['upcoming', '即将到期'], ['someday', '未设截止'], ['completed', '已完成']] as const;
@@ -73,8 +75,17 @@ function formFields(task: Task | null) {
   };
 }
 
+/** One-tap deadlines: tonight, tomorrow morning, this Friday night, next Monday morning. */
+const DUE_PRESETS: PickerPreset[] = [
+  { label: '今晚 23:59', value: ({ today }) => `${today}T23:59` },
+  { label: '明天 09:00', value: ({ today }) => `${addDays(today, 1)}T09:00` },
+  { label: '周五 23:59', value: ({ today }) => `${nextWeekday(today, 5, true)}T23:59` },
+  { label: '下周一 09:00', value: ({ today }) => `${nextWeekday(today, 1)}T09:00` },
+];
+
 function TaskForm({ existing, unavailable }: { existing: Task | null; unavailable: boolean }) {
   const navigate = useNavigate();
+  const now = useServerNow();
   const back = useReturnTo('/tasks');
   const [base, setBase] = useState(existing);
   const [fields, setFields] = useState(() => formFields(existing));
@@ -157,7 +168,8 @@ function TaskForm({ existing, unavailable }: { existing: Task | null; unavailabl
         <div className="field"><label className="field-label" htmlFor="task-title">待办标题</label>
           <input className="input" id="task-title" required maxLength={200} value={fields.title} onChange={e => setFields({ ...fields, title: e.target.value })} /></div>
         <div className="field"><label className="field-label" htmlFor="task-due">截止时间</label>
-          <input className="input" id="task-due" type="datetime-local" value={fields.due} onChange={e => setFields({ ...fields, due: e.target.value })} /></div>
+          <DateTimePicker id="task-due" label="截止时间" value={fields.due} now={now} presets={DUE_PRESETS} clearable defaultTime="23:59" placeholder="未设截止"
+            onChange={due => setFields(f => ({ ...f, due }))} /></div>
         <div className="field"><label className="field-label" htmlFor="task-reminder">提醒</label>
           <select className="select" id="task-reminder" value={fields.reminder} onChange={e => setFields({ ...fields, reminder: e.target.value })}>
             {Array.from(reminders, ([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
