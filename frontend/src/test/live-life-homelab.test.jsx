@@ -229,6 +229,59 @@ describe('生活、资产与告警的本地接口联调', () => {
     expect(writes).toHaveLength(0);
   });
 
+  it('路由与代理：航线图、推荐与异常编码、链路抽屉、节点方格与到期关联', async () => {
+    open('/routes');
+    expect(await screen.findByText('访问 Claude 此刻最稳：VPS → 住宅 IP-2 · 168 ms')).toBeVisible();
+    const chart = screen.getByRole('group', { name: '代理链路航线图' });
+    expect(within(chart).getAllByRole('link')).toHaveLength(5);
+    expect(within(chart).getByRole('link', { name: '机场乙·日本，中断，暂无采样，丢包 100%' })).toBeVisible();
+    expect(document.querySelectorAll('.rt-packet')).toHaveLength(0); // no motion preference in jsdom: packets stay off
+    expect(document.querySelectorAll('.rt-cut')).toHaveLength(1);
+    expect(screen.queryByText('尚无通路记录。')).toBeNull();
+
+    fireEvent.click(within(screen.getByRole('group', { name: '链路' })).getByRole('link', { name: /VPS → 住宅 IP-2/ }));
+    const drawer = await screen.findByRole('dialog');
+    expect(within(drawer).getByRole('heading', { name: 'VPS → 住宅 IP-2' })).toBeVisible();
+    expect(await within(drawer).findByText('洛杉矶 · Spectrum · 住宅 · 风险低')).toBeVisible();
+    expect(within(drawer).getByText('约 3 ms')).toBeVisible();
+    fireEvent.click(within(drawer).getByRole('button', { name: '24 小时' }));
+    await waitFor(() => expect(reads.some(u => String(u).includes('/v1/homelab/proxy/routes/vps-res2?range=24h'))).toBe(true));
+    fireEvent.click(within(drawer).getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(screen.getByRole('link', { name: '东京 01，正常，64 ms' }));
+    const node = await screen.findByRole('dialog');
+    expect(await within(node).findByRole('heading', { name: '机场甲 · 东京 01' })).toBeVisible();
+    fireEvent.click(within(node).getByRole('button', { name: '关闭' }));
+    expect(writes).toHaveLength(0);
+
+    fireEvent.click(within(screen.getByRole('group', { name: '链路' })).getByRole('link', { name: /VPS 直出/ }));
+    const sheet = await screen.findByRole('dialog');
+    const pick = await within(sheet).findByLabelText('VPS · 洛杉矶 的到期日来自');
+    await waitFor(() => expect(within(pick).getAllByRole('option').length).toBeGreaterThan(1));
+    const cloud = within(pick).getByRole('option', { name: /云存储/ });
+    fireEvent.change(pick, { target: { value: cloud.value } });
+    await waitFor(() => expect(writes.map(w => `${w.method} ${w.path} ${w.headers['If-Match']}`)).toEqual(['PUT /v1/homelab/proxy/services/vps-lax/subscription "0"']));
+    expect(await within(sheet).findByRole('link', { name: '11 月 25 日到期' })).toHaveAttribute('href', expect.stringContaining('/subscriptions/'));
+  });
+
+  it('路由与代理：住宅 IP 变成机房后顶部换成异常一句话，节点带提醒外圈', async () => {
+    const tok = await server.send('POST', '/v1/ingest-tokens', { name: 'proxy probe', scopes: ['homelab'] });
+    const report = await server.app.inject({ method: 'POST', url: '/v1/ingest/homelab/proxy', headers: { authorization: `Bearer ${tok.body.token}` }, payload: {
+      services: [{ key: 'vps', kind: 'vps', name: 'VPS · 洛杉矶', regionLabel: '洛杉矶' }, { key: 'res', kind: 'residential', name: '住宅 IP-2', regionLabel: '洛杉矶' }],
+      nodes: [{ key: 'vps-1', serviceKey: 'vps', name: 'VPS', regionCode: 'US-LAX', pinned: true, status: 'ok', latencyMs: 160 },
+        { key: 'res-1', serviceKey: 'res', name: '住宅 IP-2', regionCode: 'US-LAX', pinned: true, status: 'ok' }],
+      routes: [{ key: 'vps-res', name: 'VPS → 住宅 IP-2', hops: ['vps-1', 'res-1'], target: 'claude', status: 'ok', latencyMs: 170,
+        egress: { countryCode: 'US', city: '洛杉矶', org: 'Cloud Co', kind: 'datacenter', riskScore: 80 } }],
+    } });
+    expect(report.statusCode).toBe(200);
+    open('/routes');
+    await waitFor(() => expect(document.querySelector('.rt-attention')).toHaveTextContent('住宅 IP-2 被识别为机房 IP查看'));
+    expect(within(document.querySelector('.rt-attention')).getByRole('link', { name: '查看' })).toHaveAttribute('href', expect.stringMatching(/^\/events\//));
+    expect(document.querySelectorAll('.rt-ring')).toHaveLength(1);
+    expect(within(screen.getByRole('group', { name: '服务' })).getByRole('link', { name: '住宅 IP-2 被识别为机房 IP' })).toBeVisible();
+  });
+
   it('应用页按异常优先排序，支持筛选异常与详情时间范围切换，并诚实降级过期服务', async () => {
     const view = open('/apps');
     const list = await screen.findByRole('list', { name: '应用' });

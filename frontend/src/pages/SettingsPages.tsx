@@ -88,7 +88,7 @@ export const MorePage: React.FC = () => {
       items: [
         { label: '设备概览', desc: 'Windows 主机 · MacBook Air · iPhone · 存储服务器', path: '/devices', icon: <Server size={18} /> },
         { label: '应用', desc: '服务列表与轻量监控抽屉', path: '/apps', icon: <LayoutGrid size={18} /> },
-        { label: '路由与代理', desc: '只读出口状态与延迟', path: '/routes', icon: <Share2 size={18} /> },
+        { label: '路由与代理', desc: '链路延迟、出口与流量', path: '/routes', icon: <Share2 size={18} /> },
         { label: 'Tailscale · DERP', desc: '直连与中继节点状态', path: '/tailscale', icon: <Network size={18} /> },
         { label: '事件与告警', desc: `待处理 ${pendingEvents} 条 · 历史可追溯`, path: '/events', icon: <Bell size={18} /> },
         { label: '设置', desc: '外观 · 连接管理 · 快捷键 · 初次使用', path: '/settings', icon: <Settings size={18} /> },
