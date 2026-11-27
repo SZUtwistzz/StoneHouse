@@ -62,7 +62,7 @@ import { registerSubscriptionRoutes } from './modules/ledger/subscriptions.js';
 import { maintainCalends, syncCalendsConnection } from './modules/ledger/calends.js';
 import { CalendsMcpClient } from './connectors/calends/client.js';
 import { registerHomelabRoutes } from './modules/homelab/routes.js';
-import { proxyMigration, registerProxyRoutes, sweepProxy } from './modules/homelab/proxy.js';
+import { proxyMigration, proxyQualityMigration, registerProxyRoutes, sweepProxy } from './modules/homelab/proxy.js';
 import { sweepHomelab } from './modules/homelab/service.js';
 import { registerIngestRoutes } from './modules/ingest/routes.js';
 import { registerAiRoutes } from './modules/ai/routes.js';
@@ -187,7 +187,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   migrate(db, [...migrations, mailAuthorizationMigration, feishuAccountMigration, {
     id: 'owner_second_factor',
     sql: 'ALTER TABLE owners ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT -1; ALTER TABLE sessions ADD COLUMN second_factor_verified INTEGER NOT NULL DEFAULT 0;',
-  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration]);
+  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration, proxyQualityMigration]);
 
   if (deps.chatDatabasePath) {
     try {

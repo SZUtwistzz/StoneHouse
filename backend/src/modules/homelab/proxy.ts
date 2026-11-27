@@ -19,6 +19,8 @@ import { errorResponses, ifMatchVersion, setEtag } from '../../platform/http.js'
 import { bjParts, hhmm } from '../../platform/time.js';
 import { subscriptionView } from '../ledger/subscriptions.js';
 import { EventSummarySchema, addSamples, applyEventSignal, eventSummary, sampleTimestamp, secondsAgoLabel, type EventRow } from './service.js';
+import { ChecksSchema, EnvSchema, QualitySchema, countryLabel, scoreQuality, type Checks, type Env } from './proxy-score.js';
+import { newId } from '../../platform/ids.js';
 
 // ---------------------------------------------------------------- vocabulary
 
@@ -101,6 +103,7 @@ const RouteInput = z.strictObject({
   jitterMs: Ms.optional(),
   egress: EgressInput.optional().describe('Checked a few times a day; omit to keep the last result'),
   unlock: z.partialRecord(z.enum(UNLOCK_SERVICES), z.enum(UNLOCK_STATUS)).optional().describe('Omit to keep the last result'),
+  checks: ChecksSchema.optional().describe('Deep-check results through this chain; omit to keep the last ones'),
 });
 
 export const ProxyReportSchema = z.strictObject({
@@ -108,6 +111,13 @@ export const ProxyReportSchema = z.strictObject({
   services: z.array(ServiceInput).max(20).default([]),
   nodes: z.array(NodeInput).max(300).default([]),
   routes: z.array(RouteInput).max(30).default([]),
+  env: EnvSchema.optional().describe('The Mac\'s own time zone and locale, for「环境一致」'),
+  current: z.strictObject({
+    routeKey: Key.nullable().describe('The chain the Mac is using right now, matched on the Mac; null when it matches none'),
+    egress: EgressInput.optional().describe('Only when routeKey is null: what the unmatched current exit looks like'),
+    checks: ChecksSchema.optional(),
+  }).optional(),
+  requestId: z.string().regex(/^pcr_[A-Za-z0-9]{6,40}$/).optional().describe('Closes a「立即检测」request'),
 });
 export type ProxyReport = z.infer<typeof ProxyReportSchema>;
 
@@ -117,7 +127,7 @@ interface ServiceRow { owner_id: string; service_key: string; kind: Kind; name: 
 interface NodeRow { owner_id: string; node_key: string; service_key: string; name: string; region_code: string; pinned: number; status: Status; latency_ms: number | null; loss_pct: number | null; jitter_ms: number | null; updated_at: number; is_demo: number }
 interface RouteRow {
   owner_id: string; route_key: string; name: string; hops_json: string; target: UnlockService | null; status: Status; latency_ms: number | null; hop_latency_json: string | null;
-  loss_pct: number | null; jitter_ms: number | null; egress_json: string | null; unlock_json: string | null; checked_at: number | null; updated_at: number; is_demo: number;
+  loss_pct: number | null; jitter_ms: number | null; egress_json: string | null; unlock_json: string | null; checks_json: string | null; checked_at: number | null; updated_at: number; is_demo: number;
 }
 interface LinkRow { owner_id: string; service_key: string; subscription_id: string | null; version: number }
 type Egress = z.infer<typeof EgressInput>;
@@ -183,6 +193,33 @@ CREATE TABLE hl_proxy_links (
 `,
 };
 
+export const proxyQualityMigration = {
+  id: 'homelab_proxy_quality_v1',
+  sql: `
+ALTER TABLE hl_proxy_routes ADD COLUMN checks_json TEXT;
+-- What the Mac is using right now (matched on the Mac) and its own environment.
+CREATE TABLE hl_proxy_current (
+  owner_id    TEXT PRIMARY KEY REFERENCES owners(id) ON DELETE CASCADE,
+  route_key   TEXT,
+  egress_json TEXT,
+  checks_json TEXT,
+  env_json    TEXT,
+  checked_at  INTEGER,
+  updated_at  INTEGER NOT NULL,
+  is_demo     INTEGER NOT NULL DEFAULT 0
+);
+-- 「立即检测」: the owner asks, the Mac picks it up on its next poll and reports back.
+CREATE TABLE hl_proxy_check_requests (
+  id           TEXT PRIMARY KEY,
+  owner_id     TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+  requested_at INTEGER NOT NULL,
+  picked_at    INTEGER,
+  done_at      INTEGER
+);
+CREATE INDEX hl_proxy_check_requests_owner ON hl_proxy_check_requests(owner_id, requested_at);
+`,
+};
+
 // ---------------------------------------------------------------- labels
 
 const msLabel = (v: number | null) => (v == null ? null : `${Math.round(v)} ms`);
@@ -239,7 +276,13 @@ export const ProxyRouteViewSchema = z.object({
   jitterMs: z.number().nullable(),
   jitterLabel: z.string().nullable(),
   egress: EgressViewSchema.nullable(),
-  unlock: z.array(z.object({ service: z.enum(UNLOCK_SERVICES), label: z.string(), status: z.enum(UNLOCK_STATUS), statusLabel: z.string() })),
+  unlock: z.array(z.object({
+    service: z.enum(UNLOCK_SERVICES), label: z.string(), status: z.enum(UNLOCK_STATUS), statusLabel: z.string(),
+    latencyLabel: z.string().nullable(), regionLabel: z.string().nullable(),
+    tag: z.string().describe('Claude 213 ms · 美国 / Claude 跳转地区不可用'),
+  })),
+  quality: QualitySchema,
+  current: z.boolean().describe('The Mac is using this chain right now'),
   checkedLabel: z.string().nullable().describe('When egress and unlock were last checked'),
   updatedLabel: z.string().nullable(),
   alert: z.boolean().describe('A service on this chain has an open event'),
@@ -279,6 +322,16 @@ export const ProxyServiceViewSchema = z.object({
 export const ProxyOverviewSchema = z.object({
   recommendation: z.object({ routeKey: z.string(), sentence: z.string() }).nullable().describe('Advice only; the owner switches in their own client'),
   attention: z.object({ kind: z.enum(['stale', 'event']), sentence: z.string(), href: z.string().nullable() }).nullable(),
+  current: z.object({
+    routeKey: z.string().nullable(),
+    name: z.string().describe('Chain name, or「当前出口」when it matches no configured chain'),
+    matched: z.boolean(),
+    quality: QualitySchema,
+    egressLabel: z.string().nullable(),
+    checkedAt: z.string().nullable(),
+    checkedLabel: z.string().nullable(),
+  }).nullable(),
+  checkRequest: z.lazy(() => CheckRequestSchema).nullable().describe('The latest「立即检测」request from the last hour'),
   routes: z.array(ProxyRouteViewSchema),
   services: z.array(ProxyServiceViewSchema),
   updatedAt: z.string().nullable(),
@@ -286,6 +339,44 @@ export const ProxyOverviewSchema = z.object({
   stale: z.boolean(),
   demo: z.boolean(),
 });
+
+export const CheckRequestSchema = z.object({
+  id: z.string(),
+  state: z.enum(['waiting', 'running', 'done', 'expired']),
+  stateLabel: z.string(),
+  requestedAt: z.string(),
+  doneLabel: z.string().nullable(),
+});
+type CheckRequestRow = { id: string; owner_id: string; requested_at: number; picked_at: number | null; done_at: number | null };
+/** A request nobody picked up in this long means the Mac is not polling. */
+const REQUEST_EXPIRES_MS = 10 * 60_000;
+
+function requestView(r: CheckRequestRow, now: number): z.infer<typeof CheckRequestSchema> {
+  const state = r.done_at ? 'done' : r.picked_at ? 'running' : now - r.requested_at > REQUEST_EXPIRES_MS ? 'expired' : 'waiting';
+  const label = { waiting: '已请求，等 Mac 接手', running: 'Mac 正在检测', done: '检测完成', expired: 'Mac 没有接手，可能已离线' }[state];
+  return { id: r.id, state, stateLabel: label, requestedAt: sampleTimestamp(r.requested_at), doneLabel: r.done_at ? secondsAgoLabel(r.done_at, now) : null };
+}
+
+const OPENAI_BLOCKED = new Set(['CN', 'HK', 'MO', 'RU', 'IR', 'KP', 'SY', 'CU', 'BY', 'VE']);
+/** Merge the plain unlock verdicts with the richer deep-check results into one tag per service. */
+function unlockView(unlock: Partial<Record<UnlockService, UnlockStatus>>, c: Checks | null) {
+  const rich: Partial<Record<UnlockService, { status: UnlockStatus; ms?: number; cc?: string; why?: string }>> = {};
+  if (c?.claude) rich.claude = { status: c.claude.reachable && !c.claude.regionBlocked ? 'ok' : 'blocked', ms: c.claude.latencyMs, cc: c.claude.countryCode,
+    why: !c.claude.reachable ? '连不上' : c.claude.regionBlocked ? '跳转地区不可用' : undefined };
+  if (c?.chatgpt) {
+    const blocked = !c.chatgpt.reachable || (!!c.chatgpt.countryCode && OPENAI_BLOCKED.has(c.chatgpt.countryCode));
+    rich.chatgpt = { status: blocked ? 'blocked' : 'ok', ms: c.chatgpt.latencyMs, cc: c.chatgpt.countryCode, why: !c.chatgpt.reachable ? '连不上' : blocked ? '地区不支持' : undefined };
+  }
+  return UNLOCK_SERVICES.filter((s) => unlock[s] || rich[s]).map((s) => {
+    const r = rich[s];
+    const status = r?.status ?? unlock[s]!;
+    const latencyLabel = r?.ms != null && status === 'ok' ? msLabel(r.ms) : null;
+    const region = countryLabel(r?.cc);
+    const tag = status === 'ok' ? (latencyLabel ? [`${UNLOCK_LABEL[s]} ${latencyLabel}`, region].filter(Boolean).join(' · ') : `${UNLOCK_LABEL[s]} 可用`)
+      : status === 'blocked' ? `${UNLOCK_LABEL[s]} ${r?.why ?? '不可用'}` : `${UNLOCK_LABEL[s]} 未检测`;
+    return { service: s, label: UNLOCK_LABEL[s], status, statusLabel: UNLOCK_STATUS_LABEL[status], latencyLabel, regionLabel: region, tag };
+  });
+}
 
 function egressView(e: Egress | null): z.infer<typeof EgressViewSchema> | null {
   if (!e) return null;
@@ -328,7 +419,8 @@ function openEvents(ctx: AppContext, ownerId: string): Map<string, EventRow> {
   return bySvc;
 }
 
-interface Snapshot { services: Map<string, ServiceRow>; nodes: Map<string, NodeRow>; routes: RouteRow[]; open: Map<string, EventRow>; now: number }
+type CurrentRow = { owner_id: string; route_key: string | null; egress_json: string | null; checks_json: string | null; env_json: string | null; checked_at: number | null; updated_at: number; is_demo: number };
+interface Snapshot { services: Map<string, ServiceRow>; nodes: Map<string, NodeRow>; routes: RouteRow[]; open: Map<string, EventRow>; current: CurrentRow | undefined; env: Env | null; now: number }
 
 function snapshot(ctx: AppContext, ownerId: string): Snapshot {
   return {
@@ -336,8 +428,24 @@ function snapshot(ctx: AppContext, ownerId: string): Snapshot {
     nodes: new Map(ctx.db.all<NodeRow>('SELECT * FROM hl_proxy_nodes WHERE owner_id = ? ORDER BY rowid', [ownerId]).map((n) => [n.node_key, n])),
     routes: ctx.db.all<RouteRow>('SELECT * FROM hl_proxy_routes WHERE owner_id = ? ORDER BY rowid', [ownerId]),
     open: openEvents(ctx, ownerId),
+    ...(() => {
+      const current = ctx.db.get<CurrentRow>('SELECT * FROM hl_proxy_current WHERE owner_id = ?', [ownerId]);
+      return { current, env: parse<Env>(current?.env_json ?? null) };
+    })(),
     now: ctx.clock.now(),
   };
+}
+
+function routeQuality(snap: Snapshot, r: RouteRow) {
+  const e = parse<Egress>(r.egress_json);
+  return scoreQuality({
+    egress: e,
+    checks: parse<Checks>(r.checks_json),
+    unlock: parse<Record<string, string>>(r.unlock_json),
+    measured: { status: r.status, latencyMs: r.latency_ms, lossPct: r.loss_pct, jitterMs: r.jitter_ms },
+    env: snap.env,
+    at: snap.now,
+  });
 }
 
 function routeView(ctx: AppContext, snap: Snapshot, r: RouteRow): z.infer<typeof ProxyRouteViewSchema> {
@@ -375,7 +483,9 @@ function routeView(ctx: AppContext, snap: Snapshot, r: RouteRow): z.infer<typeof
     jitterMs: r.jitter_ms,
     jitterLabel: msLabel(r.jitter_ms),
     egress: egressView(parse<Egress>(r.egress_json)),
-    unlock: UNLOCK_SERVICES.filter((s) => unlock[s]).map((s) => ({ service: s, label: UNLOCK_LABEL[s], status: unlock[s]!, statusLabel: UNLOCK_STATUS_LABEL[unlock[s]!] })),
+    unlock: unlockView(unlock, parse<Checks>(r.checks_json)),
+    quality: routeQuality(snap, r),
+    current: snap.current?.route_key === r.route_key,
     checkedLabel: secondsAgoLabel(r.checked_at, snap.now),
     updatedLabel: secondsAgoLabel(r.updated_at, snap.now),
     alert: hops.some((h) => snap.open.has(h.serviceKey)),
@@ -463,13 +573,46 @@ function serviceView(ctx: AppContext, snap: Snapshot, s: ServiceRow): z.infer<ty
 }
 
 /** Lowest-cost healthy chain. Advice only — the owner switches in their own client. */
-function recommend(routes: RouteRow[]): { route: RouteRow; target: UnlockService | null } | null {
+/** Best chain: highest quality score among chains that work and can reach the main target; ties go to the faster one. */
+function recommend(snap: Snapshot, scores: Map<string, number | null>): { route: RouteRow; target: UnlockService | null } | null {
+  const routes = snap.routes;
   const targets = routes.map((r) => r.target).filter((t): t is UnlockService => !!t);
   const target = targets.length ? targets.sort((a, b) => targets.filter((t) => t === b).length - targets.filter((t) => t === a).length)[0]! : null;
   const cost = (r: RouteRow) => (r.latency_ms ?? 1e6) + (r.loss_pct ?? 0) * 20 + (r.jitter_ms ?? 0) * 2;
-  const pool = routes.filter((r) => r.status !== 'down' && r.latency_ms != null && (!target || parse<Record<string, string>>(r.unlock_json)?.[target] !== 'blocked'));
-  const best = [...pool].sort((a, b) => (a.status === b.status ? cost(a) - cost(b) : a.status === 'ok' ? -1 : 1))[0];
+  const blocked = (r: RouteRow) => !!target && (parse<Record<string, string>>(r.unlock_json)?.[target] === 'blocked'
+    || (target === 'claude' && (() => { const c = parse<Checks>(r.checks_json)?.claude; return !!c && (!c.reachable || c.regionBlocked); })()));
+  const pool = routes.filter((r) => r.status !== 'down' && r.latency_ms != null && !blocked(r));
+  const score = (r: RouteRow) => scores.get(r.route_key) ?? -1;
+  const best = [...pool].sort((a, b) => score(b) - score(a) || (a.status === b.status ? cost(a) - cost(b) : a.status === 'ok' ? -1 : 1))[0];
   return best ? { route: best, target } : null;
+}
+
+function recommendationSentence(rec: { route: RouteRow; target: UnlockService | null } | null, cur: RouteRow | undefined, scores: Map<string, number | null>): string | null {
+  if (!rec) return null;
+  const pts = (r: RouteRow) => (scores.get(r.route_key) != null ? ` · ${scores.get(r.route_key)} 分` : ` · ${msLabel(r.latency_ms)}`);
+  if (cur && cur.route_key === rec.route.route_key) return `当前在用 ${cur.name}${pts(cur)}，也是此刻最稳的`;
+  if (cur) return `当前在用 ${cur.name}${pts(cur)}，${rec.route.name} 更稳${pts(rec.route)}`;
+  return `${rec.target ? `访问 ${UNLOCK_LABEL[rec.target]} ` : ''}此刻最稳：${rec.route.name}${pts(rec.route)}`;
+}
+
+function currentView(snap: Snapshot): z.infer<typeof ProxyOverviewSchema>['current'] {
+  const c = snap.current;
+  if (!c) return null;
+  const at = c.checked_at ?? c.updated_at;
+  const base = { checkedAt: sampleTimestamp(at), checkedLabel: secondsAgoLabel(at, snap.now) };
+  const route = c.route_key ? snap.routes.find((r) => r.route_key === c.route_key) : undefined;
+  if (route) {
+    return { routeKey: route.route_key, name: route.name, matched: true, quality: routeQuality(snap, route), egressLabel: egressView(parse<Egress>(route.egress_json))?.label ?? null, ...base };
+  }
+  const egress = parse<Egress>(c.egress_json);
+  return {
+    routeKey: null,
+    name: '当前出口',
+    matched: false,
+    quality: scoreQuality({ egress, checks: parse<Checks>(c.checks_json), measured: null, env: snap.env, at: snap.now }),
+    egressLabel: egressView(egress)?.label ?? null,
+    ...base,
+  };
 }
 
 /** 「10 分钟前」reads on its own; a clock time like「15:15」needs 「的」after it. */
@@ -480,7 +623,10 @@ export function proxyOverview(ctx: AppContext, ownerId: string): z.infer<typeof 
   const latest = Math.max(0, ...snap.routes.map((r) => r.updated_at), ...[...snap.services.values()].map((s) => s.updated_at));
   const demo = snap.routes.some((r) => r.is_demo === 1) || [...snap.services.values()].some((s) => s.is_demo === 1);
   const stale = latest > 0 && !demo && snap.now - latest > PROXY_STALE_AFTER_MS;
-  const rec = recommend(snap.routes);
+  const scores = new Map(snap.routes.map((r) => [r.route_key, routeQuality(snap, r).score]));
+  const rec = recommend(snap, scores);
+  const cur = snap.current?.route_key ? snap.routes.find((r) => r.route_key === snap.current!.route_key) : undefined;
+  const lastRequest = ctx.db.get<CheckRequestRow>('SELECT * FROM hl_proxy_check_requests WHERE owner_id = ? AND requested_at >= ? ORDER BY requested_at DESC LIMIT 1', [ownerId, snap.now - 60 * 60_000]);
   const firstEvent = [...snap.open.values()][0];
   const attention = stale
     ? { kind: 'stale' as const, sentence: staleSentence(secondsAgoLabel(latest, snap.now)!), href: null }
@@ -488,10 +634,10 @@ export function proxyOverview(ctx: AppContext, ownerId: string): z.infer<typeof 
       ? { kind: 'event' as const, sentence: firstEvent.title, href: `/events/${firstEvent.id}` }
       : null;
   return {
-    recommendation: rec
-      ? { routeKey: rec.route.route_key, sentence: `${rec.target ? `访问 ${UNLOCK_LABEL[rec.target]} ` : ''}此刻最稳：${rec.route.name} · ${msLabel(rec.route.latency_ms)}` }
-      : null,
+    recommendation: rec ? { routeKey: rec.route.route_key, sentence: recommendationSentence(rec, cur, scores)! } : null,
     attention,
+    current: currentView(snap),
+    checkRequest: lastRequest ? requestView(lastRequest, snap.now) : null,
     routes: snap.routes.map((r) => routeView(ctx, snap, r)),
     services: [...snap.services.values()].map((s) => serviceView(ctx, snap, s)),
     updatedAt: latest ? sampleTimestamp(latest) : null,
@@ -555,6 +701,10 @@ export function applyProxyReport(ctx: AppContext, ownerId: string, body: ProxyRe
     for (const h of r.hops) if (!known.has(h)) throw Errors.validation({ field: 'routes.hops', message: `未知节点 ${h}` });
     if (r.hopLatencyMs && r.hopLatencyMs.length !== r.hops.length) throw Errors.validation({ field: 'routes.hopLatencyMs', message: '与 hops 数量不一致' });
   }
+  if (body.current?.routeKey) {
+    const routes = new Set([...body.routes.map((r) => r.key), ...ctx.db.all<{ route_key: string }>('SELECT route_key FROM hl_proxy_routes WHERE owner_id = ? AND is_demo = 0', [ownerId]).map((r) => r.route_key)]);
+    if (!routes.has(body.current.routeKey)) throw Errors.validation({ field: 'current.routeKey', message: `未知链路 ${body.current.routeKey}` });
+  }
 
   if (body.services.length + body.nodes.length + body.routes.length > 0) {
     // First real report replaces the demo map wholesale.
@@ -564,7 +714,7 @@ export function applyProxyReport(ctx: AppContext, ownerId: string, body: ProxyRe
     for (const n of ctx.db.all<{ node_key: string }>('SELECT node_key FROM hl_proxy_nodes WHERE owner_id = ? AND is_demo = 1', [ownerId])) {
       ctx.db.run(`DELETE FROM hl_samples WHERE owner_id = ? AND series LIKE ?`, [ownerId, `node:${n.node_key}:%`]);
     }
-    for (const table of ['hl_proxy_routes', 'hl_proxy_nodes', 'hl_proxy_services']) ctx.db.run(`DELETE FROM ${table} WHERE owner_id = ? AND is_demo = 1`, [ownerId]);
+    for (const table of ['hl_proxy_routes', 'hl_proxy_nodes', 'hl_proxy_services', 'hl_proxy_current']) ctx.db.run(`DELETE FROM ${table} WHERE owner_id = ? AND is_demo = 1`, [ownerId]);
   }
 
   const isLatest = (table: string, col: string, key: string) => {
@@ -597,16 +747,16 @@ export function applyProxyReport(ctx: AppContext, ownerId: string, body: ProxyRe
 
   for (const r of body.routes) {
     if (isLatest('hl_proxy_routes', 'route_key', r.key)) {
-      const checked = r.egress || r.unlock ? t : null;
+      const checked = r.egress || r.unlock || r.checks ? t : null;
       ctx.db.run(
-        `INSERT INTO hl_proxy_routes (owner_id, route_key, name, hops_json, target, status, latency_ms, hop_latency_json, loss_pct, jitter_ms, egress_json, unlock_json, checked_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO hl_proxy_routes (owner_id, route_key, name, hops_json, target, status, latency_ms, hop_latency_json, loss_pct, jitter_ms, egress_json, unlock_json, checks_json, checked_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(owner_id, route_key) DO UPDATE SET name = excluded.name, hops_json = excluded.hops_json, target = excluded.target, status = excluded.status,
            latency_ms = excluded.latency_ms, hop_latency_json = excluded.hop_latency_json, loss_pct = excluded.loss_pct, jitter_ms = excluded.jitter_ms,
-           egress_json = COALESCE(excluded.egress_json, egress_json), unlock_json = COALESCE(excluded.unlock_json, unlock_json),
+           egress_json = COALESCE(excluded.egress_json, egress_json), unlock_json = COALESCE(excluded.unlock_json, unlock_json), checks_json = COALESCE(excluded.checks_json, checks_json),
            checked_at = COALESCE(excluded.checked_at, checked_at), updated_at = excluded.updated_at`,
         [ownerId, r.key, r.name, JSON.stringify(r.hops), r.target ?? null, r.status, r.latencyMs ?? null, r.hopLatencyMs ? JSON.stringify(r.hopLatencyMs) : null,
-          r.lossPct ?? null, r.jitterMs ?? null, r.egress ? JSON.stringify(r.egress) : null, r.unlock ? JSON.stringify(r.unlock) : null, checked, t],
+          r.lossPct ?? null, r.jitterMs ?? null, r.egress ? JSON.stringify(r.egress) : null, r.unlock ? JSON.stringify(r.unlock) : null, r.checks ? JSON.stringify(r.checks) : null, checked, t],
       );
     }
     if (r.latencyMs != null) addSamples(ctx, ownerId, `route:${r.key}:latency_ms`, [{ at: t, value: r.latencyMs }]);
@@ -614,9 +764,44 @@ export function applyProxyReport(ctx: AppContext, ownerId: string, body: ProxyRe
     if (r.jitterMs != null) addSamples(ctx, ownerId, `route:${r.key}:jitter_ms`, [{ at: t, value: r.jitterMs }]);
   }
 
+  const prevCurrent = ctx.db.get<{ updated_at: number; is_demo: number }>('SELECT updated_at, is_demo FROM hl_proxy_current WHERE owner_id = ?', [ownerId]);
+  if ((body.current || body.env) && (!prevCurrent || prevCurrent.is_demo === 1 || t >= prevCurrent.updated_at)) {
+    const c = body.current;
+    ctx.db.run(
+      `INSERT INTO hl_proxy_current (owner_id, route_key, egress_json, checks_json, env_json, checked_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(owner_id) DO UPDATE SET
+         route_key = CASE WHEN ? THEN excluded.route_key ELSE route_key END,
+         egress_json = CASE WHEN ? THEN excluded.egress_json ELSE egress_json END,
+         checks_json = CASE WHEN ? THEN excluded.checks_json ELSE checks_json END,
+         env_json = COALESCE(excluded.env_json, env_json),
+         checked_at = CASE WHEN ? THEN excluded.checked_at ELSE checked_at END,
+         updated_at = excluded.updated_at, is_demo = 0`,
+      [ownerId, c?.routeKey ?? null, c?.egress ? JSON.stringify(c.egress) : null, c?.checks ? JSON.stringify(c.checks) : null, body.env ? JSON.stringify(body.env) : null, c ? t : null, t,
+        c ? 1 : 0, c ? 1 : 0, c ? 1 : 0, c ? 1 : 0],
+    );
+  }
+  if (body.requestId) {
+    ctx.db.run('UPDATE hl_proxy_check_requests SET picked_at = COALESCE(picked_at, ?), done_at = ? WHERE id = ? AND owner_id = ? AND done_at IS NULL', [t, ctx.clock.now(), body.requestId, ownerId]);
+  }
+
   evaluateProxySignals(ctx, ownerId, t);
   ctx.events.record(ownerId, 'homelab.proxy', 'proxy', 'all');
   return body.services.length + body.nodes.length + body.routes.length;
+}
+
+/** The Mac's poll: hand over the open「立即检测」request, if any, and mark it picked up. */
+export function takePendingCheck(ctx: AppContext, ownerId: string): { id: string } | null {
+  const now = ctx.clock.now();
+  const r = ctx.db.get<CheckRequestRow>(
+    'SELECT * FROM hl_proxy_check_requests WHERE owner_id = ? AND done_at IS NULL AND requested_at >= ? ORDER BY requested_at DESC LIMIT 1',
+    [ownerId, now - REQUEST_EXPIRES_MS],
+  );
+  if (!r) return null;
+  if (!r.picked_at) {
+    ctx.db.run('UPDATE hl_proxy_check_requests SET picked_at = ? WHERE id = ?', [now, r.id]);
+    ctx.events.record(ownerId, 'homelab.proxy', 'proxy', 'check-request');
+  }
+  return { id: r.id };
 }
 
 /** Renewal windows move with the calendar, not with reports. */
@@ -718,6 +903,27 @@ export function registerProxyRoutes(app: FastifyInstance, ctx: AppContext): void
         latencySeries: rangeSeries(ctx, req.ownerId, `node:${n.node_key}:latency_ms`, n.updated_at, req.query.range),
       };
     },
+  });
+
+  r.post('/v1/homelab/proxy/check-requests', {
+    schema: {
+      tags: ['homelab'],
+      summary: '立即检测：请 Mac 测速程序在下一次轮询（约 1 分钟内）做一次完整检测。只是测量，不改任何代理设置；已有未完成的请求时返回它',
+      response: { 200: CheckRequestSchema, ...errorResponses },
+    },
+    handler: async (req) =>
+      ctx.db.tx(() => {
+        const now = ctx.clock.now();
+        const open = ctx.db.get<CheckRequestRow>(
+          'SELECT * FROM hl_proxy_check_requests WHERE owner_id = ? AND done_at IS NULL AND requested_at >= ? ORDER BY requested_at DESC LIMIT 1',
+          [req.ownerId, now - REQUEST_EXPIRES_MS],
+        );
+        if (open) return requestView(open, now);
+        const id = newId('pcr');
+        ctx.db.run('INSERT INTO hl_proxy_check_requests (id, owner_id, requested_at) VALUES (?, ?, ?)', [id, req.ownerId, now]);
+        ctx.events.record(req.ownerId, 'homelab.proxy', 'proxy', 'check-request');
+        return requestView(ctx.db.get<CheckRequestRow>('SELECT * FROM hl_proxy_check_requests WHERE id = ?', [id])!, now);
+      }),
   });
 
   r.put('/v1/homelab/proxy/services/:key/subscription', {

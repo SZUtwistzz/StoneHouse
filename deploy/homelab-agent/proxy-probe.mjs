@@ -14,13 +14,14 @@
  * Leaves the Mac: names, region codes, statuses, measurements, city/carrier/type/risk.
  * Never leaves the Mac: IP addresses, server host names, subscription links, secrets.
  */
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import tls from 'node:tls';
 import { pathToFileURL } from 'node:url';
-import { assertPrivateIngestEndpoint, formatBeijingIso, loadToken, sendProxyReport } from './collector.mjs';
+import { assertPrivateIngestEndpoint, fetchPendingProxyCheck, formatBeijingIso, loadToken, sendProxyReport } from './collector.mjs';
 
 const KEY_RE = /^[A-Za-z0-9_.:-]{1,64}$/;
 const REGION_RE = /^[A-Z]{2}(?:-[A-Z]{3})?$/;
@@ -110,6 +111,7 @@ export function validateProxyConfig(config) {
     };
   });
   const unlock = (config.unlock ?? ['claude', 'chatgpt']).filter((u) => UNLOCKS.has(u));
+  const src = config.sources ?? {};
   return {
     endpoint,
     hostHeader: config.hostHeader ?? ((parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') && parsed.port === '5175' ? 'localhost:5175' : undefined),
@@ -126,6 +128,14 @@ export function validateProxyConfig(config) {
     },
     cityNames: { ...DEFAULT_CITY_NAMES, ...(config.cityNames ?? {}) },
     unlock,
+    sources: {
+      ipinfo: src.ipinfo !== false,
+      netcoffee: src.netcoffee !== false,
+      ipqsKeyFile: src.ipqsKeyFile ?? null,
+      abuseipdbKeyFile: src.abuseipdbKeyFile ?? null,
+    },
+    currentEgress: config.currentEgress !== false,
+    env: config.env ?? null,
     services,
     nodes,
     routes,
@@ -253,7 +263,7 @@ export const UNLOCK_CHECKS = {
   netflix: { url: 'https://www.netflix.com/title/81280792', judge: (r) => (r.status === 200 ? 'ok' : r.status === 404 || r.status === 403 ? 'blocked' : 'unknown') },
 };
 
-const EGRESS_LOOKUP_URL = 'http://ip-api.com/json/?fields=status,countryCode,city,isp,org,as,mobile,proxy,hosting';
+const EGRESS_LOOKUP_URL = 'http://ip-api.com/json/?fields=status,query,countryCode,city,isp,org,as,mobile,proxy,hosting,timezone';
 /** Plain-HTTP lookup through the chain's listener (absolute-form request, no tunnel needed). */
 export function lookupViaLocalProxy(port, { timeoutMs = 10_000 } = {}) {
   return new Promise((resolve, reject) => {
@@ -269,6 +279,148 @@ export function lookupViaLocalProxy(port, { timeoutMs = 10_000 } = {}) {
   });
 }
 
+/** Plain-HTTP lookup straight from the Mac (whatever its own network does right now). */
+export function lookupDirect({ timeoutMs = 10_000 } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.get(EGRESS_LOOKUP_URL, { agent: false, timeout: timeoutMs }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch (e) { reject(e); } });
+      res.on('error', reject);
+    });
+    req.once('timeout', () => { req.destroy(); reject(new Error('timeout')); });
+    req.once('error', reject);
+  });
+}
+
+/** HTTPS GET straight from the Mac. Returns status, headers and up to 64 KiB of body. */
+export function getDirect(url, { timeoutMs = 10_000, headers = {} } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, { agent: false, timeout: timeoutMs, headers: { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', accept: '*/*', ...headers } }, (r) => {
+      const chunks = [];
+      let size = 0;
+      r.on('data', (c) => { size += c.length; if (size <= 64 * 1024) chunks.push(c); else r.destroy(); });
+      r.on('close', () => resolve({ status: r.statusCode, headers: r.headers, body: Buffer.concat(chunks).toString('utf8') }));
+      r.on('error', reject);
+    });
+    req.once('timeout', () => { req.destroy(); reject(new Error('timeout')); });
+    req.once('error', reject);
+  });
+}
+
+const ZONE_RE = /^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+){0,2}$/;
+/** `fl=…\nip=…\nloc=US` → { ip, loc } */
+export const parseTrace = (body) => Object.fromEntries(String(body).split('\n').map((l) => l.split('=')).filter((kv) => kv.length === 2).map(([k, v]) => [k.trim(), v.trim()]));
+
+async function timed(fn) {
+  const t0 = Date.now();
+  const value = await fn();
+  return { value, ms: Date.now() - t0 };
+}
+
+/**
+ * Every quality check for one exit. `get` and `lookup` go through a chain's listener, or straight out
+ * for the Mac's current exit. The IP is used here to ask the risk databases about it and to match the
+ * current exit, and is returned only to the caller in memory; it is never part of the report.
+ */
+export async function deepCheck({ get, lookup, keys = {}, sources, timeoutMs, cityNames, unlockList = [] }) {
+  const o = { timeoutMs };
+  const checks = {};
+  let ip = null;
+  let egress = null;
+  try {
+    const j = await lookup(o);
+    if (j?.status !== 'fail') {
+      ip = typeof j.query === 'string' ? j.query : null;
+      egress = egressFromLookup(j, cityNames);
+      checks.ipapi = { hosting: !!j.hosting, proxy: !!j.proxy, mobile: !!j.mobile };
+      if (typeof j.timezone === 'string' && ZONE_RE.test(j.timezone)) checks.ipapi.timezone = j.timezone;
+    }
+  } catch { /* ip-api unavailable: those checks stay「未检测」 */ }
+
+  try {
+    const { value: r, ms } = await timed(() => get('https://claude.ai/cdn-cgi/trace', o));
+    const t = parseTrace(r.body);
+    ip = t.ip || ip;
+    let regionBlocked = false;
+    try {
+      const home = await get('https://claude.ai/', o);
+      regionBlocked = /unavailable-in-region/.test(String(home.headers?.location ?? '') + home.body);
+    } catch { /* trace already proved reachability */ }
+    checks.claude = { reachable: r.status < 500, regionBlocked };
+    if (/^[A-Z]{2}$/.test(t.loc ?? '')) checks.claude.countryCode = t.loc;
+    if (r.status < 500) checks.claude.latencyMs = ms;
+  } catch { checks.claude = { reachable: false, regionBlocked: false }; }
+
+  try {
+    const { value: r, ms } = await timed(() => get('https://api.anthropic.com/', o));
+    checks.anthropicApi = { reachable: r.status < 500, ...(r.status < 500 ? { latencyMs: ms } : {}) };
+  } catch { checks.anthropicApi = { reachable: false }; }
+
+  try {
+    const { value: r, ms } = await timed(() => get('https://chatgpt.com/cdn-cgi/trace', o));
+    const loc = parseTrace(r.body).loc;
+    checks.chatgpt = { reachable: r.status < 500, ...(r.status < 500 ? { latencyMs: ms } : {}), ...(/^[A-Z]{2}$/.test(loc ?? '') ? { countryCode: loc } : {}) };
+  } catch { checks.chatgpt = { reachable: false }; }
+
+  if (sources.ipinfo) {
+    try {
+      const asn = Number(String(JSON.parse((await get('https://ipinfo.io/json', o)).body).org ?? '').match(/^AS(\d+)/)?.[1]);
+      if (Number.isInteger(asn) && asn > 0) checks.ipinfo = { asn };
+    } catch { /* optional */ }
+  }
+  if (sources.netcoffee && ip) {
+    try {
+      const j = JSON.parse((await get(`https://ip.net.coffee/api/iprisk/${encodeURIComponent(ip)}`, o)).body);
+      const nc = {};
+      if (Number.isFinite(j.trust_score)) nc.trustScore = Math.max(0, Math.min(100, j.trust_score));
+      for (const [k, v] of [['vpn', 'is_vpn'], ['proxy', 'is_proxy'], ['tor', 'is_tor'], ['crawler', 'is_crawler'], ['abuser', 'is_abuser'], ['datacenter', 'is_datacenter']]) {
+        if (typeof j[v] === 'boolean') nc[k] = j[v];
+      }
+      if (Object.keys(nc).length) checks.netcoffee = nc;
+    } catch { /* optional */ }
+  }
+  if (keys.ipqs && ip) {
+    try {
+      const j = JSON.parse((await get(`https://ipqualityscore.com/api/json/ip/${encodeURIComponent(keys.ipqs)}/${encodeURIComponent(ip)}?strictness=1`, o)).body);
+      if (j.success && Number.isFinite(j.fraud_score)) {
+        checks.ipqs = { fraudScore: Math.max(0, Math.min(100, j.fraud_score)), vpn: !!j.vpn, proxy: !!j.proxy, tor: !!j.tor, recentAbuse: !!j.recent_abuse };
+      }
+    } catch { /* optional */ }
+  }
+  if (keys.abuseipdb && ip) {
+    try {
+      const j = JSON.parse((await get(`https://api.abuseipdb.com/api/v2/check?ipAddress=${encodeURIComponent(ip)}&maxAgeInDays=90`, { ...o, headers: { Key: keys.abuseipdb, Accept: 'application/json' } })).body);
+      if (Number.isFinite(j?.data?.abuseConfidenceScore)) {
+        checks.abuseipdb = { confidence: j.data.abuseConfidenceScore, reports: Math.max(0, Math.trunc(j.data.totalReports ?? 0)) };
+      }
+    } catch { /* optional */ }
+  }
+
+  const unlock = {};
+  if (unlockList.includes('claude')) unlock.claude = !checks.claude.reachable ? 'unknown' : checks.claude.regionBlocked ? 'blocked' : 'ok';
+  if (unlockList.includes('chatgpt')) unlock.chatgpt = !checks.chatgpt.reachable ? 'unknown' : UNLOCK_CHECKS.chatgpt.judge({ body: `loc=${checks.chatgpt.countryCode ?? ''}` });
+  if (unlockList.includes('netflix')) {
+    try { unlock.netflix = UNLOCK_CHECKS.netflix.judge(await get(UNLOCK_CHECKS.netflix.url, o)); } catch { unlock.netflix = 'unknown'; }
+  }
+  return { ip, egress, checks, unlock };
+}
+
+/** The Mac's own time zone and locale (macOS AppleLocale when available, e.g. zh_CN → zh-CN). */
+export async function macEnv(override) {
+  if (override?.timezone && override?.locale) return { timezone: override.timezone, locale: override.locale };
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  let locale = Intl.DateTimeFormat().resolvedOptions().locale;
+  if (process.platform === 'darwin') {
+    try {
+      const out = await new Promise((resolve, reject) => execFile('defaults', ['read', '-g', 'AppleLocale'], { timeout: 2000 }, (e, so) => (e ? reject(e) : resolve(String(so)))));
+      const m = out.trim().match(/^([a-z]{2,3})_([A-Z]{2})/);
+      if (m) locale = `${m[1]}-${m[2]}`;
+    } catch { /* keep Intl's guess */ }
+  }
+  return ZONE_RE.test(timezone ?? '') && /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(locale ?? '') ? { timezone, locale } : null;
+}
+
 // ---------------------------------------------------------------- one round
 
 export async function buildProxyReport(cfg, deps = {}) {
@@ -279,6 +431,13 @@ export async function buildProxyReport(cfg, deps = {}) {
   const lookup = deps.lookupViaLocalProxy ?? lookupViaLocalProxy;
   const subHeaders = deps.fetchSubscriptionHeaders ?? fetchSubscriptionHeaders;
   const readSecret = deps.readSecret ?? secretText;
+  const direct = deps.getDirect ?? getDirect;
+  const directLookup = deps.lookupDirect ?? lookupDirect;
+  const state = deps.state ?? { routeIps: new Map(), current: null };
+  const keys = {
+    ipqs: cfg.sources.ipqsKeyFile ? readSecret(cfg.sources.ipqsKeyFile) : null,
+    abuseipdb: cfg.sources.abuseipdbKeyFile ? readSecret(cfg.sources.abuseipdbKeyFile) : null,
+  };
   const opts = cfg.mihomo;
 
   const services = [];
@@ -330,15 +489,15 @@ export async function buildProxyReport(cfg, deps = {}) {
       out.hopLatencyMs = r.hops.length === 1 ? [stat.latencyMs] : [...first, rest];
     }
     if (deep && r.listenPort && out.status !== 'down') {
-      try {
-        const e = egressFromLookup(await lookup(r.listenPort, { timeoutMs: cfg.timeoutMs }), cfg.cityNames);
-        if (e) out.egress = e;
-      } catch { /* keep the last egress */ }
-      const unlock = {};
-      for (const svc of cfg.unlock) {
-        try { unlock[svc] = UNLOCK_CHECKS[svc].judge(await viaProxy(r.listenPort, UNLOCK_CHECKS[svc].url, { timeoutMs: cfg.timeoutMs })); } catch { unlock[svc] = 'unknown'; }
-      }
-      if (Object.keys(unlock).length) out.unlock = unlock;
+      const d = await deepCheck({
+        get: (url, o) => viaProxy(r.listenPort, url, o), lookup: (o) => lookup(r.listenPort, o),
+        keys, sources: cfg.sources, timeoutMs: cfg.timeoutMs, cityNames: cfg.cityNames, unlockList: cfg.unlock,
+      });
+      if (d.egress) out.egress = d.egress;
+      if (Object.keys(d.checks).length) out.checks = d.checks;
+      if (Object.keys(d.unlock).length) out.unlock = d.unlock;
+      // Kept in memory only, to recognise which chain the Mac is on.
+      if (d.ip) state.routeIps.set(r.key, d.ip);
     }
     routes.push(out);
   }
@@ -359,7 +518,31 @@ export async function buildProxyReport(cfg, deps = {}) {
     return node;
   });
 
-  return { at: formatBeijingIso(now()), services, nodes: outNodes, routes };
+  const report = { at: formatBeijingIso(now()), services, nodes: outNodes, routes };
+  const env = deps.env !== undefined ? deps.env : await macEnv(cfg.env);
+  if (env) report.env = env;
+
+  // Which chain is the Mac on? Ask Claude's own edge what address it sees, straight from the Mac,
+  // and compare with what each chain showed. The comparison happens here; only the answer is sent.
+  if (cfg.currentEgress) {
+    let seen = null;
+    try { seen = parseTrace((await direct('https://claude.ai/cdn-cgi/trace', { timeoutMs: cfg.timeoutMs })).body).ip || null; } catch { /* offline or blocked */ }
+    if (seen) {
+      const match = [...state.routeIps].find(([, ip]) => ip === seen)?.[0] ?? null;
+      if (match) report.current = { routeKey: match };
+      else {
+        if (deep || state.current?.ip !== seen) {
+          const d = await deepCheck({ get: direct, lookup: directLookup, keys, sources: cfg.sources, timeoutMs: cfg.timeoutMs, cityNames: cfg.cityNames });
+          state.current = { ip: seen, egress: d.egress, checks: d.checks };
+        }
+        report.current = { routeKey: null };
+        if (state.current?.egress) report.current.egress = state.current.egress;
+        if (state.current?.checks && Object.keys(state.current.checks).length) report.current.checks = state.current.checks;
+      }
+    }
+  }
+  if (deps.requestId) report.requestId = deps.requestId;
+  return report;
 }
 
 /** Last line of defence before sending: no address-shaped text anywhere in the payload. */
@@ -419,12 +602,13 @@ async function main() {
   }
   let lastDeep = 0;
   let running = false;
-  const tick = async () => {
+  const state = { routeIps: new Map(), current: null };
+  const tick = async (requestId) => {
     if (running) return;
     running = true;
     try {
-      const deep = Date.now() - lastDeep >= cfg.deepCheckHours * 3600_000;
-      const payload = await buildProxyReport(cfg, { deep });
+      const deep = !!requestId || Date.now() - lastDeep >= cfg.deepCheckHours * 3600_000;
+      const payload = await buildProxyReport(cfg, { deep, state, requestId });
       const sent = await send(payload, token);
       if (deep) lastDeep = Date.now();
       console.log(JSON.stringify({ event: 'proxy_probe.ok', deep, ...receipt(payload, sent) }));
@@ -434,8 +618,18 @@ async function main() {
       running = false;
     }
   };
-  const timer = setInterval(tick, cfg.intervalSeconds * 1000);
-  const stop = (signal) => { clearInterval(timer); console.log(JSON.stringify({ event: 'proxy_probe.stopped', at: formatBeijingIso(), signal })); process.exit(0); };
+  const timer = setInterval(() => tick(), cfg.intervalSeconds * 1000);
+  // 「立即检测」: ask the workbench once a minute whether the owner wants a full check now.
+  const poll = setInterval(async () => {
+    if (running) return;
+    try {
+      const request = await fetchPendingProxyCheck({ endpoint: cfg.endpoint, hostHeader: cfg.hostHeader, token, timeoutMs: cfg.timeoutMs });
+      if (request?.id) await tick(request.id);
+    } catch (err) {
+      console.error(JSON.stringify({ event: 'proxy_probe.poll_error', at: formatBeijingIso(), status: err.status ?? null, message: err.message }));
+    }
+  }, 60_000);
+  const stop = (signal) => { clearInterval(timer); clearInterval(poll); console.log(JSON.stringify({ event: 'proxy_probe.stopped', at: formatBeijingIso(), signal })); process.exit(0); };
   process.on('SIGINT', () => stop('SIGINT'));
   process.on('SIGTERM', () => stop('SIGTERM'));
   await tick();

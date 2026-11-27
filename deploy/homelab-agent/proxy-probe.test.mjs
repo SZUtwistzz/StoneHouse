@@ -6,8 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { fetchPendingProxyCheck } from './collector.mjs';
 import {
   assertNoAddresses,
+  deepCheck,
   buildProxyReport,
   egressFromLookup,
   guessRegion,
@@ -15,6 +17,7 @@ import {
   makeController,
   measure,
   parseSubscriptionUserinfo,
+  parseTrace,
   statusOf,
   validateProxyConfig,
 } from './proxy-probe.mjs';
@@ -29,6 +32,7 @@ function baseConfig(dir, over = {}) {
     endpoint: 'http://127.0.0.1:5175/v1/ingest/homelab/proxy',
     tokenFile: path.join(dir, 'missing-token'),
     mihomo: { controller: 'http://127.0.0.1:19090', samples: 3 },
+    currentEgress: false,
     services: [
       { key: 'air-a', kind: 'airport', name: '机场甲', subscriptionUrlFile: subFile, provider: 'air-a', autoNodes: true },
       { key: 'vps', kind: 'vps', name: 'VPS · 洛杉矶', regionLabel: '洛杉矶' },
@@ -101,7 +105,7 @@ test('a round reads only delay and provider endpoints and never switches anythin
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'proxy-probe-'));
   const cfg = validateProxyConfig(baseConfig(dir));
   const { get, calls } = fakeController({ 'vps-lax': [160, 165, 170], 'chain-vps-res2': [168, 170, 166], '🇯🇵 东京 01': [64, 66, 70, 65, 64, 66], '🇭🇰 香港 02': [52] });
-  const payload = await buildProxyReport(cfg, { controller: get, deep: false, now: () => Date.parse('2026-11-19T15:00:00+08:00') });
+  const payload = await buildProxyReport(cfg, { controller: get, deep: false, env: null, now: () => Date.parse('2026-11-19T15:00:00+08:00') });
   assert.ok(calls.every((p) => /^\/proxies\/[^/]+\/delay\?/.test(p) || /^\/providers\/proxies\//.test(p)), calls.join('\n'));
   assert.equal(payload.at, '2026-11-19T15:00:00+08:00');
   const chain = payload.routes.find((r) => r.key === 'vps-res2');
@@ -122,6 +126,7 @@ test('deep round: traffic from headers, egress without the IP, unlock verdicts; 
   const payload = await buildProxyReport(cfg, {
     controller: get,
     deep: true,
+    env: null,
     fetchSubscriptionHeaders: async (url) => { subRequests.push(url); return { status: 200, headers: { 'subscription-userinfo': 'upload=1073741824; download=65498251264; total=214748364800; expire=1767196800' } }; },
     lookupViaLocalProxy: async (port) => (port === 17891
       ? { status: 'success', query: '23.94.12.7', countryCode: 'US', city: 'Los Angeles', isp: 'Charter Communications', org: 'Spectrum', as: 'AS20001 Charter Communications Inc', mobile: false, proxy: false, hosting: false }
@@ -193,4 +198,105 @@ test('--dry-run measures and prints without reading the token', async (t) => {
   const payload = JSON.parse(out);
   assert.equal(payload.routes.length, 2);
   assert.ok(methods.every((m) => m === 'GET'));
+});
+
+// ---------------------------------------------------------------- quality checks
+
+const CHAIN_IP = '23.94.12.7';
+const OTHER_IP = '45.1.2.3';
+function fakeWeb(ipFor, calls = []) {
+  return async (url, o = {}) => {
+    calls.push({ url, headers: o.headers ?? {} });
+    if (url.endsWith('/cdn-cgi/trace')) return { status: 200, headers: {}, body: `fl=1\nip=${ipFor}\nloc=US\n` };
+    if (url === 'https://claude.ai/') return { status: 200, headers: {}, body: '<html>' };
+    if (url === 'https://api.anthropic.com/') return { status: 404, headers: {}, body: '{}' };
+    if (url === 'https://ipinfo.io/json') return { status: 200, headers: {}, body: JSON.stringify({ ip: ipFor, org: 'AS20001 Charter Communications' }) };
+    if (url.startsWith('https://ip.net.coffee/api/iprisk/')) return { status: 200, headers: {}, body: JSON.stringify({ ip: ipFor, trust_score: 93, is_vpn: false, is_proxy: false, is_tor: false, is_abuser: false, is_datacenter: false }) };
+    if (url.startsWith('https://ipqualityscore.com/')) return { status: 200, headers: {}, body: JSON.stringify({ success: true, fraud_score: 12, vpn: false, proxy: false, tor: false, recent_abuse: false, host: ipFor }) };
+    if (url.startsWith('https://api.abuseipdb.com/')) return { status: 200, headers: {}, body: JSON.stringify({ data: { ipAddress: ipFor, abuseConfidenceScore: 0, totalReports: 0 } }) };
+    throw new Error('unexpected ' + url);
+  };
+}
+const lookupFor = (ipFor) => async () => ({ status: 'success', query: ipFor, countryCode: 'US', city: 'Los Angeles', isp: 'Charter Communications', as: 'AS20001 Charter', mobile: false, proxy: false, hosting: false, timezone: 'America/Los_Angeles' });
+
+test('deep check maps every source into checks; keys go only to their own service', async () => {
+  const calls = [];
+  const d = await deepCheck({
+    get: fakeWeb(CHAIN_IP, calls), lookup: lookupFor(CHAIN_IP), keys: { ipqs: 'IPQS-SECRET', abuseipdb: 'ABUSE-SECRET' },
+    sources: { ipinfo: true, netcoffee: true }, timeoutMs: 1000, unlockList: ['claude', 'chatgpt'],
+  });
+  assert.equal(d.ip, CHAIN_IP);
+  assert.deepEqual(d.checks.ipapi, { hosting: false, proxy: false, mobile: false, timezone: 'America/Los_Angeles' });
+  assert.deepEqual(d.checks.netcoffee, { trustScore: 93, vpn: false, proxy: false, tor: false, abuser: false, datacenter: false });
+  assert.deepEqual(d.checks.ipqs, { fraudScore: 12, vpn: false, proxy: false, tor: false, recentAbuse: false });
+  assert.deepEqual(d.checks.abuseipdb, { confidence: 0, reports: 0 });
+  assert.deepEqual(d.checks.ipinfo, { asn: 20001 });
+  assert.equal(d.checks.claude.countryCode, 'US');
+  assert.equal(d.checks.claude.regionBlocked, false);
+  assert.equal(d.checks.anthropicApi.reachable, true);
+  assert.deepEqual(d.unlock, { claude: 'ok', chatgpt: 'ok' });
+  assert.ok(calls.find((c) => c.url.startsWith('https://ipqualityscore.com/')).url.includes('IPQS-SECRET'));
+  assert.equal(calls.find((c) => c.url.startsWith('https://api.abuseipdb.com/')).headers.Key, 'ABUSE-SECRET');
+  const text = JSON.stringify({ checks: d.checks, egress: d.egress, unlock: d.unlock });
+  assert.doesNotMatch(text, IP);
+  assert.ok(!text.includes('SECRET'));
+  assert.equal(parseTrace('ip=1\nloc=JP').loc, 'JP');
+});
+
+test('a source that fails stays out of checks instead of breaking the round', async () => {
+  const d = await deepCheck({ get: async () => { throw new Error('down'); }, lookup: async () => { throw new Error('down'); }, sources: { ipinfo: true, netcoffee: true }, timeoutMs: 1000 });
+  assert.equal(d.ip, null);
+  assert.deepEqual(d.checks, { claude: { reachable: false, regionBlocked: false }, anthropicApi: { reachable: false }, chatgpt: { reachable: false } });
+});
+
+test('current chain is matched on the Mac; an unmatched exit is checked once and only its findings are sent', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'proxy-probe-'));
+  const keyFile = path.join(dir, 'ipqs.key');
+  fs.writeFileSync(keyFile, 'IPQS-SECRET', { mode: 0o600 });
+  const cfg = validateProxyConfig(baseConfig(dir, { currentEgress: true, sources: { ipqsKeyFile: keyFile }, mihomo: { controller: 'http://127.0.0.1:19090', samples: 1 } }));
+  cfg.services[0].subscriptionUrlFile = null;
+  const delays = () => ({ 'vps-lax': [160, 160], 'chain-vps-res2': [168, 168], '🇯🇵 东京 01': [64, 64, 64] });
+  const state = { routeIps: new Map(), current: null };
+  const deps = (directIp, extra = {}) => ({
+    controller: fakeController(delays()).get, env: { timezone: 'Asia/Shanghai', locale: 'zh-CN' }, state,
+    getViaLocalProxy: (port, url, o) => fakeWeb(port === 17891 ? CHAIN_IP : OTHER_IP)(url, o),
+    lookupViaLocalProxy: (port) => lookupFor(port === 17891 ? CHAIN_IP : OTHER_IP)(),
+    getDirect: fakeWeb(directIp), lookupDirect: lookupFor(directIp), ...extra,
+  });
+
+  // Deep round: the Mac's own exit equals the VPS → 住宅 IP-2 chain.
+  let p = await buildProxyReport(cfg, { ...deps(CHAIN_IP), deep: true, requestId: 'pcr_abc123' });
+  assert.deepEqual(p.current, { routeKey: 'vps-res2' });
+  assert.equal(p.requestId, 'pcr_abc123');
+  assert.deepEqual(p.env, { timezone: 'Asia/Shanghai', locale: 'zh-CN' });
+  assert.equal(p.routes.find((r) => r.key === 'vps-res2').checks.ipqs.fraudScore, 12);
+
+  // Light round after switching to something else: that exit gets its own check, once.
+  const calls = [];
+  p = await buildProxyReport(cfg, { ...deps('9.9.9.9', { getDirect: fakeWeb('9.9.9.9', calls) }), deep: false });
+  assert.equal(p.current.routeKey, null);
+  assert.equal(p.current.checks.claude.reachable, true);
+  const n = calls.length;
+  p = await buildProxyReport(cfg, { ...deps('9.9.9.9', { getDirect: fakeWeb('9.9.9.9', calls) }), deep: false });
+  assert.equal(calls.length, n + 1); // only the trace lookup; the findings are reused
+  assert.equal(p.current.checks.claude.reachable, true);
+  const text = JSON.stringify(p);
+  assert.doesNotMatch(text, IP);
+  assert.ok(!text.includes('SECRET'));
+  assert.doesNotThrow(() => assertNoAddresses(p));
+});
+
+test('pending poll uses GET with the token on the private ingress and refuses the public domain', async (t) => {
+  const seen = [];
+  const server = http.createServer((req, res) => {
+    seen.push({ method: req.method, url: req.url, auth: req.headers.authorization, host: req.headers.host });
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify({ request: { id: 'pcr_abc123' } }));
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.close());
+  const endpoint = `http://127.0.0.1:${server.address().port}/v1/ingest/homelab/proxy`;
+  assert.deepEqual(await fetchPendingProxyCheck({ endpoint, hostHeader: 'localhost:5175', token: 'shi_x' }), { id: 'pcr_abc123' });
+  assert.deepEqual(seen, [{ method: 'GET', url: '/v1/ingest/homelab/proxy/pending', auth: 'Bearer shi_x', host: 'localhost:5175' }]);
+  await assert.rejects(fetchPendingProxyCheck({ endpoint: 'https://stonehousedesk.cn/v1/ingest/homelab/proxy', token: 'shi_x' }), /public domain/);
 });

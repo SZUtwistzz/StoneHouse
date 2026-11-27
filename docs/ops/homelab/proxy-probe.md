@@ -22,10 +22,34 @@
 | 状态 | 全部失败或丢包 ≥ 50% 为「中断」；延迟超过该链路 `degradedMs` 或丢包 ≥ 10% 为「变慢」；其余为「正常」。 |
 | 逐跳延迟 | 入口节点单独测得；落地段 = 全程 − 入口段，是估算值。 |
 | 出口归属 | 每 `deepCheckHours` 小时（默认 6 小时）经该链路请求一次 `ip-api.com`，只保留国家、城市（翻译为中文）、运营商、ASN、是否机房/移动网络、是否被标为代理。IP 在本机用完即丢。风险分 = 机房 60 + 被标为代理 40。 |
-| 服务可用性 | 与出口同频。Claude 看是否跳转到地区不可用页；ChatGPT 看 `cdn-cgi/trace` 的地区；Netflix（可选）看非自制剧页面状态。网络失败记「未检测」，不下结论。 |
+| 服务可用性 | 与出口同频。Claude 读 `claude.ai/cdn-cgi/trace` 的地区与往返时间，并看首页是否跳转到地区不可用页；Claude API 看 `api.anthropic.com` 能否连上；ChatGPT 读 `chatgpt.com/cdn-cgi/trace` 的地区与往返时间；Netflix（可选）看非自制剧页面状态。网络失败记「未检测」，不下结论。 |
 | 机场流量 | 与出口同频，读取订阅响应头 `subscription-userinfo` 的已用与总量，不读取也不保存订阅内容。 |
 
 出口与可用性检查刻意放低频率：对住宅 IP 频繁发起自动请求，反而可能拉低它的纯净度。
+
+### 2.1 质量分的数据源
+
+深度检测时，测速程序经该链路依次询问下面的来源，只把判断需要的结论（是否机房、是否被标为代理、风险分、滥用置信度等）上报，IP 本身不上报。任何一个来源失败或没配置，对应检测项显示「未检测」，**不扣分**。
+
+| 来源 | 用来判断 | 是否需要注册 |
+| --- | --- | --- |
+| ip-api.com | 机房 / 代理 / 移动网络标记、出口时区 | 否 |
+| ipinfo.io | ASN | 否（免费额度） |
+| ip.net.coffee `/api/iprisk/{ip}` | 信任分、VPN / 代理 / Tor / 滥用标记 | 否。这是该网站页面自己用的接口，没有公开承诺，随时可能变化；失败时只影响这一项 |
+| IPQualityScore | 欺诈分、VPN / 代理 / Tor、近期滥用 | **需要你本人注册免费账号**，把 API key 存进 `sources.ipqsKeyFile` 指向的 `0600` 文件 |
+| AbuseIPDB | 滥用置信度、举报次数 | **需要你本人注册免费账号**，把 API key 存进 `sources.abuseipdbKeyFile` 指向的 `0600` 文件 |
+
+查 IPQualityScore、AbuseIPDB 和 ip.net.coffee 时，需要把被查的出口 IP 发给这三家，这是这类查询本身的要求；key 只发给各自的服务，不进入工作台。不想用的来源，在配置里把 `sources.ipinfo` / `sources.netcoffee` 设为 `false`，或不填 key 文件。
+
+分数由工作台按四个维度计算：IP 纯净度 40%、Claude 可用 25%、速度与稳定 20%、环境一致 15%。Claude 连不上或跳转到地区不可用时，总分最多 30 分。
+
+### 2.2 当前在用哪条链路
+
+每一轮，测速程序都会**直接从 Mac 发出**（不经测速内核）一次 `claude.ai/cdn-cgi/trace` 请求，看到的就是 Claude 眼里你此刻的出口，也就是 Shadowrocket 按你的规则选的那条。这个地址只在 Mac 内存里和各链路深度检测时看到的地址比对，上报的只有「当前是哪条链路」。没有匹配上时，程序会对这个出口单独做一次深度检测，页面上显示为「当前出口」并给出分数。程序只读取，不会改动 Shadowrocket 的任何设置。
+
+### 2.3 立即检测
+
+`/routes` 上的「立即检测」只在工作台记下一个请求。常驻的测速程序每 60 秒问一次 `GET /v1/ingest/homelab/proxy/pending`（同样只走私有入口、只用 homelab 令牌），发现请求就做一轮完整检测并在上报里结案。10 分钟没人接手的请求会显示「Mac 没有接手，可能已离线」。这只是测量，不会改动任何代理设置。
 
 ## 3. 本人操作步骤
 
@@ -97,7 +121,7 @@ Mac 合盖或关闭隧道后上报停止；超过 15 分钟没有新数据，`/r
 
 ## 4. 工作台的表现与提醒
 
-- **推荐链路**：工作台按「状态 → 延迟 + 丢包 × 20 + 抖动 × 2」挑出当前最稳、且能访问主要目标服务的一条，只作为建议显示，切换仍在你自己的客户端里完成。
+- **推荐链路**：工作台在能用、且能访问主要目标服务的链路里挑质量分最高的一条（同分时取更快的）。当前在用的不是它时，顶部会写「当前在用 X · 72 分，Y 更稳 · 88 分」。这只是建议，切换仍在你自己的客户端里完成。
 - **会进入「事件与告警」的情况**：
   - 住宅 IP 出口被识别为机房或移动网络、风险分达到中或高、或出口城市不在 `regionLabel`；
   - 机场已用流量 ≥ 90%；
@@ -108,6 +132,6 @@ Mac 合盖或关闭隧道后上报停止；超过 15 分钟没有新数据，`/r
 ## 5. 回归命令
 
 ```sh
-npm --prefix backend test -- test/homelab-proxy.test.ts test/domain-access.test.ts
+npm --prefix backend test -- test/homelab-proxy.test.ts test/homelab-proxy-quality.test.ts test/proxy-score.test.ts test/domain-access.test.ts
 node --test deploy/homelab-agent/proxy-probe.test.mjs
 ```

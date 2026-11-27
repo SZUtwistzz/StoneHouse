@@ -134804,6 +134804,258 @@
                         }
                       ]
                     },
+                    "current": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "routeKey": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "name": {
+                              "type": "string",
+                              "description": "Chain name, or「当前出口」when it matches no configured chain"
+                            },
+                            "matched": {
+                              "type": "boolean"
+                            },
+                            "quality": {
+                              "type": "object",
+                              "properties": {
+                                "score": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "0–100; null when nothing was measured"
+                                },
+                                "grade": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "excellent",
+                                        "good",
+                                        "fair",
+                                        "poor"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "gradeLabel": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "dimensions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "key": {
+                                        "type": "string",
+                                        "enum": [
+                                          "purity",
+                                          "claude",
+                                          "speed",
+                                          "env"
+                                        ]
+                                      },
+                                      "label": {
+                                        "type": "string"
+                                      },
+                                      "score": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "checks": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "key": {
+                                              "type": "string"
+                                            },
+                                            "label": {
+                                              "type": "string"
+                                            },
+                                            "status": {
+                                              "type": "string",
+                                              "enum": [
+                                                "pass",
+                                                "warn",
+                                                "fail",
+                                                "unknown"
+                                              ]
+                                            },
+                                            "statusLabel": {
+                                              "type": "string"
+                                            },
+                                            "detail": {
+                                              "type": "string"
+                                            },
+                                            "deduction": {
+                                              "type": "number",
+                                              "description": "Points this check took from its dimension"
+                                            },
+                                            "source": {
+                                              "type": "string",
+                                              "description": "Where the result came from (L-源)"
+                                            }
+                                          },
+                                          "required": [
+                                            "key",
+                                            "label",
+                                            "status",
+                                            "statusLabel",
+                                            "detail",
+                                            "deduction",
+                                            "source"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "key",
+                                      "label",
+                                      "score",
+                                      "checks"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "issues": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "Up to three biggest deductions, most severe first"
+                                },
+                                "topIssue": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "checkCount": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "score",
+                                "grade",
+                                "gradeLabel",
+                                "dimensions",
+                                "issues",
+                                "topIssue",
+                                "checkCount"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "egressLabel": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "checkedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "checkedLabel": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "routeKey",
+                            "name",
+                            "matched",
+                            "quality",
+                            "egressLabel",
+                            "checkedAt",
+                            "checkedLabel"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "checkRequest": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "waiting",
+                                "running",
+                                "done",
+                                "expired"
+                              ]
+                            },
+                            "stateLabel": {
+                              "type": "string"
+                            },
+                            "requestedAt": {
+                              "type": "string"
+                            },
+                            "doneLabel": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "state",
+                            "stateLabel",
+                            "requestedAt",
+                            "doneLabel"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The latest「立即检测」request from the last hour"
+                    },
                     "routes": {
                       "type": "array",
                       "items": {
@@ -135053,16 +135305,193 @@
                                 },
                                 "statusLabel": {
                                   "type": "string"
+                                },
+                                "latencyLabel": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "regionLabel": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "tag": {
+                                  "type": "string",
+                                  "description": "Claude 213 ms · 美国 / Claude 跳转地区不可用"
                                 }
                               },
                               "required": [
                                 "service",
                                 "label",
                                 "status",
-                                "statusLabel"
+                                "statusLabel",
+                                "latencyLabel",
+                                "regionLabel",
+                                "tag"
                               ],
                               "additionalProperties": false
                             }
+                          },
+                          "quality": {
+                            "type": "object",
+                            "properties": {
+                              "score": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "0–100; null when nothing was measured"
+                              },
+                              "grade": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "excellent",
+                                      "good",
+                                      "fair",
+                                      "poor"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "gradeLabel": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "dimensions": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "key": {
+                                      "type": "string",
+                                      "enum": [
+                                        "purity",
+                                        "claude",
+                                        "speed",
+                                        "env"
+                                      ]
+                                    },
+                                    "label": {
+                                      "type": "string"
+                                    },
+                                    "score": {
+                                      "anyOf": [
+                                        {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "checks": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "key": {
+                                            "type": "string"
+                                          },
+                                          "label": {
+                                            "type": "string"
+                                          },
+                                          "status": {
+                                            "type": "string",
+                                            "enum": [
+                                              "pass",
+                                              "warn",
+                                              "fail",
+                                              "unknown"
+                                            ]
+                                          },
+                                          "statusLabel": {
+                                            "type": "string"
+                                          },
+                                          "detail": {
+                                            "type": "string"
+                                          },
+                                          "deduction": {
+                                            "type": "number",
+                                            "description": "Points this check took from its dimension"
+                                          },
+                                          "source": {
+                                            "type": "string",
+                                            "description": "Where the result came from (L-源)"
+                                          }
+                                        },
+                                        "required": [
+                                          "key",
+                                          "label",
+                                          "status",
+                                          "statusLabel",
+                                          "detail",
+                                          "deduction",
+                                          "source"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "label",
+                                    "score",
+                                    "checks"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "issues": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "Up to three biggest deductions, most severe first"
+                              },
+                              "topIssue": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "checkCount": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "score",
+                              "grade",
+                              "gradeLabel",
+                              "dimensions",
+                              "issues",
+                              "topIssue",
+                              "checkCount"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "current": {
+                            "type": "boolean",
+                            "description": "The Mac is using this chain right now"
                           },
                           "checkedLabel": {
                             "description": "When egress and unlock were last checked",
@@ -135125,6 +135554,8 @@
                           "jitterLabel",
                           "egress",
                           "unlock",
+                          "quality",
+                          "current",
                           "checkedLabel",
                           "updatedLabel",
                           "alert",
@@ -135532,6 +135963,8 @@
                   "required": [
                     "recommendation",
                     "attention",
+                    "current",
+                    "checkRequest",
                     "routes",
                     "services",
                     "updatedAt",
@@ -136478,16 +136911,193 @@
                           },
                           "statusLabel": {
                             "type": "string"
+                          },
+                          "latencyLabel": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "regionLabel": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "tag": {
+                            "type": "string",
+                            "description": "Claude 213 ms · 美国 / Claude 跳转地区不可用"
                           }
                         },
                         "required": [
                           "service",
                           "label",
                           "status",
-                          "statusLabel"
+                          "statusLabel",
+                          "latencyLabel",
+                          "regionLabel",
+                          "tag"
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "quality": {
+                      "type": "object",
+                      "properties": {
+                        "score": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "0–100; null when nothing was measured"
+                        },
+                        "grade": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "excellent",
+                                "good",
+                                "fair",
+                                "poor"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "gradeLabel": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "dimensions": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "enum": [
+                                  "purity",
+                                  "claude",
+                                  "speed",
+                                  "env"
+                                ]
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "score": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "checks": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "key": {
+                                      "type": "string"
+                                    },
+                                    "label": {
+                                      "type": "string"
+                                    },
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pass",
+                                        "warn",
+                                        "fail",
+                                        "unknown"
+                                      ]
+                                    },
+                                    "statusLabel": {
+                                      "type": "string"
+                                    },
+                                    "detail": {
+                                      "type": "string"
+                                    },
+                                    "deduction": {
+                                      "type": "number",
+                                      "description": "Points this check took from its dimension"
+                                    },
+                                    "source": {
+                                      "type": "string",
+                                      "description": "Where the result came from (L-源)"
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "label",
+                                    "status",
+                                    "statusLabel",
+                                    "detail",
+                                    "deduction",
+                                    "source"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "label",
+                              "score",
+                              "checks"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "issues": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Up to three biggest deductions, most severe first"
+                        },
+                        "topIssue": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "checkCount": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "score",
+                        "grade",
+                        "gradeLabel",
+                        "dimensions",
+                        "issues",
+                        "topIssue",
+                        "checkCount"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "current": {
+                      "type": "boolean",
+                      "description": "The Mac is using this chain right now"
                     },
                     "checkedLabel": {
                       "description": "When egress and unlock were last checked",
@@ -137123,6 +137733,8 @@
                     "jitterLabel",
                     "egress",
                     "unlock",
+                    "quality",
+                    "current",
                     "checkedLabel",
                     "updatedLabel",
                     "alert",
@@ -137947,6 +138559,708 @@
                     "serviceName",
                     "range",
                     "latencySeries"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/homelab/proxy/check-requests": {
+      "post": {
+        "summary": "立即检测：请 Mac 测速程序在下一次轮询（约 1 分钟内）做一次完整检测。只是测量，不改任何代理设置；已有未完成的请求时返回它",
+        "tags": [
+          "homelab"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "waiting",
+                        "running",
+                        "done",
+                        "expired"
+                      ]
+                    },
+                    "stateLabel": {
+                      "type": "string"
+                    },
+                    "requestedAt": {
+                      "type": "string"
+                    },
+                    "doneLabel": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "state",
+                    "stateLabel",
+                    "requestedAt",
+                    "doneLabel"
                   ],
                   "additionalProperties": false
                 }
@@ -147509,6 +148823,187 @@
                               "unknown"
                             ]
                           }
+                        },
+                        "checks": {
+                          "description": "Deep-check results through this chain; omit to keep the last ones",
+                          "type": "object",
+                          "properties": {
+                            "ipapi": {
+                              "type": "object",
+                              "properties": {
+                                "hosting": {
+                                  "type": "boolean"
+                                },
+                                "proxy": {
+                                  "type": "boolean"
+                                },
+                                "mobile": {
+                                  "type": "boolean"
+                                },
+                                "timezone": {
+                                  "type": "string",
+                                  "maxLength": 64,
+                                  "pattern": "^[A-Za-z_]+(?:\\/[A-Za-z0-9_+-]+){0,2}$"
+                                }
+                              },
+                              "required": [
+                                "hosting",
+                                "proxy",
+                                "mobile"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "ipinfo": {
+                              "type": "object",
+                              "properties": {
+                                "asn": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "netcoffee": {
+                              "type": "object",
+                              "properties": {
+                                "trustScore": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "vpn": {
+                                  "type": "boolean"
+                                },
+                                "proxy": {
+                                  "type": "boolean"
+                                },
+                                "tor": {
+                                  "type": "boolean"
+                                },
+                                "crawler": {
+                                  "type": "boolean"
+                                },
+                                "abuser": {
+                                  "type": "boolean"
+                                },
+                                "datacenter": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "ipqs": {
+                              "type": "object",
+                              "properties": {
+                                "fraudScore": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "vpn": {
+                                  "type": "boolean"
+                                },
+                                "proxy": {
+                                  "type": "boolean"
+                                },
+                                "tor": {
+                                  "type": "boolean"
+                                },
+                                "recentAbuse": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "fraudScore"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "abuseipdb": {
+                              "type": "object",
+                              "properties": {
+                                "confidence": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                "reports": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "confidence",
+                                "reports"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "claude": {
+                              "type": "object",
+                              "properties": {
+                                "reachable": {
+                                  "type": "boolean"
+                                },
+                                "regionBlocked": {
+                                  "default": false,
+                                  "type": "boolean"
+                                },
+                                "countryCode": {
+                                  "type": "string",
+                                  "pattern": "^[A-Z]{2}$"
+                                },
+                                "latencyMs": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 60000
+                                }
+                              },
+                              "required": [
+                                "reachable"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "anthropicApi": {
+                              "type": "object",
+                              "properties": {
+                                "reachable": {
+                                  "type": "boolean"
+                                },
+                                "latencyMs": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 60000
+                                }
+                              },
+                              "required": [
+                                "reachable"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "chatgpt": {
+                              "type": "object",
+                              "properties": {
+                                "reachable": {
+                                  "type": "boolean"
+                                },
+                                "countryCode": {
+                                  "type": "string",
+                                  "pattern": "^[A-Z]{2}$"
+                                },
+                                "latencyMs": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 60000
+                                }
+                              },
+                              "required": [
+                                "reachable"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -147519,6 +149014,284 @@
                       ],
                       "additionalProperties": false
                     }
+                  },
+                  "env": {
+                    "description": "The Mac's own time zone and locale, for「环境一致」",
+                    "type": "object",
+                    "properties": {
+                      "timezone": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z_]+(?:\\/[A-Za-z0-9_+-]+){0,2}$",
+                        "description": "Mac system time zone, e.g. Asia/Shanghai"
+                      },
+                      "locale": {
+                        "type": "string",
+                        "maxLength": 35,
+                        "pattern": "^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$",
+                        "description": "Mac system locale, e.g. zh-CN"
+                      }
+                    },
+                    "required": [
+                      "timezone",
+                      "locale"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "current": {
+                    "type": "object",
+                    "properties": {
+                      "routeKey": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The chain the Mac is using right now, matched on the Mac; null when it matches none"
+                      },
+                      "egress": {
+                        "description": "Only when routeKey is null: what the unmatched current exit looks like",
+                        "type": "object",
+                        "properties": {
+                          "countryCode": {
+                            "type": "string",
+                            "pattern": "^[A-Z]{2}$"
+                          },
+                          "city": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 40
+                          },
+                          "org": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60,
+                            "description": "Carrier / ISP name, e.g. AT&T"
+                          },
+                          "asn": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 4294967295
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "residential",
+                              "datacenter",
+                              "mobile",
+                              "unknown"
+                            ]
+                          },
+                          "riskScore": {
+                            "description": "0 = clean, 100 = flagged",
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 100
+                          }
+                        },
+                        "required": [
+                          "countryCode",
+                          "city",
+                          "org",
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "checks": {
+                        "type": "object",
+                        "properties": {
+                          "ipapi": {
+                            "type": "object",
+                            "properties": {
+                              "hosting": {
+                                "type": "boolean"
+                              },
+                              "proxy": {
+                                "type": "boolean"
+                              },
+                              "mobile": {
+                                "type": "boolean"
+                              },
+                              "timezone": {
+                                "type": "string",
+                                "maxLength": 64,
+                                "pattern": "^[A-Za-z_]+(?:\\/[A-Za-z0-9_+-]+){0,2}$"
+                              }
+                            },
+                            "required": [
+                              "hosting",
+                              "proxy",
+                              "mobile"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "ipinfo": {
+                            "type": "object",
+                            "properties": {
+                              "asn": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "netcoffee": {
+                            "type": "object",
+                            "properties": {
+                              "trustScore": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 100
+                              },
+                              "vpn": {
+                                "type": "boolean"
+                              },
+                              "proxy": {
+                                "type": "boolean"
+                              },
+                              "tor": {
+                                "type": "boolean"
+                              },
+                              "crawler": {
+                                "type": "boolean"
+                              },
+                              "abuser": {
+                                "type": "boolean"
+                              },
+                              "datacenter": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "ipqs": {
+                            "type": "object",
+                            "properties": {
+                              "fraudScore": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 100
+                              },
+                              "vpn": {
+                                "type": "boolean"
+                              },
+                              "proxy": {
+                                "type": "boolean"
+                              },
+                              "tor": {
+                                "type": "boolean"
+                              },
+                              "recentAbuse": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "fraudScore"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "abuseipdb": {
+                            "type": "object",
+                            "properties": {
+                              "confidence": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 100
+                              },
+                              "reports": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "confidence",
+                              "reports"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "claude": {
+                            "type": "object",
+                            "properties": {
+                              "reachable": {
+                                "type": "boolean"
+                              },
+                              "regionBlocked": {
+                                "default": false,
+                                "type": "boolean"
+                              },
+                              "countryCode": {
+                                "type": "string",
+                                "pattern": "^[A-Z]{2}$"
+                              },
+                              "latencyMs": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 60000
+                              }
+                            },
+                            "required": [
+                              "reachable"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "anthropicApi": {
+                            "type": "object",
+                            "properties": {
+                              "reachable": {
+                                "type": "boolean"
+                              },
+                              "latencyMs": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 60000
+                              }
+                            },
+                            "required": [
+                              "reachable"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "chatgpt": {
+                            "type": "object",
+                            "properties": {
+                              "reachable": {
+                                "type": "boolean"
+                              },
+                              "countryCode": {
+                                "type": "string",
+                                "pattern": "^[A-Z]{2}$"
+                              },
+                              "latencyMs": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 60000
+                              }
+                            },
+                            "required": [
+                              "reachable"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "additionalProperties": false,
+                        "description": "Raw results of the deep check through one exit. Every source is optional; a missing one is「未检测」, never a penalty"
+                      }
+                    },
+                    "required": [
+                      "routeKey"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "requestId": {
+                    "description": "Closes a「立即检测」request",
+                    "type": "string",
+                    "pattern": "^pcr_[A-Za-z0-9]{6,40}$"
                   }
                 },
                 "additionalProperties": false
@@ -147549,6 +149322,699 @@
                   "required": [
                     "ok",
                     "accepted"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ingest/homelab/proxy/pending": {
+      "get": {
+        "summary": "Mac 测速程序轮询「立即检测」请求。只返回请求编号，不含任何个人数据",
+        "tags": [
+          "ingest"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "request": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "request"
                   ],
                   "additionalProperties": false
                 }

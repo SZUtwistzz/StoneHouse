@@ -9,9 +9,177 @@
     "body": {
       "recommendation": {
         "routeKey": "vps-res2",
-        "sentence": "访问 Claude 此刻最稳：VPS → 住宅 IP-2 · 168 ms"
+        "sentence": "当前在用 VPS → 住宅 IP-2 · 89 分，也是此刻最稳的"
       },
       "attention": null,
+      "current": {
+        "routeKey": "vps-res2",
+        "name": "VPS → 住宅 IP-2",
+        "matched": true,
+        "quality": {
+          "score": 89,
+          "grade": "excellent",
+          "gradeLabel": "优秀",
+          "dimensions": [
+            {
+              "key": "purity",
+              "label": "IP 纯净度",
+              "score": 100,
+              "checks": [
+                {
+                  "key": "ip-kind",
+                  "label": "IP 类型",
+                  "status": "pass",
+                  "statusLabel": "通过",
+                  "detail": "住宅 IP",
+                  "deduction": 0,
+                  "source": "ip-api"
+                },
+                {
+                  "key": "proxy-flag",
+                  "label": "代理 / VPN 标记",
+                  "status": "pass",
+                  "statusLabel": "通过",
+                  "detail": "没有来源标记为代理或 VPN",
+                  "deduction": 0,
+                  "source": "多个来源"
+                },
+                {
+                  "key": "abuse",
+                  "label": "滥用记录",
+                  "status": "pass",
+                  "statusLabel": "通过",
+                  "detail": "没有滥用记录",
+                  "deduction": 0,
+                  "source": "AbuseIPDB"
+                },
+                {
+                  "key": "risk",
+                  "label": "风险评分",
+                  "status": "pass",
+                  "statusLabel": "通过",
+                  "detail": "综合风险 10 / 100",
+                  "deduction": 0,
+                  "source": "ip.net.coffee、IPQualityScore"
+                }
+              ]
+            },
+            {
+              "key": "claude",
+              "label": "Claude 可用",
+              "score": 100,
+              "checks": [
+                {
+                  "key": "claude-reach",
+                  "label": "claude.ai",
+                  "status": "pass",
+                  "statusLabel": "通过",
+                  "detail": "可以访问",
+                  "deduction": 0,
+                  "source": "Mac 测速"
+                },
+                {
+                  "key": "claude-region",
+                  "label": "出口地区",
+                  "status": "pass",
+                  "statusLabel": "通过",
+                  "detail": "美国，在支持地区内",
+                  "deduction": 0,
+                  "source": "Cloudflare"
+                },
+                {
+                  "key": "claude-latency",
+                  "label": "claude.ai 延迟",
+                  "status": "pass",
+                  "statusLabel": "通过",
+                  "detail": "213 ms",
+                  "deduction": 0,
+                  "source": "Mac 测速"
+                },
+                {
+                  "key": "anthropic-api",
+                  "label": "Claude API",
+                  "status": "pass",
+                  "statusLabel": "通过",
+                  "detail": "230 ms",
+                  "deduction": 0,
+                  "source": "Mac 测速"
+                }
+              ]
+            },
+            {
+              "key": "speed",
+              "label": "速度与稳定",
+              "score": 92,
+              "checks": [
+                {
+                  "key": "latency",
+                  "label": "延迟",
+                  "status": "warn",
+                  "statusLabel": "提醒",
+                  "detail": "168 ms",
+                  "deduction": 8,
+                  "source": "Mac 测速"
+                },
+                {
+                  "key": "loss",
+                  "label": "丢包",
+                  "status": "pass",
+                  "statusLabel": "通过",
+                  "detail": "0%",
+                  "deduction": 0,
+                  "source": "Mac 测速"
+                },
+                {
+                  "key": "jitter",
+                  "label": "抖动",
+                  "status": "pass",
+                  "statusLabel": "通过",
+                  "detail": "3 ms",
+                  "deduction": 0,
+                  "source": "Mac 测速"
+                }
+              ]
+            },
+            {
+              "key": "env",
+              "label": "环境一致",
+              "score": 40,
+              "checks": [
+                {
+                  "key": "timezone",
+                  "label": "时区",
+                  "status": "warn",
+                  "statusLabel": "提醒",
+                  "detail": "系统时区与出口相差 16 小时",
+                  "deduction": 40,
+                  "source": "ip-api"
+                },
+                {
+                  "key": "locale",
+                  "label": "语言地区",
+                  "status": "warn",
+                  "statusLabel": "提醒",
+                  "detail": "系统语言地区（中国大陆）与出口国家（美国）不同",
+                  "deduction": 20,
+                  "source": "Mac 测速"
+                }
+              ]
+            }
+          ],
+          "issues": [
+            "延迟 168 ms",
+            "系统时区与出口相差 16 小时",
+            "系统语言地区与出口国家不同"
+          ],
+          "topIssue": "延迟 168 ms",
+          "checkCount": 13
+        },
+        "egressLabel": "洛杉矶 · Spectrum · 住宅 · 风险低",
+        "checkedAt": "2026-11-19T11:40:00+08:00",
+        "checkedLabel": "11:40"
+      },
+      "checkRequest": null,
       "routes": [
         {
           "key": "a-jp-res1",
@@ -67,27 +235,199 @@
               "service": "claude",
               "label": "Claude",
               "status": "ok",
-              "statusLabel": "可用"
+              "statusLabel": "可用",
+              "latencyLabel": "238 ms",
+              "regionLabel": "美国",
+              "tag": "Claude 238 ms · 美国"
             },
             {
               "service": "chatgpt",
               "label": "ChatGPT",
               "status": "ok",
-              "statusLabel": "可用"
+              "statusLabel": "可用",
+              "latencyLabel": "201 ms",
+              "regionLabel": "美国",
+              "tag": "ChatGPT 201 ms · 美国"
             },
             {
               "service": "gemini",
               "label": "Gemini",
               "status": "ok",
-              "statusLabel": "可用"
+              "statusLabel": "可用",
+              "latencyLabel": null,
+              "regionLabel": null,
+              "tag": "Gemini 可用"
             },
             {
               "service": "netflix",
               "label": "Netflix",
               "status": "ok",
-              "statusLabel": "可用"
+              "statusLabel": "可用",
+              "latencyLabel": null,
+              "regionLabel": null,
+              "tag": "Netflix 可用"
             }
           ],
+          "quality": {
+            "score": 83,
+            "grade": "good",
+            "gradeLabel": "良好",
+            "dimensions": [
+              {
+                "key": "purity",
+                "label": "IP 纯净度",
+                "score": 86,
+                "checks": [
+                  {
+                    "key": "ip-kind",
+                    "label": "IP 类型",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "住宅 IP",
+                    "deduction": 0,
+                    "source": "ip-api"
+                  },
+                  {
+                    "key": "proxy-flag",
+                    "label": "代理 / VPN 标记",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "没有来源标记为代理或 VPN",
+                    "deduction": 0,
+                    "source": "多个来源"
+                  },
+                  {
+                    "key": "abuse",
+                    "label": "滥用记录",
+                    "status": "warn",
+                    "statusLabel": "提醒",
+                    "detail": "少量举报（置信度 6%）",
+                    "deduction": 8,
+                    "source": "AbuseIPDB"
+                  },
+                  {
+                    "key": "risk",
+                    "label": "风险评分",
+                    "status": "warn",
+                    "statusLabel": "提醒",
+                    "detail": "综合风险 36 / 100",
+                    "deduction": 6,
+                    "source": "ip.net.coffee"
+                  }
+                ]
+              },
+              {
+                "key": "claude",
+                "label": "Claude 可用",
+                "score": 100,
+                "checks": [
+                  {
+                    "key": "claude-reach",
+                    "label": "claude.ai",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "可以访问",
+                    "deduction": 0,
+                    "source": "Mac 测速"
+                  },
+                  {
+                    "key": "claude-region",
+                    "label": "出口地区",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "美国，在支持地区内",
+                    "deduction": 0,
+                    "source": "Cloudflare"
+                  },
+                  {
+                    "key": "claude-latency",
+                    "label": "claude.ai 延迟",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "238 ms",
+                    "deduction": 0,
+                    "source": "Mac 测速"
+                  },
+                  {
+                    "key": "anthropic-api",
+                    "label": "Claude API",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "251 ms",
+                    "deduction": 0,
+                    "source": "Mac 测速"
+                  }
+                ]
+              },
+              {
+                "key": "speed",
+                "label": "速度与稳定",
+                "score": 90,
+                "checks": [
+                  {
+                    "key": "latency",
+                    "label": "延迟",
+                    "status": "warn",
+                    "statusLabel": "提醒",
+                    "detail": "182 ms",
+                    "deduction": 10,
+                    "source": "Mac 测速"
+                  },
+                  {
+                    "key": "loss",
+                    "label": "丢包",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "0%",
+                    "deduction": 0,
+                    "source": "Mac 测速"
+                  },
+                  {
+                    "key": "jitter",
+                    "label": "抖动",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "6 ms",
+                    "deduction": 0,
+                    "source": "Mac 测速"
+                  }
+                ]
+              },
+              {
+                "key": "env",
+                "label": "环境一致",
+                "score": 40,
+                "checks": [
+                  {
+                    "key": "timezone",
+                    "label": "时区",
+                    "status": "warn",
+                    "statusLabel": "提醒",
+                    "detail": "系统时区与出口相差 16 小时",
+                    "deduction": 40,
+                    "source": "ip-api"
+                  },
+                  {
+                    "key": "locale",
+                    "label": "语言地区",
+                    "status": "warn",
+                    "statusLabel": "提醒",
+                    "detail": "系统语言地区（中国大陆）与出口国家（美国）不同",
+                    "deduction": 20,
+                    "source": "Mac 测速"
+                  }
+                ]
+              }
+            ],
+            "issues": [
+              "有少量滥用举报",
+              "风险评分 36 / 100",
+              "延迟 182 ms"
+            ],
+            "topIssue": "有少量滥用举报",
+            "checkCount": 13
+          },
+          "current": false,
           "checkedLabel": "11:40",
           "updatedLabel": "0 秒前",
           "alert": false,
@@ -184,27 +524,199 @@
               "service": "claude",
               "label": "Claude",
               "status": "ok",
-              "statusLabel": "可用"
+              "statusLabel": "可用",
+              "latencyLabel": "213 ms",
+              "regionLabel": "美国",
+              "tag": "Claude 213 ms · 美国"
             },
             {
               "service": "chatgpt",
               "label": "ChatGPT",
               "status": "ok",
-              "statusLabel": "可用"
+              "statusLabel": "可用",
+              "latencyLabel": "188 ms",
+              "regionLabel": "美国",
+              "tag": "ChatGPT 188 ms · 美国"
             },
             {
               "service": "gemini",
               "label": "Gemini",
               "status": "ok",
-              "statusLabel": "可用"
+              "statusLabel": "可用",
+              "latencyLabel": null,
+              "regionLabel": null,
+              "tag": "Gemini 可用"
             },
             {
               "service": "netflix",
               "label": "Netflix",
               "status": "ok",
-              "statusLabel": "可用"
+              "statusLabel": "可用",
+              "latencyLabel": null,
+              "regionLabel": null,
+              "tag": "Netflix 可用"
             }
           ],
+          "quality": {
+            "score": 89,
+            "grade": "excellent",
+            "gradeLabel": "优秀",
+            "dimensions": [
+              {
+                "key": "purity",
+                "label": "IP 纯净度",
+                "score": 100,
+                "checks": [
+                  {
+                    "key": "ip-kind",
+                    "label": "IP 类型",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "住宅 IP",
+                    "deduction": 0,
+                    "source": "ip-api"
+                  },
+                  {
+                    "key": "proxy-flag",
+                    "label": "代理 / VPN 标记",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "没有来源标记为代理或 VPN",
+                    "deduction": 0,
+                    "source": "多个来源"
+                  },
+                  {
+                    "key": "abuse",
+                    "label": "滥用记录",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "没有滥用记录",
+                    "deduction": 0,
+                    "source": "AbuseIPDB"
+                  },
+                  {
+                    "key": "risk",
+                    "label": "风险评分",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "综合风险 10 / 100",
+                    "deduction": 0,
+                    "source": "ip.net.coffee、IPQualityScore"
+                  }
+                ]
+              },
+              {
+                "key": "claude",
+                "label": "Claude 可用",
+                "score": 100,
+                "checks": [
+                  {
+                    "key": "claude-reach",
+                    "label": "claude.ai",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "可以访问",
+                    "deduction": 0,
+                    "source": "Mac 测速"
+                  },
+                  {
+                    "key": "claude-region",
+                    "label": "出口地区",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "美国，在支持地区内",
+                    "deduction": 0,
+                    "source": "Cloudflare"
+                  },
+                  {
+                    "key": "claude-latency",
+                    "label": "claude.ai 延迟",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "213 ms",
+                    "deduction": 0,
+                    "source": "Mac 测速"
+                  },
+                  {
+                    "key": "anthropic-api",
+                    "label": "Claude API",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "230 ms",
+                    "deduction": 0,
+                    "source": "Mac 测速"
+                  }
+                ]
+              },
+              {
+                "key": "speed",
+                "label": "速度与稳定",
+                "score": 92,
+                "checks": [
+                  {
+                    "key": "latency",
+                    "label": "延迟",
+                    "status": "warn",
+                    "statusLabel": "提醒",
+                    "detail": "168 ms",
+                    "deduction": 8,
+                    "source": "Mac 测速"
+                  },
+                  {
+                    "key": "loss",
+                    "label": "丢包",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "0%",
+                    "deduction": 0,
+                    "source": "Mac 测速"
+                  },
+                  {
+                    "key": "jitter",
+                    "label": "抖动",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "3 ms",
+                    "deduction": 0,
+                    "source": "Mac 测速"
+                  }
+                ]
+              },
+              {
+                "key": "env",
+                "label": "环境一致",
+                "score": 40,
+                "checks": [
+                  {
+                    "key": "timezone",
+                    "label": "时区",
+                    "status": "warn",
+                    "statusLabel": "提醒",
+                    "detail": "系统时区与出口相差 16 小时",
+                    "deduction": 40,
+                    "source": "ip-api"
+                  },
+                  {
+                    "key": "locale",
+                    "label": "语言地区",
+                    "status": "warn",
+                    "statusLabel": "提醒",
+                    "detail": "系统语言地区（中国大陆）与出口国家（美国）不同",
+                    "deduction": 20,
+                    "source": "Mac 测速"
+                  }
+                ]
+              }
+            ],
+            "issues": [
+              "延迟 168 ms",
+              "系统时区与出口相差 16 小时",
+              "系统语言地区与出口国家不同"
+            ],
+            "topIssue": "延迟 168 ms",
+            "checkCount": 13
+          },
+          "current": true,
           "checkedLabel": "11:40",
           "updatedLabel": "0 秒前",
           "alert": false,
@@ -290,27 +802,181 @@
               "service": "claude",
               "label": "Claude",
               "status": "blocked",
-              "statusLabel": "不可用"
+              "statusLabel": "不可用",
+              "latencyLabel": null,
+              "regionLabel": "美国",
+              "tag": "Claude 跳转地区不可用"
             },
             {
               "service": "chatgpt",
               "label": "ChatGPT",
               "status": "ok",
-              "statusLabel": "可用"
+              "statusLabel": "可用",
+              "latencyLabel": "176 ms",
+              "regionLabel": "美国",
+              "tag": "ChatGPT 176 ms · 美国"
             },
             {
               "service": "gemini",
               "label": "Gemini",
               "status": "ok",
-              "statusLabel": "可用"
+              "statusLabel": "可用",
+              "latencyLabel": null,
+              "regionLabel": null,
+              "tag": "Gemini 可用"
             },
             {
               "service": "netflix",
               "label": "Netflix",
               "status": "blocked",
-              "statusLabel": "不可用"
+              "statusLabel": "不可用",
+              "latencyLabel": null,
+              "regionLabel": null,
+              "tag": "Netflix 不可用"
             }
           ],
+          "quality": {
+            "score": 30,
+            "grade": "poor",
+            "gradeLabel": "风险高",
+            "dimensions": [
+              {
+                "key": "purity",
+                "label": "IP 纯净度",
+                "score": 63,
+                "checks": [
+                  {
+                    "key": "ip-kind",
+                    "label": "IP 类型",
+                    "status": "fail",
+                    "statusLabel": "不通过",
+                    "detail": "机房 IP",
+                    "deduction": 35,
+                    "source": "ip-api"
+                  },
+                  {
+                    "key": "proxy-flag",
+                    "label": "代理 / VPN 标记",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "没有来源标记为代理或 VPN",
+                    "deduction": 0,
+                    "source": "多个来源"
+                  },
+                  {
+                    "key": "abuse",
+                    "label": "滥用记录",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "没有滥用记录",
+                    "deduction": 0,
+                    "source": "ip.net.coffee"
+                  },
+                  {
+                    "key": "risk",
+                    "label": "风险评分",
+                    "status": "warn",
+                    "statusLabel": "提醒",
+                    "detail": "综合风险 29 / 100",
+                    "deduction": 2,
+                    "source": "ip.net.coffee"
+                  }
+                ]
+              },
+              {
+                "key": "claude",
+                "label": "Claude 可用",
+                "score": 0,
+                "checks": [
+                  {
+                    "key": "claude-reach",
+                    "label": "claude.ai",
+                    "status": "fail",
+                    "statusLabel": "不通过",
+                    "detail": "跳转到地区不可用页面",
+                    "deduction": 100,
+                    "source": "Mac 测速"
+                  },
+                  {
+                    "key": "claude-region",
+                    "label": "出口地区",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "美国，在支持地区内",
+                    "deduction": 0,
+                    "source": "Cloudflare"
+                  }
+                ]
+              },
+              {
+                "key": "speed",
+                "label": "速度与稳定",
+                "score": 93,
+                "checks": [
+                  {
+                    "key": "latency",
+                    "label": "延迟",
+                    "status": "warn",
+                    "statusLabel": "提醒",
+                    "detail": "162 ms",
+                    "deduction": 7,
+                    "source": "Mac 测速"
+                  },
+                  {
+                    "key": "loss",
+                    "label": "丢包",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "0%",
+                    "deduction": 0,
+                    "source": "Mac 测速"
+                  },
+                  {
+                    "key": "jitter",
+                    "label": "抖动",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "4 ms",
+                    "deduction": 0,
+                    "source": "Mac 测速"
+                  }
+                ]
+              },
+              {
+                "key": "env",
+                "label": "环境一致",
+                "score": 40,
+                "checks": [
+                  {
+                    "key": "timezone",
+                    "label": "时区",
+                    "status": "warn",
+                    "statusLabel": "提醒",
+                    "detail": "系统时区与出口相差 16 小时",
+                    "deduction": 40,
+                    "source": "ip-api"
+                  },
+                  {
+                    "key": "locale",
+                    "label": "语言地区",
+                    "status": "warn",
+                    "statusLabel": "提醒",
+                    "detail": "系统语言地区（中国大陆）与出口国家（美国）不同",
+                    "deduction": 20,
+                    "source": "Mac 测速"
+                  }
+                ]
+              }
+            ],
+            "issues": [
+              "Claude 跳转到地区不可用页面",
+              "机房 IP",
+              "延迟 162 ms"
+            ],
+            "topIssue": "Claude 跳转到地区不可用页面",
+            "checkCount": 11
+          },
+          "current": false,
           "checkedLabel": "11:40",
           "updatedLabel": "0 秒前",
           "alert": false,
@@ -407,15 +1073,172 @@
               "service": "claude",
               "label": "Claude",
               "status": "ok",
-              "statusLabel": "可用"
+              "statusLabel": "可用",
+              "latencyLabel": "341 ms",
+              "regionLabel": "美国",
+              "tag": "Claude 341 ms · 美国"
             },
             {
               "service": "chatgpt",
               "label": "ChatGPT",
               "status": "ok",
-              "statusLabel": "可用"
+              "statusLabel": "可用",
+              "latencyLabel": "322 ms",
+              "regionLabel": "美国",
+              "tag": "ChatGPT 322 ms · 美国"
             }
           ],
+          "quality": {
+            "score": 68,
+            "grade": "fair",
+            "gradeLabel": "一般",
+            "dimensions": [
+              {
+                "key": "purity",
+                "label": "IP 纯净度",
+                "score": 94,
+                "checks": [
+                  {
+                    "key": "ip-kind",
+                    "label": "IP 类型",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "住宅 IP",
+                    "deduction": 0,
+                    "source": "ip-api"
+                  },
+                  {
+                    "key": "proxy-flag",
+                    "label": "代理 / VPN 标记",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "没有来源标记为代理或 VPN",
+                    "deduction": 0,
+                    "source": "多个来源"
+                  },
+                  {
+                    "key": "abuse",
+                    "label": "滥用记录",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "没有滥用记录",
+                    "deduction": 0,
+                    "source": "ip.net.coffee"
+                  },
+                  {
+                    "key": "risk",
+                    "label": "风险评分",
+                    "status": "warn",
+                    "statusLabel": "提醒",
+                    "detail": "综合风险 36 / 100",
+                    "deduction": 6,
+                    "source": "ip.net.coffee"
+                  }
+                ]
+              },
+              {
+                "key": "claude",
+                "label": "Claude 可用",
+                "score": 85,
+                "checks": [
+                  {
+                    "key": "claude-reach",
+                    "label": "claude.ai",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "可以访问",
+                    "deduction": 0,
+                    "source": "Mac 测速"
+                  },
+                  {
+                    "key": "claude-region",
+                    "label": "出口地区",
+                    "status": "pass",
+                    "statusLabel": "通过",
+                    "detail": "美国，在支持地区内",
+                    "deduction": 0,
+                    "source": "Cloudflare"
+                  },
+                  {
+                    "key": "claude-latency",
+                    "label": "claude.ai 延迟",
+                    "status": "warn",
+                    "statusLabel": "提醒",
+                    "detail": "341 ms",
+                    "deduction": 15,
+                    "source": "Mac 测速"
+                  }
+                ]
+              },
+              {
+                "key": "speed",
+                "label": "速度与稳定",
+                "score": 16,
+                "checks": [
+                  {
+                    "key": "latency",
+                    "label": "延迟",
+                    "status": "fail",
+                    "statusLabel": "不通过",
+                    "detail": "312 ms",
+                    "deduction": 32,
+                    "source": "Mac 测速"
+                  },
+                  {
+                    "key": "loss",
+                    "label": "丢包",
+                    "status": "fail",
+                    "statusLabel": "不通过",
+                    "detail": "8%",
+                    "deduction": 32,
+                    "source": "Mac 测速"
+                  },
+                  {
+                    "key": "jitter",
+                    "label": "抖动",
+                    "status": "fail",
+                    "statusLabel": "不通过",
+                    "detail": "41 ms",
+                    "deduction": 20,
+                    "source": "Mac 测速"
+                  }
+                ]
+              },
+              {
+                "key": "env",
+                "label": "环境一致",
+                "score": 40,
+                "checks": [
+                  {
+                    "key": "timezone",
+                    "label": "时区",
+                    "status": "warn",
+                    "statusLabel": "提醒",
+                    "detail": "系统时区与出口相差 16 小时",
+                    "deduction": 40,
+                    "source": "ip-api"
+                  },
+                  {
+                    "key": "locale",
+                    "label": "语言地区",
+                    "status": "warn",
+                    "statusLabel": "提醒",
+                    "detail": "系统语言地区（中国大陆）与出口国家（美国）不同",
+                    "deduction": 20,
+                    "source": "Mac 测速"
+                  }
+                ]
+              }
+            ],
+            "issues": [
+              "延迟 312 ms",
+              "丢包 8%",
+              "抖动 41 ms"
+            ],
+            "topIssue": "延迟 312 ms",
+            "checkCount": 12
+          },
+          "current": false,
           "checkedLabel": "11:40",
           "updatedLabel": "0 秒前",
           "alert": false,
@@ -486,6 +1309,110 @@
           "jitterLabel": null,
           "egress": null,
           "unlock": [],
+          "quality": {
+            "score": 0,
+            "grade": "poor",
+            "gradeLabel": "风险高",
+            "dimensions": [
+              {
+                "key": "purity",
+                "label": "IP 纯净度",
+                "score": null,
+                "checks": [
+                  {
+                    "key": "ip-kind",
+                    "label": "IP 类型",
+                    "status": "unknown",
+                    "statusLabel": "未检测",
+                    "detail": "还没有检查",
+                    "deduction": 0,
+                    "source": "ip-api"
+                  },
+                  {
+                    "key": "proxy-flag",
+                    "label": "代理 / VPN 标记",
+                    "status": "unknown",
+                    "statusLabel": "未检测",
+                    "detail": "还没有检查",
+                    "deduction": 0,
+                    "source": "多个来源"
+                  },
+                  {
+                    "key": "abuse",
+                    "label": "滥用记录",
+                    "status": "unknown",
+                    "statusLabel": "未检测",
+                    "detail": "还没有检查",
+                    "deduction": 0,
+                    "source": "AbuseIPDB"
+                  },
+                  {
+                    "key": "risk",
+                    "label": "风险评分",
+                    "status": "unknown",
+                    "statusLabel": "未检测",
+                    "detail": "还没有检查",
+                    "deduction": 0,
+                    "source": "多个来源"
+                  }
+                ]
+              },
+              {
+                "key": "claude",
+                "label": "Claude 可用",
+                "score": null,
+                "checks": [
+                  {
+                    "key": "claude-reach",
+                    "label": "claude.ai",
+                    "status": "unknown",
+                    "statusLabel": "未检测",
+                    "detail": "还没有检查",
+                    "deduction": 0,
+                    "source": "Mac 测速"
+                  }
+                ]
+              },
+              {
+                "key": "speed",
+                "label": "速度与稳定",
+                "score": 0,
+                "checks": [
+                  {
+                    "key": "latency",
+                    "label": "延迟",
+                    "status": "fail",
+                    "statusLabel": "不通过",
+                    "detail": "没有测到响应",
+                    "deduction": 100,
+                    "source": "Mac 测速"
+                  }
+                ]
+              },
+              {
+                "key": "env",
+                "label": "环境一致",
+                "score": null,
+                "checks": [
+                  {
+                    "key": "timezone",
+                    "label": "时区",
+                    "status": "unknown",
+                    "statusLabel": "未检测",
+                    "detail": "出口时区未知",
+                    "deduction": 0,
+                    "source": "ip-api"
+                  }
+                ]
+              }
+            ],
+            "issues": [
+              "没有测到响应"
+            ],
+            "topIssue": "没有测到响应",
+            "checkCount": 7
+          },
+          "current": false,
           "checkedLabel": "11:40",
           "updatedLabel": "0 秒前",
           "alert": false,

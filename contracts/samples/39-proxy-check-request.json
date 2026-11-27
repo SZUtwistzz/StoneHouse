@@ -1,0 +1,17 @@
+{
+  "note": "立即检测：请 Mac 做一次完整检测（只是测量）；已有未完成的请求时返回它",
+  "request": {
+    "method": "POST",
+    "url": "/v1/homelab/proxy/check-requests"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "pcr_01m8e1p50gg7hftfh0k5nfhmtm",
+      "state": "waiting",
+      "stateLabel": "已请求，等 Mac 接手",
+      "requestedAt": "2026-11-19T13:40:00+08:00",
+      "doneLabel": null
+    }
+  }
+}

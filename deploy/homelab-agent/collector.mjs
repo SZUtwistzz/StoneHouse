@@ -1149,6 +1149,37 @@ export function sendProxyReport({ endpoint, hostHeader, token, payload, timeoutM
   return postPrivateJson({ endpoint, hostHeader, token, payload, timeoutMs, label: 'ProxyReport' });
 }
 
+/** The Mac's poll for a「立即检测」request. GET, same private ingress and token rules as every report. */
+export function fetchPendingProxyCheck({ endpoint, hostHeader, token, timeoutMs = 8000 }) {
+  let parsed;
+  try {
+    parsed = assertPrivateEndpoint(endpoint.replace(/\/$/, '') + '/pending', hostHeader);
+  } catch (err) {
+    return Promise.reject(err);
+  }
+  const mod = parsed.protocol === 'https:' ? https : http;
+  return new Promise((resolve, reject) => {
+    const req = mod.request(parsed, { method: 'GET', agent: false, timeout: timeoutMs, headers: { authorization: `Bearer ${token}`, ...(hostHeader ? { host: hostHeader } : {}) } }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('error', reject);
+      res.on('end', () => {
+        let json = null;
+        try { json = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { /* handled below */ }
+        if (res.statusCode === 200 && json && 'request' in json) resolve(json.request);
+        else {
+          const err = new Error(`${json?.error?.code ?? `HTTP_${res.statusCode}`}: pending poll failed`);
+          err.status = res.statusCode;
+          reject(err);
+        }
+      });
+    });
+    req.once('timeout', () => { req.destroy(); reject(new Error(`Pending poll timed out after ${timeoutMs}ms`)); });
+    req.once('error', reject);
+    req.end();
+  });
+}
+
 export function assertPrivateIngestEndpoint(endpoint, hostHeader) {
   return assertPrivateEndpoint(endpoint, hostHeader);
 }
