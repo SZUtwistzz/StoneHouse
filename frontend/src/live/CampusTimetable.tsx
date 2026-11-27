@@ -1,69 +1,13 @@
 import { useCallback, useRef, useState, type FormEvent } from 'react';
-import { Calendar, FileSpreadsheet, Upload } from 'lucide-react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { FileSpreadsheet, Upload } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { actionKey, type Get, useLocalSimulation, useResource, write } from './api';
 import { CampusBack, CampusHeader, CampusPending, beijingTime, useCampusAction } from './CampusShared';
-import { EmptyState, Page, SourceLine } from '../components/ui';
+import { Page } from '../components/ui';
 import { SzuImageImport } from './SzuImageImport';
 
-type Week = Get<'/v1/campus/timetable'>;
-type Entry = Week['days'][number]['entries'][number];
 type ImportRecord = Get<'/v1/campus/timetable-imports/{id}'>;
 type TermResponse = Get<'/v1/campus/term'>;
-
-function WeekGrid({ week }: { week: Week }) {
-  const location = useLocation();
-  const hours = week.days.flatMap(day => day.entries.map(entry => Number(entry.startTime.slice(0,2))));
-  const first = Math.min(8, ...hours);
-  const last = Math.max(18, ...hours);
-  return <div className="campus-week"><table aria-label={week.weekLabel + '课表'}><thead><tr><th><span className="sr-only">时间</span></th>
-    {week.days.map(day => <th key={day.date} scope="col" className={day.isToday ? 'is-today' : undefined}>{day.weekdayLabel}<br /><span className="tabular">{day.date.slice(5)}</span>{day.isToday && <span className="sr-only"> · 今天</span>}</th>)}
-  </tr></thead><tbody>
-    {Array.from({length: last - first + 1}, (_,i) => first+i).map(hour => <tr key={hour}><th scope="row">{String(hour).padStart(2,'0')}:00</th>
-      {week.days.map(day => <td key={day.date} className={day.isToday ? 'is-today' : undefined}>{day.entries.filter(e => Number(e.startTime.slice(0,2)) === hour).map(e =>
-        <Link className="campus-meeting" key={e.meetingId} state={{ returnTo: location.pathname + location.search }} to={e.href}><strong>{e.name}</strong>
-          <small>{e.startTime}–{e.endTime}</small><small>{e.room}</small></Link>)}</td>)}
-    </tr>)}
-  </tbody></table></div>;
-}
-
-function DailyEntry({ entry }: { entry: Entry }) {
-  const location = useLocation();
-  return <Link className="campus-row campus-line" to={entry.href} state={{ returnTo: location.pathname + location.search }}>
-    <span><small>{entry.sectionLabel}</small><strong>{entry.name}</strong><small>{entry.room}</small></span>
-    <strong className="tabular">{entry.startTime}–{entry.endTime}</strong>
-  </Link>;
-}
-
-function Timetable({ daily }: { daily: boolean }) {
-  const [params, setParams] = useSearchParams();
-  const week = params.get('week') || '';
-  const result = useResource<Week>('/v1/campus/timetable' + (week ? '?week=' + encodeURIComponent(week) : ''));
-  const table = result.data;
-  const day = table?.days.find(d => d.date === params.get('date')) || table?.days.find(d => d.isToday) || table?.days[0];
-  const query = params.toString() ? '?' + params.toString() : '';
-  return <Page width={daily ? 'default' : 'wide'} className="campus-view">
-    <CampusHeader title={daily ? '当日课表' : '本周课表'} icon={Calendar}
-      subtitle={table && [table.term.name, table.weekLabel, daily ? day?.dateLabel : table.range.label].join(' · ')}>
-      <Link className="btn btn-sm" to={'/timetable/' + (daily ? 'week' : 'day') + query}>{daily ? '周视图' : '日视图'}</Link>
-      <Link className="btn btn-sm" to="/campus">校园来源</Link><Link className="btn btn-sm" to="/campus/import">导入课表</Link>
-    </CampusHeader>
-    {(!table || result.error) && <CampusPending {...result} />}
-    {table && <div className="campus-stack">
-      <div className="campus-actions"><button className="btn" disabled={table.week <= 1} onClick={() => setParams({ week: String(Math.min(30,table.week - 1)) })}>上一周</button>
-        <button className="btn" onClick={() => setParams({})}>本周</button>
-        <button className="btn" disabled={table.week >= 30} onClick={() => setParams({ week: String(Math.max(1,table.week + 1)) })}>下一周</button></div>
-      {daily && day ? <><div className="campus-choices">{table.days.map(d => <button key={d.date} className={'filter-chip ' + (day.date === d.date ? 'active-soft' : '')}
-        aria-pressed={day.date === d.date} onClick={() => setParams({ week: String(table.week), date: d.date }, { replace: true })}>{d.weekdayLabel} {d.date.slice(-2)}</button>)}</div>
-        <div className="campus-lines">{day.entries.map(e => <DailyEntry entry={e} key={e.meetingId} />)}</div>{!day.entries.length && <EmptyState title="当天没有课" />}</> : <WeekGrid week={table} />}
-      <SourceLine source={table.source.label} updatedLabel={table.source.lastImport ? beijingTime(table.source.lastImport.confirmedAt) : undefined}
-        extra={table.source.lastImport ? <span className="ui-source-pop-row"><span>文件</span><strong>{table.source.lastImport.fileName}</strong></span> : undefined} />
-    </div>}
-  </Page>;
-}
-
-export function LiveTimetableWeekPage() { return <Timetable daily={false} />; }
-export function LiveTimetableDayPage() { return <Timetable daily />; }
 
 function TermSetup({ reload }: { reload: () => void }) {
   const [name, setName] = useState('');
@@ -167,7 +111,7 @@ function TimetableImport({ term }: { term: NonNullable<TermResponse['term']> }) 
         setParams({}, { replace: true });
       })}>放弃预览</button></div>}
     {record?.status === 'discarded' && <p>已放弃此次导入。</p>}
-    {importId && record?.status !== 'previewed' && <div className="campus-actions"><Link className="btn btn-primary" to="/timetable/week">查看课表</Link>
+    {importId && record?.status !== 'previewed' && <div className="campus-actions"><Link className="btn btn-primary" to="/calendar">查看日程</Link>
       <button className="btn" onClick={() => setParams({}, { replace: true })}>选择其他文件</button></div>}
     {action.notice && <p role="status" className="campus-notice">{action.notice}</p>}
   </div>;

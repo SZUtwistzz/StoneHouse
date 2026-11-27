@@ -10,22 +10,9 @@
 .campus-facts label, .campus-facts small { display: block; margin-bottom: 5px; color: var(--text-secondary); font-size: 13px; }
 .campus-notice { padding: 9px 0; color: var(--text-secondary); }
 .campus-back { display: inline-flex; margin-bottom: 12px; }
-.campus-week { overflow-x: auto; margin-top: 4px; }
 .szu-original summary { cursor: pointer; padding: 12px 0; }
 .szu-original img { display: block; max-width: 100%; height: auto; margin: 8px 0; }
 #szu-cards { width: 100%; resize: vertical; line-height: 1.55; }
-.campus-week table { width: 100%; min-width: 670px; border-collapse: collapse; table-layout: fixed; }
-.campus-week td, .campus-week th { padding: 6px 4px; border-bottom: 1px solid var(--border-hairline); vertical-align: top; }
-.campus-week td + td, .campus-week th + th { border-left: 1px solid var(--border-hairline); }
-.campus-week thead th { padding: 10px 4px; font-size: 13px; font-weight: 500; color: var(--text-secondary); text-align: center; line-height: 1.4; }
-.campus-week thead th:first-child, .campus-week tbody th { width: 56px; }
-.campus-week tbody th { font-size: 12px; font-weight: 400; color: var(--text-muted); text-align: right; padding-right: 10px; font-variant-numeric: tabular-nums; }
-.campus-week th.is-today { color: var(--accent-text); font-weight: 600; }
-.campus-week td.is-today { background: color-mix(in srgb, var(--accent-soft) 35%, transparent); }
-.campus-week .campus-meeting { display: block; background: var(--accent-soft); color: var(--text-primary); padding: 8px 9px; border-radius: var(--radius-sm); transition: background var(--dur-fast) var(--ease-out); }
-.campus-week .campus-meeting:hover { background: var(--accent-soft-hover); }
-.campus-week .campus-meeting strong { font-size: 13.5px; line-height: 1.35; }
-.campus-week .campus-meeting small { display: block; margin-top: 3px; font-size: 12px; color: var(--text-secondary); }
 .campus-choices { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 3px; border-radius: var(--radius-md); background: var(--bg-subtle); justify-self: start; max-width: 100%; }
 .campus-choices .filter-chip { min-height: 30px; }
 .campus-search-grid { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,.9fr); gap: 20px; align-items: start; }
@@ -37,7 +24,6 @@
   .campus-choices .filter-chip, .campus-view .btn, .campus-view .select, .campus-back { min-height: 44px; }
   .campus-back { align-items: center; }
   .campus-search-grid { display: block; }
-  .campus-week { padding: 4px; }
 }
 .changke-form .field-label { display: grid; gap: 4px; }
 .changke-form .input { min-width: 0; }
@@ -59,14 +45,6 @@
 /* PR-6: sections instead of boxes; rows instead of cards */
 .campus-view .campus-sections { gap: 48px; align-items: start; }
 .campus-view .campus-panel h2 { font-family: var(--font-serif); font-size: var(--text-h2); font-weight: 500; }
-.campus-lines { display: flex; flex-direction: column; }
-.campus-line { position: relative; border-radius: var(--radius-md); color: var(--text-primary); transition: background var(--dur-fast) var(--ease-out); }
-.campus-line::after { content: ''; position: absolute; left: 16px; right: 16px; bottom: 0; height: 1px; background: var(--border-hairline); }
-.campus-lines > .campus-line:last-child::after, .campus-line.is-selected::after { display: none; }
-.campus-line:hover { background: var(--bg-hover); }
-.campus-line.is-selected { background: var(--bg-selected); }
-.campus-line strong { font-weight: 600; }
-.campus-line-meta { text-align: right; font-weight: 500; }
 .campus-list-page { gap: 16px; }
 .campus-facts { padding: 18px 0 22px; border-bottom: 1px solid var(--border-hairline); }
 .campus-deadline { display: block; font-family: var(--font-serif); font-size: 24px; font-weight: 500; line-height: 1.25; }

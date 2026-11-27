@@ -11,6 +11,7 @@ export type ResourceDomain =
   | 'messaging'
   | 'mail'
   | 'campus'
+  | 'calendar'
   | 'tasks'
   | 'collections'
   | 'portfolio'
@@ -62,7 +63,8 @@ const subscribe = (cb: () => void) => {
 
 export function domainsForPath(path: string): ResourceDomain[] {
   const pathname = path.split('?')[0] ?? path;
-  if (pathname === '/v1/today') return ['today', 'campus', 'tasks', 'messaging', 'ledger'];
+  if (pathname === '/v1/today') return ['today', 'campus', 'calendar', 'tasks', 'messaging', 'ledger'];
+  if (pathname.startsWith('/v1/calendar')) return ['calendar', 'campus', 'tasks'];
   if (pathname === '/v1/workbench/chrome') return ['chrome', 'inbox', 'messaging', 'homelab_events', 'settings', 'ai'];
   if (pathname.startsWith('/v1/inbox')) return ['inbox', 'mail', 'messaging'];
   if (pathname.startsWith('/v1/conversations') || pathname.startsWith('/v1/messages') || pathname.startsWith('/v1/chat/')) return ['messaging'];

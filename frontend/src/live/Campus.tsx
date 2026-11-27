@@ -7,7 +7,7 @@ import { AssignmentRow, LiveAssignmentsPage, assignmentStatusTone } from './Camp
 import { ChangkeAccount } from './ChangkeAccount';
 import { toBeijingParts } from '../utils/dateTime';
 export { LiveAssignmentsPage };
-export { LiveCampusImportPage, LiveTimetableDayPage, LiveTimetableWeekPage } from './CampusTimetable';
+export { LiveCampusImportPage } from './CampusTimetable';
 export { LiveSearchPage } from './CampusSearch';
 
 type AssignmentDetail = Get<'/v1/campus/assignments/{id}'>;
@@ -103,9 +103,9 @@ export function LiveCourseDetailPage() {
   const result = useResource<Course>(courseId ? '/v1/campus/courses/' + encodeURIComponent(courseId) : null);
   const action = useCampusAction(result.reload);
   const course = result.data;
-  if (!course || course.id !== courseId) return <Page><CampusBack fallback="/timetable/week">返回课表</CampusBack><CampusPending {...result} /></Page>;
+  if (!course || course.id !== courseId) return <Page><CampusBack fallback="/calendar">返回日程</CampusBack><CampusPending {...result} /></Page>;
   return <Page className="campus-view">
-    <CampusBack fallback="/timetable/week">返回课表</CampusBack>
+    <CampusBack fallback="/calendar">返回日程</CampusBack>
     <CampusHeader icon={GraduationCap} title={course.name} subtitle={[course.term.name, course.teacher, course.originLabel].filter(Boolean).join(' · ')} />
     <div className="two-col campus-sections"><section className="campus-panel"><h2>上课安排</h2>
       {course.meetings.map(m => <div key={m.id}><strong>{m.timeLabel} · {m.room}</strong><p className="campus-muted">{m.weeksLabel} · {m.frequencyLabel} {m.sectionLabel}</p></div>)}
@@ -148,7 +148,7 @@ export function LiveCampusAccountPage() {
         {data.timetable.lastImport ? <div className="campus-stack"><div className="campus-source-line"><strong>{data.timetable.lastImport.fileName}</strong>
           <span className="campus-muted">导入于 {beijingTime(data.timetable.lastImport.confirmedAt)}</span></div><p>{data.timetable.lastImport.headline}</p></div> : <p>暂无已确认的导入记录。</p>}
         <details className="campus-advanced"><summary>高级</summary><p className="campus-muted">{data.timetable.note}</p></details>
-        <div className="campus-actions"><Link className="btn btn-primary" to="/campus/import">导入课表</Link><Link className="btn" to="/timetable/week">查看课表</Link></div>
+        <div className="campus-actions"><Link className="btn btn-primary" to="/campus/import">导入课表</Link><Link className="btn" to="/calendar">查看日程</Link></div>
       </section>
     </div>}
   </Page>;

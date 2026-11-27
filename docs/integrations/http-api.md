@@ -93,6 +93,21 @@
 | `DELETE` | `/v1/tasks/{id}` | 删除指定个人待办 |
 | `POST` | `/v1/tasks/from-source` | 转待办（02/07/10/15）。按原消息/邮件/作业去重：201 新建，200 返回已有待办 |
 
+## 日程（10）
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| `GET` | `/v1/calendar` | 日 / 3 日 / 周 / 月视图：课程、我的日程、作业与待办截止，按北京时间展开重复 |
+| `GET` | `/v1/calendar/categories` | 日程分类（首次读取时建好 学习 / 健身 / 生活 / 社交） |
+| `POST` | `/v1/calendar/categories` | 新建分类 |
+| `PATCH` | `/v1/calendar/categories/{id}` | 改分类名称或颜色 |
+| `DELETE` | `/v1/calendar/categories/{id}` | 删除分类，其下日程归入「其他」 |
+| `POST` | `/v1/calendar/events` | 新建日程（可全天、可跨天、可重复） |
+| `GET` | `/v1/calendar/events/{id}` | 日程详情。ETag = version |
+| `PATCH` | `/v1/calendar/events/{id}` | 修改；重复日程按 scope 改这一次 / 这一次及以后 / 全部。If-Match = version |
+| `DELETE` | `/v1/calendar/events/{id}` | 删除；返回撤销用的 undo。If-Match = version |
+| `POST` | `/v1/calendar/events/{id}/restore` | 撤销删除 |
+
 ## 校园、课表与畅课（18）
 
 | 方法 | 路径 | 用途 |

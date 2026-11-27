@@ -47,7 +47,7 @@ export function CampusBack({ fallback, children }: { fallback: string; children:
   const origin = location.state?.returnTo;
   const path = typeof origin === 'string' && /^\/(?!\/)/.test(origin) ? origin : fallback;
   const name = path.split('?')[0];
-  const label = name === '/today' ? '返回今天' : name === '/search' ? '返回搜索' : name.startsWith('/courses/') ? '返回课程详情' : name.startsWith('/timetable/') ? '返回课表' : children;
+  const label = name === '/today' ? '返回今天' : name === '/search' ? '返回搜索' : name.startsWith('/courses/') ? '返回课程详情' : name.startsWith('/calendar') ? '返回日程' : children;
   return <Link className="link-muted campus-back" to={path}>← {label}</Link>;
 }
 

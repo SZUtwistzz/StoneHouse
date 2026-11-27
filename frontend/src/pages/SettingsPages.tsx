@@ -36,7 +36,7 @@ import { Kbd, ListGroup, ListRow, Page, PageHeader, Section, Segmented } from '.
 ========================================================= */
 export const MorePage: React.FC = () => {
   const navigate = useNavigate();
-  const { setMobileOriginTab, courses, assignments, collections, portfolio, footprints, health, events } =
+  const { setMobileOriginTab, assignments, collections, portfolio, footprints, health, events } =
     useAppStore();
 
   const goFromMore = (path: string) => {
@@ -54,7 +54,7 @@ export const MorePage: React.FC = () => {
     {
       title: '校园',
       items: [
-        { label: '课程表', desc: `本周 ${courses.length} 门课 · 14:00 计算机网络`, path: '/timetable/day', icon: <Calendar size={18} /> },
+        { label: '日程', desc: '课程、自己的安排与截止', path: '/calendar', icon: <Calendar size={18} /> },
         { label: '畅课作业', desc: `待提交 ${pendingAsg} 项 · 数据库实验三今晚截止`, path: '/assignments', icon: <BookOpen size={18} /> },
         { label: '校园账号与来源', desc: '深圳大学课表快照与畅课同步', path: '/campus', icon: <GraduationCap size={18} /> },
       ],

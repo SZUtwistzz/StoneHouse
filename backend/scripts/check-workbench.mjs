@@ -168,7 +168,7 @@ try {
   const routes = [
     ['/search?q=数据库', '全局搜索', '/v1/search'], ['/inbox', '收件箱', '/v1/inbox'],
     ['/tasks', '待办', '/v1/tasks'], ['/messages', '消息', '/v1/conversations'],
-    ['/email', '多账号邮箱', '/v1/mail'], ['/timetable/week', '本周课表', '/v1/campus/timetable'],
+    ['/email', '多账号邮箱', '/v1/mail'], ['/calendar/week?date=2026-11-19', '日程 · 11 月 16 日—22 日', '/v1/calendar'],
     ['/assignments', '畅课作业', '/v1/campus/assignments'], ['/campus/import', '导入课表', '/v1/campus/term'],
     ['/collection', '收藏库', '/v1/collections'], ['/collection/categories', '管理分类', '/v1/collections/categories'],
     ['/portfolio', '作品集', '/v1/portfolio'], ['/journal', '日记', '/v1/life/journal'],

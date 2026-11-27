@@ -98,6 +98,20 @@
   --btn-send-bg: #B5532F;
   --btn-send-fg: #FFFFFF;
   --btn-send-hover: #A54829;
+
+  /* 日程 palette: plain tinted blocks (no rule, no border). dot = legend / chip / month dot,
+     bg / hover = block fill, fg = title, sub = time and place; fg and sub stay ≥ 4.5:1 on bg, hover and
+     the faded past fill. Courses are warm sand; terracotta stays reserved for the one urgent deadline. */
+  --cal-course-dot: #3A3833; --cal-course-bg: #EDE4D3; --cal-course-hover: #E5DAC6; --cal-course-fg: #1F1E1B; --cal-course-sub: #584F42;
+  --cal-none-dot: #A3A3A0; --cal-none-bg: #E8E8E6; --cal-none-hover: #DFDFDC; --cal-none-fg: #383837; --cal-none-sub: #5B5B58;
+  --cal-c0-dot: #5B7FA6; --cal-c0-bg: #DAE5F1; --cal-c0-hover: #CFDDEC; --cal-c0-fg: #223A55; --cal-c0-sub: #3F5A78;
+  --cal-c1-dot: #6E9A6A; --cal-c1-bg: #DCE9D7; --cal-c1-hover: #D1E1CB; --cal-c1-fg: #29432A; --cal-c1-sub: #40603B;
+  --cal-c2-dot: #C09A45; --cal-c2-bg: #F1E6C9; --cal-c2-hover: #EBDDB9; --cal-c2-fg: #4E3C12; --cal-c2-sub: #6A5420;
+  --cal-c3-dot: #B07A92; --cal-c3-bg: #F0DDE5; --cal-c3-hover: #E9D1DC; --cal-c3-fg: #58303F; --cal-c3-sub: #774A5D;
+  --cal-c4-dot: #4F9A96; --cal-c4-bg: #D5EAE8; --cal-c4-hover: #C8E2DF; --cal-c4-fg: #224845; --cal-c4-sub: #356662;
+  --cal-c5-dot: #8A7DB8; --cal-c5-bg: #E3DFF2; --cal-c5-hover: #D9D3EE; --cal-c5-fg: #3D3466; --cal-c5-sub: #574D83;
+  --cal-c6-dot: #A67C5B; --cal-c6-bg: #EEDFD2; --cal-c6-hover: #E7D4C4; --cal-c6-fg: #4F3520; --cal-c6-sub: #6E4E35;
+  --cal-c7-dot: #7D8590; --cal-c7-bg: #E2E4E8; --cal-c7-hover: #D7DADF; --cal-c7-fg: #33383F; --cal-c7-sub: #4E545C;
 }
 
 * {
@@ -180,6 +194,16 @@ a {
   --shadow-pop: 0 10px 32px rgba(0, 0, 0, 0.42);
   --btn-primary-bg: #F1ECE4; --btn-primary-fg: #1F1E1B; --btn-primary-hover: #FFFFFF;
   --btn-send-bg: #E08A69; --btn-send-fg: #1F1E1B; --btn-send-hover: #EA9C7E;
+  --cal-course-dot: #D2C7B8; --cal-course-bg: #3E3830; --cal-course-hover: #49423A; --cal-course-fg: #F1ECE4; --cal-course-sub: #D2C7B8;
+  --cal-none-dot: #8C8C89; --cal-none-bg: #333435; --cal-none-hover: #3D3E40; --cal-none-fg: #E4E4E2; --cal-none-sub: #BDBDBA;
+  --cal-c0-dot: #8FB0D4; --cal-c0-bg: #2B3A4D; --cal-c0-hover: #33455B; --cal-c0-fg: #DCE7F4; --cal-c0-sub: #A9C0DB;
+  --cal-c1-dot: #9CC296; --cal-c1-bg: #2D3D2B; --cal-c1-hover: #364833; --cal-c1-fg: #DDEDD8; --cal-c1-sub: #A9C9A3;
+  --cal-c2-dot: #DDBE76; --cal-c2-bg: #433A25; --cal-c2-hover: #4E432B; --cal-c2-fg: #F3E5C4; --cal-c2-sub: #D4BE88;
+  --cal-c3-dot: #D3A2B8; --cal-c3-bg: #432F39; --cal-c3-hover: #4F3843; --cal-c3-fg: #F2DEE7; --cal-c3-sub: #D3AABD;
+  --cal-c4-dot: #82C2BD; --cal-c4-bg: #243F40; --cal-c4-hover: #2B4A4B; --cal-c4-fg: #D3EEEB; --cal-c4-sub: #9CCBC6;
+  --cal-c5-dot: #B2A7DA; --cal-c5-bg: #353150; --cal-c5-hover: #3F3A5E; --cal-c5-fg: #E5E0F7; --cal-c5-sub: #B9AFE0;
+  --cal-c6-dot: #CFA685; --cal-c6-bg: #43342A; --cal-c6-hover: #4E3D31; --cal-c6-fg: #F2E1D3; --cal-c6-sub: #D1B096;
+  --cal-c7-dot: #A9B0B9; --cal-c7-bg: #33373C; --cal-c7-hover: #3D4248; --cal-c7-fg: #E3E6EA; --cal-c7-sub: #B4BBC4;
 }
 
 @media (prefers-reduced-motion: reduce) {
