@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, MoreHorizontal, Plus, Repeat } from 'lucide-
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useResource, write } from '../api';
 import { CampusPending, beijingTime } from '../CampusShared';
-import { Button, IconButton, Menu, Page, Segmented, Sheet, SourceLine } from '../../components/ui';
+import { Button, IconButton, Menu, Page, Presence, Segmented, Sheet, SourceLine } from '../../components/ui';
 import { useShortcut } from '../../components/shortcuts';
 import { TimeGrid, type Slot } from './TimeGrid';
 import { MonthGrid } from './MonthGrid';
@@ -189,12 +189,12 @@ export function LiveCalendarPage() {
         extra={data.courseSource.lastImport ? <span className="ui-source-pop-row"><span>文件</span><strong>{data.courseSource.lastImport.fileName}</strong></span> : undefined} />
     </div>}
 
-    {target && <EventSheet key={target.kind === 'edit' ? target.item.key : 'new'} target={target} data={data} onClose={() => setTarget(null)}
-      onDeleted={u => setToast({ text: `已删除「${u.title}」`, undo: u })} onError={text => setToast({ text })} />}
-    {moveAsk && <Sheet title="修改重复日程" onClose={() => setMoveAsk(null)}>
+    <Presence>{target && <EventSheet key={target.kind === 'edit' ? target.item.key : 'new'} target={target} data={data} onClose={() => setTarget(null)}
+      onDeleted={u => setToast({ text: `已删除「${u.title}」`, undo: u })} onError={text => setToast({ text })} />}</Presence>
+    <Presence>{moveAsk && <Sheet title="修改重复日程" onClose={() => setMoveAsk(null)}>
       <ScopeChoice verb="修改" onPick={s => void move(moveAsk.item, moveAsk.slot, s)} onCancel={() => setMoveAsk(null)} />
-    </Sheet>}
-    {categoriesOpen && <CategorySheet onClose={() => setCategoriesOpen(false)} />}
+    </Sheet>}</Presence>
+    <Presence>{categoriesOpen && <CategorySheet onClose={() => setCategoriesOpen(false)} />}</Presence>
 
     {toast && <div className="toast-container cal-toast" role="status" aria-live="polite">
       <div className="toast"><span>{toast.text}</span>

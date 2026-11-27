@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { useOwnerId, useResource, write, type Get } from './api';
 import { toBeijingParts } from '../utils/dateTime';
 import { ActionLink, ErrorText, Heading, Result, useSubmit } from './LifeUI';
-import { EmptyState, Section, Segmented, Skeleton, StatTile, relativeTime } from '../components/ui';
+import { EmptyState, Presence, Section, Segmented, Skeleton, StatTile, relativeTime } from '../components/ui';
 import { AppSheet, AppTable, DeviceChart, DeviceGlyph, DeviceTable, Meter, NetworkMap, appSummaryLine, isAttentionApp, isTrend, level, nodesByDevice, ordered, orderedApps, percentOf, profileOf, summaryLine } from '../components/homelab';
 import type React from 'react';
 
@@ -244,7 +244,7 @@ export function AppsPage() {
         )}
       </>}
     </>;
-  }}</Result>{selected && <AppSheet key={selected} id={selected} close={() => choose('app', '')} />}</div>;
+  }}</Result><Presence>{selected && <AppSheet key={selected} id={selected} close={() => choose('app', '')} />}</Presence></div>;
 }
 
 export function RoutesPage() {

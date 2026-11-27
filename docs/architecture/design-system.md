@@ -41,6 +41,7 @@ Stone House 的界面辨识度来自三件事：**衬线标题与阅读排版**�
 | `EmptyState` · `Skeleton` · `StatTile` | 衬线空态引导（一句说明 + 唯一主动作）；带 `role="status"` 读屏文本的骨架屏（禁止裸写「正在读取…」文字）；等宽数字指标卡 |
 | `SourceLine` · `Menu` · `Kbd` · `Tooltip` | 来源与时间溯源浮层、侧栏账户菜单、快捷键提示胶囊 |
 | `PeriodPicker` · `Sheet` | 月 / 季 / 年统计周期切换（‹ › 翻页 + 点选网格，不让用户手输日期，未来周期置灰）；页内模态浮层（桌面居中、iPhone 底部弹层，`Esc` 经快捷键注册表以 `sheet` 优先级关闭并归还焦点） |
+| `motion` · `Presence` | 浮层动效唯一来源（[motion.tsx](../../frontend/src/components/ui/motion.tsx)）：`Sheet` / `Menu` / `PeriodPicker` 共用一套「利落克制」弹簧（约 200ms 到位、无可见回弹，离场为短淡出），iPhone 底部弹层自下滑入；条件渲染的 `Sheet` 须包在 `<Presence>` 里才有离场动画；动画引擎按需异步加载，遵守系统「减弱动态效果」；禁止各页自写 `@keyframes` 进出场 |
 
 ### 2.2 三列应用外壳与全局快捷键协议
 - **三列非模态外壳**（[AppShell.tsx](../../frontend/src/components/AppShell.tsx)）：桌面窗口 $\ge 1180\text{px}$ 时采用 `可折叠侧栏 (56px/展开) | 主内容区 | 右侧停靠式 AI 助手面板 (360–560px 可拖拽)`，打开助手并点击引用跳转原记录时**不关闭面板**，支持边看原文边追问；窄窗口与 `/messages` 宽度不足时自动切换为轻遮罩覆盖抽屉，iPhone 端采用 `92dvh` 底部可下滑弹层。

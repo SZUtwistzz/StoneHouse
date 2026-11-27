@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { m } from 'motion/react';
 import type { LucideIcon } from 'lucide-react';
+import { MotionScope, PRESENCE, Presence, popAbove, popBelow } from './motion';
 
 export interface MenuItem {
   label: string;
@@ -50,7 +52,8 @@ export function Menu({ trigger, triggerLabel, items, align = 'start', placement 
 
   return <div className={`ui-menu-root${className ? ' ' + className : ''}`} ref={root}>
     {trigger({ open, toggle: () => setOpen(v => !v), id })}
-    {open && <div className={`ui-menu ui-menu--${align} ui-menu--${placement}`} role="menu" id={id} aria-label={triggerLabel} ref={list} onKeyDown={onKeyDown}>
+    <MotionScope><Presence>{open && <m.div key="menu" className={`ui-menu ui-menu--${align} ui-menu--${placement}`} role="menu" id={id} aria-label={triggerLabel} ref={list} onKeyDown={onKeyDown}
+      variants={placement === 'above' ? popAbove : popBelow} {...PRESENCE}>
       {header && <div className="ui-menu-header">{header}</div>}
       {items.map((item, i) => item === 'separator' ? <div key={`sep-${i}`} className="ui-menu-separator" role="separator" /> :
         <button key={item.label} type="button" role="menuitem" disabled={item.disabled}
@@ -60,6 +63,6 @@ export function Menu({ trigger, triggerLabel, items, align = 'start', placement 
           <span className="ui-menu-item-label">{item.label}</span>
           {item.hint && <span className="ui-menu-item-hint">{item.hint}</span>}
         </button>)}
-    </div>}
+    </m.div>}</Presence></MotionScope>
   </div>;
 }

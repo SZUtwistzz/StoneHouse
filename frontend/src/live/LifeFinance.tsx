@@ -3,7 +3,7 @@ import { FileUp, Receipt, X } from 'lucide-react';
 import { Link, useLocation, useMatch, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useResource, write, type Get } from './api';
 import { ActionLink, Heading, Result } from './LifeUI';
-import { Button, EmptyState, IconButton, PeriodPicker, Segmented, Sheet, periodContaining, type PeriodKind, type PeriodValue } from '../components/ui';
+import { Button, EmptyState, IconButton, PeriodPicker, Presence, Segmented, Sheet, periodContaining, type PeriodKind, type PeriodValue } from '../components/ui';
 import { useBillImport, type LedgerView } from './BillImport';
 import { QuickEntrySheet } from './QuickEntry';
 import { Amount, BubblePack, ChipFilter, MonthBars, StreamChart, SubIcon, type BarDatum, type PackItem } from '../components/viz/charts';
@@ -126,7 +126,7 @@ function ReclassifyHint() {
       <button type="button" className="viz-link" onClick={() => setOpen(true)}>查看</button>
       <IconButton size="sm" icon={X} label="不再提示这批" tooltip={false} onClick={() => { storage.set(DISMISS_KEY, p.token); setDismissed(p.token); }} />
     </div>
-    {open && <Sheet title="重新归类" size="lg" onClose={() => setOpen(false)} footer={<>
+    <Presence>{open && <Sheet title="重新归类" size="lg" onClose={() => setOpen(false)} footer={<>
       <Button variant="ghost" onClick={() => setOpen(false)}>先不改</Button>
       <Button variant="primary" busy={busy} disabled={!chosen} onClick={() => void apply()}>改 {chosen} 笔</Button>
     </>}>
@@ -139,7 +139,7 @@ function ReclassifyHint() {
             <SubIcon name={g.to} slot={categorySlot(g.to)} size="sm" /><strong>{g.to}</strong></span>
         </label></li>)}</ul>
       {error && <p role="alert" className="records-error">{error}</p>}
-    </Sheet>}
+    </Sheet>}</Presence>
   </>;
 }
 
@@ -224,7 +224,7 @@ export function LedgerPage() {
             <span className="viz-meta">共 {v.totalCount} 笔</span></div>}
         </section>;
       }}</Result></div>
-    {(creating || editing) && <QuickEntrySheet txId={editing?.params.txId} onClose={closeSheet} onSaved={afterSave} />}
+    <Presence>{(creating || editing) && <QuickEntrySheet txId={editing?.params.txId} onClose={closeSheet} onSaved={afterSave} />}</Presence>
   </div>;
 }
 

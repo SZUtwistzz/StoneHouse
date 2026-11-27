@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { m } from 'motion/react';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { MotionScope, PRESENCE, Presence, popBelow } from './motion';
 import { IconButton, Segmented } from './Controls';
 
 export type PeriodKind = 'month' | 'quarter' | 'year';
@@ -120,7 +122,7 @@ export function PeriodPicker({ value, today, onChange, kinds = ['month', 'quarte
       </button>
       <IconButton size="sm" icon={ChevronRight} label={`下一个：${periodValueLabel(next)}`} tooltip="下一个" disabled={isFuture(next, today)} onClick={() => onChange(next)} />
     </div>
-    {open && <div className="ui-period-pop" role="dialog" id={id} aria-label={POP_LABEL[value.kind]}>
+    <MotionScope><Presence>{open && <m.div key="pop" className="ui-period-pop" role="dialog" id={id} aria-label={POP_LABEL[value.kind]} variants={popBelow} {...PRESENCE}>
       {value.kind !== 'year' && <div className="ui-period-year">
         <IconButton size="sm" icon={ChevronLeft} label={`${pageYear - 1} 年`} tooltip={false} onClick={() => setPageYear(y => y - 1)} />
         <span className="tabular" aria-live="polite">{pageYear} 年</span>
@@ -131,6 +133,6 @@ export function PeriodPicker({ value, today, onChange, kinds = ['month', 'quarte
           aria-pressed={c.value.key === value.key} disabled={isFuture(c.value, today)}
           className={contains(c.value, today) ? 'is-today' : undefined} onClick={() => pick(c.value)}>{c.text}</button>)}
       </div>
-    </div>}
+    </m.div>}</Presence></MotionScope>
   </div>;
 }

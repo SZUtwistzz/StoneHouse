@@ -1,11 +1,14 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { m, useIsPresent } from 'motion/react';
 import { X } from 'lucide-react';
 import { IconButton } from './Controls';
 import { SHORTCUT_PRIORITY, useShortcut } from '../shortcuts';
+import { MotionScope, PHONE_QUERY, PRESENCE, fade, sheetBottom, sheetCentered, useMediaQuery } from './motion';
 
 /**
  * Modal sheet: centred panel on desktop, bottom sheet on phones. Esc goes through the shortcut registry
  * (above menus, below search); focus moves in on open, stays inside with Tab, and returns to the opener on close.
+ * Render it inside `<Presence>` so it can slide away before unmounting; without one it still animates in.
  */
 export function Sheet({ title, onClose, children, footer, size = 'md' }: {
   title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; size?: 'md' | 'lg';
@@ -13,15 +16,23 @@ export function Sheet({ title, onClose, children, footer, size = 'md' }: {
   const id = useId();
   const panel = useRef<HTMLDivElement | null>(null);
   const opener = useRef<Element | null>(typeof document !== 'undefined' ? document.activeElement : null);
-  useShortcut({ key: 'Escape', priority: SHORTCUT_PRIORITY.sheet }, () => { onClose(); });
+  const present = useIsPresent();
+  const phone = useMediaQuery(PHONE_QUERY);
+  // While leaving, the sheet no longer owns Esc or the pointer, so the layer underneath reacts at once.
+  useShortcut({ key: 'Escape', priority: SHORTCUT_PRIORITY.sheet }, () => { onClose(); }, present);
 
   useEffect(() => {
     const el = panel.current;
     const first = el?.querySelector<HTMLElement>('[data-autofocus]') ?? el?.querySelector<HTMLElement>('input, textarea, button');
     first?.focus();
-    const back = opener.current;
-    return () => { if (back instanceof HTMLElement && back.isConnected) back.focus(); };
   }, []);
+
+  useEffect(() => {
+    const back = opener.current;
+    const restore = () => { if (back instanceof HTMLElement && back.isConnected) back.focus(); };
+    if (!present) { restore(); return; }
+    return restore;
+  }, [present]);
 
   function trap(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key !== 'Tab' || !panel.current) return;
@@ -33,14 +44,16 @@ export function Sheet({ title, onClose, children, footer, size = 'md' }: {
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   }
 
-  return <div className="ui-sheet-backdrop" onPointerDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-    <div ref={panel} className={`ui-sheet ui-sheet--${size}`} role="dialog" aria-modal="true" aria-labelledby={id} onKeyDown={trap}>
+  return <MotionScope><m.div className={`ui-sheet-backdrop${present ? '' : ' is-leaving'}`} variants={fade} {...PRESENCE}
+    onPointerDown={e => { if (present && e.target === e.currentTarget) onClose(); }}>
+    <m.div ref={panel} className={`ui-sheet ui-sheet--${size}`} role="dialog" aria-modal="true" aria-labelledby={id} onKeyDown={trap}
+      variants={phone ? sheetBottom : sheetCentered} {...PRESENCE}>
       <div className="ui-sheet-head">
         <h2 id={id} className="ui-sheet-title">{title}</h2>
         <IconButton size="sm" icon={X} label="关闭" tooltip={false} onClick={onClose} />
       </div>
       <div className="ui-sheet-body">{children}</div>
       {footer && <div className="ui-sheet-foot">{footer}</div>}
-    </div>
-  </div>;
+    </m.div>
+  </m.div></MotionScope>;
 }

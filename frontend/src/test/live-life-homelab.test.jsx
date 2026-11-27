@@ -240,7 +240,8 @@ describe('生活、资产与告警的本地接口联调', () => {
     expect(within(screen.getByRole('list', { name: '应用' })).getAllByRole('listitem')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: '文件服务' }));
     const sheet = await screen.findByRole('dialog');
-    expect(await within(sheet).findByRole('img', { name: /^响应延迟，/ })).toBeVisible();
+    const chart = await within(sheet).findByRole('img', { name: /^响应延迟，/ });
+    await waitFor(() => expect(chart).toBeVisible()); // the sheet fades in
     fireEvent.click(within(sheet).getByRole('button', { name: '24 小时' }));
     await waitFor(() => expect(reads.some(u => String(u).includes('/v1/homelab/apps/app_files?range=24h'))).toBe(true));
     expect(within(sheet).getByRole('img', { name: /^响应延迟，/ })).toBeVisible();

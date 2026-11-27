@@ -9,11 +9,14 @@ import './styles/tokens.css';
 import './styles/global.css';
 import './styles/ui.css';
 import { App } from './App';
+import { MotionRoot } from './components/ui/motion';
 
 if (typeof navigator !== 'undefined' && !/Mac|iPhone|iPad|iPod/.test(navigator.userAgent)) void import('./styles/serif-cjk');
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <App />
+    <MotionRoot>
+      <App />
+    </MotionRoot>
   </React.StrictMode>
 );
