@@ -258,11 +258,33 @@ function seedProxy(ctx: AppContext, ownerId: string): void {
     ['b-hk-res1', '机场乙·香港 → 住宅 IP-1', ['b-hk2', 'res-1-exit'], 'claude', 'degraded', 312, [141, 171], 8, 41, egress('洛杉矶', 'AT&T', 7018, 'residential', 41), { claude: 'ok', chatgpt: 'ok' }],
     ['b-jp', '机场乙·日本', ['b-jp1'], 'chatgpt', 'down', null, [null], 100, null, null, {}],
   ];
+  const LA_TZ = 'America/Los_Angeles';
+  const checks: Record<string, object> = {
+    'a-jp-res1': {
+      ipapi: { hosting: false, proxy: false, mobile: false, timezone: LA_TZ }, netcoffee: { trustScore: 64, vpn: false, proxy: false, tor: false, abuser: false },
+      abuseipdb: { confidence: 6, reports: 2 }, claude: { reachable: true, regionBlocked: false, countryCode: 'US', latencyMs: 238 },
+      anthropicApi: { reachable: true, latencyMs: 251 }, chatgpt: { reachable: true, countryCode: 'US', latencyMs: 201 },
+    },
+    'vps-res2': {
+      ipapi: { hosting: false, proxy: false, mobile: false, timezone: LA_TZ }, netcoffee: { trustScore: 93, vpn: false, proxy: false, tor: false, abuser: false },
+      ipqs: { fraudScore: 12, vpn: false, proxy: false, tor: false, recentAbuse: false }, abuseipdb: { confidence: 0, reports: 0 },
+      claude: { reachable: true, regionBlocked: false, countryCode: 'US', latencyMs: 213 }, anthropicApi: { reachable: true, latencyMs: 230 },
+      chatgpt: { reachable: true, countryCode: 'US', latencyMs: 188 },
+    },
+    'vps-direct': {
+      ipapi: { hosting: true, proxy: false, mobile: false, timezone: LA_TZ }, netcoffee: { trustScore: 71, vpn: false, proxy: false, tor: false, abuser: false, datacenter: true },
+      claude: { reachable: true, regionBlocked: true, countryCode: 'US' }, chatgpt: { reachable: true, countryCode: 'US', latencyMs: 176 },
+    },
+    'b-hk-res1': {
+      ipapi: { hosting: false, proxy: false, mobile: false, timezone: LA_TZ }, netcoffee: { trustScore: 64, vpn: false, proxy: false, tor: false, abuser: false },
+      claude: { reachable: true, regionBlocked: false, countryCode: 'US', latencyMs: 341 }, chatgpt: { reachable: true, countryCode: 'US', latencyMs: 322 },
+    },
+  };
   for (const [key, name, hops, target, status, ms, hopMs, loss, jitter, eg, unlock] of routes) {
     ctx.db.run(
-      `INSERT INTO hl_proxy_routes (owner_id, route_key, name, hops_json, target, status, latency_ms, hop_latency_json, loss_pct, jitter_ms, egress_json, unlock_json, checked_at, updated_at, is_demo)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-      [ownerId, key, name, JSON.stringify(hops), target, status, ms, JSON.stringify(hopMs), loss, jitter, eg, JSON.stringify(unlock), now - 2 * 60 * 60_000, now],
+      `INSERT INTO hl_proxy_routes (owner_id, route_key, name, hops_json, target, status, latency_ms, hop_latency_json, loss_pct, jitter_ms, egress_json, unlock_json, checks_json, checked_at, updated_at, is_demo)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      [ownerId, key, name, JSON.stringify(hops), target, status, ms, JSON.stringify(hopMs), loss, jitter, eg, JSON.stringify(unlock), checks[key] ? JSON.stringify(checks[key]) : null, now - 2 * 60 * 60_000, now],
     );
     if (ms == null) continue;
     // 24 hours every 10 minutes, a gentle wave plus one bump in the evening.
@@ -272,4 +294,9 @@ function seedProxy(ctx: AppContext, ownerId: string): void {
     })));
     addSamples(ctx, ownerId, `route:${key}:loss_pct`, Array.from({ length: 144 }, (_, i) => ({ at: now - (143 - i) * 10 * 60_000, value: i > 60 && i < 70 ? loss + 4 : loss })));
   }
+  // The Mac is on VPS → 住宅 IP-2 right now.
+  ctx.db.run(
+    `INSERT INTO hl_proxy_current (owner_id, route_key, env_json, checked_at, updated_at, is_demo) VALUES (?, 'vps-res2', ?, ?, ?, 1)`,
+    [ownerId, JSON.stringify({ timezone: 'Asia/Shanghai', locale: 'zh-CN' }), now - 2 * 60 * 60_000, now],
+  );
 }

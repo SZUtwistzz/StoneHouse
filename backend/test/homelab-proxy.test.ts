@@ -44,7 +44,7 @@ describe('路由与代理（39）演示数据', () => {
     const r = await t.get('/v1/homelab/proxy');
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ demo: true, stale: false, attention: null });
-    expect(r.body.recommendation).toEqual({ routeKey: 'vps-res2', sentence: '访问 Claude 此刻最稳：VPS → 住宅 IP-2 · 168 ms' });
+    expect(r.body.recommendation).toEqual({ routeKey: 'vps-res2', sentence: '当前在用 VPS → 住宅 IP-2 · 89 分，也是此刻最稳的' });
     expect(r.body.routes.map((x: any) => `${x.name} ${x.statusLabel}`)).toEqual([
       '机场甲·东京 → 住宅 IP-1 正常', 'VPS → 住宅 IP-2 正常', 'VPS 直出 正常', '机场乙·香港 → 住宅 IP-1 变慢', '机场乙·日本 中断',
     ]);
@@ -105,7 +105,7 @@ describe('路由与代理上报', () => {
     expect(r).toMatchObject({ demo: false, stale: false, updatedLabel: '1 分钟前' });
     expect(r.routes.map((x: any) => x.key)).toEqual(['vps-res', 'air-direct']);
     expect(r.services.map((x: any) => x.key)).toEqual(['vps', 'res', 'air']);
-    expect(r.recommendation.sentence).toBe('访问 Claude 此刻最稳：VPS → 住宅 IP-2 · 168 ms'); // the faster chain can't reach Claude
+    expect(r.recommendation.sentence).toBe('访问 Claude 此刻最稳：VPS → 住宅 IP-2 · 98 分'); // the faster chain can't reach Claude
 
     await push(base('2026-11-19T15:05:00+08:00', { routes: [{ key: 'vps-res', name: 'VPS → 住宅 IP-2', hops: ['vps-1', 'res-1'], target: 'claude', status: 'down' }] }));
     await push(base('2026-11-19T15:03:00+08:00', { routes: [{ key: 'vps-res', name: 'VPS → 住宅 IP-2', hops: ['vps-1', 'res-1'], target: 'claude', status: 'ok', latencyMs: 175 }] }));

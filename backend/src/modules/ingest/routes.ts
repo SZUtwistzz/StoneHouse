@@ -18,7 +18,7 @@ import {
   type AppRow,
   type DeviceRow,
 } from '../homelab/service.js';
-import { ProxyReportSchema, applyProxyReport } from '../homelab/proxy.js';
+import { ProxyReportSchema, applyProxyReport, takePendingCheck } from '../homelab/proxy.js';
 import { insertFootprint, upsertHealthDay } from '../life/routes.js';
 
 const SCOPES = ['homelab', 'health', 'footprints'] as const;
@@ -611,6 +611,19 @@ export function registerIngestRoutes(app: FastifyInstance, ctx: AppContext): voi
       const t = at(ctx, req.body.at);
       const accepted = ctx.db.tx(() => applyProxyReport(ctx, ownerId, req.body, t));
       return { ok: true as const, accepted };
+    },
+  });
+
+  r.get('/v1/ingest/homelab/proxy/pending', {
+    config: ingest,
+    schema: {
+      tags: ['ingest'],
+      summary: 'Mac 测速程序轮询「立即检测」请求。只返回请求编号，不含任何个人数据',
+      response: { 200: z.object({ request: z.object({ id: z.string() }).nullable() }), ...errorResponses },
+    },
+    handler: async (req) => {
+      const ownerId = authIngest(ctx, req, 'homelab');
+      return { request: ctx.db.tx(() => takePendingCheck(ctx, ownerId)) };
     },
   });
 

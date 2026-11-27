@@ -160,6 +160,7 @@ await sample('39-network', '路由与代理（只读，无 IP）', 'GET', '/v1/h
 await sample('40-tailnet', 'Tailscale 与 DERP', 'GET', '/v1/homelab/tailnet');
 await sample('39-proxy', '路由与代理：机场、VPS、住宅 IP 与链路（无 IP；推荐链路只是建议）', 'GET', '/v1/homelab/proxy');
 await sample('39-proxy-route', '链路抽屉：逐跳延迟、24 小时曲线、出口与解锁', 'GET', '/v1/homelab/proxy/routes/vps-res2?range=24h');
+await sample('39-proxy-check-request', '立即检测：请 Mac 做一次完整检测（只是测量）；已有未完成的请求时返回它', 'POST', '/v1/homelab/proxy/check-requests');
 await sample('41-events', '事件与告警：待处理 2', 'GET', '/v1/homelab/events');
 await sample('42-event-recovered', '已恢复事件：时间线 + 自身趋势 + 14:20 恢复', 'GET', '/v1/homelab/events/evt_api_gateway');
 await sample('42-event-pending', '待处理事件：没有恢复节点，也没有伪造的曲线', 'GET', '/v1/homelab/events/evt_storage_low');
