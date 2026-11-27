@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { LiveContext } from './api';
 import { InboxPage, TaskEditPage, TasksPage } from '../pages/WorkbenchPages';
 import { MailThreadPage } from '../pages/EmailPages';
+import { pickDateTime } from '../test/pickers';
 import type { Task } from './WorkbenchShared';
 
 const original = {
@@ -86,7 +87,7 @@ it('retries an interrupted create with the original idempotency key and Beijing 
   });
   renderAt('/tasks/new');
   fireEvent.change(screen.getByLabelText('待办标题'), { target: { value: '审核设计稿' } });
-  fireEvent.change(screen.getByLabelText('截止时间'), { target: { value: '2026-11-20T09:30' } });
+  pickDateTime(screen.getByLabelText('截止时间'), '2026-11-20T09:30');
   fireEvent.click(screen.getByRole('button', { name: '保存' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('网络中断');
   fireEvent.click(screen.getByRole('button', { name: '保存' }));

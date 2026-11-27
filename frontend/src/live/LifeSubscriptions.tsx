@@ -4,7 +4,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApiError, useResource, write, type Get } from './api';
 import { ActionLink, ErrorText, Field, Heading, Result, useCreate, useSubmit } from './LifeUI';
 import { calendsUrl, type CalendsStatus } from './CalendsConnection';
-import { Badge, EmptyState, IconButton, Segmented, SourceLine } from '../components/ui';
+import { Badge, DatePicker, EmptyState, IconButton, Segmented, SourceLine, type PickerPreset } from '../components/ui';
+import { addMonths } from '../utils/dateLabel';
+import { useServerNow } from './clock';
+
+const RENEWAL_PRESETS: PickerPreset[] = [
+  { label: '下个月今天', value: ({ today }) => addMonths(today, 1) },
+  { label: '一年后', value: ({ today }) => addMonths(today, 12) },
+];
 import {
   Amount, BubblePack, CalendarMonth, ChipFilter, CumulativeChart, MonthBars, RenewalTimeline, SubIcon, type TimelineEntry,
 } from '../components/viz/charts';
@@ -52,7 +59,9 @@ function SubForm({ existing, onDone }: { existing?: Sub; onDone: (s: Sub) => voi
   const [category, setCategory] = useState(base?.category ?? '');
   const create = useCreate();
   const submit = useSubmit();
+  const today = useServerNow()?.slice(0, 10);
   return <form className="viz-card records-subform" onSubmit={e => { e.preventDefault(); void submit.run(async () => {
+    if (!date) throw new Error('选一个下次续费日期');
     const body = { name, amountCents: Math.round(Number(price) * 100), cycle, nextRenewalDate: date, category, note: base?.note ?? '', active: base?.active ?? true };
     onDone(base ? await write<Sub>('PUT', subs + '/' + base.id, body, { version: base.version }) : await create<Sub>(subs, body));
   }); }}><h2 className="viz-card-title">{base ? '编辑订阅记录' : '添加订阅'}</h2>
@@ -61,7 +70,7 @@ function SubForm({ existing, onDone }: { existing?: Sub; onDone: (s: Sub) => voi
       <Field title="分类"><input className="input" value={category} maxLength={30} placeholder="例如影音会员" onChange={e => setCategory(e.target.value)} /></Field>
       <Field title="金额（元）"><input className="input" type="number" required min=".01" step=".01" max="100000" value={price} onChange={e => setPrice(e.target.value)} /></Field>
       <Field title="周期"><select className="select" value={cycle} onChange={e => setCycle(e.target.value as Sub['cycle'])}><option value="monthly">每月</option><option value="yearly">每年</option></select></Field>
-      <Field title="下次续费日期"><input className="input" type="date" required value={date} onChange={e => setDate(e.target.value)} /></Field>
+      <Field title="下次续费日期"><DatePicker value={date} today={today} presets={RENEWAL_PRESETS} onChange={setDate} /></Field>
     </div>
     <ErrorText text={submit.error} /><button className="btn btn-primary" disabled={submit.busy}>保存订阅记录</button></form>;
 }

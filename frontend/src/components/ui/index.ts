@@ -6,3 +6,7 @@ export { SourceLine, relativeTime } from './SourceLine';
 export { PeriodPicker, periodContaining, periodValueLabel, shiftPeriodValue, type PeriodKind, type PeriodValue } from './PeriodPicker';
 export { Sheet } from './Sheet';
 export { MotionRoot, MotionScope, Presence, PRESENCE, SPRING, SPRING_DRAWER, PHONE_QUERY, popAbove, popBelow, sheetBottom, sheetCentered, fade, useMediaQuery } from './motion';
+export { Popover } from './Popover';
+export { DatePicker, MonthCalendar, PresetRow, type PickerPreset } from './DatePicker';
+export { TimePicker, TimeList, timeSlots } from './TimePicker';
+export { DateTimePicker } from './DateTimePicker';

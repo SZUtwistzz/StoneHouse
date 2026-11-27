@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { makeApp } from '../../../backend/test/helpers';
 import { LiveContext } from '../live/api';
 import { JournalPage, JournalEditPage, LedgerPage, TransactionDetailPage, SubscriptionsPage, RenewalPage, FootprintsPage } from '../live/Life';
+import { pickDateTime } from './pickers';
 import { AlertsPage, AppsPage, DeviceDetailPage, DevicesPage, EventDetailPage, RoutesPage, TailscalePage } from '../live/Homelab';
 
 let server;
@@ -576,8 +577,7 @@ describe('生活、资产与告警的本地接口联调', () => {
     fireEvent.click(await screen.findByRole('link', { name: /餐饮 · 午餐/ }));
     fireEvent.click(await screen.findByRole('link', { name: '编辑' }));
     const sheet = await screen.findByRole('dialog', { name: '编辑账单' });
-    fireEvent.click(await within(sheet).findByRole('button', { name: /更改时间/ }));
-    fireEvent.change(within(sheet).getByLabelText('精确时间'), { target: { value: '2026-12-01T00:30' } });
+    pickDateTime(await within(sheet).findByRole('button', { name: /更改时间/ }), '2026-12-01T00:30');
     fireEvent.click(within(sheet).getByRole('button', { name: '保存' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '编辑账单' })).toBeNull());
     expect(await screen.findByText(/12 月 1 日 00:30/)).toBeVisible();

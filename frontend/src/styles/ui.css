@@ -275,6 +275,93 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
 .ui-sheet-backdrop--side { justify-content: flex-end; align-items: stretch; padding: 0; background: rgba(31, 30, 27, 0.12); }
 .ui-sheet--side { max-width: 460px; max-height: none; height: 100dvh; border-radius: var(--radius-lg) 0 0 var(--radius-lg); border-right: 0; }
 
+/* ---------- Pickers: field, popover, drawer, calendar, time list ---------- */
+.ui-picker {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 0 10px 0 12px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-main);
+  color: var(--text-primary); font-size: 14.5px; text-align: left;
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+.ui-picker:hover:not(:disabled) { background: var(--bg-hover); }
+.ui-picker:focus-visible, .ui-picker[aria-expanded="true"] { outline: none; border-color: var(--accent); background: var(--bg-raised); }
+.ui-picker:disabled { opacity: 0.55; cursor: not-allowed; }
+.ui-picker-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-picker.is-empty .ui-picker-text { color: var(--text-muted); }
+.ui-picker-icon, .ui-picker-chevron { flex-shrink: 0; color: var(--text-muted); }
+.ui-picker-chevron { transition: transform var(--dur-fast) var(--ease-out); }
+.ui-picker[aria-expanded="true"] .ui-picker-chevron { transform: rotate(180deg); }
+
+.ui-time {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 112px; min-height: 40px; padding: 0 10px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-main);
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+.ui-time:focus-within { border-color: var(--accent); background: var(--bg-raised); }
+.ui-time-input { width: 100%; min-width: 0; border: none; background: transparent; color: var(--text-primary); font-size: 14.5px; outline: none; }
+.ui-time-input::placeholder { color: var(--text-muted); }
+
+.ui-popover {
+  position: fixed; top: 0; left: 0; z-index: 760; padding: 10px;
+  background: var(--bg-raised); border: 1px solid var(--border-hairline); border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+}
+.ui-popover.ui-time-pop { padding: 4px; }
+.ui-popover-backdrop { position: fixed; inset: 0; z-index: 760; background: rgba(31, 30, 27, 0.28); }
+.ui-drawer {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 761; max-height: 86dvh; display: flex; flex-direction: column;
+  padding: 0 16px calc(16px + env(safe-area-inset-bottom)); background: var(--bg-raised);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: 0 -12px 40px rgba(31, 30, 27, 0.16);
+}
+.ui-drawer-grip { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 0 12px; touch-action: none; user-select: none; cursor: grab; }
+.ui-drawer-handle { width: 36px; height: 4px; border-radius: 2px; background: var(--border-strong); }
+.ui-drawer-title { font-size: var(--text-small); font-weight: 600; color: var(--text-secondary); }
+.ui-drawer-body { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; overscroll-behavior: contain; }
+
+.ui-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.ui-preset {
+  height: 28px; padding: 0 11px; border: 1px solid var(--border-hairline); border-radius: 999px; background: transparent;
+  color: var(--text-primary); font-size: var(--text-small); font-variant-numeric: tabular-nums; white-space: nowrap;
+  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+.ui-preset:hover, .ui-preset:focus-visible { background: var(--bg-hover); outline: none; }
+.ui-preset[aria-pressed="true"] { background: var(--btn-primary-bg); border-color: var(--btn-primary-bg); color: var(--btn-primary-fg); }
+
+.ui-cal { width: 264px; user-select: none; }
+.ui-cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.ui-cal-title { font-size: var(--text-small); font-weight: 600; }
+.ui-cal-week, .ui-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.ui-cal-week span { padding: 4px 0; text-align: center; font-size: var(--text-micro); color: var(--text-muted); }
+.ui-cal-day {
+  height: 36px; border: none; border-radius: var(--radius-sm); background: transparent;
+  color: var(--text-primary); font-size: var(--text-small); font-variant-numeric: tabular-nums;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.ui-cal-day:hover:not(:disabled), .ui-cal-day:focus-visible { background: var(--bg-hover); outline: none; }
+.ui-cal-day:focus-visible { box-shadow: inset 0 0 0 1.5px var(--text-primary); }
+.ui-cal-day.is-outside { color: var(--text-muted); }
+.ui-cal-day[aria-current="date"] { box-shadow: inset 0 0 0 1px var(--border-strong); font-weight: 600; }
+.ui-cal-day[aria-pressed="true"] { background: var(--btn-primary-bg); color: var(--btn-primary-fg); font-weight: 600; }
+.ui-cal-day:disabled { opacity: 0.32; cursor: not-allowed; }
+
+.ui-time-list { position: relative; max-height: 240px; overflow-y: auto; overscroll-behavior: contain; }
+.ui-time-option {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 32px; padding: 0 10px;
+  border-radius: var(--radius-sm); font-size: var(--text-small); cursor: pointer; user-select: none;
+}
+.ui-time-option:hover, .ui-time-option.is-active { background: var(--bg-hover); }
+.ui-time-option[aria-selected="true"] { background: var(--btn-primary-bg); color: var(--btn-primary-fg); font-weight: 600; }
+.ui-time-option[aria-selected="true"] .ui-time-dur { color: inherit; opacity: 0.75; }
+.ui-time-dur { font-size: var(--text-micro); color: var(--text-muted); white-space: nowrap; }
+.ui-time-entry { min-height: 36px; padding: 6px 10px; font-size: var(--text-small); }
+
+.ui-dt-body { display: flex; gap: 12px; }
+.ui-dt-time { display: flex; flex-direction: column; gap: 6px; width: 104px; padding-left: 12px; border-left: 1px solid var(--border-hairline); }
+.ui-dt-time .ui-time-list { max-height: 252px; }
+.ui-pop-foot { display: flex; justify-content: flex-end; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border-hairline); }
+.ui-pop-link { padding: 4px 8px; border: none; border-radius: var(--radius-sm); background: none; color: var(--text-secondary); font-size: var(--text-small); }
+.ui-pop-link:hover, .ui-pop-link:focus-visible { background: var(--bg-hover); color: var(--text-primary); outline: none; }
+
+
 /* ---------- Phone ---------- */
 @media (max-width: 899px) {
   .ui-sheet-backdrop { align-items: flex-end; padding: 0; }
@@ -288,6 +375,15 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
   .ui-sheet-foot .btn { flex: 1; min-height: 44px; }
   .ui-period { width: 100%; justify-content: space-between; }
   .ui-period-label { height: 44px; }
+  .ui-picker, .ui-time { min-height: 44px; }
+  .ui-drawer .ui-cal { width: 100%; }
+  .ui-drawer .ui-cal-day { height: 44px; font-size: 15px; }
+  .ui-drawer .ui-preset { height: 36px; padding: 0 14px; font-size: 14px; }
+  .ui-drawer .ui-dt-body { flex-direction: column; gap: 10px; }
+  .ui-drawer .ui-dt-time { width: auto; padding: 10px 0 0; border-left: none; border-top: 1px solid var(--border-hairline); }
+  .ui-drawer .ui-time-list { max-height: 34dvh; }
+  .ui-drawer .ui-time-option { min-height: 44px; font-size: 15px; }
+  .ui-drawer .ui-time-entry { min-height: 44px; font-size: 16px; }
   .ui-period-pop { right: auto; left: 0; width: min(300px, calc(100vw - 32px)); }
   .ui-period-grid button { height: 44px; }
   .ui-page-header { margin-bottom: 24px; align-items: flex-start; flex-direction: column; }

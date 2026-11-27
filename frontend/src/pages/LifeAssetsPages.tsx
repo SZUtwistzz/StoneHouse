@@ -15,6 +15,9 @@ import {
   Receipt,
 } from 'lucide-react';
 import { useAppStore } from '../store/AppStore';
+import { DatePicker } from '../components/ui';
+import { addDays } from '../utils/dateLabel';
+import { DEMO_TODAY_DATE_KEY } from '../utils/schedule';
 import { extractTimeHHmm, recoverLegacyTransactionDate } from '../utils/dateTime';
 import type { TransactionItem } from '../types/models';
 
@@ -961,14 +964,8 @@ export const TransactionEditPage: React.FC = () => {
           <label className="field-label" htmlFor="tx-date">
             记账日期
           </label>
-          <input
-            id="tx-date"
-            type="date"
-            className="input tabular"
-            value={dateIso}
-            onChange={(e) => setDateIso(e.target.value)}
-            required
-          />
+          <DatePicker id="tx-date" value={dateIso} today={DEMO_TODAY_DATE_KEY} onChange={setDateIso}
+            presets={[{ label: '今天', value: ({ today }) => today }, { label: '昨天', value: ({ today }) => addDays(today, -1) }]} />
         </div>
 
         <div className="field">

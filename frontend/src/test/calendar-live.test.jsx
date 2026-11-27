@@ -51,6 +51,7 @@ describe('日程与 Fastify、SQLite 联调', () => {
     fireEvent.change(within(sheet).getByLabelText('标题'), { target: { value: '取快递' } });
     fireEvent.click(within(sheet).getByRole('button', { name: '生活' }));
     fireEvent.change(within(sheet).getByLabelText('开始时间'), { target: { value: '18:30' } });
+    expect(within(sheet).getByLabelText('结束时间')).toHaveValue('19:30'); // moving the start keeps the 1-hour length
     fireEvent.change(within(sheet).getByLabelText('结束时间'), { target: { value: '19:00' } });
     fireEvent.click(within(sheet).getByRole('button', { name: '保存' }));
     const block = await screen.findByRole('button', { name: '取快递 · 18:30–19:00 · 生活' });

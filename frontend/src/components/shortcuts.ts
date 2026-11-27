@@ -75,4 +75,4 @@ export function modLabel(key: string, mac = typeof navigator !== 'undefined' && 
   return mac ? `⌘${key.toUpperCase()}` : `Ctrl ${key.toUpperCase()}`;
 }
 
-export const SHORTCUT_PRIORITY = { search: 30, sheet: 25, aiOverlay: 20, menu: 10, base: 0 } as const;
+export const SHORTCUT_PRIORITY = { search: 30, popover: 27, sheet: 25, aiOverlay: 20, menu: 10, base: 0 } as const;

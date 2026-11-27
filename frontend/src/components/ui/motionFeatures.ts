@@ -1,2 +1,3 @@
 // Loaded on demand so the animation engine stays out of the first-screen bundle.
-export { domAnimation as default } from 'motion/react';
+// domMax adds drag, used by the phone drawer's pull-to-close.
+export { domMax as default } from 'motion/react';

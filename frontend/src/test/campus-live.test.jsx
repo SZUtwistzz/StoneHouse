@@ -8,6 +8,7 @@ import { AppProvider } from '../store/AppStore';
 import { LiveContext } from '../live/api';
 import { LiveTodayPage } from '../pages/TodayPage';
 import { LiveAssignmentsPage, LiveAssignmentDetailPage, LiveSearchPage, LiveCampusImportPage, LiveCampusAccountPage } from '../live/Campus';
+import { pickDate } from './pickers';
 import { LiveCalendarPage } from '../live/calendar/Calendar';
 
 let backend;
@@ -92,10 +93,14 @@ describe('校园界面与 Fastify、SQLite 联调', () => {
     open('/campus/import');
     await screen.findByRole('heading', {name: '设置学期'});
     fireEvent.change(screen.getByLabelText('学期名称'), {target:{value:'秋季学期'}});
-    fireEvent.change(screen.getByLabelText('第一教学周周一'), {target:{value:'2026-09-01'}});
-    fireEvent.click(screen.getByRole('button', {name:'保存学期'}));
-    await screen.findByText('请选择第一教学周的周一。');
-    fireEvent.change(screen.getByLabelText('第一教学周周一'), {target:{value:'2026-08-31'}});
+    const monday = screen.getByLabelText('第一教学周周一');
+    fireEvent.click(monday);
+    // Only Mondays can be picked: 9 月 1 日 is a Tuesday.
+    const panel = document.getElementById(monday.getAttribute('aria-controls'));
+    for (let i = 0; i < 6 && !within(panel).queryByRole('button', {name:'2026 年 9 月 1 日 周二'}); i++) fireEvent.click(within(panel).getByRole('button', {name:'上个月'}));
+    expect(within(panel).getByRole('button', {name:'2026 年 9 月 1 日 周二'})).toBeDisabled();
+    pickDate(monday, '2026-08-31');
+    expect(monday).toHaveAttribute('value', '2026-08-31');
     fireEvent.click(screen.getByRole('button', {name:'保存学期'}));
     const input = await screen.findByLabelText(/iCalendar 文件/);
     const upload = (contents, name) => {
