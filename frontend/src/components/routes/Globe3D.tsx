@@ -1,6 +1,6 @@
 /**
  * 路由与代理 globe (three.js, lazy-loaded): a satellite-textured Earth with a soft atmosphere in a field of
- * stars. Each proxy chain is a great-circle arc lifted off the surface, coloured by its quality grade; a light
+ * stars (see sky.ts). Each proxy chain is a great-circle arc lifted off the surface, coloured by its quality grade; a light
  * runs along it at a speed set by the measured latency. The globe turns slowly until the owner drags it.
  *
  * Per-frame work (camera, packets, label placement) happens imperatively in the render loop; React renders
@@ -19,6 +19,7 @@ import type { Overview, RouteView } from './FlightMap';
 import { HOME, LA, inInset, packetSeconds, regionPoint } from './geo';
 import { direction, liftedArc, spread, toVec } from './globeGeo';
 import { chainColor, type Grade } from './palette';
+import { createSky } from './sky';
 
 const R = 100;
 const SPACE = '#04060C';
@@ -128,37 +129,23 @@ export default function Globe3D(props: GlobeProps) {
     const startDir = new THREE.Vector3(...direction(START));
     camera.position.copy(startDir.clone().multiplyScalar(R * 3.7));
 
-    // ---------- stars ----------
-    const starTex = glowTexture();
-    disposables.push(starTex);
-    const starLayer = (count: number, size: number, opacity: number, seed: number) => {
-      const geo = new THREE.BufferGeometry();
-      const pos = new Float32Array(count * 3);
-      for (let k = 0; k < count; k++) {
-        const u = (((k + seed) * 0.754877666) % 1) * 2 - 1;
-        const phi = ((k + seed) * 2.399963) % (Math.PI * 2);
-        const rr = 1600 + (((k + seed) * 0.5698403) % 1) * 1400;
-        const s = Math.sqrt(1 - u * u);
-        pos.set([Math.cos(phi) * s * rr, u * rr, Math.sin(phi) * s * rr], k * 3);
-      }
-      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      const mat = new THREE.PointsMaterial({ size, map: starTex, color: '#DCE6FF', transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
-      disposables.push(geo, mat);
-      const pts = new THREE.Points(geo, mat);
-      scene.add(pts);
-      return mat;
-    };
-    starLayer(low ? 600 : 1500, 7, 0.55, 0);
-    const twinkle = starLayer(low ? 120 : 360, 12, 0.7, 977);
+    // ---------- sky: stars, a faint Milky Way, now and then a shooting star ----------
+    const sky = createSky(scene, { low, motion, pixelRatio: renderer.getPixelRatio(), viewDir: startDir });
+    disposables.push(sky);
 
     // ---------- earth ----------
     const earthGeo = new THREE.SphereGeometry(R, low ? 64 : 96, low ? 48 : 64);
-    const earthMat = new THREE.MeshPhongMaterial({ color: '#ffffff', specular: new THREE.Color('#2A3F5C'), shininess: 14 });
+    // Until the satellite image arrives the Earth is a dark ocean blue (never a white ball), then it fades in.
+    const OCEAN = new THREE.Color('#0D2238');
+    const earthMat = new THREE.MeshPhongMaterial({ color: OCEAN.clone(), specular: new THREE.Color('#2A3F5C'), shininess: 14 });
+    let textureAt = 0;
     new THREE.TextureLoader().load(earthUrl, t => {
       t.colorSpace = THREE.SRGBColorSpace;
       t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
       earthMat.map = t;
+      earthMat.color.set('#000000');
       earthMat.needsUpdate = true;
+      textureAt = performance.now();
       disposables.push(t);
     });
     const earth = new THREE.Mesh(earthGeo, earthMat);
@@ -414,7 +401,12 @@ export default function Globe3D(props: GlobeProps) {
       }
       controls.update(dt);
       sun.position.copy(camera.position).add(new THREE.Vector3(R * 1.2, R * 1.6, 0));
-      twinkle.opacity = motion ? 0.55 + Math.sin(t * 1.7) * 0.2 : 0.7;
+      sky.update(now, camera);
+      if (textureAt) {
+        const k = motion ? Math.min(1, (now - textureAt) / 600) : 1;
+        earthMat.color.setScalar(k);
+        if (k >= 1) textureAt = 0;
+      }
 
       const active = hover ?? selectedKey;
       for (const c of chains) {
