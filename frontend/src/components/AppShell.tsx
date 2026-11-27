@@ -6,7 +6,7 @@ import {
   Activity,
   Bell,
   BookOpen,
-  Calendar,
+  CalendarDays,
   CheckSquare,
   ChevronDown,
   ChevronLeft,
@@ -124,10 +124,19 @@ function resolveRouteMeta(pathname: string): RouteMeta {
       backTo: isDetail ? '/email' : '/more',
     };
   }
+  if (pathname.startsWith('/calendar')) {
+    return {
+      crumb: ['日程'],
+      desktopNav: 'calendar',
+      mobileTitle: '日程',
+      defaultMobileTab: 'today',
+      backTo: '/today',
+    };
+  }
   if (pathname.startsWith('/timetable')) {
     return {
       crumb: ['校园', '课程表'],
-      desktopNav: 'timetable',
+      desktopNav: 'calendar',
       mobileTitle: '课程表',
       defaultMobileTab: 'today',
       backTo: '/today',
@@ -135,11 +144,11 @@ function resolveRouteMeta(pathname: string): RouteMeta {
   }
   if (pathname.startsWith('/courses/')) {
     return {
-      crumb: ['校园', '课程表', '课程详情'],
-      desktopNav: 'timetable',
+      crumb: ['日程', '课程详情'],
+      desktopNav: 'calendar',
       mobileTitle: '课程详情',
       defaultMobileTab: 'today',
-      backTo: '/timetable/day',
+      backTo: '/calendar/day',
     };
   }
   if (pathname.startsWith('/assignments')) {
@@ -155,11 +164,11 @@ function resolveRouteMeta(pathname: string): RouteMeta {
   if (pathname.startsWith('/campus')) {
     const isImport = pathname.includes('import');
     return {
-      crumb: isImport ? ['校园', '课程表', '课表导入预览'] : ['校园', '校园账号与来源'],
-      desktopNav: 'timetable',
+      crumb: isImport ? ['日程', '课表导入预览'] : ['校园', '校园账号与来源'],
+      desktopNav: isImport ? 'calendar' : 'assignments',
       mobileTitle: isImport ? '导入课表' : '校园连接',
       defaultMobileTab: 'more',
-      backTo: isImport ? '/campus' : '/timetable/week',
+      backTo: isImport ? '/campus' : '/calendar',
     };
   }
   if (pathname.startsWith('/collection')) {
@@ -386,13 +395,13 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
     { items: [
       { key: 'search', label: '搜索', icon: Search, onClick: (e) => openSearchFromControl(e) },
       { key: 'today', label: '今天', icon: Sun, onClick: () => navigate('/today') },
+      { key: 'calendar', label: '日程', icon: CalendarDays, onClick: () => navigate('/calendar') },
       { key: 'inbox', label: '收件箱', icon: Inbox, onClick: () => navigate('/inbox'), badge: pendingInboxCount ?? '…', badgeTitle: `当前待分拣 ${pendingInboxCount ?? '…'} 条` },
       { key: 'messages', label: '消息', icon: MessageCircle, onClick: () => navigate('/messages'), badge: unreadThreadsCount > 0 ? unreadThreadsCount : undefined, badgeTitle: `未读会话 ${unreadThreadsCount} 个` },
       { key: 'email', label: '邮箱', icon: Mail, onClick: () => navigate('/email') },
       { key: 'tasks', label: '待办', icon: CheckSquare, onClick: () => navigate('/tasks') },
     ] },
     { title: '校园', items: [
-      { key: 'timetable', label: '课程表', icon: Calendar, onClick: () => navigate('/timetable/week') },
       { key: 'assignments', label: '畅课作业', icon: BookOpen, onClick: () => navigate('/assignments') },
     ] },
     { title: '个人', items: [

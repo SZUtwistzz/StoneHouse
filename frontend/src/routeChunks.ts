@@ -5,6 +5,7 @@ const loadTasks = () => import('./live/WorkbenchTasks');
 const loadMessaging = () => import('./live/Messaging');
 const loadMail = () => import('./live/WorkbenchMail');
 const loadCampus = () => import('./live/Campus');
+const loadCalendar = () => import('./live/calendar/Calendar');
 const loadCollections = () => import('./live/Collections');
 const loadLife = () => import('./live/Life');
 const loadHomelab = () => import('./live/Homelab');
@@ -22,8 +23,7 @@ export const LazyLiveMailList = lazy(() => loadMail().then(m => ({ default: m.Li
 export const LazyLiveMailThread = lazy(() => loadMail().then(m => ({ default: m.LiveMailThread })));
 
 export const LazyLiveSearchPage = lazy(() => loadCampus().then(m => ({ default: m.LiveSearchPage })));
-export const LazyLiveTimetableWeekPage = lazy(() => loadCampus().then(m => ({ default: m.LiveTimetableWeekPage })));
-export const LazyLiveTimetableDayPage = lazy(() => loadCampus().then(m => ({ default: m.LiveTimetableDayPage })));
+export const LazyLiveCalendarPage = lazy(() => loadCalendar().then(m => ({ default: m.LiveCalendarPage })));
 export const LazyLiveCourseDetailPage = lazy(() => loadCampus().then(m => ({ default: m.LiveCourseDetailPage })));
 export const LazyLiveAssignmentsPage = lazy(() => loadCampus().then(m => ({ default: m.LiveAssignmentsPage })));
 export const LazyLiveAssignmentDetailPage = lazy(() => loadCampus().then(m => ({ default: m.LiveAssignmentDetailPage })));
@@ -67,7 +67,7 @@ const PREFETCHERS: Record<string, () => Promise<unknown>> = {
   messages: loadMessaging,
   email: loadMail,
   tasks: loadTasks,
-  timetable: loadCampus,
+  calendar: loadCalendar,
   assignments: loadCampus,
   collection: loadCollections,
   portfolio: loadCollections,

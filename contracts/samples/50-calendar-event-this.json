@@ -1,0 +1,40 @@
+{
+  "note": "只改这一次：该次从重复中拆出成为独立日程",
+  "request": {
+    "method": "PATCH",
+    "url": "/v1/calendar/events/cev_01m8c7jyaghhsq7edz0qmc5b7c",
+    "body": {
+      "scope": "this",
+      "occurrence": "2026-11-16",
+      "start": "18:00",
+      "end": "19:00"
+    },
+    "headers": {
+      "if-match": "\"1\""
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "event": {
+        "id": "cev_01m8c7jygefgy0jc1x99sxgmh5",
+        "title": "健身",
+        "categoryId": "ccat_01m8c7jyaghhsq7edz0qmc5b79",
+        "location": "南区健身房",
+        "notes": "",
+        "allDay": false,
+        "date": "2026-11-16",
+        "endDate": null,
+        "start": "18:00",
+        "end": "19:00",
+        "recurrence": {
+          "freq": "none",
+          "weekdays": [],
+          "until": null,
+          "label": "不重复"
+        },
+        "version": 1
+      }
+    }
+  }
+}

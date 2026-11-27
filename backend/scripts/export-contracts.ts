@@ -58,6 +58,11 @@ await sample('06-chat-activity', '消息页可见时合并对同一账号的调�
 await sample('01-today-default', '默认 13:40：14:00 计算机网络在前，23:59 实验三在后（截止已调整）', 'GET', '/v1/today');
 await sample('17-current-term', '课表导入前读取第一周与学期周数，未配置的账号返回 term: null', 'GET', '/v1/campus/term');
 await sample('11-timetable-week', '第 12 周课表（导入前 3 门课）', 'GET', '/v1/campus/timetable');
+await sample('50-calendar-week', '日程周视图：课程、我的日程（健身/自习…）、作业与待办截止；只有今天最近的一个截止 urgent', 'GET', '/v1/calendar?view=week&date=2026-11-19');
+await sample('50-calendar-month', '日程月视图：周一开始的 6 周格子，inMonth 标出本月', 'GET', '/v1/calendar?view=month&date=2026-11-19');
+const calendarWeek = await call('GET', '/v1/calendar?view=week&date=2026-11-19');
+const gym = calendarWeek.body.items.find((i: { title: string }) => i.title === '健身');
+await sample('50-calendar-event-this', '只改这一次：该次从重复中拆出成为独立日程', 'PATCH', `/v1/calendar/events/${gym.id}`, { scope: 'this', occurrence: gym.occurrence, start: '18:00', end: '19:00' }, { 'if-match': `"${gym.version}"` });
 await sample('13-course-detail', '课程详情', 'GET', `/v1/campus/courses/${DEMO_IDS.course.cn}`);
 await sample('14-assignments-partial-sync', '5/6 门课已同步；机器学习保留缓存（freshness=cached），畅课授权待更新', 'GET', '/v1/campus/assignments');
 const lab3 = (await call('GET', '/v1/campus/assignments')).body.items.find((a: any) => a.title === '数据库实验三');

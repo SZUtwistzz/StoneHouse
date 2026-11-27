@@ -19,6 +19,7 @@ import {
   LazyHomelabRoutesPage,
   LazyHomelabTailscalePage,
   LazyLiveAssignmentDetailPage,
+  LazyLiveCalendarPage,
   LazyLiveAssignmentsPage,
   LazyLiveCampusAccountPage,
   LazyLiveCampusImportPage,
@@ -47,8 +48,6 @@ import {
   LazyLiveSubscriptionsPage,
   LazyLiveTaskEditor,
   LazyLiveTasks,
-  LazyLiveTimetableDayPage,
-  LazyLiveTimetableWeekPage,
   LazyLiveTransactionDetailPage,
   LazyMorePage,
   LazyOnboardingPage,
@@ -81,10 +80,14 @@ export const LiveAppRoutes: React.FC = () => (
         <Route path="/email" element={<LazyLiveMailList />} />
         <Route path="/email/:mailId" element={<LazyLiveMailThread />} />
 
-        {/* 校园: 11, 12, 13, 14, 15, 16, 17 */}
-        <Route path="/timetable" element={<Navigate to="/timetable/week" replace />} />
-        <Route path="/timetable/week" element={<LazyLiveTimetableWeekPage />} />
-        <Route path="/timetable/day" element={<LazyLiveTimetableDayPage />} />
+        {/* 日程（原课程表 11, 12）：日 / 3 日 / 周 / 月 */}
+        <Route path="/calendar" element={<LazyLiveCalendarPage />} />
+        <Route path="/calendar/:view" element={<LazyLiveCalendarPage />} />
+        <Route path="/timetable" element={<Navigate to="/calendar" replace />} />
+        <Route path="/timetable/week" element={<Navigate to="/calendar/week" replace />} />
+        <Route path="/timetable/day" element={<Navigate to="/calendar/day" replace />} />
+
+        {/* 校园: 13, 14, 15, 16, 17 */}
         <Route path="/courses/:courseId" element={<LazyLiveCourseDetailPage />} />
         <Route path="/assignments" element={<LazyLiveAssignmentsPage />} />
         <Route path="/assignments/:assignmentId" element={<LazyLiveAssignmentDetailPage />} />

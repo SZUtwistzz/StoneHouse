@@ -76,6 +76,8 @@ export const DemoAppRoutes: React.FC = () => {
         <Route path="/email/:mailId" element={<MailThreadPage />} />
 
         <Route path="/timetable" element={<Navigate to="/timetable/week" replace />} />
+        {/* 演示模式没有日程接口：沿用静态课表 */}
+        <Route path="/calendar/*" element={<Navigate to="/timetable/week" replace />} />
         <Route path="/timetable/week" element={<TimetableWeekPage />} />
         <Route path="/timetable/day" element={<TimetableDayPage />} />
         <Route path="/courses/:courseId" element={<CourseDetailPage />} />

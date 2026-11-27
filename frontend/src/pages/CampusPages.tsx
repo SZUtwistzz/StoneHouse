@@ -1,5 +1,5 @@
 import { useLive } from '../live/api';
-import { LiveTimetableWeekPage, LiveTimetableDayPage, LiveCourseDetailPage, LiveAssignmentsPage, LiveAssignmentDetailPage, LiveCampusAccountPage, LiveCampusImportPage } from '../live/Campus';
+import { LiveCourseDetailPage, LiveAssignmentsPage, LiveAssignmentDetailPage, LiveCampusAccountPage, LiveCampusImportPage } from '../live/Campus';
 import React, { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -1033,8 +1033,8 @@ const DemoCampusImportPage: React.FC = () => {
   );
 };
 
-export const TimetableWeekPage = () => useLive() ? <LiveTimetableWeekPage /> : <DemoTimetableWeekPage />;
-export const TimetableDayPage = () => useLive() ? <LiveTimetableDayPage /> : <DemoTimetableDayPage />;
+export const TimetableWeekPage = DemoTimetableWeekPage;
+export const TimetableDayPage = DemoTimetableDayPage;
 export const CourseDetailPage = () => useLive() ? <LiveCourseDetailPage /> : <DemoCourseDetailPage />;
 export const AssignmentsPage = () => useLive() ? <LiveAssignmentsPage /> : <DemoAssignmentsPage />;
 export const AssignmentDetailPage = () => useLive() ? <LiveAssignmentDetailPage /> : <DemoAssignmentDetailPage />;

@@ -4,16 +4,17 @@ import { WEEKDAY_LABEL, bjDateAt, bjParts, hhmm, toBjIso } from '../../platform/
 import { IsoTime } from '../shared.js';
 import { AssignmentSummarySchema, listAssignmentRows, toAssignmentSummary } from '../campus/assignments.js';
 import { courseOriginLabel, currentTerm, meetsInWeek, teachingWeek, type CourseRow, type MeetingRow } from '../campus/courses.js';
+import { todayEventOccurrences } from '../calendar/service.js';
 
 /**
  * Single source of truth for the「今天」timeline on desktop and iPhone (fixes the P0-3 split
  * where each client sorted on its own). Both clients render `next` + `timeline` as returned.
  */
 export const TodayItemSchema = z.object({
-  kind: z.enum(['course', 'assignment']),
-  id: z.string().describe('course id or assignment id'),
+  kind: z.enum(['course', 'assignment', 'event']),
+  id: z.string().describe('course id, assignment id or calendar event id'),
   key: z.string().describe('stable list key (meeting id for courses)'),
-  at: IsoTime.describe('course start or assignment deadline'),
+  at: IsoTime.describe('course / event start or assignment deadline'),
   endAt: IsoTime.nullable(),
   timeLabel: z.string().describe('HH:mm'),
   title: z.string(),
@@ -128,6 +129,35 @@ export function buildTodaySchedule(ctx: AppContext, ownerId: string, atMs?: numb
       personalHandled: s.personal.handled,
       href: `/assignments/${row.id}`,
       sourceLabel: s.provenance.sourceName,
+    });
+  }
+
+  // The owner's own timed events (健身、自习…).
+  for (const o of todayEventOccurrences(ctx, ownerId, p.date)) {
+    const start = bjDateAt(p.date, o.start!);
+    const end = bjDateAt(p.date, o.end!);
+    const diff = Math.round((start - now) / 60_000);
+    const state = now >= end ? 'past' : now >= start ? 'ongoing' : 'upcoming';
+    const range = `${hhmm(o.start!)}–${hhmm(o.end!)}`;
+    const category = o.category?.name ?? '其他';
+    items.push({
+      kind: 'event',
+      id: o.event.id,
+      key: `evt:${o.event.id}:${p.date}`,
+      at: toBjIso(start),
+      endAt: toBjIso(end),
+      timeLabel: hhmm(o.start!),
+      title: o.event.title,
+      subtitle: [o.event.location, range].filter(Boolean).join(' · '),
+      periodLabel: range,
+      mobileSubtitle: [category, o.event.location, range].filter(Boolean).join(' · '),
+      urgencyBadge: state === 'ongoing' ? '正在进行' : diff > 0 && diff <= 60 ? `${diff} 分钟后开始` : null,
+      state,
+      deadlineAdjusted: false,
+      platformStatusLabel: null,
+      personalHandled: null,
+      href: `/calendar/day?date=${p.date}&event=${o.event.id}`,
+      sourceLabel: '我的日程',
     });
   }
 

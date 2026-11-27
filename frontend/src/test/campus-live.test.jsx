@@ -7,7 +7,8 @@ import { AUTUMN_ICS } from '../../../backend/src/scenarios/demo-1119';
 import { AppProvider } from '../store/AppStore';
 import { LiveContext } from '../live/api';
 import { LiveTodayPage } from '../pages/TodayPage';
-import { LiveAssignmentsPage, LiveAssignmentDetailPage, LiveSearchPage, LiveCampusImportPage, LiveCampusAccountPage, LiveTimetableWeekPage } from '../live/Campus';
+import { LiveAssignmentsPage, LiveAssignmentDetailPage, LiveSearchPage, LiveCampusImportPage, LiveCampusAccountPage } from '../live/Campus';
+import { LiveCalendarPage } from '../live/calendar/Calendar';
 
 let backend;
 beforeEach(async () => {
@@ -33,7 +34,7 @@ function open(path) {
       <Route path="/search" element={<LiveSearchPage />} />
       <Route path="/campus" element={<LiveCampusAccountPage />} />
       <Route path="/campus/import" element={<LiveCampusImportPage />} />
-      <Route path="/timetable/week" element={<LiveTimetableWeekPage />} />
+      <Route path="/calendar" element={<LiveCalendarPage />} />
     </Routes>
   </LiveContext></AppProvider></MemoryRouter>);
 }

@@ -35,6 +35,8 @@ import { JobQueue } from './platform/jobs.js';
 import { SearchIndex } from './platform/search.js';
 import { registerAuthRoutes } from './modules/auth/routes.js';
 import { registerCampusRoutes } from './modules/campus/routes.js';
+import { calendarMigration } from './modules/calendar/service.js';
+import { registerCalendarRoutes } from './modules/calendar/routes.js';
 import { registerConnectionJobs, registerConnectionRoutes, registerSyncer } from './modules/connections/routes.js';
 import { registerDevChatRoutes, registerDevRoutes, registerScenarioReset } from './modules/dev/routes.js';
 import { registerSearchRoutes } from './modules/search/routes.js';
@@ -185,7 +187,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   migrate(db, [...migrations, mailAuthorizationMigration, feishuAccountMigration, {
     id: 'owner_second_factor',
     sql: 'ALTER TABLE owners ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT -1; ALTER TABLE sessions ADD COLUMN second_factor_verified INTEGER NOT NULL DEFAULT 0;',
-  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration]);
+  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration]);
 
   if (deps.chatDatabasePath) {
     try {
@@ -298,6 +300,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   registerConnectionJobs(ctx);
   registerCampusRoutes(app, ctx);
   registerChangkeRoutes(app, ctx);
+  registerCalendarRoutes(app, ctx);
   registerChangkeJobs(ctx);
   registerTodayRoutes(app, ctx);
   registerSearchRoutes(app, ctx);

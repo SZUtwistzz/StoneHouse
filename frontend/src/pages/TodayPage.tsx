@@ -53,7 +53,7 @@ export function LiveTodayPage() {
   if (!data) return <CampusPending {...result} />;
   const schedule = data.timeline.map(item => ({
     ...item,
-    room: item.kind === 'course' && item.subtitle.endsWith(' · ' + item.periodLabel)
+    room: item.kind !== 'assignment' && item.subtitle.endsWith(' · ' + item.periodLabel)
       ? item.subtitle.slice(0, -(item.periodLabel.length + 3)) : undefined,
   }));
   const replies: Reply[] = data.replies.map(reply => ({
@@ -121,7 +121,7 @@ function TodayLayout({ scheduleItems, heroItem, dateLabel, timeLabel, replyTarge
 
           <div className="today-grid">
             <Section title="今日安排" className="today-timeline-section"
-              action={<button type="button" className="link-muted" onClick={() => navigate('/timetable/week')}><span>查看课表</span><ChevronRight size={15} /></button>}>
+              action={<button type="button" className="link-muted" onClick={() => navigate('/calendar')}><span>查看日程</span><ChevronRight size={15} /></button>}>
               {emptyHint && <p className="today-empty">{emptyHint}</p>}
               <ol className="today-timeline">
                 {scheduleItems.map((entry, idx) => {
@@ -139,11 +139,11 @@ function TodayLayout({ scheduleItems, heroItem, dateLabel, timeLabel, replyTarge
                             {entry.kind !== 'course' && entry.deadlineAdjusted && <Badge>截止已调整</Badge>}
                           </span>
                         )}
-                        {!isFirst && entry.kind === 'course' && entry.urgencyBadge && <span className="today-entry-flags"><Badge tone="accent">{entry.urgencyBadge}</Badge></span>}
+                        {!isFirst && entry.kind !== 'assignment' && entry.urgencyBadge && <span className="today-entry-flags"><Badge tone="accent">{entry.urgencyBadge}</Badge></span>}
                         <span className="today-entry-title">{entry.title}</span>
-                        {entry.kind === 'course' ? (
+                        {entry.kind !== 'assignment' ? (
                           <span className="today-entry-meta tabular">
-                            <span className="today-entry-meta-item"><MapPin size={14} strokeWidth={1.7} aria-hidden="true" />{entry.room}</span>
+                            {entry.room && <span className="today-entry-meta-item"><MapPin size={14} strokeWidth={1.7} aria-hidden="true" />{entry.room}</span>}
                             <span>{entry.periodLabel}</span>
                           </span>
                         ) : (
@@ -245,9 +245,9 @@ function TodayLayout({ scheduleItems, heroItem, dateLabel, timeLabel, replyTarge
               <span className="today-hero-time tabular">{heroItem.timeLabel}</span>
               <span className="today-hero-text">
                 <span className="today-hero-title">{heroItem.title}</span>
-                {heroItem.kind === 'course' ? (
+                {heroItem.kind !== 'assignment' ? (
                   <span className="today-entry-meta tabular">
-                    <span className="today-entry-meta-item"><MapPin size={14} aria-hidden="true" />{heroItem.room}</span>
+                    {heroItem.room && <span className="today-entry-meta-item"><MapPin size={14} aria-hidden="true" />{heroItem.room}</span>}
                     <span className="today-entry-meta-item"><Clock size={14} aria-hidden="true" />{heroItem.periodLabel}</span>
                   </span>
                 ) : <span className="today-entry-meta">{heroItem.mobileSubtitle}</span>}
@@ -257,7 +257,7 @@ function TodayLayout({ scheduleItems, heroItem, dateLabel, timeLabel, replyTarge
         )}
 
         <Section title="接下来的安排"
-          action={<button type="button" className="link-muted today-touch" onClick={() => goFromToday('/timetable/day')}><span>课表</span><ChevronRight size={15} /></button>}>
+          action={<button type="button" className="link-muted today-touch" onClick={() => goFromToday('/calendar/day')}><span>日程</span><ChevronRight size={15} /></button>}>
           <ul className="today-list">
             {subsequentItems.map((item) => (
               <li key={item.key}>
