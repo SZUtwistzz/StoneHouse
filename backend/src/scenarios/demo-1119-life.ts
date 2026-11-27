@@ -204,5 +204,72 @@ export async function seedLife(ctx: AppContext, ownerId: string): Promise<void> 
         [ownerId, key, name, device, conn, region, path, ctx.clock.now() - ago * 1000, latency, ctx.clock.now()],
       );
     }
+    seedProxy(ctx, ownerId);
   });
+}
+
+/**
+ * 路由与代理（39）demo: two airports, one LA VPS, two LA residential IPs and five chains,
+ * covering normal, slow and down. Demo rows open no events, so 41 and the sidebar stay as designed.
+ */
+function seedProxy(ctx: AppContext, ownerId: string): void {
+  const now = ctx.clock.now();
+  const GB = 1024 ** 3;
+  const services = [
+    ['air-a', 'airport', '机场甲', '', 62 * GB, 200 * GB, '2026-12-01T00:00:00+08:00'],
+    ['air-b', 'airport', '机场乙', '', 184 * GB, 200 * GB, '2026-12-08T00:00:00+08:00'],
+    ['vps-lax', 'vps', 'VPS · 洛杉矶', '洛杉矶', null, null, null],
+    ['res-1', 'residential', '住宅 IP-1', '洛杉矶', null, null, null],
+    ['res-2', 'residential', '住宅 IP-2', '洛杉矶', null, null, null],
+  ] as const;
+  for (const [key, kind, name, region, used, total, resets] of services) {
+    ctx.db.run(
+      `INSERT INTO hl_proxy_services (owner_id, service_key, kind, name, region_label, traffic_used_bytes, traffic_total_bytes, traffic_resets_at, updated_at, is_demo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      [ownerId, key, kind, name, region, used, total, resets ? at(resets) : null, now],
+    );
+  }
+  type N = readonly [key: string, svc: string, name: string, region: string, pinned: 0 | 1, status: 'ok' | 'degraded' | 'down', ms: number | null, loss: number];
+  const nodes: N[] = [
+    ['a-hk1', 'air-a', '香港 01', 'HK', 1, 'ok', 46, 0], ['a-hk2', 'air-a', '香港 02', 'HK', 0, 'ok', 52, 0], ['a-hk3', 'air-a', '香港 03', 'HK', 0, 'degraded', 168, 4],
+    ['a-jp1', 'air-a', '东京 01', 'JP-TYO', 1, 'ok', 64, 0], ['a-jp2', 'air-a', '东京 02', 'JP-TYO', 0, 'ok', 71, 0], ['a-jp3', 'air-a', '大阪 01', 'JP-OSA', 0, 'ok', 78, 0],
+    ['a-sg1', 'air-a', '新加坡 01', 'SG', 0, 'ok', 88, 0], ['a-sg2', 'air-a', '新加坡 02', 'SG', 0, 'down', null, 100],
+    ['a-tw1', 'air-a', '台湾 01', 'TW', 0, 'ok', 58, 0], ['a-tw2', 'air-a', '台湾 02', 'TW', 0, 'ok', 61, 0],
+    ['a-us1', 'air-a', '洛杉矶 01', 'US-LAX', 0, 'ok', 172, 0], ['a-us2', 'air-a', '圣何塞 01', 'US-SJC', 0, 'degraded', 236, 3],
+    ['b-hk1', 'air-b', '香港 01', 'HK', 0, 'ok', 49, 0], ['b-hk2', 'air-b', '香港 02', 'HK', 1, 'degraded', 141, 6], ['b-hk3', 'air-b', '香港 03', 'HK', 0, 'ok', 55, 0], ['b-hk4', 'air-b', '香港 04', 'HK', 0, 'ok', 57, 0],
+    ['b-jp1', 'air-b', '日本 01', 'JP', 1, 'down', null, 100], ['b-jp2', 'air-b', '日本 02', 'JP', 0, 'ok', 74, 0], ['b-jp3', 'air-b', '日本 03', 'JP', 0, 'ok', 69, 0],
+    ['b-sg1', 'air-b', '新加坡 01', 'SG', 0, 'ok', 92, 0], ['b-sg2', 'air-b', '新加坡 02', 'SG', 0, 'ok', 95, 0],
+    ['b-us1', 'air-b', '美国 01', 'US', 0, 'ok', 181, 0], ['b-us2', 'air-b', '美国 02', 'US', 0, 'ok', 188, 0], ['b-kr1', 'air-b', '韩国 01', 'KR', 0, 'ok', 83, 0],
+    ['vps-1', 'vps-lax', 'VPS · 洛杉矶', 'US-LAX', 1, 'ok', 165, 0],
+    ['res-1-exit', 'res-1', '住宅 IP-1', 'US-LAX', 1, 'ok', null, 0],
+    ['res-2-exit', 'res-2', '住宅 IP-2', 'US-LAX', 1, 'ok', null, 0],
+  ];
+  for (const [key, svc, name, region, pinned, status, ms, loss] of nodes) {
+    ctx.db.run(
+      `INSERT INTO hl_proxy_nodes (owner_id, node_key, service_key, name, region_code, pinned, status, latency_ms, loss_pct, jitter_ms, updated_at, is_demo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      [ownerId, key, svc, name, region, pinned, status, ms, loss, ms == null ? null : Math.round(ms / 20), now],
+    );
+  }
+  const egress = (city: string, org: string, asn: number, kind: string, riskScore: number) => JSON.stringify({ countryCode: 'US', city, org, asn, kind, riskScore });
+  type R = readonly [key: string, name: string, hops: string[], target: string, status: 'ok' | 'degraded' | 'down', ms: number | null, hopMs: Array<number | null>, loss: number, jitter: number | null, egress: string | null, unlock: Record<string, string>];
+  const routes: R[] = [
+    ['a-jp-res1', '机场甲·东京 → 住宅 IP-1', ['a-jp1', 'res-1-exit'], 'claude', 'ok', 182, [64, 118], 0, 6, egress('洛杉矶', 'AT&T', 7018, 'residential', 41), { claude: 'ok', chatgpt: 'ok', gemini: 'ok', netflix: 'ok' }],
+    ['vps-res2', 'VPS → 住宅 IP-2', ['vps-1', 'res-2-exit'], 'claude', 'ok', 168, [165, 3], 0, 3, egress('洛杉矶', 'Spectrum', 20001, 'residential', 8), { claude: 'ok', chatgpt: 'ok', gemini: 'ok', netflix: 'ok' }],
+    ['vps-direct', 'VPS 直出', ['vps-1'], 'chatgpt', 'ok', 162, [162], 0, 4, egress('洛杉矶', 'DMIT', 906, 'datacenter', 58), { claude: 'blocked', chatgpt: 'ok', gemini: 'ok', netflix: 'blocked' }],
+    ['b-hk-res1', '机场乙·香港 → 住宅 IP-1', ['b-hk2', 'res-1-exit'], 'claude', 'degraded', 312, [141, 171], 8, 41, egress('洛杉矶', 'AT&T', 7018, 'residential', 41), { claude: 'ok', chatgpt: 'ok' }],
+    ['b-jp', '机场乙·日本', ['b-jp1'], 'chatgpt', 'down', null, [null], 100, null, null, {}],
+  ];
+  for (const [key, name, hops, target, status, ms, hopMs, loss, jitter, eg, unlock] of routes) {
+    ctx.db.run(
+      `INSERT INTO hl_proxy_routes (owner_id, route_key, name, hops_json, target, status, latency_ms, hop_latency_json, loss_pct, jitter_ms, egress_json, unlock_json, checked_at, updated_at, is_demo)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      [ownerId, key, name, JSON.stringify(hops), target, status, ms, JSON.stringify(hopMs), loss, jitter, eg, JSON.stringify(unlock), now - 2 * 60 * 60_000, now],
+    );
+    if (ms == null) continue;
+    // 24 hours every 10 minutes, a gentle wave plus one bump in the evening.
+    addSamples(ctx, ownerId, `route:${key}:latency_ms`, Array.from({ length: 144 }, (_, i) => ({
+      at: now - (143 - i) * 10 * 60_000,
+      value: Math.round(ms * (0.92 + 0.08 * Math.sin(i / 7)) + (i > 60 && i < 70 ? ms * 0.4 : 0) + ((i * 7) % 5)),
+    })));
+    addSamples(ctx, ownerId, `route:${key}:loss_pct`, Array.from({ length: 144 }, (_, i) => ({ at: now - (143 - i) * 10 * 60_000, value: i > 60 && i < 70 ? loss + 4 : loss })));
+  }
 }

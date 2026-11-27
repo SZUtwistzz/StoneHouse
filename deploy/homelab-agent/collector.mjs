@@ -1144,6 +1144,15 @@ export function sendNetworkPaths({ endpoint, hostHeader, token, payload, timeout
   return postPrivateJson({ endpoint, hostHeader, token, payload: normalized, timeoutMs, label: 'NetworkPaths' });
 }
 
+/** 路由与代理 probe results. The payload is built by proxy-probe.mjs and never carries an address. */
+export function sendProxyReport({ endpoint, hostHeader, token, payload, timeoutMs = 8000 }) {
+  return postPrivateJson({ endpoint, hostHeader, token, payload, timeoutMs, label: 'ProxyReport' });
+}
+
+export function assertPrivateIngestEndpoint(endpoint, hostHeader) {
+  return assertPrivateEndpoint(endpoint, hostHeader);
+}
+
 const TAILNET_CONNECTIONS = new Set(['direct', 'relay', 'offline']);
 const IPV4_RE = /\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b/;
 const IPV6_RE = /(?:[0-9a-fA-F]{1,4}:){2,}[0-9a-fA-F:]+/;

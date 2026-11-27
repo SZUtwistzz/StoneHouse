@@ -18,6 +18,7 @@ import {
   type AppRow,
   type DeviceRow,
 } from '../homelab/service.js';
+import { ProxyReportSchema, applyProxyReport } from '../homelab/proxy.js';
 import { insertFootprint, upsertHealthDay } from '../life/routes.js';
 
 const SCOPES = ['homelab', 'health', 'footprints'] as const;
@@ -594,6 +595,22 @@ export function registerIngestRoutes(app: FastifyInstance, ctx: AppContext): voi
         ctx.events.record(ownerId, 'homelab.network', 'network', 'all');
       });
       return { ok: true as const, accepted: req.body.paths.length + req.body.tailnet.length };
+    },
+  });
+
+  r.post('/v1/ingest/homelab/proxy', {
+    config: ingest,
+    schema: {
+      tags: ['ingest'],
+      summary: '路由与代理测速结果（由本人 Mac 上的测速程序上报）。只收名称、地区、状态与测量值；IP、主机名、订阅链接与凭据一律拒收',
+      body: ProxyReportSchema,
+      response: { 200: Ok, ...errorResponses },
+    },
+    handler: async (req) => {
+      const ownerId = authIngest(ctx, req, 'homelab');
+      const t = at(ctx, req.body.at);
+      const accepted = ctx.db.tx(() => applyProxyReport(ctx, ownerId, req.body, t));
+      return { ok: true as const, accepted };
     },
   });
 
