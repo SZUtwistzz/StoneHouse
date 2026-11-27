@@ -30,6 +30,12 @@ export const sheetCentered: Variants = {
   shown: { opacity: 1, y: 0, scale: 1, transition: SPRING },
   gone: { opacity: 0, y: 6, scale: 0.985, transition: LEAVE },
 };
+/** Sheet docked to the right edge on desktop (the page stays visible beside it). */
+export const sheetSide: Variants = {
+  hidden: { opacity: 0, x: 32 },
+  shown: { opacity: 1, x: 0, transition: SPRING },
+  gone: { opacity: 0, x: 24, transition: LEAVE },
+};
 /** Bottom sheet on phones. */
 export const sheetBottom: Variants = {
   hidden: { y: '100%' },
