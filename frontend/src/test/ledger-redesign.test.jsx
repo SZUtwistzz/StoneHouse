@@ -63,7 +63,7 @@ describe('账本周期', () => {
     expect(within(grid).getByRole('button', { name: '2026 年 12 月' })).toBeDisabled();
     expect(within(grid).getByRole('button', { name: '2026 年 11 月' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.keyDown(grid, { key: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: '选择月份' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '选择月份' })).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: '2026 年 11 月' }));
     fireEvent.click(within(screen.getByRole('dialog', { name: '选择月份' })).getByRole('button', { name: '2026 年 10 月' }));
     expect(await screen.findByText('2026 年 10 月支出')).toBeVisible();
@@ -163,7 +163,7 @@ describe('分类修正与重新归类', () => {
     expect(await screen.findByText('有 2 笔账单可以归得更细')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: '查看' }));
     const sheet = await screen.findByRole('dialog', { name: '重新归类' });
-    expect(within(sheet).getByText('Steampowered.com')).toBeVisible();
+    await waitFor(() => expect(within(sheet).getByText('Steampowered.com')).toBeVisible()); // the sheet fades in
     fireEvent.click(within(sheet).getByRole('button', { name: '改 2 笔' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '重新归类' })).toBeNull());
     const summary = (await server.get('/v1/ledger/summary?month=2026-11')).body;

@@ -1,6 +1,10 @@
 import '@testing-library/jest-dom';
 import { afterEach } from 'vitest';
+import { MotionGlobalConfig } from 'motion/react';
 import { clearResourceCache } from '../live/api';
+
+// Floating panels animate with motion; tests see the end state immediately.
+MotionGlobalConfig.skipAnimations = true;
 
 afterEach(() => {
   clearResourceCache();

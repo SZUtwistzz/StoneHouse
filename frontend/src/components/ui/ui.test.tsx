@@ -1,8 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { Settings } from 'lucide-react';
-import { Button, IconButton, ListRow, Menu, Segmented, Skeleton, SourceLine, relativeTime } from './index';
+import { Button, IconButton, ListRow, Menu, Presence, Segmented, Sheet, Skeleton, SourceLine, relativeTime } from './index';
 
 afterEach(cleanup);
 
@@ -33,7 +34,7 @@ it('Menu opens, moves with arrows, closes on Esc and returns focus to its trigge
   fireEvent.keyDown(menu, { key: 'ArrowDown' });
   expect(document.activeElement).toHaveTextContent('退出登录');
   fireEvent.keyDown(menu, { key: 'Escape' });
-  expect(screen.queryByRole('menu')).toBeNull();
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
   await new Promise(r => requestAnimationFrame(() => r(null)));
   expect(document.activeElement).toBe(trigger);
   fireEvent.click(trigger);
@@ -59,4 +60,26 @@ it('Segmented exposes the selection; ListRow keeps actions outside its link', ()
   fireEvent.click(screen.getByRole('button', { name: /微信/ }));
   expect(change).toHaveBeenCalledWith('wechat');
   expect(screen.getByRole('link', { name: '数据库实验三' })).not.toContainElement(screen.getByRole('button', { name: '完成' }));
+});
+
+it('Sheet inside Presence leaves before unmounting, ignores a second Esc and returns focus to its opener', async () => {
+  const closes = vi.fn();
+  function Host() {
+    const [open, setOpen] = useState(false);
+    return <>
+      <button type="button" onClick={() => setOpen(true)}>新建</button>
+      <Presence>{open && <Sheet title="新建日程" onClose={() => { closes(); setOpen(false); }}><input aria-label="标题" data-autofocus /></Sheet>}</Presence>
+    </>;
+  }
+  render(<Host />);
+  const opener = screen.getByRole('button', { name: '新建' });
+  opener.focus();
+  fireEvent.click(opener);
+  expect(screen.getByRole('dialog', { name: '新建日程' })).toBeInTheDocument();
+  expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '标题' }));
+  fireEvent.keyDown(document, { key: 'Escape' });
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(closes).toHaveBeenCalledTimes(1);
+  expect(document.activeElement).toBe(opener);
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
