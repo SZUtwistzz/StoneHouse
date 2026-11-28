@@ -15,7 +15,13 @@ async function openActions(scope: { findAllByRole: typeof screen.findAllByRole }
 
 const account = { ...connections.response.body.items[2], id: 'connected-feishu', displayName: '飞书 · 小石', accountLabel: '小石', demo: false, canSendAsSelf: false };
 const grants = { connectionId: account.id, directRead: true, groupRead: false, sendAsSelf: false, missingScopes: ['im:message.group_msg:get_as_user'] };
-const setup = { storageReady: true, appConfigured: true, callbackUrl: 'https://example.test/v1/chat/oauth/feishu/callback', accounts: [grants] };
+const setup = {
+  storageReady: true,
+  appConfigured: true,
+  sendConfigured: true,
+  callbackUrl: 'https://example.test/v1/chat/oauth/feishu/callback',
+  accounts: [grants],
+};
 const response = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
 
 function page(simulation = false, url = '/connections') {
@@ -96,11 +102,28 @@ it('真实工作台以实际授权展示飞书能力，并隔离微信和 QQ 演
   const row = await screen.findByRole('article', { name: '飞书 · 小石连接' });
   expect(await within(row).findByText('私聊已授权')).toBeInTheDocument();
   expect(within(row).getByText('群聊未授权')).toBeInTheDocument();
-  expect(within(row).getByText('原会话往返待实测')).toBeInTheDocument();
+  expect(within(row).getByText('当前仅同步阅读；补齐发送权限后可在原会话回复')).toBeInTheDocument();
   await openActions(within(row));
   expect(within(row).queryByRole('button', { name: '开放回复' })).toBeNull();
   expect(screen.getAllByText('个人会话未接入')).toHaveLength(2);
   expect(screen.queryByText('读取消息（演示）')).toBeNull();
+});
+
+it('服务端未启用飞书发送权限配置时，禁用全权限按钮并提示先更新配置；占位姓名给出修改提示', async () => {
+  const placeholderAccount = { ...account, accountLabel: '用户054008' };
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => response(
+    path === '/v1/chat/setup' ? { ...setup, sendConfigured: false } : { items: [placeholderAccount] },
+  )));
+  page();
+  const row = await screen.findByRole('article', { name: '飞书 · 小石连接' });
+  expect(await within(row).findByText(/飞书个人资料尚未设置姓名/)).toBeInTheDocument();
+  await openActions(within(row));
+  fireEvent.click(await within(row).findByRole('button', { name: '重新授权' }));
+  const form = within(screen.getByRole('region', { name: '重新授权飞书' }));
+  expect(await form.findByText(/当前服务器飞书应用配置仅启用了只读权限/)).toBeInTheDocument();
+  fireEvent.click(form.getByRole('checkbox'));
+  expect(form.getByRole('button', { name: '授权读取和本人发送' })).toBeDisabled();
+  expect(form.getByRole('button', { name: '仅授权读取' })).toBeEnabled();
 });
 
 it('从连接页进入真实 QQ，可见断线缺口和原文核对入口', async () => {

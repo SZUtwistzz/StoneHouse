@@ -3,7 +3,8 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AppContext } from '../../context.js';
-import { abilities, requestedScopes, FeishuApiError, type FeishuGrant } from '../../connectors/feishu/client.js';
+import { WORKBENCH_DOMAIN, WORKBENCH_HTTPS_ORIGIN, ownerTotpForHost } from '../../config.js';
+import { abilities, requestedScopes, scopeCoveredBy, FeishuApiError, type FeishuGrant } from '../../connectors/feishu/client.js';
 import { MAIL_COOKIE } from '../../connectors/mail/types.js';
 import { AuthSourceError, DeliveryUnknownError, type ChatAdapter } from '../../connectors/types.js';
 import { sha256 } from '../../platform/crypto.js';
@@ -28,6 +29,10 @@ export const feishuAccountMigration: Migration = {
     );
   `,
 };
+export const feishuOauthCallbackMigration: Migration = {
+  id: 'feishu_oauth_callback_url',
+  sql: `ALTER TABLE feishu_oauth_states ADD COLUMN callback_url TEXT;`,
+};
 type Account = ConnectionRow & { feishu_auth_epoch: number; feishu_refresh_started: number };
 type State = {
   connection_id: string | null;
@@ -36,6 +41,7 @@ type State = {
   initial_epoch: number;
   verifier_enc: string;
   consent_at: number;
+  callback_url: string | null;
 };
 type Purpose = 'read' | 'send' | 'verify';
 type Identity = { tenantKey: string; openId: string; name: string };
@@ -83,13 +89,19 @@ function account(ctx: AppContext, owner: string, id: string) {
     throw Errors.notFound('飞书连接');
   return row;
 }
-function activeSession(ctx: AppContext, owner: string, session: string | null) {
+function requestCallbackUrl(ctx: AppContext, host: string | undefined): string {
+  if (ctx.config.domainTotp && host === WORKBENCH_DOMAIN) {
+    return WORKBENCH_HTTPS_ORIGIN + '/v1/chat/oauth/feishu/callback';
+  }
+  return ctx.feishuCallbackUrl;
+}
+function activeSession(ctx: AppContext, owner: string, session: string | null, host?: string) {
   return (
     !!session &&
     !!ctx.db.get(
       `SELECT 1 FROM sessions WHERE owner_id=? AND id=? AND kind='cookie'
     AND revoked_at IS NULL AND expires_at>? AND (?=0 OR second_factor_verified=1)`,
-      [owner, session, Date.now(), !!ctx.config.ownerTotp],
+      [owner, session, Date.now(), !!ownerTotpForHost(ctx.config, host)],
     )
   );
 }
@@ -224,10 +236,18 @@ function cancelQueued(ctx: AppContext, owner: string, id: string) {
     'sync:' + id,
   ]);
 }
-function bind(ctx: AppContext, owner: string, session: string, state: State, identity: Identity, grant: FeishuGrant) {
+function bind(
+  ctx: AppContext,
+  owner: string,
+  session: string,
+  state: State,
+  identity: Identity,
+  grant: FeishuGrant,
+  host?: string,
+) {
   return ctx.db.tx(() => {
     requireStorage(ctx);
-    if (!activeSession(ctx, owner, session)) throw Errors.unauthenticated();
+    if (!activeSession(ctx, owner, session, host)) throw Errors.unauthenticated();
     if (configuration(ctx)?.appId !== state.app_id || latest(ctx, owner) > state.initial_epoch) throw changed();
     const key = JSON.stringify([state.app_id, identity.tenantKey, identity.openId]);
     const row = ctx.db.get<Account>('SELECT * FROM connections WHERE owner_id=? AND provider=? AND external_account_id=?', [
@@ -321,7 +341,7 @@ function activeAccount(ctx: AppContext, owner: string, id: string, epoch?: numbe
   const c = configuration(ctx),
     meta = metadata(row);
   if (!c || meta.appId !== c.appId) throw changed();
-  if (meta.scopes.some((s) => !requestedScopes(c).includes(s))) throw changed();
+  if (meta.scopes.some((s) => !scopeCoveredBy(s, requestedScopes(c)))) throw changed();
   return row;
 }
 
@@ -352,7 +372,7 @@ async function rotate(ctx: AppContext, row: Account, grant: FeishuGrant) {
   let next: FeishuGrant;
   try {
     const prior = metadata(row);
-    const ceiling = prior.scopes.filter((s) => grant.scopes.includes(s) && requestedScopes(c).includes(s));
+    const ceiling = prior.scopes.filter((s) => grant.scopes.includes(s) && scopeCoveredBy(s, requestedScopes(c)));
     if (!ceiling.length) throw new FeishuApiError('permission', 20068);
     next = await ctx.feishu.refresh(c, grant.refreshToken, ceiling);
     if (next.scopes.some((s) => !ceiling.includes(s))) throw new FeishuApiError('permission', 20068);
@@ -377,7 +397,7 @@ async function rotate(ctx: AppContext, row: Account, grant: FeishuGrant) {
     if (current.credentials_enc !== row.credentials_enc) throw changed();
     const meta = metadata(current);
     const allowed = meta.allowedScopes ?? meta.scopes;
-    const scopes = next.scopes.filter((s) => allowed.includes(s) && requestedScopes(c).includes(s));
+    const scopes = next.scopes.filter((s) => allowed.includes(s) && scopeCoveredBy(s, requestedScopes(c)));
     const config = { ...meta, scopes };
     const caps = granted(config);
     const prior = metadata(current).scopes;
@@ -529,6 +549,7 @@ export function registerFeishuAccounts(app: FastifyInstance, ctx: AppContext) {
           200: z.object({
             storageReady: z.boolean(),
             appConfigured: z.boolean(),
+            sendConfigured: z.boolean(),
             callbackUrl: z.string(),
             accounts: z.array(
               z.object({
@@ -545,14 +566,16 @@ export function registerFeishuAccounts(app: FastifyInstance, ctx: AppContext) {
       },
     },
     async (req) => {
+      const c = configuration(ctx);
       const rows = ctx.db.all<Account>(
         "SELECT * FROM connections WHERE owner_id=? AND adapter='feishu-user' AND is_demo=0",
         [req.ownerId],
       );
       return {
         storageReady: ctx.db.chatStorageReady,
-        appConfigured: !!configuration(ctx),
-        callbackUrl: ctx.feishuCallbackUrl,
+        appConfigured: !!c,
+        sendConfigured: !!(c && abilities(requestedScopes(c)).sendAsSelf),
+        callbackUrl: requestCallbackUrl(ctx, req.headers.host),
         accounts: rows.map((row) => ({
           connectionId: row.id,
           ...abilities(fenceMatches(ctx.db, row) ? metadata(row).scopes : []),
@@ -576,7 +599,7 @@ export function registerFeishuAccounts(app: FastifyInstance, ctx: AppContext) {
       },
     },
     async (req) => {
-      if (!activeSession(ctx, req.ownerId, req.sessionId)) throw Errors.unauthenticated();
+      if (!activeSession(ctx, req.ownerId, req.sessionId, req.headers.host)) throw Errors.unauthenticated();
       requireStorage(ctx);
       const c = configuration(ctx);
       if (!c) throw Errors.conflict('FEISHU_CONFIG_REQUIRED', '请先配置飞书企业自建应用');
@@ -586,15 +609,18 @@ export function registerFeishuAccounts(app: FastifyInstance, ctx: AppContext) {
         const { directRead, groupRead } = abilities(scopes);
         if (!directRead && !groupRead)
           throw Errors.conflict('FEISHU_READ_SCOPE_UNAVAILABLE', '请先配置可读取本人单聊或群聊消息的飞书用户权限');
+      } else if (req.body.readOnly === false && !abilities(scopes).sendAsSelf) {
+        throw Errors.conflict('FEISHU_SEND_SCOPE_UNCONFIGURED', '当前服务器飞书应用配置未启用本人发送权限，请先更新配置');
       }
+      const callbackUrl = requestCallbackUrl(ctx, req.headers.host);
       const state = randomBytes(32).toString('base64url'),
         verifier = randomBytes(48).toString('base64url'),
         now = Date.now();
       ctx.db.tx(() => {
         ctx.db.run('DELETE FROM feishu_oauth_states WHERE expires_at<=?', [now]);
         ctx.db.run(
-          `INSERT INTO feishu_oauth_states(state_hash,owner_id,session_id,connection_id,app_id,requested_scopes,initial_epoch,verifier_enc,expires_at,consent_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?)`,
+          `INSERT INTO feishu_oauth_states(state_hash,owner_id,session_id,connection_id,app_id,requested_scopes,initial_epoch,verifier_enc,expires_at,consent_at,callback_url)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
           [
             sha256(state),
             req.ownerId,
@@ -606,13 +632,14 @@ export function registerFeishuAccounts(app: FastifyInstance, ctx: AppContext) {
             ctx.secrets.seal(verifier),
             now + 600_000,
             now,
+            callbackUrl,
           ],
         );
       });
       const url = new URL('https://accounts.feishu.cn/open-apis/authen/v1/authorize');
       url.search = new URLSearchParams({
         client_id: c.appId,
-        redirect_uri: c.callbackUrl,
+        redirect_uri: callbackUrl,
         response_type: 'code',
         scope: scopes.join(' '),
         state,
@@ -645,14 +672,16 @@ export function registerFeishuAccounts(app: FastifyInstance, ctx: AppContext) {
           .header('cache-control', 'no-store')
           .redirect('/connections?feishu=' + status, 303);
       const cookie = req.cookies[ctx.mail ? MAIL_COOKIE : SESSION_COOKIE];
-      const session = cookie && resolveSession(ctx.db, cookie, !!ctx.config.ownerTotp);
-      if (!session || !activeSession(ctx, session.owner_id, session.id)) return finish('expired');
+      const session = cookie && resolveSession(ctx.db, cookie, !!ownerTotpForHost(ctx.config, req.headers.host));
+      if (!session || !activeSession(ctx, session.owner_id, session.id, req.headers.host)) return finish('expired');
       const state = ctx.db.get<State>(
         `DELETE FROM feishu_oauth_states WHERE state_hash=? AND session_id=? AND owner_id=? AND expires_at>?
-      RETURNING app_id,requested_scopes,initial_epoch,connection_id,consent_at,verifier_enc`,
+      RETURNING app_id,requested_scopes,initial_epoch,connection_id,consent_at,verifier_enc,callback_url`,
         [sha256(req.query.state ?? ''), session.id, session.owner_id, Date.now()],
       );
       if (!state) return finish('expired');
+      const callbackUrl = requestCallbackUrl(ctx, req.headers.host);
+      if (state.callback_url && state.callback_url !== callbackUrl) return finish('expired');
       if (req.query.error === 'access_denied') return finish('denied');
       let stage: 'provider_callback' | 'exchange' | 'identity' | 'bind' = 'provider_callback';
       if (req.query.error || !req.query.code) {
@@ -668,9 +697,14 @@ export function registerFeishuAccounts(app: FastifyInstance, ctx: AppContext) {
         const ceiling = requestedScopes(c).filter((s) => challengeScopes.has(s));
         if (!ceiling.length) throw new FeishuApiError('permission', 20068);
         stage = 'exchange';
-        const grant = await ctx.feishu.exchange(c, req.query.code, ctx.secrets.open(state.verifier_enc), ceiling);
+        const grant = await ctx.feishu.exchange(
+          { ...c, callbackUrl },
+          req.query.code,
+          ctx.secrets.open(state.verifier_enc),
+          ceiling,
+        );
         if (grant.scopes.some((s) => !ceiling.includes(s))) throw new FeishuApiError('permission', 20068);
-        if (!activeSession(ctx, session.owner_id, session.id)) return finish('expired');
+        if (!activeSession(ctx, session.owner_id, session.id, req.headers.host)) return finish('expired');
         if (
           state.connection_id &&
           account(ctx, session.owner_id, state.connection_id).feishu_auth_epoch > state.initial_epoch
@@ -680,7 +714,7 @@ export function registerFeishuAccounts(app: FastifyInstance, ctx: AppContext) {
         stage = 'identity';
         const identity = await ctx.feishu.identity(grant.accessToken);
         stage = 'bind';
-        if (!bind(ctx, session.owner_id, session.id, state, identity, grant)) {
+        if (!bind(ctx, session.owner_id, session.id, state, identity, grant, req.headers.host)) {
           ctx.log.warn({ stage, appCode: 'FEISHU_READ_SCOPE_UNAVAILABLE' }, 'feishu oauth callback failed');
           return finish('scope_mismatch');
         }
@@ -716,7 +750,7 @@ export function registerFeishuAccounts(app: FastifyInstance, ctx: AppContext) {
       },
     },
     async (req) => {
-      if (!activeSession(ctx, req.ownerId, req.sessionId)) throw Errors.unauthenticated();
+      if (!activeSession(ctx, req.ownerId, req.sessionId, req.headers.host)) throw Errors.unauthenticated();
       const row = account(ctx, req.ownerId, req.params.id);
       ctx.db.tx(() => {
         // Invalidate even a pending rebind initiated while already disconnected.

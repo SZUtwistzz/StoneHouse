@@ -152,6 +152,36 @@ describe('Feishu normalized chat', () => {
     ingest(source);
     expect(t.ctx.db.all('SELECT id FROM messages WHERE conversation_id=?', [conv])).toEqual([]);
   });
+
+  it('heals raw ou_/cli_ author names and fallback direct chat titles without requiring a newer revision', async () => {
+    const { owner, conn, now } = await fixture();
+    const dmConv = rememberChat(t.ctx, owner, conn, { id: 'oc_dm_heal', title: '飞书单聊 dm_heal', kind: 'direct' });
+    const rawMsg = {
+      id: 'om_raw_sender',
+      chatId: 'oc_dm_heal',
+      senderId: 'ou_peer_1',
+      senderName: 'ou_peer_1',
+      createdAt: now,
+      updatedAt: now,
+      text: '你好',
+      threadId: null,
+      rootId: null,
+      parentId: null,
+      deleted: false,
+      messageType: 'text',
+      mentions: [],
+    };
+    t.ctx.db.tx(() => ingestFeishuMessage(t.ctx, owner, conn, 'ou_owner', rawMsg, now));
+    expect(t.ctx.db.get('SELECT author_name FROM messages WHERE conversation_id=?', [dmConv])).toEqual({
+      author_name: 'ou_peer_1',
+    });
+    // Later mget / audit arrives with the same revision but real senderName.
+    t.ctx.db.tx(() => ingestFeishuMessage(t.ctx, owner, conn, 'ou_owner', { ...rawMsg, senderName: '张敏' }, now));
+    expect(t.ctx.db.get('SELECT author_name FROM messages WHERE conversation_id=?', [dmConv])).toEqual({
+      author_name: '张敏',
+    });
+    expect(t.ctx.db.get('SELECT title FROM conversations WHERE id=?', [dmConv])).toEqual({ title: '张敏' });
+  });
 });
 
 function configureTransport(conn: string, request: typeof fetch) {

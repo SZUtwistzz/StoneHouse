@@ -85,11 +85,12 @@ export function FeishuConnectionForm({ editor, setup, close }: {
   const owner = useOwnerId();
   const [consent, setConsent] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
-  const [readScopeUnavailable, setReadScopeUnavailable] = useState(false);
+  const [startErrorCode, setStartErrorCode] = useState<string | null>(null);
   const action = useWorkbenchAction();
   const title = useRef<HTMLHeadingElement>(null);
   const busy = action.busy || redirecting;
   const canAuthorize = !!(setup.data?.appConfigured && setup.data.storageReady && !setup.error);
+  const sendConfigured = setup.data?.sendConfigured !== false;
   const initial = editor.connection;
   useEffect(() => { title.current?.focus(); }, []);
 
@@ -98,7 +99,8 @@ export function FeishuConnectionForm({ editor, setup, close }: {
     if (busy || !canAuthorize || !consent) return;
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     const readOnly = submitter instanceof HTMLButtonElement && submitter.value === 'read-only';
-    setReadScopeUnavailable(false);
+    if (!readOnly && !sendConfigured) return;
+    setStartErrorCode(null);
     void action.run(readOnly ? 'feishu-read' : 'feishu-full', async key => {
       const body: StartOauth['requestBody']['content']['application/json'] = {
         organizationAllowsSingapore: true, ...(initial && { connectionId: initial.id }), ...(readOnly && { readOnly: true }),
@@ -110,7 +112,7 @@ export function FeishuConnectionForm({ editor, setup, close }: {
       window.location.assign(url);
       setRedirecting(true);
     }, error => {
-      setReadScopeUnavailable(error instanceof ApiError && error.code === 'FEISHU_READ_SCOPE_UNAVAILABLE');
+      setStartErrorCode(error instanceof ApiError ? (error.code ?? null) : null);
     });
   }
 
@@ -138,14 +140,17 @@ export function FeishuConnectionForm({ editor, setup, close }: {
       </div>}
       {canAuthorize && <>
         <p id="feishu-read-only-help" className="wb-meta">仅授权读取会同步你获准读取的消息。本人发送权限获批后，请在连接管理中点「重新授权」，再选择「授权读取和本人发送」。</p>
+        {!sendConfigured && <p className="wb-meta" role="status">当前服务器飞书应用配置仅启用了只读权限（未包含 <code>im:message</code> 与 <code>im:message.send_as_user</code>）。如需本人发送，请先更新服务器飞书配置后再重新授权。</p>}
         <label className="chat-consent"><input type="checkbox" checked={consent} disabled={busy} onChange={e => setConsent(e.target.checked)} />我已确认组织允许飞书消息在新加坡处理和存储</label>
       </>}
-      {action.error && <p className="wb-error" role="alert">{readScopeUnavailable
+      {action.error && <p className="wb-error" role="alert">{startErrorCode === 'FEISHU_READ_SCOPE_UNAVAILABLE'
         ? '当前飞书应用缺少会话读取权限。请管理员核对单聊或群聊的读取权限，再重新授权。'
-        : '无法开始飞书授权。请核对应用配置和网络后重试。'}</p>}
+        : startErrorCode === 'FEISHU_SEND_SCOPE_UNCONFIGURED'
+          ? '当前服务器飞书应用配置未启用本人发送权限。请先更新服务器飞书配置，再重新授权。'
+          : '无法开始飞书授权。请核对应用配置和网络后重试。'}</p>}
       <div className="wb-actions">
         {canAuthorize && <>
-          <button type="submit" className="btn btn-primary" disabled={!consent || busy}>授权读取和本人发送</button>
+          <button type="submit" className="btn btn-primary" disabled={!consent || !sendConfigured || busy}>授权读取和本人发送</button>
           <button type="submit" value="read-only" className="btn" aria-describedby="feishu-read-only-help" disabled={!consent || busy}>仅授权读取</button>
         </>}
         <button type="button" className="btn" disabled={busy} onClick={close}>取消</button>
@@ -174,9 +179,16 @@ export function FeishuAccountDetails({ connection, grant, setupError, reload }: 
   connection: Connection; grant: FeishuGrant | undefined; setupError: boolean; reload: () => void;
 }) {
   const verified = toBeijingParts(connection.lastVerifiedAt);
+  const defaultPlaceholderName = /^用户\d{4,}$/.test(connection.accountLabel ?? '');
+  const replySummary = grant?.sendAsSelf
+    ? connection.canSendAsSelf
+      ? '可在原会话以本人身份回复'
+      : '已获本人发送授权，当前工作台设为仅读'
+    : '当前仅同步阅读；补齐发送权限后可在原会话回复';
   return <>
     {connection.status !== 'disconnected' && verified && <p>账号核验于 <time dateTime={connection.lastVerifiedAt!} title={connection.lastVerifiedAt!}>{verified.displayFull}</time></p>}
-    {connection.status !== 'disconnected' && <p>原会话往返待实测</p>}
+    {connection.status !== 'disconnected' && defaultPlaceholderName && <p>飞书个人资料尚未设置姓名，修改后重新授权即可同步显示。</p>}
+    {connection.status !== 'disconnected' && <p>{replySummary}</p>}
     {setupError && <p role="alert">暂时无法核对授权范围。<button type="button" className="btn btn-sm" onClick={reload}>重新核对权限</button></p>}
     {!!grant?.missingScopes.length && <details className="chat-missing-scopes">
       <summary>缺少权限（{grant.missingScopes.length}）</summary>

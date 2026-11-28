@@ -37530,6 +37530,9 @@
                     "appConfigured": {
                       "type": "boolean"
                     },
+                    "sendConfigured": {
+                      "type": "boolean"
+                    },
                     "callbackUrl": {
                       "type": "string"
                     },
@@ -37571,6 +37574,7 @@
                   "required": [
                     "storageReady",
                     "appConfigured",
+                    "sendConfigured",
                     "callbackUrl",
                     "accounts"
                   ],

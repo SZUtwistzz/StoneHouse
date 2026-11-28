@@ -12318,6 +12318,7 @@ export interface paths {
                         "application/json": {
                             storageReady: boolean;
                             appConfigured: boolean;
+                            sendConfigured: boolean;
                             callbackUrl: string;
                             accounts: {
                                 connectionId: string;

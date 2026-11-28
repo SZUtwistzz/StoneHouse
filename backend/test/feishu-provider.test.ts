@@ -180,4 +180,13 @@ describe('official Feishu user API', () => {
     });
     await expect(client.listChats('user')).rejects.toMatchObject({ kind: 'invalid_response' });
   });
+  it('resolves placeholder Feishu default names to en_name when available', async () => {
+    const api = stub(
+      ok({ open_id: 'ou_1', tenant_key: 't_1', name: '用户054008', en_name: 'Russell' }),
+      ok({ open_id: 'ou_2', tenant_key: 't_1', name: '林晨', en_name: 'Chen' }),
+    );
+    const client = new FeishuClient(api);
+    expect(await client.identity('u1')).toEqual({ openId: 'ou_1', tenantKey: 't_1', name: 'Russell' });
+    expect(await client.identity('u2')).toEqual({ openId: 'ou_2', tenantKey: 't_1', name: '林晨' });
+  });
 });
