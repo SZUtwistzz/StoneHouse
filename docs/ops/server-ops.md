@@ -166,10 +166,10 @@ docker info >/dev/null && echo "COLIMA_DOCKER_OK"
 ### 5.2 标准两步发布（推荐：先产出 bundle，再推送，避免网络波动重打镜像）
 
 ```bash
-# 1) 构建 linux/amd64 发布包（自动跑全量前后端/发布脚本测试 + Docker 构建 + 容器内 private-journal 测试）
+# 1) 构建 linux/amd64 发布包（新加坡已启用畅课，务必加 --changke 一并校验并构建畅课镜像，避免沿用旧版采集脚本）
 OUT_DIR="/tmp/stone-house-release-$(date +%Y%m%d-%H%M%S)"
 DOCKER_HOST="unix://$HOME/.colima/stonehouse/docker.sock" \
-  ./deploy/build-release.sh "$OUT_DIR" linux/amd64
+  ./deploy/build-release.sh "$OUT_DIR" linux/amd64 --changke
 
 # 2) 上传并激活新加坡版本，核对广州现有 QQ 小号接收器版本
 ./deploy/push-workbench.sh --bundle "$OUT_DIR"

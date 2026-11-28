@@ -35,6 +35,7 @@ class Deadlines(unittest.TestCase):
         self.assertEqual(svc.parse_submission_status(list_status="已批改"), "submitted")
         self.assertEqual(svc.parse_submission_status(list_status="待批改"), "submitted")
         self.assertEqual(svc.parse_submission_status(list_status="已补交"), "submitted")
+        self.assertEqual(svc.parse_submission_status(list_status="队友已交"), "submitted")
         self.assertEqual(svc.parse_submission_status(detail_status="重新提交"), "submitted")
         self.assertEqual(svc.parse_submission_status(list_status="未提交"), "pending")
         self.assertEqual(svc.parse_submission_status(detail_status="暂无提交"), "pending")
@@ -494,6 +495,100 @@ outcomes.push(page('home', h).rows);
         self.assertEqual(warnings, ["home_todos_unavailable"])
         self.assertEqual(courses[0]["assignments"], [assignment_row])
         self.assertEqual(browser.scrape_course.call_count, 2)
+
+    def test_real_szu_tronclass_dom_patterns_for_home_list_and_detail(self):
+        results = self.browser(r"""
+const h = lms + '/user/index', w = lms + '/course/34214/homework', d = lms + '/course/34214/learning-activity#/275981';
+// Real SZU /user/index DOM: .todo-item -> .todo-content -> .todo-info -> .todo-status -> .wait-submit
+html(
+  '<div class="todo-list-container">' +
+    '<div class="todo-item">' +
+      '<div class="todo-title"><a href="' + lms + '/course/34219/learning-activity#/301">实验四</a></div>' +
+      '<div class="todo-content"><div class="todo-info">' +
+        '<div class="todo-status"><div class="wait-submit">待提交</div></div>' +
+        '<div>课程：智能网络与计算</div>' +
+        '<div>截止时间：2026.12.03 23:59</div>' +
+      '</div></div>' +
+    '</div>' +
+  '</div>'
+);
+const homeRes = page('home', h);
+outcomes.push(homeRes && {rows: homeRes.rows, unparsed: homeRes.unparsed});
+// Real SZU /course/*/homework DOM: active submitted row still renders <span class="operation">去交作业</span> and 未评分.
+html(
+  '<section class="homework-section">' +
+    '<div class="list-item row collapse ng-scope">' +
+      '<a class="shorten-title" title="实验八">实验八</a>' +
+      '<span class="ng-binding ng-scope">时间: 2026-11-23 10:00 ~ 2026-12-03 23:59</span>' +
+      '<span class="color-green ng-scope">已交</span>' +
+      '<span class="color-green ng-scope">未评分</span>' +
+      '<span class="operation ng-scope">去交作业</span>' +
+    '</div>' +
+    '<div class="list-item row collapse ng-scope">' +
+      '<a class="shorten-title" title="分组实验">分组实验</a>' +
+      '<span>分组作业</span>' +
+      '<span class="color-green ng-scope">队友已交</span>' +
+      '<span class="color-blue ng-scope">不公布</span>' +
+    '</div>' +
+    '<div class="list-item row collapse ng-scope">' +
+      '<a class="shorten-title" title="实验九">实验九</a>' +
+      '<span class="color-red ng-scope">未交</span>' +
+      '<span class="color-green ng-scope">未评分</span>' +
+      '<span class="operation ng-scope">去交作业</span>' +
+    '</div>' +
+  '</section>'
+);
+outcomes.push(page('work', w).rows);
+// Real SZU detail page defaults to 作业内容 tab, where 完成指标 renders <span>提交作业</span>.
+html(
+  '<div class="activity-detail-tabs homework student clearfix">' +
+    '<span class="tab-title left active">作业内容</span>' +
+    '<span class="tab-title submission-tab left">我的作业</span>' +
+  '</div>' +
+  '<div class="submit-closed-time"><span class="attribute">活动时间</span> <span>结束于2026.09.17 23:59</span></div>' +
+  '<div class="completion-criterion"><span class="attribute">完成指标</span><span class="attribute-value">提交作业</span></div>'
+);
+outcomes.push(page('detail_meta', d));
+""")
+        u = svc.LMS
+        self.assertEqual(results[0], {
+            "rows": [{"url": u + "/course/34219/learning-activity#/301", "deadline": "截止时间：2026.12.03 23:59"}],
+            "unparsed": False,
+        })
+        self.assertEqual(results[1], [
+            {"title": "实验八", "statusText": "已交"},
+            {"title": "分组实验", "statusText": "队友已交"},
+            {"title": "实验九", "statusText": "未交"},
+        ])
+        self.assertEqual(results[2]["statusText"], "")
+        self.assertEqual(svc.parse_deadline(results[2]["timeText"]), (1789660740000, "datetime"))
+        self.assertEqual(svc.parse_submission_status(list_status=results[1][0]["statusText"], detail_status=results[2]["statusText"]), "submitted")
+        self.assertEqual(svc.parse_submission_status(list_status=results[1][1]["statusText"], detail_status=results[2]["statusText"]), "submitted")
+        self.assertEqual(svc.parse_submission_status(list_status=results[1][2]["statusText"], detail_status=results[2]["statusText"]), "pending")
+
+    def test_managed_browser_recovers_from_dead_grid_session(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            profile = Path(tmp) / "profile"
+            stale = [{"sessionId": "dead-1", "capabilities": {"chrome": {"userDataDir": str(profile)}}}]
+            calls = []
+            def fake_grid(method, path, payload=None):
+                calls.append((method, path))
+                if (method, path) == ("GET", "/session/dead-1/window"):
+                    raise svc.DriverError("invalid session id")
+                if (method, path) == ("DELETE", "/session/dead-1"):
+                    return None
+                if (method, path) == ("POST", "/session"):
+                    return {"sessionId": "fresh-2", "capabilities": {"chrome": {"userDataDir": str(profile)}}}
+                if (method, path) == ("POST", "/session/fresh-2/goog/cdp/execute"):
+                    return None
+                raise AssertionError(f"unexpected grid call: {method} {path}")
+            with patch.object(svc, "sessions", side_effect=[stale, []]), \
+                 patch.object(svc, "grid", side_effect=fake_grid), \
+                 patch.object(svc, "profile_idle", return_value=True):
+                browser = svc.managed_browser(profile, create=True)
+            self.assertEqual(browser.path, "/session/fresh-2")
+            self.assertIn(("DELETE", "/session/dead-1"), calls)
+            self.assertIn(("POST", "/session"), calls)
 
 
 if __name__ == "__main__":

@@ -723,6 +723,7 @@ function ConnectionRow({ c, reload, editMail, editFeishu, setup, focused = false
   const [status, setStatus] = useState('');
   const lock = useRef(false);
   const isFeishu = c.category === 'chat' && c.provider === 'feishu' && !c.demo;
+  const isChangke = !c.demo && c.category === 'campus' && c.provider === 'changke';
   const grant = !setup.error ? setup.data?.accounts.find(account => account.connectionId === c.id) : undefined;
   const known = !!setup.data && !setup.error;
   const readScope = isFeishu ? <FeishuReadScope grant={grant} known={known}/> : (c.canRead ? c.readScope : '未授权读取');
@@ -731,6 +732,24 @@ function ConnectionRow({ c, reload, editMail, editFeishu, setup, focused = false
   else if ((c.demo || c.provider === 'qq') && c.category === 'chat') {
     if (!c.canSendAsSelf) replyScope = '不能回复';
     else replyScope = c.status === 'ok' ? '允许本人回复' : `已授权，${c.statusLabel}`;
+  }
+  async function retryChangke() {
+    if (lock.current) return;
+    lock.current = true; setBusy(true); setStatus('');
+    try {
+      await write('POST', '/v1/campus/changke/retry');
+      setStatus('已安排重试同步，稍后刷新查看最新结果');
+      reload();
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'SZU_RETRY_COOLDOWN') {
+        setStatus('距离上次尝试未满 10 分钟，请稍后再试');
+      } else if (e instanceof ApiError && e.code === 'SZU_RETRY_NOT_NEEDED') {
+        setStatus('当前连接状态无需手动重试，已刷新最新进度');
+      } else {
+        setStatus(errorMessage(e));
+      }
+      reload();
+    } finally { lock.current = false; setBusy(false); }
   }
   async function update(action: 'permission' | 'reauthorize' | 'sync') {
     if (lock.current) return;
@@ -749,10 +768,16 @@ function ConnectionRow({ c, reload, editMail, editFeishu, setup, focused = false
       setStatus(e instanceof ApiError && e.status === 412 ? '连接已在其他设备更新，请核对最新权限后再操作。' : errorMessage(e)); reload();
     } finally { lock.current = false; setBusy(false); }
   }
+  const unifiedCoverageError = !!c.coverage && c.coverage.ok === 0 && !!c.lastErrorCode &&
+    c.coverage.failed.length > 1 && c.coverage.failed.every(s => s.lastErrorCode === c.lastErrorCode);
   return <article className="msg-connection" aria-label={`${c.displayName}连接`}>
     <div><h2>{supportsMail(c) && c.accountLabel ? mailProviderName(c.provider) : c.displayName} <Badge tone={c.status === 'ok' ? 'ok' : 'warn'}>{c.statusLabel}</Badge> {c.demo && <Badge>模拟数据</Badge>}</h2><small>{c.accountLabel}</small>{c.note && <p>{c.note}</p>}
       {isFeishu && <FeishuAccountDetails connection={c} grant={grant} setupError={!!setup.error} reload={setup.reload}/>}
-      {c.coverage && <p>{c.coverage.label}{c.coverage.failed.map(s => ` · ${s.label}（${s.lastErrorCode ?? '同步失败'}）`).join('')}</p>}</div>
+      {c.coverage && <p>{unifiedCoverageError
+        ? `${c.coverage.label} · 诊断代码 ${c.lastErrorCode}`
+        : `${c.coverage.label}${c.coverage.failed.map(s => ` · ${s.label}（${s.lastErrorCode ?? '同步失败'}）`).join('')}`
+      }</p>}
+      {!c.coverage && isChangke && c.status === 'error' && c.lastErrorCode && <p>诊断代码 · {c.lastErrorCode}</p>}</div>
     <dl>
       <div><dt>读取权限</dt><dd>{readScope}</dd></div>
       <div><dt>本人回复权限</dt><dd>{replyScope}</dd></div>
@@ -771,6 +796,8 @@ function ConnectionRow({ c, reload, editMail, editFeishu, setup, focused = false
       onKeyDown={e => { if (e.key === 'Escape' && !e.defaultPrevented) { e.stopPropagation(); setActionsOpen(false); moreButton.current?.focus(); } }}>
       {supportsMail(c) && <MailAccountActions connection={c} open={editMail} />}
       {isFeishu && <FeishuAccountActions connection={c} grant={grant} open={editFeishu} reload={reload}/>}
+      {isChangke && c.status === 'error' && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void retryChangke()}>重试同步</button>}
+      {isChangke && <Link className="btn btn-sm" to="/campus">前往校园来源</Link>}
       {c.demo && c.category === 'chat' && <button className="btn btn-sm" disabled={busy} onClick={() => void update('permission')}>{c.canSendAsSelf ? '关闭回复' : '开放回复'}</button>}
       {c.demo && c.status !== 'disconnected' && <button className="btn btn-sm" disabled={busy} onClick={() => void update('reauthorize')}>重新授权</button>}
       {c.demo && (c.category === 'campus' || c.category === 'code') && c.status !== 'disconnected' && <button className="btn btn-sm" disabled={busy} onClick={() => void update('sync')}>立即同步</button>}

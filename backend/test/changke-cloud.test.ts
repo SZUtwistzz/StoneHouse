@@ -287,6 +287,52 @@ it('exposes non-PII diagnostic failure reasons, enforces manual retry cooldown, 
   expect(healthyRetry.body.error.code).toBe('SZU_RETRY_NOT_NEEDED');
 });
 
+it('keeps canRead true during transient unavailable errors, caps backoff below 24h, and clears canRead on auth failure', async () => {
+  const t0 = Date.parse('2026-11-26T09:00:00+08:00');
+  const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(t0);
+  await connect();
+  await t.ctx.jobs.drain({ asOf: t0 });
+  const connId = await connection();
+  expect((await request('GET', `/v1/connections/${connId}`)).body).toMatchObject({ status: 'ok', canRead: true });
+
+  // Failure #1: transient error keeps canRead=true and schedules next attempt in 180 min.
+  const t1 = t0 + 180 * 60_000;
+  nowSpy.mockReturnValue(t1);
+  browser.sync.mockResolvedValueOnce({ status: 'unavailable', reason: 'page_timeout' });
+  await t.ctx.jobs.drain({ asOf: t1 });
+  expect((await request('GET', `/v1/connections/${connId}`)).body).toMatchObject({
+    status: 'error',
+    canRead: true,
+    lastErrorCode: 'SZU_PAGE_TIMEOUT',
+  });
+  expect(Date.parse((await state()).nextReadAt)).toBe(t1 + 180 * 60_000);
+
+  // Failure #2 and #3: backoff caps at 2x interval (360 min = 6h), never 24h.
+  const t2 = t1 + 180 * 60_000;
+  nowSpy.mockReturnValue(t2);
+  browser.sync.mockResolvedValueOnce({ status: 'unavailable', reason: 'scrape_failed' });
+  await t.ctx.jobs.drain({ asOf: t2 });
+  expect(Date.parse((await state()).nextReadAt)).toBe(t2 + 360 * 60_000);
+
+  const t3 = t2 + 360 * 60_000;
+  nowSpy.mockReturnValue(t3);
+  browser.sync.mockResolvedValueOnce({ status: 'unavailable', reason: 'scrape_failed' });
+  await t.ctx.jobs.drain({ asOf: t3 });
+  expect(Date.parse((await state()).nextReadAt)).toBe(t3 + 360 * 60_000);
+  expect((await request('GET', `/v1/connections/${connId}`)).body).toMatchObject({ status: 'error', canRead: true });
+
+  // Auth interruption (needs_verification) genuinely revokes canRead until re-verified.
+  const t4 = t3 + 360 * 60_000;
+  nowSpy.mockReturnValue(t4);
+  browser.sync.mockResolvedValueOnce({ status: 'needs_verification' });
+  await t.ctx.jobs.drain({ asOf: t4 });
+  expect((await request('GET', `/v1/connections/${connId}`)).body).toMatchObject({
+    status: 'needs_reauth',
+    canRead: false,
+    lastErrorCode: 'SZU_NEEDS_VERIFICATION',
+  });
+});
+
 it('stops scheduled reads when the passive browser check sees an explicit rejection', async () => {
   browser.sync.mockResolvedValue({status:'needs_verification'});
   await connect(); await t.ctx.jobs.drain({asOf:Date.now()});
