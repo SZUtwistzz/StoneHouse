@@ -1,0 +1,64 @@
+# iPhone 后台定位与订票邮件 · 足迹的路线与旅程
+
+足迹页的「今天」路线与「去过的地方」由两类来源组成：iPhone 后台定位给出连续路线，已连接邮箱里的订票邮件补全航班、车次与酒店。两者都只在工作台内处理，坐标不进入任何模型请求。截至本文提交，尚无真机上报与真实订票邮件的验收记录；下文效果均来自本机测试数据。
+
+## 1. 数据与入口
+
+| 项目 | 约定 |
+| --- | --- |
+| 写入 | `POST /v1/ingest/locations`，`Authorization: Bearer shi_…`，令牌只授予 `locations`。公网 Host 返回 `404`，只能经获准的私有入口上报。 |
+| 格式 | Overland 批量格式（`{"locations":[GeoJSON Feature…]}`，回执 `{"result":"ok"}`）；也接受 OwnTracks HTTP 模式的单条 `_type: location`（回执 `[]`）。单批最多 1000 个点。 |
+| 保存什么 | 只保存时间、经纬度（WGS-84）、水平精度与速度。电量、Wi-Fi 名称、设备标识、运动状态等字段到达即丢弃。 |
+| 去重 | 同一时刻的点只记一次，断网后整批重发不会重复。 |
+| 旅程 | 新点到达后重新识别旅程与首次点亮，最多每 10 分钟一次；离开常住城市满 4 小时且过夜即成一段旅程。 |
+| 隐私 | 落盘在新加坡主加密卷。家和宿舍附近 200 m 只以偏移光晕显示；精确路线保存一年后自动简化。AI 只能读到城市级旅程与步数。 |
+
+## 2. 由所有者完成的准备
+
+以下步骤涉及手机、网络与令牌，均由所有者本人操作。
+
+1. **选定 App**：在你所用的 App Store 地区确认能安装 Overland（首选）或 OwnTracks。如果都不可用，告诉我，再评估其他开源记录器。
+2. **手机可达的私有入口**：与快捷指令上报共用同一条路径（[iPhone 足迹手册](ios-footprints.md) 第 4 节仍待确认）。Mac 上的 `localhost:5175` 对手机无效。
+3. **签发 `locations` 令牌**：在 Mac 已登录的 `http://localhost:5175` 标签页控制台运行下面一段。只有首次 `201` 返回明文，重复运行只返回 ID。
+
+```js
+void (async () => {
+  if (location.origin !== 'http://localhost:5175') throw new Error('请打开私有工作台');
+  const slot = 'stonehouse.ui.locationTokenCreationKey';
+  const key = sessionStorage.getItem(slot) || crypto.randomUUID();
+  sessionStorage.setItem(slot, key);
+  const response = await fetch('/v1/ingest-tokens', {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+    body: JSON.stringify({ name: 'iPhone 后台定位', scopes: ['locations'] })
+  });
+  if (!response.ok) throw new Error(`签发失败（HTTP ${response.status}）`);
+  const receipt = await response.json();
+  if (response.status === 201 && receipt.token) window.prompt(`请将令牌转入本人手机。撤销使用的 ID 为 ${receipt.id}`, receipt.token);
+  else window.alert(`该签发动作已完成，ID 为 ${receipt.id}。若原令牌遗失，先撤销再另行签发。`);
+})();
+```
+
+4. **配置 Overland**：接收地址填「私有入口 + `/v1/ingest/locations`」，访问令牌填上一步的 `shi_…`（以 `Authorization: Bearer` 请求头发送）。批量大小 50–200 即可；日常建议省电的「显著位置变化」加「停留时降低频率」，出行时可临时调高精度。
+   - 如果你的 Overland 版本只能把令牌放在网址参数里，先不要上报，告诉我，再加专用的接收方式，避免令牌出现在访问日志中。
+   - OwnTracks 需要能自定义 `Authorization` 请求头；若只能填用户名密码，同样先告诉我。
+5. **验收**：出门走一段后打开足迹，「今天」出现路线和停留点，宿舍附近只有光晕；同一批重发后点数不变。
+
+## 3. 订票邮件
+
+| 项目 | 约定 |
+| --- | --- |
+| 看哪些邮件 | 只看已连接邮箱里最近 30 天、发件方属于订票域名的邮件：12306、主要航司、携程 / Trip.com、去哪儿、飞猪、同程、Booking.com、Agoda 等（[规则](../../../backend/src/modules/footprints/bookings.ts)）。其他邮件只记「已跳过」。 |
+| 怎么读 | 正文经邮箱原有的只读路径获取，不改变未读状态；在本机用固定规则识别车次、航班、起止城市、出发时间、酒店入住与离店。不发送给任何模型。 |
+| 结果 | 未来的行程在地球上显示为淡蓝色光点虚线「即将出发」；出行后与定位识别出的旅程合并，补全航班号与酒店。退票或取消邮件会把同一车次 / 航班标为已取消，不再点亮。 |
+| 识别不了时 | 跳过，不猜。可以在足迹页「补录旅程」手动添加。 |
+
+规则用的是常见模板的写法，尚未用真实邮件验收。收到第一封真实车票或机票邮件后，在足迹页核对一次；识别错了或没识别出来，把邮件的发件域名和格式特点告诉我来调整规则（不需要转发邮件正文）。
+
+## 4. 本机验证
+
+```sh
+npm --prefix backend test -- test/footprints-ingest.test.ts test/footprints.test.ts
+```
+
+测试覆盖：Overland 与 OwnTracks 两种格式、重发去重、多余字段丢弃、错误坐标、越权令牌、公网 `404`、两晚在新城市自动成为旅程并生成首次点亮，以及车票 / 机票 / 酒店 / 退票邮件的识别与合并。
