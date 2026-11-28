@@ -97,9 +97,25 @@ rules:
 
 复制 [`proxy-probe.config.example.json`](../../../deploy/homelab-agent/proxy-probe.config.example.json) 到 `~/.config/stonehouse/proxy-probe.json`，按实际情况修改：
 
-- `services`：每个机场、VPS、住宅 IP 一项。`regionLabel` 写购买时的城市（如「洛杉矶」），住宅 IP 出口不在这里时会提醒。机场填 `provider`（mihomo 里的订阅名）并开启 `autoNodes`，订阅链接单独存进 `subscriptionUrlFile` 指向的 `0600` 文件。
+- `services`：每个机场、VPS、住宅 IP 一项。`regionLabel` 写购买时的城市（如「洛杉矶」「纽约」），住宅 IP 出口不在这里时会提醒。机场填 `provider`（mihomo 里的订阅名）并开启 `autoNodes`，订阅链接单独存进 `subscriptionUrlFile` 指向的 `0600` 文件。
 - `nodes`：要画上航线图的常用节点（`pinned: true`），`proxy` 填 mihomo 里的节点名。住宅 IP 落地节点不填 `proxy`，状态取经过它的链路。
 - `routes`：每条实际使用的链路，`hops` 从 Mac 往外依次列节点，`proxy` 填整条链路在 mihomo 里的名字，`listenPort` 填上面 `listeners` 对应端口。
+
+#### 可选：从本机 macOS Shadowrocket 只读同步生成配置
+
+如果节点和链式代理都维护在 macOS 版 Shadowrocket 中，可以用零依赖脚本 [`shadowrocket-sync.py`](../../../deploy/homelab-agent/shadowrocket-sync.py) **只读**抽取指定节点，直接生成或刷新 `0600` 权限的 `probe-mihomo.yaml`（自动绑定物理网卡如 `en0` 与国内 DNS，避免测速流量经 Shadowrocket TUN 形成双层隧道）和 `proxy-probe.json`。脚本不会修改 Shadowrocket 任何文件，终端回显也不包含 IP、域名、密码或 UUID：
+
+```sh
+# 1. 脱敏列出 Shadowrocket 内可抽取的节点与原生链式关系（不含 IP / 密码 / 订阅链接）
+python3 deploy/homelab-agent/shadowrocket-sync.py --list
+
+# 2. 复制并按需编辑本机同步清单（仅存在 ~/.config/stonehouse/，不入库）
+cp deploy/homelab-agent/shadowrocket-sync.config.example.json ~/.config/stonehouse/shadowrocket-sync.json
+
+# 3. 干跑核对映射关系，确认无误后落盘 0600 配置（加 --reload 可热重载本机 mihomo）
+python3 deploy/homelab-agent/shadowrocket-sync.py --config ~/.config/stonehouse/shadowrocket-sync.json --dry-run
+python3 deploy/homelab-agent/shadowrocket-sync.py --config ~/.config/stonehouse/shadowrocket-sync.json --apply --reload
+```
 
 ### 3.3 启动、核对、常驻
 
@@ -116,6 +132,11 @@ node deploy/homelab-agent/proxy-probe.mjs --config ~/.config/stonehouse/proxy-pr
 # 4. 常驻：每 intervalSeconds 秒测延迟，每 deepCheckHours 小时查出口、可用性和流量
 node deploy/homelab-agent/proxy-probe.mjs --config ~/.config/stonehouse/proxy-probe.json
 ```
+
+如需开机自动保活，可由本人参考两个 macOS LaunchAgent 模板（替换 `REPLACE_WITH_USER` 后复制到 `~/Library/LaunchAgents/` 并 `launchctl bootstrap gui/$(id -u)`）：
+
+- [`cn.stonehousedesk.proxy-mihomo.plist.example`](../../../deploy/homelab-agent/cn.stonehousedesk.proxy-mihomo.plist.example)（常驻独立测速内核 `mihomo`）
+- [`cn.stonehousedesk.proxy-probe.plist.example`](../../../deploy/homelab-agent/cn.stonehousedesk.proxy-probe.plist.example)（常驻定时测速与「立即检测」轮询）
 
 Mac 合盖或关闭隧道后上报停止；超过 15 分钟没有新数据，`/routes` 顶部会提示「Mac 已离线，显示的是 … 的情况」，其余内容保留最后一次结果。
 
@@ -134,4 +155,5 @@ Mac 合盖或关闭隧道后上报停止；超过 15 分钟没有新数据，`/r
 ```sh
 npm --prefix backend test -- test/homelab-proxy.test.ts test/homelab-proxy-quality.test.ts test/proxy-score.test.ts test/domain-access.test.ts
 node --test deploy/homelab-agent/proxy-probe.test.mjs
+python3 -B -m unittest deploy/homelab-agent/test_shadowrocket_sync.py
 ```

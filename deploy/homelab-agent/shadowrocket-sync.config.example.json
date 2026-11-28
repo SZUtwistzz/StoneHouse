@@ -1,0 +1,137 @@
+{
+  "endpoint": "http://127.0.0.1:5175/v1/ingest/homelab/proxy",
+  "hostHeader": "localhost:5175",
+  "tokenFile": "~/.config/stonehouse/homelab-token",
+  "controller": "http://127.0.0.1:19090",
+  "controllerSecretFile": "~/.config/stonehouse/probe-controller-secret",
+  "interfaceName": "auto",
+  "intervalSeconds": 300,
+  "deepCheckHours": 6,
+  "timeoutMs": 10000,
+  "samples": 5,
+  "unlock": [
+    "claude",
+    "chatgpt"
+  ],
+  "sources": {
+    "ipinfo": true,
+    "netcoffee": true
+  },
+  "currentEgress": true,
+  "proxies": [
+    {
+      "name": "ny-res-1",
+      "matchTitle": "纽约静态住宅 01"
+    },
+    {
+      "name": "vps-lax",
+      "matchTitle": "洛杉矶 VPS"
+    },
+    {
+      "name": "air-sjc",
+      "matchRegex": "美国家宽|圣何塞"
+    },
+    {
+      "name": "chain-vps-res",
+      "matchTitle": "洛杉矶住宅落地",
+      "dialerProxy": "vps-lax"
+    },
+    {
+      "name": "chain-air-res",
+      "matchTitle": "洛杉矶住宅落地",
+      "dialerProxy": "air-sjc"
+    }
+  ],
+  "services": [
+    {
+      "key": "ny-res",
+      "kind": "residential",
+      "name": "纽约静态住宅 IP",
+      "regionLabel": "纽约"
+    },
+    {
+      "key": "vps-lax",
+      "kind": "vps",
+      "name": "VPS · 洛杉矶",
+      "regionLabel": "洛杉矶"
+    },
+    {
+      "key": "airport-main",
+      "kind": "airport",
+      "name": "机场专线"
+    },
+    {
+      "key": "res-lax",
+      "kind": "residential",
+      "name": "洛杉矶住宅落地",
+      "regionLabel": "洛杉矶"
+    }
+  ],
+  "nodes": [
+    {
+      "key": "ny-res-1",
+      "serviceKey": "ny-res",
+      "name": "纽约静态住宅 · 线路 1",
+      "regionCode": "US-NYC",
+      "pinned": true,
+      "proxy": "ny-res-1"
+    },
+    {
+      "key": "vps-1",
+      "serviceKey": "vps-lax",
+      "name": "VPS 跳板",
+      "regionCode": "US-LAX",
+      "pinned": true,
+      "proxy": "vps-lax"
+    },
+    {
+      "key": "air-1",
+      "serviceKey": "airport-main",
+      "name": "圣何塞专线",
+      "regionCode": "US-SJC",
+      "pinned": true,
+      "proxy": "air-sjc"
+    },
+    {
+      "key": "res-lax-exit",
+      "serviceKey": "res-lax",
+      "name": "住宅落地",
+      "regionCode": "US-LAX",
+      "pinned": true
+    }
+  ],
+  "routes": [
+    {
+      "key": "route-ny-res",
+      "name": "纽约静态住宅 IP",
+      "hops": [
+        "ny-res-1"
+      ],
+      "proxy": "ny-res-1",
+      "listenPort": 17891,
+      "degradedMs": 1000
+    },
+    {
+      "key": "route-vps-res",
+      "name": "VPS → 住宅落地",
+      "hops": [
+        "vps-1",
+        "res-lax-exit"
+      ],
+      "proxy": "chain-vps-res",
+      "listenPort": 17892,
+      "degradedMs": 1500
+    },
+    {
+      "key": "route-air-res",
+      "name": "机场 → 住宅落地",
+      "hops": [
+        "air-1",
+        "res-lax-exit"
+      ],
+      "proxy": "chain-air-res",
+      "listenPort": 17893,
+      "degradedMs": 1500
+    }
+  ]
+}
