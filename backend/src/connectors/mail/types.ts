@@ -30,7 +30,12 @@ export type MailContent = { body: string; attachments: MailHeader['attachments']
 
 export interface MailGateway {
   verifyImap(credentials: Extract<MailCredentials, { authCode: string }>, signal?: AbortSignal): Promise<void>;
-  exchangeGoogle(code: string, verifier: string, signal?: AbortSignal): Promise<{ email: string; refreshToken: string }>;
+  exchangeGoogle(
+    code: string,
+    verifier: string,
+    signal?: AbortSignal,
+    redirectUri?: string,
+  ): Promise<{ email: string; refreshToken: string }>;
   revokeGoogle(refreshToken: string): Promise<boolean>;
   sync(credentials: MailCredentials, cursor: string | null, sinceMs: number, signal?: AbortSignal): Promise<MailChanges>;
   readBody(credentials: MailCredentials, externalId: string, signal?: AbortSignal): Promise<MailContent>;
@@ -45,4 +50,5 @@ export const PUBLIC_WORKBENCH = process.env.STONE_HOUSE_CLOUD === '1' && process
 export const MAIL_ORIGIN = PUBLIC_WORKBENCH ? WORKBENCH_HTTPS_ORIGIN
   : process.env.STONE_HOUSE_CLOUD === '1' ? 'http://localhost:5175' : 'http://127.0.0.1:5174';
 export const MAIL_COOKIE = 'sh_mail_session';
-export const GOOGLE_CALLBACK = MAIL_ORIGIN + '/v1/mail/oauth/google/callback';
+export const GOOGLE_CALLBACK_PATH = '/v1/mail/oauth/google/callback';
+export const GOOGLE_CALLBACK = MAIL_ORIGIN + GOOGLE_CALLBACK_PATH;

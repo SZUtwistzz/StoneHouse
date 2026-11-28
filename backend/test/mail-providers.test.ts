@@ -52,6 +52,20 @@ describe('Gmail read-only provider', () => {
     expect(await gateway.exchangeGoogle('code', 'verifier')).toEqual({ email: gmail.email, refreshToken: 'refresh' });
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
+  it('forwards an explicit redirect_uri when exchanging a domain-origin Google authorization code', async () => {
+    const domainCallback = 'https://stonehousedesk.cn/v1/mail/oauth/google/callback';
+    const { gateway } = googleFixture((url, init) => {
+      if (url.host === 'oauth2.googleapis.com') {
+        expect(Object.fromEntries(new URLSearchParams(String(init.body))).redirect_uri).toBe(domainCallback);
+        return token;
+      }
+      return profile;
+    });
+    expect(await gateway.exchangeGoogle('code', 'verifier', undefined, domainCallback)).toEqual({
+      email: gmail.email,
+      refreshToken: 'refresh',
+    });
+  });
   it.each([undefined, GOOGLE_MAIL_SCOPE + ' email'])('rejects missing or additional granted scopes', async (scope) => {
     const { gateway } = googleFixture(() => ({ ...token, scope }));
     await expect(gateway.exchangeGoogle('code', 'verifier')).rejects.toMatchObject({ kind: 'auth' });

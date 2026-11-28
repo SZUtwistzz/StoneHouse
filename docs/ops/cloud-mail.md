@@ -57,9 +57,10 @@ deploy/push-workbench.sh --rollback
 
 ## Gmail
 
-Google Cloud 项目为 Stone House Personal，客户端为 Stone House Singapore。Web 客户端登记的回调为：
+Google Cloud 项目为 Stone House Personal，客户端为 Stone House Singapore。Web 客户端登记的回调同时支持公网正式版与私有隧道入口：
 
 ```text
+https://stonehousedesk.cn/v1/mail/oauth/google/callback
 http://localhost:5175/v1/mail/oauth/google/callback
 ```
 

@@ -4,7 +4,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, wri
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { GOOGLE_CALLBACK, type GoogleClient } from '../connectors/mail/types.js';
+import { WORKBENCH_HTTPS_ORIGIN } from '../config.js';
+import { GOOGLE_CALLBACK, GOOGLE_CALLBACK_PATH, type GoogleClient } from '../connectors/mail/types.js';
 import type { SecretBox } from './crypto.js';
 
 export function mailPaths(userHome = homedir()) {
@@ -50,15 +51,23 @@ export function loadMasterKey(paths: MailPaths, store = keychain): Buffer {
   return Buffer.from(existing, 'base64');
 }
 
+function allowedGoogleCallbacks(): string[] {
+  if (process.env.STONE_HOUSE_CLOUD === '1' && process.env.STONE_HOUSE_DOMAIN_ACCESS === '1') {
+    const domainCallback = WORKBENCH_HTTPS_ORIGIN + GOOGLE_CALLBACK_PATH;
+    return GOOGLE_CALLBACK === domainCallback ? [GOOGLE_CALLBACK] : [GOOGLE_CALLBACK, domainCallback];
+  }
+  return [GOOGLE_CALLBACK];
+}
+
 const WebClient = z.object({ web: z.object({
   client_id: z.string().min(1).endsWith('.apps.googleusercontent.com'),
   client_secret: z.string().min(1).max(1024),
-  redirect_uris: z.array(z.string()).refine(uris => uris.includes(GOOGLE_CALLBACK)),
+  redirect_uris: z.array(z.string()).refine(uris => allowedGoogleCallbacks().some(cb => uris.includes(cb))),
 }) });
 
 export function parseGoogleWebClient(value: unknown): GoogleClient {
   const parsed = WebClient.safeParse(value);
-  if (!parsed.success) throw new Error('请选择 Web application 客户端的 JSON，并先登记回调地址 ' + GOOGLE_CALLBACK);
+  if (!parsed.success) throw new Error('请选择 Web application 客户端的 JSON，并先登记回调地址 ' + allowedGoogleCallbacks().join(' 或 '));
   return { clientId: parsed.data.web.client_id, clientSecret: parsed.data.web.client_secret };
 }
 

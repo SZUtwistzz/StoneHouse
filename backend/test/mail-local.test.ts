@@ -1,7 +1,7 @@
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { GOOGLE_CALLBACK } from '../src/connectors/mail/types.js';
 import { SecretBox } from '../src/platform/crypto.js';
 import { parseGoogleWebClient, readGoogleClient, writeGoogleClient, mailPaths, loadMasterKey } from '../src/platform/mail-local.js';
@@ -22,6 +22,24 @@ it('accepts the web client for this exact callback and keeps its secret encrypte
   expect(readGoogleClient(paths,box)).toEqual(google);
   expect(() => parseGoogleWebClient({ installed:web })).toThrow();
   expect(() => parseGoogleWebClient({web:{...web,redirect_uris:['http://localhost:5173/']}})).toThrow();
+});
+it('accepts the public domain callback URI when cloud domain access is enabled', () => {
+  vi.stubEnv('STONE_HOUSE_CLOUD', '1');
+  vi.stubEnv('STONE_HOUSE_DOMAIN_ACCESS', '1');
+  try {
+    const web = {
+      client_id: '123-example.apps.googleusercontent.com',
+      client_secret: 'synthetic-client-secret',
+      redirect_uris: ['https://stonehousedesk.cn/v1/mail/oauth/google/callback'],
+    };
+    expect(parseGoogleWebClient({ web })).toEqual({
+      clientId: web.client_id,
+      clientSecret: web.client_secret,
+    });
+    expect(() => parseGoogleWebClient({ web: { ...web, redirect_uris: ['https://evil.example/callback'] } })).toThrow();
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 it('only generates a new Keychain master on a fresh installation', () => {
   const paths = mailPaths(dir);

@@ -247,13 +247,13 @@ export class GoogleMail {
     return data;
   }
 
-  async exchange(code: string, verifier: string, signal?: AbortSignal) {
+  async exchange(code: string, verifier: string, signal?: AbortSignal, redirectUri = GOOGLE_CALLBACK) {
     const grant = await this.token(
       {
         grant_type: 'authorization_code',
         code,
         code_verifier: verifier,
-        redirect_uri: GOOGLE_CALLBACK,
+        redirect_uri: redirectUri,
       },
       signal,
     );
