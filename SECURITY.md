@@ -24,7 +24,7 @@
    - 所有设备采集上报入口（`/v1/ingest/*`）、边缘节点桥接与媒体入口（`/v1/bridge/*`）、私有收藏账号授权管理（`/v1/collections/saved-accounts/*`）及聊天卷就绪探测，在公网 Host 下**一律直接返回 HTTP `404`**，仅允许经 SSH 隧道或受信任私有通路配合限范围令牌访问。
 3. **三类令牌严格分权**：
    - **所有者会话**：密码（`scrypt`）+ 手机验证器 TOTP 双因素认证 + 同源 Cookie + `MAIL_ORIGIN_FORBIDDEN` CSRF 防护；
-   - **设备采集令牌（`shi_*`）**：按 `health` / `footprints` / `homelab` 最小范围签发，仅可单向上报；
+   - **设备采集令牌（`shi_*`）**：按 `health` / `footprints` / `locations` / `homelab` 最小范围签发，仅可单向上报；
    - **国内边缘令牌（`she_*`）**：专供广州节点经“只进不出”SSH 隧道回连新加坡长轮询指令与上报入站消息；重复重放令牌签发接口仅返回 ID，永不二次回显明文密钥。
 
 ---

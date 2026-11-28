@@ -41,7 +41,7 @@
 | **数据溯源（Provenance）** | 业务记录附带 `provenance.{sourceName, syncedAt, freshness: live｜cached｜snapshot｜manual, demo}`，供前端 `SourceLine` 浮层统一渲染 |
 | **SSE 实时事件流** | `GET /v1/stream` 支持 `Last-Event-ID` 或 `?since=<seq>` 断点续传，推送 `message.status`、`draft.updated`、`assignment.updated`、`sync.completed` 等增量通知。[事件流](../backend/src/modules/system/routes.ts) |
 | **整数分金额** | 账本、订阅与预算金额一律使用整数**分**（`amountCents`），禁止浮点数金额计算 |
-| **三类鉴权边界** | 所有者使用同源 HttpOnly Cookie + TOTP（[认证路由](../backend/src/modules/auth/routes.ts)）；设备上报使用单向只写 `Authorization: Bearer shi_…`（限 `homelab` / `health` / `footprints`）；广州边缘节点使用专用 `she_…` 令牌 |
+| **三类鉴权边界** | 所有者使用同源 HttpOnly Cookie + TOTP（[认证路由](../backend/src/modules/auth/routes.ts)）；设备上报使用单向只写 `Authorization: Bearer shi_…`（限 `homelab` / `health` / `footprints` / `locations`）；广州边缘节点使用专用 `she_…` 令牌 |
 
 ---
 

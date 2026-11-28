@@ -180,6 +180,11 @@ await sample('ingest-token-replay', '同键重试取得原令牌 ID，可到令�
 const hb = await app.inject({ method: 'POST', url: '/v1/ingest/homelab/heartbeat', headers: { authorization: `Bearer ${itk.body.token}` }, payload: { device: { key: 'pi', name: '树莓派', kind: 'server' }, cpuPercent: 30, memUsedGb: 1.2, memTotalGb: 4, apps: [{ key: 'pihole', name: 'DNS 过滤', status: 'up', latencyMs: 8 }] } });
 save('ingest-heartbeat', { method: 'POST', url: '/v1/ingest/homelab/heartbeat', headers: { authorization: 'Bearer shi_…' }, body: { device: { key: 'pi', name: '树莓派', kind: 'server' }, cpuPercent: 30, memUsedGb: 1.2, memTotalGb: 4, apps: [{ key: 'pihole', name: 'DNS 过滤', status: 'up', latencyMs: 8 }] } }, { status: hb.statusCode, body: hb.json() }, 'Agent 心跳（Bearer 上报令牌）');
 
+const locTok = await call('POST', '/v1/ingest-tokens', { name: 'iPhone 后台定位', scopes: ['locations'] }, { 'idempotency-key': 'fixture-locations-token' });
+const locBody = { locations: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [113.9361, 22.5378] }, properties: { timestamp: '2026-11-19T13:30:07+08:00', horizontal_accuracy: 12, speed: 1.2 } }] };
+const loc = await app.inject({ method: 'POST', url: '/v1/ingest/locations', headers: { authorization: `Bearer ${locTok.body.token}` }, payload: locBody });
+save('ingest-locations', { method: 'POST', url: '/v1/ingest/locations', headers: { authorization: 'Bearer shi_…' }, body: locBody }, { status: loc.statusCode, body: loc.json() }, 'iPhone 后台定位（Overland 批量）：只保存时间、经纬度、精度与速度；重发的点不重复计入');
+
 // --- P6 AI ---
 await sample('ai-status-off', 'AI 默认关闭：前端隐藏建议入口', 'GET', '/v1/ai/status');
 await sample('ai-unavailable', 'AI 不可用时返回 200 + status=unavailable + 原因（不是错误）', 'POST', '/v1/ai/reply-suggestions', { conversationId: 'conv_design' });

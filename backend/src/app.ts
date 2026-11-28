@@ -67,6 +67,8 @@ import { registerFootprintRoutes } from './modules/footprints/routes.js';
 import { registerTileRoutes } from './modules/footprints/tiles.js';
 import { footprintsMigration } from './modules/footprints/schema.js';
 import { maintainFootprints } from './modules/footprints/retention.js';
+import { bookingMailMigration, queueBookingMail, registerBookingJobs } from './modules/footprints/bookings.js';
+import { refreshStaleOwners } from './modules/footprints/locations.js';
 import { registerLedgerRoutes } from './modules/ledger/routes.js';
 import { registerSubscriptionRoutes } from './modules/ledger/subscriptions.js';
 import { maintainCalends, syncCalendsConnection } from './modules/ledger/calends.js';
@@ -202,7 +204,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   migrate(db, [...migrations, mailAuthorizationMigration, feishuAccountMigration, {
     id: 'owner_second_factor',
     sql: 'ALTER TABLE owners ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT -1; ALTER TABLE sessions ADD COLUMN second_factor_verified INTEGER NOT NULL DEFAULT 0;',
-  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration, proxyQualityMigration, feishuOauthCallbackMigration, footprintsMigration]);
+  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration, proxyQualityMigration, feishuOauthCallbackMigration, footprintsMigration, bookingMailMigration]);
 
   if (deps.chatDatabasePath) {
     try {
@@ -313,6 +315,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   registerSyncer('life', (c, ownerId, connectionId, trigger) => syncCalendsConnection(c, ownerId, connectionId, trigger));
   registerConnectionRoutes(app, ctx);
   registerConnectionJobs(ctx);
+  registerBookingJobs(ctx);
   registerCampusRoutes(app, ctx);
   registerChangkeRoutes(app, ctx);
   registerCalendarRoutes(app, ctx);
@@ -392,6 +395,8 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
         }
         try {
           maintainFootprints(ctx);
+          refreshStaleOwners(ctx);
+          if (personalMail) queueBookingMail(ctx);
         } catch (err) {
           app.log.error({ err }, 'footprints maintenance failed');
         }

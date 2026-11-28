@@ -37,6 +37,7 @@
 | **公开网页 & iPhone 系统分享** | SSRF 防护抓取 + Readability 衬线排版；抖音/小红书/B站/公众号无个人收藏列表官方接口，保持**暂停直连**，单链受限时诚实降级为「仅保存链接」 | [iPhone 分享手册](life-and-collections/ios-share.md) · [各平台核实证据](requirements.md) |
 | **支付宝 / 微信支付账单** | 无消费者全量实时流水官方个人接口（暂停直连）；本人会话按月选择官方导出的 CSV/XLSX（外层 ZIP 先本机解压），逐份预览及确认。差 1 分或 1 笔拦截，按批次重试 | [月账单导入手册](life-and-collections/bills-automation.md) |
 | **Apple 健康 & iPhone 足迹** | iPhone 本地授权后通过快捷指令携带 `shi_` 限范围令牌经私有入口幂等上报 | [Apple 健康手册](life-and-collections/apple-health.md) · [iPhone 足迹手册](life-and-collections/ios-footprints.md) |
+| **iPhone 后台定位 & 订票邮件** | 开源后台定位 App（Overland，备选 OwnTracks）携带 `locations` 令牌经私有入口批量上报；只存时间、经纬度、精度与速度。已连接邮箱里来自 12306、航司、携程等订票方的邮件，在本机按规则识别为行程，不外发模型 | [后台定位与订票邮件手册](life-and-collections/location-tracking.md) · [离线底图](../../deploy/tiles/README.md) |
 
 ---
 

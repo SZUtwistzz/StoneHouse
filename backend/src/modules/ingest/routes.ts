@@ -21,8 +21,9 @@ import {
 import { ProxyReportSchema, applyProxyReport, takePendingCheck } from '../homelab/proxy.js';
 import { insertFootprint, upsertHealthDay, upsertHealthHours } from '../life/routes.js';
 import { syncCelebrations } from '../footprints/stats.js';
+import { OverlandBatch, OwnTracksMessage, fromOverland, fromOwnTracks, storePoints } from '../footprints/locations.js';
 
-const SCOPES = ['homelab', 'health', 'footprints'] as const;
+const SCOPES = ['homelab', 'health', 'footprints', 'locations'] as const;
 type Scope = (typeof SCOPES)[number];
 
 const Time = z.string().datetime({ offset: true });
@@ -660,6 +661,33 @@ export function registerIngestRoutes(app: FastifyInstance, ctx: AppContext): voi
         ctx.events.record(ownerId, 'health.updated', 'health', lastDay.date);
       });
       return { ok: true as const, accepted: days.length };
+    },
+  });
+
+  r.post('/v1/ingest/locations', {
+    config: ingest,
+    bodyLimit: 2 * 1024 * 1024,
+    schema: {
+      tags: ['ingest'],
+      summary: 'iPhone 后台定位上报（Overland 批量格式；兼容 OwnTracks 单条 location）。只保存时间、经纬度、精度与速度，重发的点自动去重',
+      body: z.union([OverlandBatch, OwnTracksMessage]),
+      response: {
+        200: z.union([
+          z.object({ result: z.literal('ok'), accepted: z.number().int() }).describe('Overland 回执'),
+          z.array(z.never()).describe('OwnTracks 回执（空数组）'),
+        ]),
+        ...errorResponses,
+      },
+    },
+    handler: async (req) => {
+      const ownerId = authIngest(ctx, req, 'locations');
+      const body = req.body;
+      if ('locations' in body && Array.isArray(body.locations)) {
+        const accepted = storePoints(ctx, ownerId, 'overland', fromOverland(body as z.infer<typeof OverlandBatch>));
+        return { result: 'ok' as const, accepted };
+      }
+      storePoints(ctx, ownerId, 'owntracks', fromOwnTracks(body as z.infer<typeof OwnTracksMessage>));
+      return [] as never[];
     },
   });
 
