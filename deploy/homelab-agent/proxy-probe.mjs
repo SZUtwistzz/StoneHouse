@@ -42,7 +42,7 @@ export const DEFAULT_CITY_NAMES = Object.freeze({
 const REGION_HINTS = [
   [/香港|hong ?kong|\bhk\b|🇭🇰/i, 'HK'], [/台湾|台北|taiwan|\btw\b|🇹🇼/i, 'TW'], [/东京|tokyo/i, 'JP-TYO'], [/大阪|osaka/i, 'JP-OSA'],
   [/日本|japan|\bjp\b|🇯🇵/i, 'JP'], [/新加坡|狮城|singapore|\bsg\b|🇸🇬/i, 'SG'], [/韩国|首尔|korea|\bkr\b|🇰🇷/i, 'KR'],
-  [/洛杉矶|los ?angeles|\blax\b/i, 'US-LAX'], [/圣何塞|san ?jose|\bsjc\b/i, 'US-SJC'], [/西雅图|seattle/i, 'US-SEA'],
+  [/洛杉矶|los ?angeles|\blax\b/i, 'US-LAX'], [/圣何塞|san ?jose|\bsjc\b/i, 'US-SJC'], [/西雅图|seattle/i, 'US-SEA'], [/纽约|new ?york|\bnyc\b/i, 'US-NYC'],
   [/美国|united ?states|\bus\b|🇺🇸/i, 'US'], [/英国|london|\buk\b|🇬🇧/i, 'GB'], [/德国|frankfurt|germany|🇩🇪/i, 'DE'],
 ];
 export function guessRegion(name) {

@@ -25,10 +25,10 @@ const R = 100;
 const SPACE = '#04060C';
 const ATMOSPHERE = '#6FA8FF';
 const ALERT = '#D97757';
-/** Camera rests over the North Pacific, where the Shenzhen → Los Angeles arcs bend, so both shores stay in view. */
-const START: LonLat = [180, 36];
-/** Idle motion: a slow sway either side of the Pacific rather than a full spin that would hide the chains half the time. */
-const SWAY_DEG = 18;
+/** Camera rests over the North Pacific so Shenzhen, Los Angeles and New York all stay above the horizon. */
+const START: LonLat = [190, 45];
+/** Idle motion: a gentle sway either side of the Pacific that keeps both coasts in view. */
+const SWAY_DEG = 14;
 const RESUME_AFTER_MS = 6000;
 
 type Hop = RouteView['hops'][number];
@@ -127,7 +127,7 @@ export default function Globe3D(props: GlobeProps) {
     scene.background = new THREE.Color(SPACE);
     const camera = new THREE.PerspectiveCamera(34, 1, 1, 6000);
     const startDir = new THREE.Vector3(...direction(START));
-    camera.position.copy(startDir.clone().multiplyScalar(R * 3.7));
+    camera.position.copy(startDir.clone().multiplyScalar(R * 4.4));
 
     // ---------- sky: stars, a faint Milky Way, now and then a shooting star ----------
     const sky = createSky(scene, { low, motion, pixelRatio: renderer.getPixelRatio(), viewDir: startDir });
@@ -257,7 +257,7 @@ export default function Globe3D(props: GlobeProps) {
     controls.rotateSpeed = 0.45;
     controls.zoomSpeed = 0.6;
     controls.minDistance = R * 1.6;
-    controls.maxDistance = R * 4.6;
+    controls.maxDistance = R * 5.6;
     // A plain scroll over the globe scrolls the page. Zoom needs ⌘/Ctrl + scroll or a trackpad pinch
     // (browsers report a pinch as a wheel event with ctrlKey); touch screens keep two-finger pinch.
     controls.enableZoom = matchMedia('(pointer: coarse)').matches;
