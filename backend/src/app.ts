@@ -64,6 +64,7 @@ import { maintainGithub, registerPortfolioRoutes } from './modules/portfolio/rou
 import { registerSettingsRoutes } from './modules/settings/routes.js';
 import { registerLifeRoutes } from './modules/life/routes.js';
 import { registerFootprintRoutes } from './modules/footprints/routes.js';
+import { registerTileRoutes } from './modules/footprints/tiles.js';
 import { footprintsMigration } from './modules/footprints/schema.js';
 import { maintainFootprints } from './modules/footprints/retention.js';
 import { registerLedgerRoutes } from './modules/ledger/routes.js';
@@ -337,6 +338,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   registerSettingsRoutes(app, ctx);
   registerLifeRoutes(app, ctx);
   registerFootprintRoutes(app, ctx);
+  registerTileRoutes(app, ctx);
   registerLedgerRoutes(app, ctx);
   registerSubscriptionRoutes(app, ctx);
   registerHomelabRoutes(app, ctx);

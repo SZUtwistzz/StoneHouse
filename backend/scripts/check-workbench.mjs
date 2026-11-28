@@ -172,7 +172,7 @@ try {
     ['/assignments', '畅课作业', '/v1/campus/assignments'], ['/campus/import', '导入课表', '/v1/campus/term'],
     ['/collection', '收藏库', '/v1/collections'], ['/collection/categories', '管理分类', '/v1/collections/categories'],
     ['/portfolio', '作品集', '/v1/portfolio'], ['/journal', '日记', '/v1/life/journal'],
-    ['/footprints', '足迹', '/v1/life/footprints'], ['/health', '健康', '/v1/life/health'],
+    ['/footprints', '足迹', '/v1/life/footprints/day'], ['/health', '健康', '/v1/life/health'],
     ['/ledger', '账本', '/v1/ledger/transactions'], ['/finance', '财务概览', '/v1/ledger/summary'],
     ['/subscriptions', '订阅', '/v1/subscriptions'], ['/devices', '设备概览', '/v1/homelab/devices'],
     ['/apps', '应用', '/v1/homelab/apps'], ['/routes', '路由与代理', '/v1/homelab/network'],

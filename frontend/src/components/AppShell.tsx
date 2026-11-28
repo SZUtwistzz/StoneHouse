@@ -17,6 +17,7 @@ import {
   Keyboard,
   LayoutGrid,
   Mail,
+  Footprints,
   MessageCircle,
   MoreHorizontal,
   Network,
@@ -202,7 +203,7 @@ function resolveRouteMeta(pathname: string): RouteMeta {
     };
   }
   if (pathname === '/footprints') {
-    return { crumb: ['个人', '足迹'], desktopNav: 'more', mobileTitle: '足迹', defaultMobileTab: 'more', backTo: '/more' };
+    return { crumb: ['个人', '足迹'], desktopNav: 'footprints', mobileTitle: '足迹', defaultMobileTab: 'more', backTo: '/more' };
   }
   if (pathname === '/health') {
     return { crumb: ['个人', '健康'], desktopNav: 'more', mobileTitle: '健康', defaultMobileTab: 'more', backTo: '/more' };
@@ -408,6 +409,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
       { key: 'collection', label: '收藏库', icon: Star, onClick: () => navigate('/collection') },
       { key: 'portfolio', label: '作品集', icon: FolderKanban, onClick: () => navigate('/portfolio') },
       { key: 'journal', label: '日记', icon: BookOpen, onClick: () => navigate('/journal') },
+      { key: 'footprints', label: '足迹', icon: Footprints, onClick: () => navigate('/footprints') },
     ] },
     { title: '资产', items: [
       { key: 'ledger', label: '账本', icon: Receipt, onClick: () => navigate('/ledger') },

@@ -350,6 +350,7 @@ describe('生活、资产与告警的本地接口联调', () => {
       return reply;
     });
     open('/footprints');
+    fireEvent.click(await screen.findByRole('button', { name: '记一个地点' }));
     fireEvent.change(await screen.findByLabelText('地点名称'), { target: { value: '虚构阅览室' } });
     fireEvent.click(screen.getByRole('button', { name: '添加记录' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('网络中断');
@@ -359,6 +360,43 @@ describe('生活、资产与告警的本地接口联调', () => {
     expect(writes[1].headers['Idempotency-Key']).toEqual(writes[0].headers['Idempotency-Key']);
     const list = (await server.get('/v1/life/footprints')).body.days.flatMap(d => d.items);
     expect(list.filter(item => item.place === '虚构阅览室')).toHaveLength(1);
+  });
+
+  it('足迹按时间回放今天：停留点可点选、时间轴可用键盘拖动，宿舍附近不画路线', async () => {
+    open('/footprints');
+    expect(await screen.findByText('6,240')).toBeVisible();
+    expect(screen.getByText('目标 8,000 步，还差 1,760')).toBeVisible();
+    const slider = screen.getByRole('slider', { name: '一天中的时间' });
+    expect(slider).toHaveAttribute('aria-valuenow', '820');
+    expect(slider).toHaveAttribute('aria-valuetext', '13:40，在路上');
+    fireEvent.click(screen.getByRole('button', { name: '图书馆，08:08–11:40，3 小时 33 分' }));
+    expect(slider).toHaveAttribute('aria-valuetext', '09:54，图书馆');
+    fireEvent.keyDown(slider, { key: 'ArrowRight', shiftKey: true });
+    expect(slider).toHaveAttribute('aria-valuetext', '10:54，图书馆');
+    fireEvent.keyDown(slider, { key: 'End' });
+    expect(slider).toHaveAttribute('aria-valuenow', '820');
+    fireEvent.keyDown(slider, { key: 'ArrowRight', isComposing: true });
+    expect(slider).toHaveAttribute('aria-valuenow', '820');
+    expect(screen.getByRole('region', { name: '这一天走过的路' })).toBeVisible();
+    expect(screen.getByLabelText(/宿舍和家附近已模糊/)).toBeInTheDocument();
+    expect(reads).toContain('/v1/life/footprints/day');
+  });
+
+  it('足迹可翻到前一天，并在课表教室里认出当时的课', async () => {
+    open('/footprints?date=2026-11-17');
+    expect(await screen.findByText('机器学习 · N203 · 08:21–10:50')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '后一天' }));
+    expect(await screen.findByText('11 月 18 日 星期三')).toBeVisible();
+  });
+
+  it('把停留点记为我的地点后，下次直接用这个名字', async () => {
+    open('/footprints');
+    fireEvent.click(await screen.findByRole('button', { name: '图书馆的操作' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: '记为我的地点' }));
+    fireEvent.change(await screen.findByLabelText('名称'), { target: { value: '老位置' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    expect(await screen.findByRole('button', { name: /^老位置，08:08/ })).toBeVisible();
+    expect(writes.find(w => w.path === '/v1/life/footprints/places')?.method).toBe('POST');
   });
 
   it('同一账单文件重新预览时显示零新增，确认前不计入总额', async () => {
