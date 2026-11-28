@@ -22,8 +22,8 @@ export class ProviderMailGateway implements MailGateway {
   verifyImap(credentials: Extract<MailCredentials, { authCode: string }>, signal?: AbortSignal) {
     return this.imap.verify(credentials, signal);
   }
-  exchangeGoogle(code: string, verifier: string, signal?: AbortSignal) {
-    return this.google.exchange(code, verifier, signal);
+  exchangeGoogle(code: string, verifier: string, signal?: AbortSignal, redirectUri?: string) {
+    return this.google.exchange(code, verifier, signal, redirectUri);
   }
   revokeGoogle(refreshToken: string) {
     return this.google.revoke(refreshToken);

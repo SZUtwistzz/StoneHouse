@@ -46,7 +46,11 @@ it('keeps the SSH workbench and requires a separately verified session on the pu
     expect((await login(domain, otp)).statusCode).toBe(401);
     expect((await service.app.inject({ method: 'GET', url: '/v1/auth/session',
       headers: { host: domain, cookie: publicCookie, origin: 'http://localhost:5175' } })).statusCode).toBe(403);
-    expect((await service.app.inject({ method: 'GET', url: '/v1/mail/oauth/google/callback',
+    const anonCallback = await service.app.inject({ method: 'GET', url: '/v1/mail/oauth/google/callback',
+      headers: { host: domain } });
+    expect(anonCallback.statusCode).toBe(303);
+    expect(anonCallback.headers.location).toBe('/connections?mail=expired');
+    expect((await service.app.inject({ method: 'GET', url: '/v1/chat/oauth/feishu/callback',
       headers: { host: domain } })).statusCode).toBe(404);
     expect((await service.app.inject({ method: 'POST', url: '/v1/auth/logout',
       headers: { host: domain, cookie: publicCookie } })).statusCode).toBe(200);
@@ -876,6 +880,141 @@ it('blocks Uptime Kuma webhook on the public domain and enforces homelab-only to
       method: 'POST', url: '/v1/ingest/homelab/uptime-kuma',
       headers: { host: privateHost, authorization: `Bearer ${homelabToken.token}` }, payload: downPayload,
     })).statusCode).toBe(401);
+  } finally {
+    await service.close();
+    vi.unstubAllEnvs();
+  }
+});
+
+it('supports Gmail OAuth start and callback on both the 2FA public domain and private SSH host without cross-host state reuse', async () => {
+  vi.stubEnv('STONE_HOUSE_CLOUD', '1');
+  vi.stubEnv('STONE_HOUSE_PUBLIC', '0');
+  vi.stubEnv('STONE_HOUSE_DOMAIN_ACCESS', '1');
+  vi.resetModules();
+  const { buildApp } = await import('../src/app.js');
+  const { loadConfig } = await import('../src/config.js');
+  const { hashPassword } = await import('../src/platform/crypto.js');
+  const totp = new TOTP({ secret: new Secret({ size: 20 }) });
+  const config = loadConfig({
+    NODE_ENV: 'production', DATABASE_PATH: ':memory:', LOG_LEVEL: 'silent',
+    CREDENTIALS_KEY: randomBytes(32).toString('base64'),
+  }, { cookieSecure: false });
+  const gateway = {
+    verifyImap: vi.fn(),
+    exchangeGoogle: vi.fn(),
+    revokeGoogle: vi.fn(),
+    sync: vi.fn(),
+    readBody: vi.fn(),
+  };
+  const service = await buildApp(
+    { ...config, domainTotp: totp.secret.base32 },
+    { mail: gateway, googleClient: () => ({ clientId: 'client.apps.googleusercontent.com', clientSecret: 'synthetic-secret' }) },
+  );
+  const privateHost = 'localhost:5175';
+  const domain = 'stonehousedesk.cn';
+  const domainCallback = 'https://stonehousedesk.cn/v1/mail/oauth/google/callback';
+  const privateCallback = 'http://localhost:5175/v1/mail/oauth/google/callback';
+  const password = randomBytes(24).toString('hex');
+  try {
+    service.ctx.db.run('INSERT INTO owners(id,display_name,password_hash,created_at) VALUES(?,?,?,?)',
+      ['owner', 'Test', await hashPassword(password), Date.now()]);
+    const privateLogin = await service.app.inject({
+      method: 'POST', url: '/v1/auth/login', headers: { host: privateHost },
+      payload: { password, deviceName: 'Private Browser', mode: 'cookie' },
+    });
+    const privateCookie = String(privateLogin.headers['set-cookie']).split(';')[0]!;
+    const publicLogin = await service.app.inject({
+      method: 'POST', url: '/v1/auth/login', headers: { host: domain },
+      payload: { password, otp: totp.generate(), deviceName: 'Public Browser', mode: 'cookie' },
+    });
+    const publicCookie = String(publicLogin.headers['set-cookie']).split(';')[0]!;
+
+    // /v1/mail/setup advertises the matching callback URI for each host.
+    const pubSetup = await service.app.inject({ method: 'GET', url: '/v1/mail/setup', headers: { host: domain, cookie: publicCookie } });
+    expect(pubSetup.statusCode).toBe(200);
+    expect(pubSetup.json().callbackUrl).toBe(domainCallback);
+    const privSetup = await service.app.inject({ method: 'GET', url: '/v1/mail/setup', headers: { host: privateHost, cookie: privateCookie } });
+    expect(privSetup.statusCode).toBe(200);
+    expect(privSetup.json().callbackUrl).toBe(privateCallback);
+
+    // Start on public domain uses https://stonehousedesk.cn callback.
+    const startDomain = await service.app.inject({
+      method: 'POST', url: '/v1/mail/oauth/google/start',
+      headers: { host: domain, origin: 'https://stonehousedesk.cn', cookie: publicCookie }, payload: {},
+    });
+    expect(startDomain.statusCode).toBe(200);
+    const domainAuthUrl = new URL(startDomain.json().authorizeUrl);
+    expect(domainAuthUrl.searchParams.get('redirect_uri')).toBe(domainCallback);
+    const domainState = domainAuthUrl.searchParams.get('state')!;
+
+    // Private non-2FA cookie must never redeem a public-domain callback.
+    const non2faCallback = await service.app.inject({
+      method: 'GET', url: '/v1/mail/oauth/google/callback?code=c1&state=' + encodeURIComponent(domainState),
+      headers: { host: domain, cookie: privateCookie, 'sec-fetch-site': 'cross-site' },
+    });
+    expect(non2faCallback.statusCode).toBe(303);
+    expect(non2faCallback.headers.location).toBe('/connections?mail=expired');
+    expect(gateway.exchangeGoogle).not.toHaveBeenCalled();
+
+    // Redeeming a public-domain state on localhost:5175 is rejected even with the same cookie.
+    const crossHostStart = new URL((await service.app.inject({
+      method: 'POST', url: '/v1/mail/oauth/google/start',
+      headers: { host: domain, origin: 'https://stonehousedesk.cn', cookie: publicCookie }, payload: {},
+    })).json().authorizeUrl);
+    const crossHostCallback = await service.app.inject({
+      method: 'GET', url: '/v1/mail/oauth/google/callback?code=c2&state=' + encodeURIComponent(crossHostStart.searchParams.get('state')!),
+      headers: { host: privateHost, cookie: publicCookie, 'sec-fetch-site': 'cross-site' },
+    });
+    expect(crossHostCallback.statusCode).toBe(303);
+    expect(crossHostCallback.headers.location).toBe('/connections?mail=expired');
+    expect(gateway.exchangeGoogle).not.toHaveBeenCalled();
+
+    // Legitimate callback on stonehousedesk.cn with 2FA cookie binds Gmail using the domain redirect_uri.
+    gateway.exchangeGoogle.mockResolvedValueOnce({ email: 'owner@gmail.com', refreshToken: 'domain-refresh-1' });
+    const okDomainCallback = await service.app.inject({
+      method: 'GET', url: '/v1/mail/oauth/google/callback?code=c3&state=' + encodeURIComponent(domainState),
+      headers: { host: domain, cookie: publicCookie, 'sec-fetch-site': 'cross-site' },
+    });
+    expect(okDomainCallback.statusCode).toBe(303);
+    expect(okDomainCallback.headers.location).toBe('/connections?mail=connected');
+    expect(gateway.exchangeGoogle).toHaveBeenCalledWith('c3', expect.any(String), expect.any(AbortSignal), domainCallback);
+
+    const conn = service.ctx.db.get<{ id: string; status: string }>('SELECT id, status FROM connections WHERE provider = ?', ['gmail'])!;
+    expect(conn.status).toBe('ok');
+
+    // Reauthorizing an expired Gmail connection directly from stonehousedesk.cn restores it to ok.
+    service.ctx.db.run("UPDATE connections SET status = 'needs_reauth', last_error_code = 'MAIL_REAUTH_REQUIRED' WHERE id = ?", [conn.id]);
+    const reauthStart = new URL((await service.app.inject({
+      method: 'POST', url: '/v1/mail/oauth/google/start',
+      headers: { host: domain, origin: 'https://stonehousedesk.cn', cookie: publicCookie }, payload: { connectionId: conn.id },
+    })).json().authorizeUrl);
+    expect(reauthStart.searchParams.get('redirect_uri')).toBe(domainCallback);
+    gateway.exchangeGoogle.mockResolvedValueOnce({ email: 'owner@gmail.com', refreshToken: 'domain-refresh-2' });
+    const reauthCb = await service.app.inject({
+      method: 'GET', url: '/v1/mail/oauth/google/callback?code=c4&state=' + encodeURIComponent(reauthStart.searchParams.get('state')!),
+      headers: { host: domain, cookie: publicCookie, 'sec-fetch-site': 'cross-site' },
+    });
+    expect(reauthCb.statusCode).toBe(303);
+    expect(reauthCb.headers.location).toBe('/connections?mail=connected');
+    const restored = service.ctx.db.get<{ status: string; last_error_code: string | null }>(
+      'SELECT status, last_error_code FROM connections WHERE id = ?', [conn.id],
+    )!;
+    expect(restored).toEqual({ status: 'ok', last_error_code: null });
+
+    // Private SSH tunnel host continues to work with http://localhost:5175 callback.
+    const startPrivate = new URL((await service.app.inject({
+      method: 'POST', url: '/v1/mail/oauth/google/start',
+      headers: { host: privateHost, origin: 'http://localhost:5175', cookie: privateCookie }, payload: {},
+    })).json().authorizeUrl);
+    expect(startPrivate.searchParams.get('redirect_uri')).toBe(privateCallback);
+    gateway.exchangeGoogle.mockResolvedValueOnce({ email: 'second@gmail.com', refreshToken: 'private-refresh-1' });
+    const okPrivateCallback = await service.app.inject({
+      method: 'GET', url: '/v1/mail/oauth/google/callback?code=c5&state=' + encodeURIComponent(startPrivate.searchParams.get('state')!),
+      headers: { host: privateHost, cookie: privateCookie, 'sec-fetch-site': 'cross-site' },
+    });
+    expect(okPrivateCallback.statusCode).toBe(303);
+    expect(okPrivateCallback.headers.location).toBe('/connections?mail=connected');
+    expect(gateway.exchangeGoogle).toHaveBeenLastCalledWith('c5', expect.any(String), expect.any(AbortSignal), privateCallback);
   } finally {
     await service.close();
     vi.unstubAllEnvs();

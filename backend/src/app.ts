@@ -24,7 +24,7 @@ import { ClaudeModelClient, DeepSeekModelClient, NullModelClient, type ModelClie
 import { DEFAULT_DEEPSEEK_MODEL } from './connectors/ai/pricing.js';
 import { SwitchableClock, FixedClock, SystemClock } from './platform/clock.js';
 import { SecretBox } from './platform/crypto.js';
-import { GOOGLE_CALLBACK, MAIL_COOKIE, MAIL_ORIGIN, PUBLIC_WORKBENCH, type GoogleClient, type MailGateway } from './connectors/mail/types.js';
+import { GOOGLE_CALLBACK, GOOGLE_CALLBACK_PATH, MAIL_COOKIE, MAIL_ORIGIN, PUBLIC_WORKBENCH, type GoogleClient, type MailGateway } from './connectors/mail/types.js';
 import { mailAuthorizationMigration } from './platform/db/migrations/mail-authorization.js';
 import { AppError } from './platform/errors.js';
 import { ChatStorageUnavailableError, Db, migrate } from './platform/db/db.js';
@@ -173,8 +173,12 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
       const site = req.headers['sec-fetch-site'];
       const domainRequest = !!config.domainTotp && req.headers.host === WORKBENCH_DOMAIN;
       const expectedOrigin = domainRequest ? WORKBENCH_HTTPS_ORIGIN : MAIL_ORIGIN;
-      // Provider callbacks and machine-to-machine endpoints keep their existing private ingress.
-      if (domainRequest && req.routeOptions.config?.public && req.routeOptions.url !== '/v1/auth/login' && req.routeOptions.url !== '/v1/health') {
+      // Machine-to-machine endpoints and non-Gmail provider callbacks keep their existing private ingress.
+      // Gmail OAuth callback is allowed on the domain ingress and enforces a 2FA-verified browser session + one-time state.
+      const domainAllowedPublic = req.routeOptions.url === '/v1/auth/login'
+        || req.routeOptions.url === '/v1/health'
+        || req.routeOptions.url === GOOGLE_CALLBACK_PATH;
+      if (domainRequest && req.routeOptions.config?.public && !domainAllowedPublic) {
         throw new AppError(404, 'ROUTE_NOT_FOUND', '此操作使用私有工作台入口。');
       }
       if (req.headers.host !== new URL(expectedOrigin).host || (isApi && !callback && (
