@@ -17,7 +17,7 @@
   color: #E8EEF3;
 }
 .globe-card.is-stale .globe-stage { filter: saturate(0.45) brightness(0.8); }
-.globe-stage { position: relative; height: 560px; touch-action: none; }
+.globe-stage { position: relative; height: 640px; touch-action: none; }
 .globe-stage.is-loading { background: radial-gradient(circle at 55% 50%, rgba(111, 168, 255, 0.12), transparent 42%); }
 .globe-canvas { display: block; width: 100%; height: 100%; cursor: grab; }
 .globe-canvas:active { cursor: grabbing; }
@@ -121,7 +121,7 @@ button.rt-quality-name:hover { text-decoration: underline; text-underline-offset
 .rt-sheet-quality { display: flex; align-items: center; gap: 18px; margin-bottom: 12px; }
 
 @media (max-width: 899px) {
-  .globe-stage { height: 380px; }
+  .globe-stage { height: 400px; }
   .globe-foot { position: static; background: none; padding: 10px 12px 12px; }
   .globe-card { border-radius: var(--radius-md); }
   .rt-quality { grid-template-columns: auto minmax(0, 1fr); padding: 16px; gap: 16px; }
