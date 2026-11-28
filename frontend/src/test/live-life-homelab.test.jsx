@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { makeApp } from '../../../backend/test/helpers';
 import { LiveContext } from '../live/api';
 import { JournalPage, JournalEditPage, LedgerPage, TransactionDetailPage, SubscriptionsPage, RenewalPage, FootprintsPage } from '../live/Life';
-import { pickDateTime } from './pickers';
+import { pickDate, pickDateTime } from './pickers';
 import { AlertsPage, AppsPage, DeviceDetailPage, DevicesPage, EventDetailPage, RoutesPage, TailscalePage } from '../live/Homelab';
 
 let server;
@@ -356,8 +356,9 @@ describe('生活、资产与告警的本地接口联调', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('网络中断');
     fireEvent.click(screen.getByRole('button', { name: '添加记录' }));
     expect(await screen.findByText('虚构阅览室')).toBeVisible();
-    expect(writes).toHaveLength(2);
-    expect(writes[1].headers['Idempotency-Key']).toEqual(writes[0].headers['Idempotency-Key']);
+    const visits = writes.filter(w => w.path === '/v1/life/footprints');
+    expect(visits).toHaveLength(2);
+    expect(visits[1].headers['Idempotency-Key']).toEqual(visits[0].headers['Idempotency-Key']);
     const list = (await server.get('/v1/life/footprints')).body.days.flatMap(d => d.items);
     expect(list.filter(item => item.place === '虚构阅览室')).toHaveLength(1);
   });
@@ -397,6 +398,50 @@ describe('生活、资产与告警的本地接口联调', () => {
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     expect(await screen.findByRole('button', { name: /^老位置，08:08/ })).toBeVisible();
     expect(writes.find(w => w.path === '/v1/life/footprints/places')?.method).toBe('POST');
+  });
+
+  it('一生：列出旅程与点亮的省份，首次到达香港只播一次并回执', async () => {
+    open('/footprints');
+    expect(await screen.findByRole('heading', { name: '去过的地方' })).toBeVisible();
+    expect(await screen.findByText('从深圳出发，6 座城市、5 个省份、2 个国家和地区')).toBeVisible();
+    expect(screen.getByRole('button', { name: '东京，2026 年 3 月 12 日–17 日' })).toBeVisible();
+    expect(within(screen.getByRole('group', { name: '旅程' })).getByText('即将出发')).toBeVisible();
+    const lit = within(screen.getByRole('list', { name: '省份' })).getAllByText('已点亮');
+    expect(lit).toHaveLength(5);
+    expect(await screen.findByText('第 6 座城市 · 香港')).toBeVisible();
+    await waitFor(() => expect(writes.filter(w => w.path === '/v1/life/footprints/celebrations/ack')).toHaveLength(1));
+    expect(JSON.parse(writes.find(w => w.path === '/v1/life/footprints/celebrations/ack').body).keys).toEqual(['city:hongkong', 'province:HK']);
+    expect((await server.get('/v1/life/footprints/atlas')).body.celebrations).toEqual([]);
+    expect(screen.getByText('≈ 深圳走到上海')).toBeVisible();
+    expect(screen.getByRole('img', { name: /过去一年每天的步数/ })).toBeInTheDocument();
+  });
+
+  it('一生：打开旅程看每一天，改名带版本号', async () => {
+    open('/footprints');
+    fireEvent.click(await screen.findByRole('button', { name: '东京，2026 年 3 月 12 日–17 日' }));
+    const sheet = await screen.findByRole('dialog', { name: '东京' });
+    const leg = await within(sheet).findByText('ZH 9071 深圳宝安 → 东京成田');
+    await waitFor(() => expect(leg).toBeVisible()); // the sheet fades in
+    expect(within(sheet).getByText('新宿御苑、涩谷十字路口')).toBeVisible();
+    fireEvent.click(within(sheet).getByRole('button', { name: '改名' }));
+    fireEvent.change(within(sheet).getByLabelText('旅程名称'), { target: { value: '东京 · 看樱花' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(writes.some(w => w.method === 'PATCH' && w.path.startsWith('/v1/life/footprints/trips/'))).toBe(true));
+    const patch = writes.find(w => w.method === 'PATCH' && w.path.startsWith('/v1/life/footprints/trips/'));
+    expect(patch.headers['If-Match']).toMatch(/^"\d+"$/);
+    expect(await screen.findByRole('button', { name: /^东京 · 看樱花，/ })).toBeVisible();
+  });
+
+  it('一生：补录一段旅程后点亮对应省份', async () => {
+    open('/footprints');
+    fireEvent.click(await screen.findByRole('button', { name: '补录旅程' }));
+    const sheet = await screen.findByRole('dialog', { name: '补录旅程' });
+    fireEvent.change(within(sheet).getByLabelText('城市'), { target: { value: '西' } });
+    fireEvent.click(await within(sheet).findByRole('button', { name: /西安/ }));
+    pickDate(within(sheet).getByLabelText('出发'), '2026-05-01');
+    fireEvent.click(within(sheet).getByRole('button', { name: '添加旅程' }));
+    expect(await screen.findByRole('button', { name: '西安，2026 年 5 月 1 日' })).toBeVisible();
+    expect(within(screen.getByRole('list', { name: '省份' })).getAllByText('已点亮')).toHaveLength(6);
   });
 
   it('同一账单文件重新预览时显示零新增，确认前不计入总额', async () => {

@@ -168,3 +168,44 @@ export function fitProjector(box: [number, number, number, number], width: numbe
     scale: (p) => k / (40_075_016.7 * Math.cos((p[1] * Math.PI) / 180)),
   };
 }
+
+/** One calm colour per day of a trip, readable on the night map and on paper. */
+export const DAY_COLORS = ['#7FD6E0', '#F2C46D', '#E98F84', '#A7C7FF', '#B5D68A', '#D3A6F2', '#F0A6C8'];
+export const dayColor = (i: number) => DAY_COLORS[i % DAY_COLORS.length]!;
+
+export interface DrawTripDay { dayIndex: number; segments: DrawDay['track']['segments'] }
+
+/** A trip, every day in its own colour; `focus` dims the other days. */
+export function drawTrip(ctx: CanvasRenderingContext2D, width: number, height: number, days: DrawTripDay[], proj: Projector, focus: number | null, grid: boolean) {
+  ctx.clearRect(0, 0, width, height);
+  if (grid) {
+    ctx.strokeStyle = 'rgba(160, 184, 230, 0.06)';
+    ctx.lineWidth = 1;
+    for (let x = 0.5; x < width; x += 48) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke(); }
+    for (let y = 0.5; y < height; y += 48) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke(); }
+  }
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.globalCompositeOperation = 'lighter';
+  for (const pass of [{ w: 10, a: 0.14 }, { w: 2.4, a: 1 }]) {
+    for (const d of days) {
+      const dim = focus != null && focus !== d.dayIndex;
+      const color = dayColor(d.dayIndex);
+      for (const seg of d.segments) {
+        ctx.setLineDash(seg.mode === 'ride' ? [2, 7] : []);
+        ctx.lineWidth = seg.mode === 'ride' ? pass.w * 0.7 : pass.w;
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = pass.a * (dim ? 0.18 : 1);
+        ctx.beginPath();
+        seg.points.forEach((p, i) => {
+          const [x, y] = proj.project([p[1], p[2]]);
+          if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+        });
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+}

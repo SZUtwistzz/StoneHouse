@@ -10,6 +10,7 @@ import { hm, routeSpan, timeColor } from '../components/footprints/time';
 import { useMotionAllowed } from '../components/homelab/marks';
 import { addDays } from '../utils/dateLabel';
 import { useServerNow } from './clock';
+import { AtlasSection } from './FootprintsAtlas';
 import '../components/footprints/footprints.css';
 
 type Day = Get<'/v1/life/footprints/day'>;
@@ -30,7 +31,11 @@ export function FootprintsPage() {
   const path = DAY_PATH + (date ? '?date=' + encodeURIComponent(date) : '');
   const day = useResource<Day>(path);
   const d = day.data;
-  const go = (next: string | null) => setParams(next ? new URLSearchParams({ date: next }) : new URLSearchParams());
+  const go = (next: string | null) => {
+    const q = new URLSearchParams(params);
+    if (next) q.set('date', next); else q.delete('date');
+    setParams(q);
+  };
   const nav = d && <div className="fp-daynav">
     <IconButton label="前一天" icon={ChevronLeft} disabled={!d.prevDate} onClick={() => go(d.prevDate)} />
     {!d.isToday && <Button size="sm" onClick={() => go(null)}>今天</Button>}
@@ -40,6 +45,7 @@ export function FootprintsPage() {
   return <div className="records fp-page">
     <Heading title="足迹" detail={d ? `${d.dateLabel} ${d.weekdayLabel}` : undefined}>{nav}</Heading>
     <Result resource={day}>{v => <DayView key={v.date} day={v} />}</Result>
+    <AtlasSection />
   </div>;
 }
 
