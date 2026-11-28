@@ -21,6 +21,7 @@ npm --prefix frontend test
 npm --prefix frontend run test:integration
 python3 -B deploy/test_workbench_release.py
 python3 -B deploy/edge/test_receiver_release.py
+if [[ "${3:-}" == --changke ]]; then python3 -B -m unittest discover -s deploy -p 'test_szu_changke_*.py'; fi
 node --test deploy/monitor/monitor.test.mjs
 
 if docker buildx version >/dev/null 2>&1; then builder=(docker buildx); else builder=(docker-buildx); fi

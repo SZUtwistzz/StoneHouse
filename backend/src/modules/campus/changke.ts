@@ -230,15 +230,20 @@ async function sync(ctx: AppContext, owner: string, generation: number) {
           : summary
             ? `部分课程同步未完成（${ok}/${total} 门课已同步），可查看上次缓存或稍后重试`
             : failureDiag?.note ?? '暂时无法完整同步，可查看上次缓存';
+    const keepRead = complete || partial || (
+      status === 'unavailable' &&
+      !!row.credentials_enc &&
+      (row.can_read === 1 || row.last_success_at !== null || row.last_verified_at !== null)
+    );
     updateConnectionState(ctx, row, {
       status: complete || partial ? 'ok' : status === 'unavailable' ? 'error' : 'needs_reauth',
-      can_read: complete || partial ? 1 : 0, last_error_code: error,
+      can_read: keepRead ? 1 : 0, last_error_code: error,
       last_success_at: complete || partial ? now : row.last_success_at,
       read_scope: `读取课程与作业（${ok}/${total} 门课已同步）`, note,
     }, 'szu_sync');
     ctx.db.run(`INSERT INTO sync_runs (id,owner_id,connection_id,trigger,status,started_at,finished_at,scopes_total,scopes_ok,changes,error_code)
       VALUES (?,?,?,'szu',?,?,?,?,?,?,?)`, [runId, owner, row.id, complete ? 'ok' : partial ? 'partial' : 'failed', startedAt, now, total, ok, summary?.changes ?? 0, error]);
-    const failures = status === 'unavailable' ? Math.min(p.failures + 1, 4) : 0;
+    const failures = status === 'unavailable' ? Math.min(p.failures + 1, 2) : 0;
     const next = now + interval * 2 ** Math.max(0, failures - 1);
     ctx.db.run('UPDATE szu_profile SET status=?,failures=?,next_read_at=? WHERE singleton=1', [status, failures, next]);
     ctx.events.record(owner, 'sync.completed', 'connection', row.id, { syncRunId: runId, scopesTotal: total, scopesOk: ok, errorCode: error });
@@ -322,7 +327,12 @@ function retry(ctx: AppContext, ownerId: string) {
     ctx.db.run("UPDATE szu_profile SET status='pending',last_attempt_at=0,next_read_at=? WHERE singleton=1 AND generation=?", [now, p.generation]);
     cancelSync(ctx);
     queueChangke(ctx, ownerId, p.connection_id);
-    updateConnectionState(ctx, row, { status: row.last_success_at ? 'ok' : 'unverified', last_error_code: null, note: '已安排手动重试同步' }, 'szu_retry');
+    updateConnectionState(ctx, row, {
+      status: row.last_success_at ? 'ok' : 'unverified',
+      can_read: row.last_success_at || row.last_verified_at ? 1 : row.can_read,
+      last_error_code: null,
+      note: '已安排手动重试同步',
+    }, 'szu_retry');
     return state(ctx, ownerId);
   });
 }

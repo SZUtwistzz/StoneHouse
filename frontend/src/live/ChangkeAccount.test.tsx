@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import sample from '../../../contracts/samples/16-campus-sources.json';
 import { LiveAssignmentsPage, LiveCampusAccountPage } from './Campus';
+import { LiveConnections } from './Messaging';
 import { invalidate, LiveContext } from './api';
 
 const base = '/v1/campus/changke';
@@ -295,4 +296,54 @@ it('空作业列表在同步失败时引导到校园来源查看原因并重试'
   render(<MemoryRouter><LiveAssignmentsPage /></MemoryRouter>);
   expect(await screen.findByText('畅课同步暂未完成')).toBeVisible();
   expect(screen.getByText(/查看原因并手动重试/)).toBeVisible();
+});
+
+it('连接管理页在畅课临时异常时保留读取范围、合并重复诊断码并提供重试与校园来源入口', async () => {
+  const fetch = vi.fn(async (path: string) => {
+    if (path === '/v1/connections') return json({
+      items: [{
+        ...sample.response.body.lms,
+        id: 'conn-szu-1',
+        provider: 'changke',
+        category: 'campus',
+        displayName: '深圳大学畅课',
+        status: 'error',
+        statusLabel: '异常',
+        canRead: true,
+        canSendAsSelf: false,
+        readScope: '读取课程与作业（0/2 门课已同步）',
+        replyScope: '',
+        note: '暂时无法完整同步，可查看上次缓存',
+        lastErrorCode: 'SZU_PAGE_TIMEOUT',
+        demo: false,
+        coverage: {
+          total: 2,
+          ok: 0,
+          label: '0/2 门课已同步',
+          failed: [
+            { scopeKey: 'c1', label: '数据库系统', lastSuccessAt: '2026-11-26T09:45:02+08:00', lastErrorCode: 'SZU_PAGE_TIMEOUT' },
+            { scopeKey: 'c2', label: '科技写作', lastSuccessAt: '2026-11-26T09:45:02+08:00', lastErrorCode: 'SZU_PAGE_TIMEOUT' },
+          ],
+        },
+      }],
+    });
+    if (path === '/v1/campus/changke/retry') return json({ ...setup, connected: true, status: 'pending' });
+    if (path === '/v1/ledger/calends') return json({ connected: false, status: 'unconfigured', items: [] });
+    if (path === '/v1/collections/saved-accounts') return json({ items: [] });
+    throw Error('unexpected path: ' + path);
+  });
+  vi.stubGlobal('fetch', fetch);
+  invalidate();
+  render(
+    <LiveContext value={{ ownerId: 'test-owner', localSimulation: false }}>
+      <MemoryRouter initialEntries={['/connections']}><LiveConnections /></MemoryRouter>
+    </LiveContext>,
+  );
+  expect(await screen.findByText('读取课程与作业（0/2 门课已同步）')).toBeVisible();
+  expect(screen.queryByText('未授权读取')).toBeNull();
+  expect(screen.getByText('0/2 门课已同步 · 诊断代码 SZU_PAGE_TIMEOUT')).toBeVisible();
+  expect(screen.getByRole('link', { name: '前往校园来源' })).toHaveAttribute('href', '/campus');
+  fireEvent.click(screen.getByRole('button', { name: '重试同步' }));
+  expect(await screen.findByText(/已安排重试同步/)).toBeVisible();
+  expect(fetch).toHaveBeenCalledWith('/v1/campus/changke/retry', expect.objectContaining({ method: 'POST' }));
 });

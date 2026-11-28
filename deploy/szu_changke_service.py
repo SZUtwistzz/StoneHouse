@@ -214,13 +214,14 @@ if (!visible(section) || busy(section)) return null;
 const titles = all('.list-item .shorten-title[title]', section);
 const items = all('.list-item',section);
 if (items.some(item => !titles.some(title => item.contains(title)))) return null;
-const statusTokenRe = /(?:^|[\s:：·•|()（）【】\[\]/])(已提交|已交|已补交|已批改|待批改|批改中|已评分|已互评|待互评|未提交|未交|待提交|尚未提交|暂未提交|暂无提交|未交作业)(?:$|[\s:：·•|()（）【】\[\]/])/;
+const statusTokenRe = /(?:^|[\s:：·•|()（）【】\[\]/])(已提交|已交|队友已交|小组已交|小组成员已交|已补交|已批改|待批改|批改中|已评分|已互评|待互评|未提交|未交|待提交|尚未提交|暂未提交|暂无提交|未交作业)(?:$|[\s:：·•|()（）【】\[\]/])/;
 const workRows = items.map(item => {
     const titleEl = titles.find(t => item.contains(t));
     const title = titleEl ? titleEl.title.trim() : '';
     const signals = [];
     for (const el of all('*', item)) {
         if (el === titleEl || titleEl?.contains(el) || el.contains(titleEl)) continue;
+        if (el.closest('.operation')) continue;
         if ([...el.children].some(visible)) continue;
         const raw = text(el);
         if (!raw || raw.length > 80) continue;
@@ -240,7 +241,7 @@ DETAIL_TIME = r"""
 // instructions, descriptions, grades, and attachments do not enter the response.
 const lines=text(document.body).split(/\n/).map(x=>x.trim()).filter(Boolean);
 for (let i=0;i<lines.length;i++) {
-    if (/^活动时间(?:\s*[:：]|\s+(?:结束于|开始于|\d{4})|$)/.test(lines[i])) {
+    if (/^活动时间(?:\s*[:：]|\s*(?:结束于|开始于|\d{4})|$)/.test(lines[i])) {
         const values=lines.slice(i,i+5);
         return values.join('\n').slice(0,300);
     }
@@ -254,7 +255,7 @@ const lines=text(document.body).split(/\n/).map(x=>x.trim()).filter(Boolean);
 const timeLineRe=/^(?:活动时间|结束于|开始于|结束时间|截止时间|未设截止(?:时间)?|无截止时间|不限时|\d{4}[./-]\d{1,2}[./-]\d{1,2}|[-—~～至])/;
 let timeText=null;
 for (let i=0;i<lines.length;i++) {
-    if (/^活动时间(?:\s*[:：]|\s+(?:结束于|开始于|\d{4})|$)/.test(lines[i])) {
+    if (/^活动时间(?:\s*[:：]|\s*(?:结束于|开始于|\d{4})|$)/.test(lines[i])) {
         const picked=[lines[i]];
         for (const nextLine of lines.slice(i+1, i+5)) {
             if (!timeLineRe.test(nextLine)) break;
@@ -265,8 +266,8 @@ for (let i=0;i<lines.length;i++) {
     }
 }
 if (!timeText) return null;
-const ignored='header,nav,.description,.assignment-description,.homework-description,.activity-description,.content-description,.rich-text,.ueditor,.ql-editor,.markdown-body,.attachments,.attachment-list';
-const statusTokenRe=/(?:^|[\s:：·•|()（）【】\[\]/])(已提交|已交|已补交|已批改|待批改|批改中|已评分|已互评|待互评|未提交|未交|待提交|尚未提交|暂未提交|暂无提交|未交作业)(?:$|[\s:：·•|()（）【】\[\]/])/;
+const ignored='header,nav,.description,.assignment-description,.homework-description,.activity-description,.content-description,.rich-text,.ueditor,.ql-editor,.markdown-body,.attachments,.attachment-list,.completion-criterion';
+const statusTokenRe=/(?:^|[\s:：·•|()（）【】\[\]/])(已提交|已交|队友已交|小组已交|小组成员已交|已补交|已批改|待批改|批改中|已评分|已互评|待互评|未提交|未交|待提交|尚未提交|暂未提交|暂无提交|未交作业)(?:$|[\s:：·•|()（）【】\[\]/])/;
 const actionTokenRe=/^(重新提交|修改提交|查看提交|提交作业|去提交)$/;
 const signals=[];
 const push=token=>{ if (token && !signals.includes(token)) signals.push(token); };
@@ -367,7 +368,7 @@ def parse_deadline(label):
 
 
 SUBMITTED_STATUS_TOKENS = frozenset({
-    "已提交", "已交", "已补交", "已批改", "待批改", "批改中", "已评分",
+    "已提交", "已交", "队友已交", "小组已交", "小组成员已交", "已补交", "已批改", "待批改", "批改中", "已评分",
     "已互评", "待互评", "重新提交", "修改提交", "查看提交",
 })
 PENDING_STATUS_TOKENS = frozenset({
@@ -775,7 +776,20 @@ def managed_browser(profile, create=True):
     if live:
         if len(live)!=1 or live[0].get("capabilities", {}).get("chrome", {}).get("userDataDir") != str(profile):
             raise DriverError("Unexpected Grid session")
-        return StudentBrowser(live[0]["sessionId"])
+        browser = StudentBrowser(live[0]["sessionId"])
+        if not create:
+            return browser
+        try:
+            browser.command("GET", "/window")
+            return browser
+        except DriverError:
+            # Stale/expired Grid sessions can linger briefly around the 24h timeout.
+            try:
+                browser.command("DELETE", "")
+            except DriverError:
+                pass
+            wait(lambda: not sessions(), timeout=8, stage="browser_unavailable")
+            wait(lambda: profile_idle(profile), timeout=8, stage="browser_unavailable")
     if not create:
         return None
     profile.mkdir(mode=0o700, exist_ok=True)
