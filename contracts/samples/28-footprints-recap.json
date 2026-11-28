@@ -1,0 +1,97 @@
+{
+  "note": "年度回顾分享卡：只含城市级位置",
+  "request": {
+    "method": "GET",
+    "url": "/v1/life/footprints/recap?year=2026"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "year": 2026,
+      "title": "2026 · 我的足迹",
+      "steps": 2811060,
+      "stepsLabel": "2,811,060 步",
+      "distanceLabel": "1998 公里",
+      "floors": 3257,
+      "activeDays": 172,
+      "bestDay": {
+        "date": "2026-07-08",
+        "label": "2026 年 7 月 8 日",
+        "stepsLabel": "22,160 步"
+      },
+      "cities": [
+        {
+          "name": "深圳",
+          "center": [
+            114.058,
+            22.543
+          ],
+          "isNew": false
+        },
+        {
+          "name": "东京",
+          "center": [
+            139.65,
+            35.676
+          ],
+          "isNew": true
+        },
+        {
+          "name": "成都",
+          "center": [
+            104.066,
+            30.573
+          ],
+          "isNew": true
+        },
+        {
+          "name": "香港",
+          "center": [
+            114.177,
+            22.302
+          ],
+          "isNew": true
+        }
+      ],
+      "newCities": 3,
+      "provinces": 3,
+      "countries": 2,
+      "trips": [
+        {
+          "title": "成都",
+          "rangeLabel": "2026 年 7 月 8 日–12 日"
+        },
+        {
+          "title": "东京",
+          "rangeLabel": "2026 年 3 月 12 日–17 日"
+        }
+      ],
+      "topPlaces": [
+        {
+          "name": "宿舍",
+          "minutesLabel": "170 小时"
+        },
+        {
+          "name": "图书馆",
+          "minutesLabel": "60 小时 42 分"
+        },
+        {
+          "name": "南区食堂",
+          "minutesLabel": "15 小时 35 分"
+        }
+      ],
+      "conversions": [
+        {
+          "key": "distance",
+          "label": "≈ 深圳走到上海",
+          "detail": "今年走了 1998 公里"
+        },
+        {
+          "key": "floors",
+          "label": "≈ 爬了 1.1 座珠峰",
+          "detail": "今年爬了 3,257 层楼"
+        }
+      ]
+    }
+  }
+}

@@ -108,13 +108,33 @@ export function insertFootprint(ctx: AppContext, ownerId: string, f: { date: str
 
 // ======================================================================= 29 健康
 
-export function upsertHealthDay(ctx: AppContext, ownerId: string, day: string, source: 'manual' | 'apple_health', steps: number | null | undefined, activeMinutes: number | null | undefined): void {
-  if (steps == null && activeMinutes == null) return;
+export function upsertHealthDay(
+  ctx: AppContext,
+  ownerId: string,
+  day: string,
+  source: 'manual' | 'apple_health',
+  steps: number | null | undefined,
+  activeMinutes: number | null | undefined,
+  extra: { distanceM?: number | null; floors?: number | null } = {},
+): void {
+  if (steps == null && activeMinutes == null && extra.distanceM == null && extra.floors == null) return;
   ctx.db.run(
-    `INSERT INTO health_daily (owner_id, day, source, steps, active_minutes, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-     ON CONFLICT(owner_id, day, source) DO UPDATE SET steps = COALESCE(excluded.steps, steps), active_minutes = COALESCE(excluded.active_minutes, active_minutes), updated_at = excluded.updated_at`,
-    [ownerId, day, source, steps ?? null, activeMinutes ?? null, Date.now()],
+    `INSERT INTO health_daily (owner_id, day, source, steps, active_minutes, distance_m, floors, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(owner_id, day, source) DO UPDATE SET steps = COALESCE(excluded.steps, steps), active_minutes = COALESCE(excluded.active_minutes, active_minutes),
+       distance_m = COALESCE(excluded.distance_m, distance_m), floors = COALESCE(excluded.floors, floors), updated_at = excluded.updated_at`,
+    [ownerId, day, source, steps ?? null, activeMinutes ?? null, extra.distanceM ?? null, extra.floors ?? null, Date.now()],
   );
+}
+
+/** Hour-by-hour steps (0–23, Beijing time) for the 足迹 timeline. */
+export function upsertHealthHours(ctx: AppContext, ownerId: string, day: string, source: 'manual' | 'apple_health', hours: { hour: number; steps: number }[]): void {
+  for (const h of hours) {
+    ctx.db.run(
+      `INSERT INTO health_hourly (owner_id, day, hour, source, steps, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(owner_id, day, hour, source) DO UPDATE SET steps = excluded.steps, updated_at = excluded.updated_at`,
+      [ownerId, day, h.hour, source, h.steps, Date.now()],
+    );
+  }
 }
 
 const HEALTH_SOURCE_LABEL = { manual: '手动记录', apple_health: 'Apple 健康（快捷指令上报）' } as const;
@@ -210,7 +230,7 @@ export function registerLifeRoutes(app: FastifyInstance, ctx: AppContext): void 
   r.get('/v1/life/footprints', {
     schema: {
       tags: ['life'],
-      summary: '足迹（28）：按日期分组的地点列表。不保存坐标',
+      summary: '足迹（28）：手动或快捷指令记录的地点名称，按日期分组。路线与停留点见 /v1/life/footprints/day',
       response: {
         200: z.object({ days: z.array(z.object({ date: z.string(), dateLabel: z.string(), weekdayLabel: z.string(), items: z.array(FootprintSchema) })) }),
         ...errorResponses,

@@ -19,7 +19,8 @@ import {
   type DeviceRow,
 } from '../homelab/service.js';
 import { ProxyReportSchema, applyProxyReport, takePendingCheck } from '../homelab/proxy.js';
-import { insertFootprint, upsertHealthDay } from '../life/routes.js';
+import { insertFootprint, upsertHealthDay, upsertHealthHours } from '../life/routes.js';
+import { syncCelebrations } from '../footprints/stats.js';
 
 const SCOPES = ['homelab', 'health', 'footprints'] as const;
 type Scope = (typeof SCOPES)[number];
@@ -632,17 +633,30 @@ export function registerIngestRoutes(app: FastifyInstance, ctx: AppContext): voi
     config: ingest,
     schema: {
       tags: ['ingest'],
-      summary: 'iOS 快捷指令上报 Apple 健康每日汇总。按日更新已提供的指标，accepted 只计含指标的输入记录',
-      body: z.object({ days: z.array(z.object({ date: DateStr, steps: z.number().int().min(0).max(200_000).optional(), activeMinutes: z.number().int().min(0).max(1440).optional() })).min(1).max(62) }),
+      summary: 'iOS 快捷指令上报 Apple 健康每日汇总（可附步行距离、爬楼层数与每小时步数）。按日更新已提供的指标，accepted 只计含指标的输入记录',
+      body: z.object({
+        days: z.array(z.object({
+          date: DateStr,
+          steps: z.number().int().min(0).max(200_000).optional(),
+          activeMinutes: z.number().int().min(0).max(1440).optional(),
+          distanceM: z.number().int().min(0).max(300_000).optional().describe('步行 + 跑步距离（米）'),
+          floors: z.number().int().min(0).max(2000).optional(),
+          hours: z.array(z.object({ hour: z.number().int().min(0).max(23), steps: z.number().int().min(0).max(60_000) })).max(24).optional().describe('北京时间每小时步数'),
+        })).min(1).max(62),
+      }),
       response: { 200: Ok, ...errorResponses },
     },
     handler: async (req) => {
       const ownerId = authIngest(ctx, req, 'health');
-      const days = req.body.days.filter(day => day.steps !== undefined || day.activeMinutes !== undefined);
+      const days = req.body.days.filter(day => day.steps !== undefined || day.activeMinutes !== undefined || day.distanceM !== undefined || day.floors !== undefined || day.hours?.length);
       const lastDay = days.at(-1);
       if (!lastDay) return { ok: true as const, accepted: 0 };
       ctx.db.tx(() => {
-        for (const day of days) upsertHealthDay(ctx, ownerId, day.date, 'apple_health', day.steps, day.activeMinutes);
+        for (const day of days) {
+          upsertHealthDay(ctx, ownerId, day.date, 'apple_health', day.steps, day.activeMinutes, { distanceM: day.distanceM, floors: day.floors });
+          if (day.hours?.length) upsertHealthHours(ctx, ownerId, day.date, 'apple_health', day.hours);
+        }
+        syncCelebrations(ctx, ownerId);
         ctx.events.record(ownerId, 'health.updated', 'health', lastDay.date);
       });
       return { ok: true as const, accepted: days.length };

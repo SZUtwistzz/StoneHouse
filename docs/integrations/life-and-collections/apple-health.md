@@ -13,7 +13,7 @@
 | **上报接口** | `POST /v1/ingest/health`（私有入口专用；公网域名 `https://stonehousedesk.cn/` 屏蔽所有 `/v1/ingest/*`，返回 `404`） |
 | **查询接口** | `GET /v1/life/health`（页面 `/health`，桌面与 iPhone 共用） |
 | **所需 Apple 健康权限** | 由本人逐项选择**步数（Steps）**、**锻炼分钟数（Apple Exercise Time）**的读取权限，可只选一项。样本在 iPhone 本地统计，发给工作台的数据限当日汇总。 |
-| **上报字段** | 仅发送 `days` 数组中的 `date`（`YYYY-MM-DD`，北京时间 UTC+8）、`steps`（整数 `0–200000`，可选）、`activeMinutes`（整数 `0–1440`，可选）。单次最多 62 天。 |
+| **上报字段** | 仅发送 `days` 数组中的 `date`（`YYYY-MM-DD`，北京时间 UTC+8）、`steps`（整数 `0–200000`，可选）、`activeMinutes`（整数 `0–1440`，可选）；足迹页另可选收 `distanceM`（步行 + 跑步距离，米）、`floors`（爬楼层数）与 `hours`（`[{hour 0–23, steps}]` 北京时间每小时步数）。单次最多 62 天。 |
 | **0 / 无权限 / 缺失字段的区分** | - **`0`**：显式传 `0` 会写入并显示为「0 步 / 0 分钟」，且 `0` 步会计入本周平均步数。<br>- **无权限或未采样**：**省略该 JSON 字段**（不要填 `0` 或 `null`）。同日重报时后端通过 `COALESCE` 保留既有值；若当日两个字段都省略，后端直接忽略，不会遮蔽同日既有手动记录。<br>- **手填共存与追溯**：表 `health_daily` 主键为 `(owner_id, day, source)`，`apple_health` 与 `manual` 独立存行。同日展示优先 `apple_health`，但原 `manual` 行仍保留且 `sources` 中两者均可追溯。 |
 | **存储位置与加密** | 汇总行写入新加坡三区工作台容器内 `/data/mail.db`（宿主机 LUKS2 加密文件卷 `/var/lib/stone-house/mail.luks`），不进入独立聊天卷，不向第三方转发。页面固定展示提示：「数据仅作个人记录，不构成健康判断。」 |
 | **令牌权限边界** | 仅签发 `scopes: ["health"]` 的上报令牌，**只写不可读**：无法调用 `GET /v1/today` 等读接口（`401`），无法上报足迹或 Homelab（`403 TOKEN_SCOPE`），撤销后立即拒绝（`401`）。 |

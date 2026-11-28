@@ -16,6 +16,7 @@ import { parseHHmm } from '../platform/time.js';
 import type { MockLmsConfig } from '../connectors/mock/lms.js';
 import { seedComms } from './demo-1119-comms.js';
 import { seedLife } from './demo-1119-life.js';
+import { seedFootprints } from './demo-1119-footprints.js';
 import { seedCalendar } from './demo-1119-calendar.js';
 import { DEMO_IDS } from './ids.js';
 
@@ -202,6 +203,7 @@ export async function seedDemo1119(ctx: AppContext): Promise<{ ownerId: string }
   ctx.clock.pin(DEMO_NOW);
   await seedComms(ctx, ownerId);
   await seedLife(ctx, ownerId);
+  seedFootprints(ctx, ownerId);
   seedCalendar(ctx, ownerId);
   for (const step of extraSeedSteps) await step(ctx, ownerId);
   await setOwnerPassword(ctx, ownerId, DEMO_PASSWORD);

@@ -1,5 +1,6 @@
 import { expireInboxSources, inboxAtTime } from '../inbox/query.js';
 import { aiCollectionById, aiCollectionRows } from './collection-privacy.js';
+import { cityById } from '../footprints/gazetteer.js';
 import { z } from 'zod';
 import type { AppContext } from '../../context.js';
 import { AppError, Errors } from '../../platform/errors.js';
@@ -445,6 +446,13 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
     }
 
     case 'get_life_recent': {
+      // Location privacy: coordinates, tracks, stay points and home / dorm
+      // places never reach a model. Only place names, city-level trip
+      // summaries and step counts are returned (guarded by footprints-privacy.test.ts).
+      const trips = ctx.db.all<{ title: string; start_date: string; end_date: string; city_id: string }>(
+        'SELECT title, start_date, end_date, city_id FROM footprint_trips WHERE owner_id = ? AND hidden = 0 ORDER BY start_date DESC LIMIT 8',
+        [ownerId],
+      ).map((t) => ({ title: t.title, city: cityById(t.city_id)?.name ?? t.title, startDate: t.start_date, endDate: t.end_date }));
       const footprints = ctx.db.all<{ id: string; visit_date: string; place: string; detail: string }>(
         'SELECT id, visit_date, place, detail FROM footprints WHERE owner_id = ? ORDER BY visit_date DESC, created_at DESC LIMIT 10',
         [ownerId],
@@ -470,6 +478,7 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
             href: `/journal/${j.id}/edit`,
           })),
           health,
+          trips,
         },
         citations: [
           { label: '足迹', href: '/footprints' },

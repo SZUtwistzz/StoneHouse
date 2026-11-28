@@ -9,10 +9,10 @@
 | 项目 | 约定 |
 | --- | --- |
 | 写入 | `POST /v1/ingest/footprints` 经获准的私有入口使用，只授予 `footprints`。公网 Host 对这条路由返回 `404`。 |
-| 读取与手动录入 | 登录后打开 `/footprints`。`GET /v1/life/footprints` 按日期分组，手动录入调用 `POST /v1/life/footprints`。 |
+| 读取与手动录入 | 登录后打开 `/footprints`。`GET /v1/life/footprints` 按日期分组，手动录入调用 `POST /v1/life/footprints`；当天页面 `GET /v1/life/footprints/day` 在 `visits` 中一并列出这些到访。 |
 | 单次上报 | 一个 `visits` 数组元素包含 `place`（1–100 字符）、`date`（公历 `YYYY-MM-DD`）、选填 `detail`（最多 200 字符）和 `externalRef`（最多 100 字符）。通用接口每批最多 50 条。快捷指令始终保存本人确认的日期，离线上报也按实际到访日归组。兼容调用省略日期时，服务端取收件时的北京时间当日。 |
 | 去重 | 首次写入返回 `{"ok":true,"accepted":1}`，同一所有者、同一来源复用原标识返回 `accepted:0`，保留首次写入的内容。兼容调用可省略或传入空白标识，这类请求每次都可能新增。快捷指令必须生成非空 UUID。 |
-| 数据范围与落盘 | 用户输入地点名称，全程无需定位权限。请求体、待发文件和数据库均不包含定位对象、经纬度或轨迹。生产记录写在新加坡工作台主 LUKS2 卷 `/srv/stone-house-private`，容器内库为 `/data/mail.db`。手机上的待发文件位于「我的 iPhone」，成功后删除。 |
+| 数据范围与落盘 | 这条快捷指令只收用户输入的地点名称，全程无需定位权限，请求体与待发文件不含定位对象、经纬度或轨迹。连续路线由后台定位来源另行上报（接入说明随定位上报入口补齐），与本入口互不影响。生产记录写在新加坡工作台主 LUKS2 卷 `/srv/stone-house-private`，容器内库为 `/data/mail.db`。手机上的待发文件位于「我的 iPhone」，成功后删除。 |
 
 ## 2. 本机隔离验证与令牌签发
 
