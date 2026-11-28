@@ -1,0 +1,20 @@
+{
+  "note": "首次点亮动画播完后标记",
+  "request": {
+    "method": "POST",
+    "url": "/v1/life/footprints/celebrations/ack",
+    "body": {
+      "keys": [
+        "city:hongkong",
+        "province:HK"
+      ]
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "acked": 2
+    }
+  }
+}

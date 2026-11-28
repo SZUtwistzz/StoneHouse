@@ -8,7 +8,7 @@
 
 | 环境 / 存储层 | 存放内容 | 加密与隔离机制 |
 | --- | --- | --- |
-| **新加坡主加密卷** (`/srv/stone-house-private`) | 工作台主数据库、只读邮箱元数据/缓存、外部连接加密凭据（`CREDENTIALS_KEY` AES-GCM 密文） | Linux LUKS2 全盘加密；宿主机重启后默认锁定，须由所有者通过本机 Keychain 经 SSH 安全解锁 |
+| **新加坡主加密卷** (`/srv/stone-house-private`) | 工作台主数据库（含足迹坐标与路线）、只读邮箱元数据/缓存、外部连接加密凭据（`CREDENTIALS_KEY` AES-GCM 密文） | Linux LUKS2 全盘加密；宿主机重启后默认锁定，须由所有者通过本机 Keychain 经 SSH 安全解锁 |
 | **新加坡独立聊天卷** (`/srv/stone-house-chat`) | 飞书、QQ、微信等私有会话正文、草稿、媒体缩略图与聊天检索索引 | 独立 10 GB 云硬盘 + LUKS2 加密；挂载前强制执行 `deploy/check-chat-volume.sh` 校验卷标识，未挂载时工作台其余模块正常降级可用（`storageReady: false`） |
 | **Mac 本机环境** (`127.0.0.1:5174` / 未来桌面端) | 本机个人邮箱独立 SQLite、客户端本地会话与钥匙串密钥 | 敏感凭据存入 macOS Keychain（桌面端演进统一走系统钥匙串 / `safeStorage`），不与模拟库混用 |
 | **浏览器客户端存储** | 外观偏好、面板尺寸、当次标签页草稿与 AI 临时上下文 | 含个人内容的会话态仅存 `sessionStorage`，在退出登录或收到 `stonehouse-session-expired` 时立即调用清理函数抹除 |
@@ -32,6 +32,7 @@
 ## 3. AI 助手安全与隐私红线（L0–L3 代码级治理）
 
 1. **私有通信正文严禁外发**：已接入的真实个人邮箱正文与飞书/QQ/微信私有聊天记录**严禁作为上下文发送给任何外部商业大模型**（由 `backend/test/chat-privacy.test.ts` 持续回归守卫）。
+   - **位置数据同等对待**：足迹的经纬度、路线、停留点与家/宿舍位置不进入任何模型请求；AI 只能读到地点名、城市级旅程与步数摘要（由 `backend/test/footprints.test.ts` 守卫）。家/宿舍附近 200 m 由后端替换为偏移光晕后才下发界面；精确路线保存一年后自动简化。
 2. **L3 高危动作代码级硬阻断**：在 `backend/src/modules/ai/tools.ts` 中硬编码拦截以下行为，任何提示词注入（Prompt Injection）或用户偏好配置均不可绕过：
    - 向外部平台（微信、QQ、飞书、邮件）真实投递消息；
    - 读取、修改或导出登录密码、TOTP 密钥、LUKS 密钥、`CREDENTIALS_KEY`、OAuth/IMAP/API Token；

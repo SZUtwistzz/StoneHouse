@@ -1,0 +1,2589 @@
+{
+  "note": "足迹 · 一生：点亮城市/省份/国家、旅程与航线、365 天步数、里程碑、待播放的首次点亮（香港）",
+  "request": {
+    "method": "GET",
+    "url": "/v1/life/footprints/atlas"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "home": {
+        "cityId": "shenzhen",
+        "name": "深圳"
+      },
+      "totals": {
+        "cities": 6,
+        "provinces": 5,
+        "provincesTotal": 34,
+        "countries": 2,
+        "trips": 4,
+        "year": 2026,
+        "yearSteps": 2811060,
+        "yearDistanceM": 1998430,
+        "yearDistanceLabel": "1998 公里",
+        "lifetimeSteps": 3281070
+      },
+      "cities": [
+        {
+          "id": "shenzhen",
+          "name": "深圳",
+          "regionLabel": "广东",
+          "center": [
+            114.058,
+            22.543
+          ],
+          "days": 17,
+          "firstDate": "2025-10-01",
+          "firstLabel": "2025 年 10 月 1 日",
+          "isHome": true
+        },
+        {
+          "id": "tokyo",
+          "name": "东京",
+          "regionLabel": "日本",
+          "center": [
+            139.65,
+            35.676
+          ],
+          "days": 6,
+          "firstDate": "2026-03-12",
+          "firstLabel": "2026 年 3 月 12 日",
+          "isHome": false
+        },
+        {
+          "id": "beijing",
+          "name": "北京",
+          "regionLabel": "北京",
+          "center": [
+            116.407,
+            39.904
+          ],
+          "days": 5,
+          "firstDate": "2025-10-01",
+          "firstLabel": "2025 年 10 月 1 日",
+          "isHome": false
+        },
+        {
+          "id": "chengdu",
+          "name": "成都",
+          "regionLabel": "四川",
+          "center": [
+            104.066,
+            30.573
+          ],
+          "days": 5,
+          "firstDate": "2026-07-08",
+          "firstLabel": "2026 年 7 月 8 日",
+          "isHome": false
+        },
+        {
+          "id": "guilin",
+          "name": "桂林",
+          "regionLabel": "广西",
+          "center": [
+            110.29,
+            25.274
+          ],
+          "days": 4,
+          "firstDate": "2024-08-10",
+          "firstLabel": "2024 年 8 月 10 日",
+          "isHome": false
+        },
+        {
+          "id": "hongkong",
+          "name": "香港",
+          "regionLabel": "香港",
+          "center": [
+            114.177,
+            22.302
+          ],
+          "days": 1,
+          "firstDate": "2026-11-08",
+          "firstLabel": "2026 年 11 月 8 日",
+          "isHome": false
+        }
+      ],
+      "provinces": [
+        {
+          "code": "BJ",
+          "name": "北京",
+          "lit": true,
+          "firstDate": "2025-10-01"
+        },
+        {
+          "code": "TJ",
+          "name": "天津",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "HE",
+          "name": "河北",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "SX",
+          "name": "山西",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "NM",
+          "name": "内蒙古",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "LN",
+          "name": "辽宁",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "JL",
+          "name": "吉林",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "HL",
+          "name": "黑龙江",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "SH",
+          "name": "上海",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "JS",
+          "name": "江苏",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "ZJ",
+          "name": "浙江",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "AH",
+          "name": "安徽",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "FJ",
+          "name": "福建",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "JX",
+          "name": "江西",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "SD",
+          "name": "山东",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "HA",
+          "name": "河南",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "HB",
+          "name": "湖北",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "HN",
+          "name": "湖南",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "GD",
+          "name": "广东",
+          "lit": true,
+          "firstDate": "2025-10-01"
+        },
+        {
+          "code": "GX",
+          "name": "广西",
+          "lit": true,
+          "firstDate": "2024-08-10"
+        },
+        {
+          "code": "HI",
+          "name": "海南",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "CQ",
+          "name": "重庆",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "SC",
+          "name": "四川",
+          "lit": true,
+          "firstDate": "2026-07-08"
+        },
+        {
+          "code": "GZ",
+          "name": "贵州",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "YN",
+          "name": "云南",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "XZ",
+          "name": "西藏",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "SN",
+          "name": "陕西",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "GS",
+          "name": "甘肃",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "QH",
+          "name": "青海",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "NX",
+          "name": "宁夏",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "XJ",
+          "name": "新疆",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "TW",
+          "name": "台湾",
+          "lit": false,
+          "firstDate": null
+        },
+        {
+          "code": "HK",
+          "name": "香港",
+          "lit": true,
+          "firstDate": "2026-11-08"
+        },
+        {
+          "code": "MO",
+          "name": "澳门",
+          "lit": false,
+          "firstDate": null
+        }
+      ],
+      "countries": [
+        {
+          "code": "CN",
+          "name": "中国",
+          "firstDate": "2024-08-10"
+        },
+        {
+          "code": "JP",
+          "name": "日本",
+          "firstDate": "2026-03-12"
+        }
+      ],
+      "trips": [
+        {
+          "id": "trip_01m8h9ac8qc276zpwbpjgpxmr8",
+          "title": "上海",
+          "startDate": "2026-12-20",
+          "endDate": "2026-12-23",
+          "rangeLabel": "2026 年 12 月 20 日–23 日",
+          "nights": 3,
+          "cityId": "shanghai",
+          "cityName": "上海",
+          "regionLabel": "上海",
+          "center": [
+            121.474,
+            31.23
+          ],
+          "origin": "mail",
+          "originLabel": "来自订票邮件",
+          "upcoming": true,
+          "hidden": false,
+          "legs": [
+            {
+              "id": "leg_sh_go",
+              "mode": "flight",
+              "modeLabel": "航班",
+              "code": "ZH 9518",
+              "fromLabel": "深圳宝安",
+              "toLabel": "上海虹桥",
+              "departAt": "2026-12-20T09:20:00+08:00",
+              "departLabel": "12 月 20 日 09:20",
+              "arriveLabel": "12 月 20 日 11:40"
+            },
+            {
+              "id": "leg_sh_hotel",
+              "mode": "hotel",
+              "modeLabel": "酒店",
+              "code": "",
+              "fromLabel": "",
+              "toLabel": "外滩 · 某酒店",
+              "departAt": "2026-12-20T14:00:00+08:00",
+              "departLabel": "12 月 20 日 14:00",
+              "arriveLabel": "12 月 23 日 12:00"
+            },
+            {
+              "id": "leg_sh_back",
+              "mode": "flight",
+              "modeLabel": "航班",
+              "code": "ZH 9519",
+              "fromLabel": "上海虹桥",
+              "toLabel": "深圳宝安",
+              "departAt": "2026-12-23T15:30:00+08:00",
+              "departLabel": "12 月 23 日 15:30",
+              "arriveLabel": "12 月 23 日 18:05"
+            }
+          ],
+          "version": 2
+        },
+        {
+          "id": "trip_01m8h9ac8qc276zpwbpjgpxmr7",
+          "title": "成都",
+          "startDate": "2026-07-08",
+          "endDate": "2026-07-12",
+          "rangeLabel": "2026 年 7 月 8 日–12 日",
+          "nights": 4,
+          "cityId": "chengdu",
+          "cityName": "成都",
+          "regionLabel": "四川",
+          "center": [
+            104.066,
+            30.573
+          ],
+          "origin": "auto",
+          "originLabel": "按位置识别",
+          "upcoming": false,
+          "hidden": false,
+          "legs": [
+            {
+              "id": "leg_cd_go",
+              "mode": "train",
+              "modeLabel": "火车",
+              "code": "G2963",
+              "fromLabel": "深圳北",
+              "toLabel": "成都东",
+              "departAt": "2026-07-08T08:12:00+08:00",
+              "departLabel": "7 月 8 日 08:12",
+              "arriveLabel": "7 月 8 日 16:05"
+            },
+            {
+              "id": "leg_cd_back",
+              "mode": "train",
+              "modeLabel": "火车",
+              "code": "G2964",
+              "fromLabel": "成都东",
+              "toLabel": "深圳北",
+              "departAt": "2026-07-12T09:30:00+08:00",
+              "departLabel": "7 月 12 日 09:30",
+              "arriveLabel": "7 月 12 日 17:28"
+            }
+          ],
+          "version": 1
+        },
+        {
+          "id": "trip_01m8h9ac8qc276zpwbpjgpxmr6",
+          "title": "东京",
+          "startDate": "2026-03-12",
+          "endDate": "2026-03-17",
+          "rangeLabel": "2026 年 3 月 12 日–17 日",
+          "nights": 5,
+          "cityId": "tokyo",
+          "cityName": "东京",
+          "regionLabel": "日本",
+          "center": [
+            139.65,
+            35.676
+          ],
+          "origin": "auto",
+          "originLabel": "按位置识别",
+          "upcoming": false,
+          "hidden": false,
+          "legs": [
+            {
+              "id": "leg_tk_go",
+              "mode": "flight",
+              "modeLabel": "航班",
+              "code": "ZH 9071",
+              "fromLabel": "深圳宝安",
+              "toLabel": "东京成田",
+              "departAt": "2026-03-12T09:05:00+08:00",
+              "departLabel": "3 月 12 日 09:05",
+              "arriveLabel": "3 月 12 日 14:30"
+            },
+            {
+              "id": "leg_tk_hotel",
+              "mode": "hotel",
+              "modeLabel": "酒店",
+              "code": "",
+              "fromLabel": "",
+              "toLabel": "新宿 · 某酒店",
+              "departAt": "2026-03-12T16:00:00+08:00",
+              "departLabel": "3 月 12 日 16:00",
+              "arriveLabel": "3 月 17 日 10:00"
+            },
+            {
+              "id": "leg_tk_back",
+              "mode": "flight",
+              "modeLabel": "航班",
+              "code": "ZH 9072",
+              "fromLabel": "东京成田",
+              "toLabel": "深圳宝安",
+              "departAt": "2026-03-17T12:10:00+08:00",
+              "departLabel": "3 月 17 日 12:10",
+              "arriveLabel": "3 月 17 日 16:20"
+            }
+          ],
+          "version": 1
+        },
+        {
+          "id": "trip_01m8h9ac8qc276zpwbpjgpxmr5",
+          "title": "北京",
+          "startDate": "2025-10-01",
+          "endDate": "2025-10-05",
+          "rangeLabel": "2025 年 10 月 1 日–5 日",
+          "nights": 4,
+          "cityId": "beijing",
+          "cityName": "北京",
+          "regionLabel": "北京",
+          "center": [
+            116.407,
+            39.904
+          ],
+          "origin": "auto",
+          "originLabel": "按位置识别",
+          "upcoming": false,
+          "hidden": false,
+          "legs": [
+            {
+              "id": "leg_bj_go",
+              "mode": "flight",
+              "modeLabel": "航班",
+              "code": "ZH 9101",
+              "fromLabel": "深圳宝安",
+              "toLabel": "北京首都",
+              "departAt": "2025-10-01T08:30:00+08:00",
+              "departLabel": "10 月 1 日 08:30",
+              "arriveLabel": "10 月 1 日 11:45"
+            },
+            {
+              "id": "leg_bj_back",
+              "mode": "flight",
+              "modeLabel": "航班",
+              "code": "ZH 9112",
+              "fromLabel": "北京首都",
+              "toLabel": "深圳宝安",
+              "departAt": "2025-10-05T14:20:00+08:00",
+              "departLabel": "10 月 5 日 14:20",
+              "arriveLabel": "10 月 5 日 17:40"
+            }
+          ],
+          "version": 1
+        },
+        {
+          "id": "trip_guilin",
+          "title": "桂林 · 漓江",
+          "startDate": "2024-08-10",
+          "endDate": "2024-08-13",
+          "rangeLabel": "2024 年 8 月 10 日–13 日",
+          "nights": 3,
+          "cityId": "guilin",
+          "cityName": "桂林",
+          "regionLabel": "广西",
+          "center": [
+            110.29,
+            25.274
+          ],
+          "origin": "manual",
+          "originLabel": "手动添加",
+          "upcoming": false,
+          "hidden": false,
+          "legs": [],
+          "version": 1
+        }
+      ],
+      "arcs": [
+        {
+          "id": "arc_leg_sh_go",
+          "tripId": "trip_01m8h9ac8qc276zpwbpjgpxmr8",
+          "from": [
+            114.058,
+            22.543
+          ],
+          "to": [
+            121.474,
+            31.23
+          ],
+          "mode": "flight",
+          "upcoming": true,
+          "roundTrip": true
+        },
+        {
+          "id": "arc_leg_cd_go",
+          "tripId": "trip_01m8h9ac8qc276zpwbpjgpxmr7",
+          "from": [
+            114.058,
+            22.543
+          ],
+          "to": [
+            104.066,
+            30.573
+          ],
+          "mode": "train",
+          "upcoming": false,
+          "roundTrip": true
+        },
+        {
+          "id": "arc_leg_tk_go",
+          "tripId": "trip_01m8h9ac8qc276zpwbpjgpxmr6",
+          "from": [
+            114.058,
+            22.543
+          ],
+          "to": [
+            139.65,
+            35.676
+          ],
+          "mode": "flight",
+          "upcoming": false,
+          "roundTrip": true
+        },
+        {
+          "id": "arc_leg_bj_go",
+          "tripId": "trip_01m8h9ac8qc276zpwbpjgpxmr5",
+          "from": [
+            114.058,
+            22.543
+          ],
+          "to": [
+            116.407,
+            39.904
+          ],
+          "mode": "flight",
+          "upcoming": false,
+          "roundTrip": true
+        },
+        {
+          "id": "arc_trip_guilin",
+          "tripId": "trip_guilin",
+          "from": [
+            114.058,
+            22.543
+          ],
+          "to": [
+            110.29,
+            25.274
+          ],
+          "mode": "unknown",
+          "upcoming": false,
+          "roundTrip": false
+        }
+      ],
+      "heatmap": {
+        "from": "2025-11-20",
+        "to": "2026-11-19",
+        "goalSteps": 8000,
+        "days": [
+          {
+            "date": "2025-11-20",
+            "steps": 11760,
+            "level": 3
+          },
+          {
+            "date": "2025-11-21",
+            "steps": 11150,
+            "level": 3
+          },
+          {
+            "date": "2025-11-22",
+            "steps": 9260,
+            "level": 3
+          },
+          {
+            "date": "2025-11-23",
+            "steps": 7940,
+            "level": 2
+          },
+          {
+            "date": "2025-11-24",
+            "steps": 7610,
+            "level": 2
+          },
+          {
+            "date": "2025-11-25",
+            "steps": 10090,
+            "level": 3
+          },
+          {
+            "date": "2025-11-26",
+            "steps": 11740,
+            "level": 3
+          },
+          {
+            "date": "2025-11-27",
+            "steps": 7730,
+            "level": 2
+          },
+          {
+            "date": "2025-11-28",
+            "steps": 6850,
+            "level": 2
+          },
+          {
+            "date": "2025-11-29",
+            "steps": 7110,
+            "level": 2
+          },
+          {
+            "date": "2025-11-30",
+            "steps": 7450,
+            "level": 2
+          },
+          {
+            "date": "2025-12-01",
+            "steps": 7190,
+            "level": 2
+          },
+          {
+            "date": "2025-12-02",
+            "steps": 11900,
+            "level": 3
+          },
+          {
+            "date": "2025-12-03",
+            "steps": 9350,
+            "level": 3
+          },
+          {
+            "date": "2025-12-04",
+            "steps": 8210,
+            "level": 3
+          },
+          {
+            "date": "2025-12-05",
+            "steps": 10500,
+            "level": 3
+          },
+          {
+            "date": "2025-12-06",
+            "steps": 9170,
+            "level": 3
+          },
+          {
+            "date": "2025-12-07",
+            "steps": 4530,
+            "level": 2
+          },
+          {
+            "date": "2025-12-08",
+            "steps": 9080,
+            "level": 3
+          },
+          {
+            "date": "2025-12-09",
+            "steps": 6740,
+            "level": 2
+          },
+          {
+            "date": "2025-12-10",
+            "steps": 10100,
+            "level": 3
+          },
+          {
+            "date": "2025-12-11",
+            "steps": 12270,
+            "level": 4
+          },
+          {
+            "date": "2025-12-12",
+            "steps": 9140,
+            "level": 3
+          },
+          {
+            "date": "2025-12-13",
+            "steps": 4170,
+            "level": 2
+          },
+          {
+            "date": "2025-12-14",
+            "steps": 5400,
+            "level": 2
+          },
+          {
+            "date": "2025-12-15",
+            "steps": 12240,
+            "level": 4
+          },
+          {
+            "date": "2025-12-16",
+            "steps": 7320,
+            "level": 2
+          },
+          {
+            "date": "2025-12-17",
+            "steps": 7910,
+            "level": 2
+          },
+          {
+            "date": "2025-12-18",
+            "steps": 5600,
+            "level": 2
+          },
+          {
+            "date": "2025-12-19",
+            "steps": 10550,
+            "level": 3
+          },
+          {
+            "date": "2025-12-20",
+            "steps": 9780,
+            "level": 3
+          },
+          {
+            "date": "2025-12-21",
+            "steps": 6100,
+            "level": 2
+          },
+          {
+            "date": "2025-12-22",
+            "steps": 9500,
+            "level": 3
+          },
+          {
+            "date": "2025-12-23",
+            "steps": 8320,
+            "level": 3
+          },
+          {
+            "date": "2025-12-24",
+            "steps": 6220,
+            "level": 2
+          },
+          {
+            "date": "2025-12-25",
+            "steps": 10770,
+            "level": 3
+          },
+          {
+            "date": "2025-12-26",
+            "steps": 10710,
+            "level": 3
+          },
+          {
+            "date": "2025-12-27",
+            "steps": 8490,
+            "level": 3
+          },
+          {
+            "date": "2025-12-28",
+            "steps": 7730,
+            "level": 2
+          },
+          {
+            "date": "2025-12-29",
+            "steps": 8880,
+            "level": 3
+          },
+          {
+            "date": "2025-12-30",
+            "steps": 10870,
+            "level": 3
+          },
+          {
+            "date": "2025-12-31",
+            "steps": 9500,
+            "level": 3
+          },
+          {
+            "date": "2026-01-01",
+            "steps": 7080,
+            "level": 2
+          },
+          {
+            "date": "2026-01-02",
+            "steps": 11640,
+            "level": 3
+          },
+          {
+            "date": "2026-01-03",
+            "steps": 6360,
+            "level": 2
+          },
+          {
+            "date": "2026-01-04",
+            "steps": 3660,
+            "level": 1
+          },
+          {
+            "date": "2026-01-05",
+            "steps": 8790,
+            "level": 3
+          },
+          {
+            "date": "2026-01-06",
+            "steps": 10050,
+            "level": 3
+          },
+          {
+            "date": "2026-01-07",
+            "steps": 6090,
+            "level": 2
+          },
+          {
+            "date": "2026-01-08",
+            "steps": 11230,
+            "level": 3
+          },
+          {
+            "date": "2026-01-09",
+            "steps": 10400,
+            "level": 3
+          },
+          {
+            "date": "2026-01-10",
+            "steps": 9430,
+            "level": 3
+          },
+          {
+            "date": "2026-01-11",
+            "steps": 4900,
+            "level": 2
+          },
+          {
+            "date": "2026-01-12",
+            "steps": 7700,
+            "level": 2
+          },
+          {
+            "date": "2026-01-13",
+            "steps": 11790,
+            "level": 3
+          },
+          {
+            "date": "2026-01-14",
+            "steps": 8000,
+            "level": 3
+          },
+          {
+            "date": "2026-01-15",
+            "steps": 8820,
+            "level": 3
+          },
+          {
+            "date": "2026-01-16",
+            "steps": 10680,
+            "level": 3
+          },
+          {
+            "date": "2026-01-17",
+            "steps": 5970,
+            "level": 2
+          },
+          {
+            "date": "2026-01-18",
+            "steps": 4150,
+            "level": 2
+          },
+          {
+            "date": "2026-01-19",
+            "steps": 5540,
+            "level": 2
+          },
+          {
+            "date": "2026-01-20",
+            "steps": 7840,
+            "level": 2
+          },
+          {
+            "date": "2026-01-21",
+            "steps": 9890,
+            "level": 3
+          },
+          {
+            "date": "2026-01-22",
+            "steps": 10600,
+            "level": 3
+          },
+          {
+            "date": "2026-01-23",
+            "steps": 9260,
+            "level": 3
+          },
+          {
+            "date": "2026-01-24",
+            "steps": 6610,
+            "level": 2
+          },
+          {
+            "date": "2026-01-25",
+            "steps": 9060,
+            "level": 3
+          },
+          {
+            "date": "2026-01-26",
+            "steps": 7960,
+            "level": 2
+          },
+          {
+            "date": "2026-01-27",
+            "steps": 12440,
+            "level": 4
+          },
+          {
+            "date": "2026-01-28",
+            "steps": 12070,
+            "level": 4
+          },
+          {
+            "date": "2026-01-29",
+            "steps": 9190,
+            "level": 3
+          },
+          {
+            "date": "2026-01-30",
+            "steps": 7810,
+            "level": 2
+          },
+          {
+            "date": "2026-01-31",
+            "steps": 5940,
+            "level": 2
+          },
+          {
+            "date": "2026-02-01",
+            "steps": 5260,
+            "level": 2
+          },
+          {
+            "date": "2026-02-02",
+            "steps": 9070,
+            "level": 3
+          },
+          {
+            "date": "2026-02-03",
+            "steps": 10090,
+            "level": 3
+          },
+          {
+            "date": "2026-02-04",
+            "steps": 11950,
+            "level": 3
+          },
+          {
+            "date": "2026-02-05",
+            "steps": 10510,
+            "level": 3
+          },
+          {
+            "date": "2026-02-06",
+            "steps": 10410,
+            "level": 3
+          },
+          {
+            "date": "2026-02-07",
+            "steps": 9070,
+            "level": 3
+          },
+          {
+            "date": "2026-02-08",
+            "steps": 3940,
+            "level": 1
+          },
+          {
+            "date": "2026-02-09",
+            "steps": 9600,
+            "level": 3
+          },
+          {
+            "date": "2026-02-10",
+            "steps": 6420,
+            "level": 2
+          },
+          {
+            "date": "2026-02-11",
+            "steps": 6250,
+            "level": 2
+          },
+          {
+            "date": "2026-02-12",
+            "steps": 7820,
+            "level": 2
+          },
+          {
+            "date": "2026-02-13",
+            "steps": 11910,
+            "level": 3
+          },
+          {
+            "date": "2026-02-14",
+            "steps": 5010,
+            "level": 2
+          },
+          {
+            "date": "2026-02-15",
+            "steps": 8660,
+            "level": 3
+          },
+          {
+            "date": "2026-02-16",
+            "steps": 7540,
+            "level": 2
+          },
+          {
+            "date": "2026-02-17",
+            "steps": 5920,
+            "level": 2
+          },
+          {
+            "date": "2026-02-18",
+            "steps": 12330,
+            "level": 4
+          },
+          {
+            "date": "2026-02-19",
+            "steps": 11540,
+            "level": 3
+          },
+          {
+            "date": "2026-02-20",
+            "steps": 7840,
+            "level": 2
+          },
+          {
+            "date": "2026-02-21",
+            "steps": 10460,
+            "level": 3
+          },
+          {
+            "date": "2026-02-22",
+            "steps": 5270,
+            "level": 2
+          },
+          {
+            "date": "2026-02-23",
+            "steps": 6710,
+            "level": 2
+          },
+          {
+            "date": "2026-02-24",
+            "steps": 8540,
+            "level": 3
+          },
+          {
+            "date": "2026-02-25",
+            "steps": 11960,
+            "level": 3
+          },
+          {
+            "date": "2026-02-26",
+            "steps": 10430,
+            "level": 3
+          },
+          {
+            "date": "2026-02-27",
+            "steps": 11780,
+            "level": 3
+          },
+          {
+            "date": "2026-02-28",
+            "steps": 7980,
+            "level": 2
+          },
+          {
+            "date": "2026-03-01",
+            "steps": 7010,
+            "level": 2
+          },
+          {
+            "date": "2026-03-02",
+            "steps": 11030,
+            "level": 3
+          },
+          {
+            "date": "2026-03-03",
+            "steps": 7920,
+            "level": 2
+          },
+          {
+            "date": "2026-03-04",
+            "steps": 12390,
+            "level": 4
+          },
+          {
+            "date": "2026-03-05",
+            "steps": 10350,
+            "level": 3
+          },
+          {
+            "date": "2026-03-06",
+            "steps": 12380,
+            "level": 4
+          },
+          {
+            "date": "2026-03-07",
+            "steps": 4620,
+            "level": 2
+          },
+          {
+            "date": "2026-03-08",
+            "steps": 9330,
+            "level": 3
+          },
+          {
+            "date": "2026-03-09",
+            "steps": 11490,
+            "level": 3
+          },
+          {
+            "date": "2026-03-10",
+            "steps": 9750,
+            "level": 3
+          },
+          {
+            "date": "2026-03-11",
+            "steps": 11300,
+            "level": 3
+          },
+          {
+            "date": "2026-03-12",
+            "steps": 16770,
+            "level": 4
+          },
+          {
+            "date": "2026-03-13",
+            "steps": 15490,
+            "level": 4
+          },
+          {
+            "date": "2026-03-14",
+            "steps": 15350,
+            "level": 4
+          },
+          {
+            "date": "2026-03-15",
+            "steps": 15390,
+            "level": 4
+          },
+          {
+            "date": "2026-03-16",
+            "steps": 16940,
+            "level": 4
+          },
+          {
+            "date": "2026-03-17",
+            "steps": 21880,
+            "level": 4
+          },
+          {
+            "date": "2026-03-18",
+            "steps": 5620,
+            "level": 2
+          },
+          {
+            "date": "2026-03-19",
+            "steps": 10660,
+            "level": 3
+          },
+          {
+            "date": "2026-03-20",
+            "steps": 9250,
+            "level": 3
+          },
+          {
+            "date": "2026-03-21",
+            "steps": 6970,
+            "level": 2
+          },
+          {
+            "date": "2026-03-22",
+            "steps": 9540,
+            "level": 3
+          },
+          {
+            "date": "2026-03-23",
+            "steps": 6610,
+            "level": 2
+          },
+          {
+            "date": "2026-03-24",
+            "steps": 7810,
+            "level": 2
+          },
+          {
+            "date": "2026-03-25",
+            "steps": 7830,
+            "level": 2
+          },
+          {
+            "date": "2026-03-26",
+            "steps": 5680,
+            "level": 2
+          },
+          {
+            "date": "2026-03-27",
+            "steps": 12340,
+            "level": 4
+          },
+          {
+            "date": "2026-03-28",
+            "steps": 6900,
+            "level": 2
+          },
+          {
+            "date": "2026-03-29",
+            "steps": 3570,
+            "level": 1
+          },
+          {
+            "date": "2026-03-30",
+            "steps": 7430,
+            "level": 2
+          },
+          {
+            "date": "2026-03-31",
+            "steps": 9150,
+            "level": 3
+          },
+          {
+            "date": "2026-04-01",
+            "steps": 10960,
+            "level": 3
+          },
+          {
+            "date": "2026-04-02",
+            "steps": 10610,
+            "level": 3
+          },
+          {
+            "date": "2026-04-03",
+            "steps": 10900,
+            "level": 3
+          },
+          {
+            "date": "2026-04-04",
+            "steps": 3860,
+            "level": 1
+          },
+          {
+            "date": "2026-04-05",
+            "steps": 9560,
+            "level": 3
+          },
+          {
+            "date": "2026-04-06",
+            "steps": 7700,
+            "level": 2
+          },
+          {
+            "date": "2026-04-07",
+            "steps": 6480,
+            "level": 2
+          },
+          {
+            "date": "2026-04-08",
+            "steps": 7460,
+            "level": 2
+          },
+          {
+            "date": "2026-04-09",
+            "steps": 6240,
+            "level": 2
+          },
+          {
+            "date": "2026-04-10",
+            "steps": 7800,
+            "level": 2
+          },
+          {
+            "date": "2026-04-11",
+            "steps": 7210,
+            "level": 2
+          },
+          {
+            "date": "2026-04-12",
+            "steps": 6360,
+            "level": 2
+          },
+          {
+            "date": "2026-04-13",
+            "steps": 6630,
+            "level": 2
+          },
+          {
+            "date": "2026-04-14",
+            "steps": 10950,
+            "level": 3
+          },
+          {
+            "date": "2026-04-15",
+            "steps": 8800,
+            "level": 3
+          },
+          {
+            "date": "2026-04-16",
+            "steps": 6270,
+            "level": 2
+          },
+          {
+            "date": "2026-04-17",
+            "steps": 6520,
+            "level": 2
+          },
+          {
+            "date": "2026-04-18",
+            "steps": 9630,
+            "level": 3
+          },
+          {
+            "date": "2026-04-19",
+            "steps": 7150,
+            "level": 2
+          },
+          {
+            "date": "2026-04-20",
+            "steps": 11330,
+            "level": 3
+          },
+          {
+            "date": "2026-04-21",
+            "steps": 6200,
+            "level": 2
+          },
+          {
+            "date": "2026-04-22",
+            "steps": 11200,
+            "level": 3
+          },
+          {
+            "date": "2026-04-23",
+            "steps": 10200,
+            "level": 3
+          },
+          {
+            "date": "2026-04-24",
+            "steps": 9780,
+            "level": 3
+          },
+          {
+            "date": "2026-04-25",
+            "steps": 9960,
+            "level": 3
+          },
+          {
+            "date": "2026-04-26",
+            "steps": 6160,
+            "level": 2
+          },
+          {
+            "date": "2026-04-27",
+            "steps": 8330,
+            "level": 3
+          },
+          {
+            "date": "2026-04-28",
+            "steps": 5900,
+            "level": 2
+          },
+          {
+            "date": "2026-04-29",
+            "steps": 8400,
+            "level": 3
+          },
+          {
+            "date": "2026-04-30",
+            "steps": 7350,
+            "level": 2
+          },
+          {
+            "date": "2026-05-01",
+            "steps": 7370,
+            "level": 2
+          },
+          {
+            "date": "2026-05-02",
+            "steps": 5730,
+            "level": 2
+          },
+          {
+            "date": "2026-05-03",
+            "steps": 5630,
+            "level": 2
+          },
+          {
+            "date": "2026-05-04",
+            "steps": 5880,
+            "level": 2
+          },
+          {
+            "date": "2026-05-05",
+            "steps": 11540,
+            "level": 3
+          },
+          {
+            "date": "2026-05-06",
+            "steps": 7230,
+            "level": 2
+          },
+          {
+            "date": "2026-05-07",
+            "steps": 12450,
+            "level": 4
+          },
+          {
+            "date": "2026-05-08",
+            "steps": 10480,
+            "level": 3
+          },
+          {
+            "date": "2026-05-09",
+            "steps": 3600,
+            "level": 1
+          },
+          {
+            "date": "2026-05-10",
+            "steps": 4230,
+            "level": 2
+          },
+          {
+            "date": "2026-05-11",
+            "steps": 11840,
+            "level": 3
+          },
+          {
+            "date": "2026-05-12",
+            "steps": 5820,
+            "level": 2
+          },
+          {
+            "date": "2026-05-13",
+            "steps": 10630,
+            "level": 3
+          },
+          {
+            "date": "2026-05-14",
+            "steps": 10840,
+            "level": 3
+          },
+          {
+            "date": "2026-05-15",
+            "steps": 12150,
+            "level": 4
+          },
+          {
+            "date": "2026-05-16",
+            "steps": 5220,
+            "level": 2
+          },
+          {
+            "date": "2026-05-17",
+            "steps": 3690,
+            "level": 1
+          },
+          {
+            "date": "2026-05-18",
+            "steps": 10100,
+            "level": 3
+          },
+          {
+            "date": "2026-05-19",
+            "steps": 8900,
+            "level": 3
+          },
+          {
+            "date": "2026-05-20",
+            "steps": 12110,
+            "level": 4
+          },
+          {
+            "date": "2026-05-21",
+            "steps": 6050,
+            "level": 2
+          },
+          {
+            "date": "2026-05-22",
+            "steps": 10250,
+            "level": 3
+          },
+          {
+            "date": "2026-05-23",
+            "steps": 5820,
+            "level": 2
+          },
+          {
+            "date": "2026-05-24",
+            "steps": 7610,
+            "level": 2
+          },
+          {
+            "date": "2026-05-25",
+            "steps": 12420,
+            "level": 4
+          },
+          {
+            "date": "2026-05-26",
+            "steps": 8140,
+            "level": 3
+          },
+          {
+            "date": "2026-05-27",
+            "steps": 9060,
+            "level": 3
+          },
+          {
+            "date": "2026-05-28",
+            "steps": 7500,
+            "level": 2
+          },
+          {
+            "date": "2026-05-29",
+            "steps": 9980,
+            "level": 3
+          },
+          {
+            "date": "2026-05-30",
+            "steps": 7560,
+            "level": 2
+          },
+          {
+            "date": "2026-05-31",
+            "steps": 10250,
+            "level": 3
+          },
+          {
+            "date": "2026-06-01",
+            "steps": 5960,
+            "level": 2
+          },
+          {
+            "date": "2026-06-02",
+            "steps": 10670,
+            "level": 3
+          },
+          {
+            "date": "2026-06-03",
+            "steps": 7890,
+            "level": 2
+          },
+          {
+            "date": "2026-06-04",
+            "steps": 9990,
+            "level": 3
+          },
+          {
+            "date": "2026-06-05",
+            "steps": 8060,
+            "level": 3
+          },
+          {
+            "date": "2026-06-06",
+            "steps": 6980,
+            "level": 2
+          },
+          {
+            "date": "2026-06-07",
+            "steps": 5720,
+            "level": 2
+          },
+          {
+            "date": "2026-06-08",
+            "steps": 6590,
+            "level": 2
+          },
+          {
+            "date": "2026-06-09",
+            "steps": 8310,
+            "level": 3
+          },
+          {
+            "date": "2026-06-10",
+            "steps": 11440,
+            "level": 3
+          },
+          {
+            "date": "2026-06-11",
+            "steps": 7050,
+            "level": 2
+          },
+          {
+            "date": "2026-06-12",
+            "steps": 5590,
+            "level": 2
+          },
+          {
+            "date": "2026-06-13",
+            "steps": 7670,
+            "level": 2
+          },
+          {
+            "date": "2026-06-14",
+            "steps": 7630,
+            "level": 2
+          },
+          {
+            "date": "2026-06-15",
+            "steps": 10120,
+            "level": 3
+          },
+          {
+            "date": "2026-06-16",
+            "steps": 6530,
+            "level": 2
+          },
+          {
+            "date": "2026-06-17",
+            "steps": 9940,
+            "level": 3
+          },
+          {
+            "date": "2026-06-18",
+            "steps": 9380,
+            "level": 3
+          },
+          {
+            "date": "2026-06-19",
+            "steps": 9580,
+            "level": 3
+          },
+          {
+            "date": "2026-06-20",
+            "steps": 3990,
+            "level": 1
+          },
+          {
+            "date": "2026-06-21",
+            "steps": 6470,
+            "level": 2
+          },
+          {
+            "date": "2026-06-22",
+            "steps": 6140,
+            "level": 2
+          },
+          {
+            "date": "2026-06-23",
+            "steps": 12290,
+            "level": 4
+          },
+          {
+            "date": "2026-06-24",
+            "steps": 9970,
+            "level": 3
+          },
+          {
+            "date": "2026-06-25",
+            "steps": 12120,
+            "level": 4
+          },
+          {
+            "date": "2026-06-26",
+            "steps": 7060,
+            "level": 2
+          },
+          {
+            "date": "2026-06-27",
+            "steps": 5640,
+            "level": 2
+          },
+          {
+            "date": "2026-06-28",
+            "steps": 9950,
+            "level": 3
+          },
+          {
+            "date": "2026-06-29",
+            "steps": 11920,
+            "level": 3
+          },
+          {
+            "date": "2026-06-30",
+            "steps": 9680,
+            "level": 3
+          },
+          {
+            "date": "2026-07-01",
+            "steps": 10300,
+            "level": 3
+          },
+          {
+            "date": "2026-07-02",
+            "steps": 9270,
+            "level": 3
+          },
+          {
+            "date": "2026-07-03",
+            "steps": 10630,
+            "level": 3
+          },
+          {
+            "date": "2026-07-04",
+            "steps": 4960,
+            "level": 2
+          },
+          {
+            "date": "2026-07-05",
+            "steps": 4160,
+            "level": 2
+          },
+          {
+            "date": "2026-07-06",
+            "steps": 6720,
+            "level": 2
+          },
+          {
+            "date": "2026-07-07",
+            "steps": 6950,
+            "level": 2
+          },
+          {
+            "date": "2026-07-08",
+            "steps": 22160,
+            "level": 4
+          },
+          {
+            "date": "2026-07-09",
+            "steps": 16760,
+            "level": 4
+          },
+          {
+            "date": "2026-07-10",
+            "steps": 15400,
+            "level": 4
+          },
+          {
+            "date": "2026-07-11",
+            "steps": 19960,
+            "level": 4
+          },
+          {
+            "date": "2026-07-12",
+            "steps": 15100,
+            "level": 4
+          },
+          {
+            "date": "2026-07-13",
+            "steps": 11010,
+            "level": 3
+          },
+          {
+            "date": "2026-07-14",
+            "steps": 12160,
+            "level": 4
+          },
+          {
+            "date": "2026-07-15",
+            "steps": 9910,
+            "level": 3
+          },
+          {
+            "date": "2026-07-16",
+            "steps": 7260,
+            "level": 2
+          },
+          {
+            "date": "2026-07-17",
+            "steps": 5540,
+            "level": 2
+          },
+          {
+            "date": "2026-07-18",
+            "steps": 5190,
+            "level": 2
+          },
+          {
+            "date": "2026-07-19",
+            "steps": 10280,
+            "level": 3
+          },
+          {
+            "date": "2026-07-20",
+            "steps": 7770,
+            "level": 2
+          },
+          {
+            "date": "2026-07-21",
+            "steps": 5540,
+            "level": 2
+          },
+          {
+            "date": "2026-07-22",
+            "steps": 7920,
+            "level": 2
+          },
+          {
+            "date": "2026-07-23",
+            "steps": 7300,
+            "level": 2
+          },
+          {
+            "date": "2026-07-24",
+            "steps": 10460,
+            "level": 3
+          },
+          {
+            "date": "2026-07-25",
+            "steps": 4710,
+            "level": 2
+          },
+          {
+            "date": "2026-07-26",
+            "steps": 7070,
+            "level": 2
+          },
+          {
+            "date": "2026-07-27",
+            "steps": 10630,
+            "level": 3
+          },
+          {
+            "date": "2026-07-28",
+            "steps": 8540,
+            "level": 3
+          },
+          {
+            "date": "2026-07-29",
+            "steps": 11620,
+            "level": 3
+          },
+          {
+            "date": "2026-07-30",
+            "steps": 11730,
+            "level": 3
+          },
+          {
+            "date": "2026-07-31",
+            "steps": 10040,
+            "level": 3
+          },
+          {
+            "date": "2026-08-01",
+            "steps": 4970,
+            "level": 2
+          },
+          {
+            "date": "2026-08-02",
+            "steps": 7990,
+            "level": 2
+          },
+          {
+            "date": "2026-08-03",
+            "steps": 11640,
+            "level": 3
+          },
+          {
+            "date": "2026-08-04",
+            "steps": 8070,
+            "level": 3
+          },
+          {
+            "date": "2026-08-05",
+            "steps": 9160,
+            "level": 3
+          },
+          {
+            "date": "2026-08-06",
+            "steps": 9530,
+            "level": 3
+          },
+          {
+            "date": "2026-08-07",
+            "steps": 7460,
+            "level": 2
+          },
+          {
+            "date": "2026-08-08",
+            "steps": 7100,
+            "level": 2
+          },
+          {
+            "date": "2026-08-09",
+            "steps": 10280,
+            "level": 3
+          },
+          {
+            "date": "2026-08-10",
+            "steps": 12020,
+            "level": 4
+          },
+          {
+            "date": "2026-08-11",
+            "steps": 7350,
+            "level": 2
+          },
+          {
+            "date": "2026-08-12",
+            "steps": 11690,
+            "level": 3
+          },
+          {
+            "date": "2026-08-13",
+            "steps": 6940,
+            "level": 2
+          },
+          {
+            "date": "2026-08-14",
+            "steps": 9620,
+            "level": 3
+          },
+          {
+            "date": "2026-08-15",
+            "steps": 5530,
+            "level": 2
+          },
+          {
+            "date": "2026-08-16",
+            "steps": 8180,
+            "level": 3
+          },
+          {
+            "date": "2026-08-17",
+            "steps": 12480,
+            "level": 4
+          },
+          {
+            "date": "2026-08-18",
+            "steps": 8590,
+            "level": 3
+          },
+          {
+            "date": "2026-08-19",
+            "steps": 6110,
+            "level": 2
+          },
+          {
+            "date": "2026-08-20",
+            "steps": 8190,
+            "level": 3
+          },
+          {
+            "date": "2026-08-21",
+            "steps": 8450,
+            "level": 3
+          },
+          {
+            "date": "2026-08-22",
+            "steps": 7800,
+            "level": 2
+          },
+          {
+            "date": "2026-08-23",
+            "steps": 9180,
+            "level": 3
+          },
+          {
+            "date": "2026-08-24",
+            "steps": 8890,
+            "level": 3
+          },
+          {
+            "date": "2026-08-25",
+            "steps": 5750,
+            "level": 2
+          },
+          {
+            "date": "2026-08-26",
+            "steps": 8470,
+            "level": 3
+          },
+          {
+            "date": "2026-08-27",
+            "steps": 7590,
+            "level": 2
+          },
+          {
+            "date": "2026-08-28",
+            "steps": 8860,
+            "level": 3
+          },
+          {
+            "date": "2026-08-29",
+            "steps": 10300,
+            "level": 3
+          },
+          {
+            "date": "2026-08-30",
+            "steps": 3780,
+            "level": 1
+          },
+          {
+            "date": "2026-08-31",
+            "steps": 10760,
+            "level": 3
+          },
+          {
+            "date": "2026-09-01",
+            "steps": 7740,
+            "level": 2
+          },
+          {
+            "date": "2026-09-02",
+            "steps": 10520,
+            "level": 3
+          },
+          {
+            "date": "2026-09-03",
+            "steps": 9070,
+            "level": 3
+          },
+          {
+            "date": "2026-09-04",
+            "steps": 7750,
+            "level": 2
+          },
+          {
+            "date": "2026-09-05",
+            "steps": 6850,
+            "level": 2
+          },
+          {
+            "date": "2026-09-06",
+            "steps": 7030,
+            "level": 2
+          },
+          {
+            "date": "2026-09-07",
+            "steps": 6130,
+            "level": 2
+          },
+          {
+            "date": "2026-09-08",
+            "steps": 11980,
+            "level": 3
+          },
+          {
+            "date": "2026-09-09",
+            "steps": 10620,
+            "level": 3
+          },
+          {
+            "date": "2026-09-10",
+            "steps": 6720,
+            "level": 2
+          },
+          {
+            "date": "2026-09-11",
+            "steps": 7050,
+            "level": 2
+          },
+          {
+            "date": "2026-09-12",
+            "steps": 9360,
+            "level": 3
+          },
+          {
+            "date": "2026-09-13",
+            "steps": 9390,
+            "level": 3
+          },
+          {
+            "date": "2026-09-14",
+            "steps": 9780,
+            "level": 3
+          },
+          {
+            "date": "2026-09-15",
+            "steps": 10980,
+            "level": 3
+          },
+          {
+            "date": "2026-09-16",
+            "steps": 6960,
+            "level": 2
+          },
+          {
+            "date": "2026-09-17",
+            "steps": 10000,
+            "level": 3
+          },
+          {
+            "date": "2026-09-18",
+            "steps": 11660,
+            "level": 3
+          },
+          {
+            "date": "2026-09-19",
+            "steps": 9870,
+            "level": 3
+          },
+          {
+            "date": "2026-09-20",
+            "steps": 5020,
+            "level": 2
+          },
+          {
+            "date": "2026-09-21",
+            "steps": 12070,
+            "level": 4
+          },
+          {
+            "date": "2026-09-22",
+            "steps": 7490,
+            "level": 2
+          },
+          {
+            "date": "2026-09-23",
+            "steps": 10970,
+            "level": 3
+          },
+          {
+            "date": "2026-09-24",
+            "steps": 8980,
+            "level": 3
+          },
+          {
+            "date": "2026-09-25",
+            "steps": 10960,
+            "level": 3
+          },
+          {
+            "date": "2026-09-26",
+            "steps": 5580,
+            "level": 2
+          },
+          {
+            "date": "2026-09-27",
+            "steps": 7180,
+            "level": 2
+          },
+          {
+            "date": "2026-09-28",
+            "steps": 7390,
+            "level": 2
+          },
+          {
+            "date": "2026-09-29",
+            "steps": 7330,
+            "level": 2
+          },
+          {
+            "date": "2026-09-30",
+            "steps": 6800,
+            "level": 2
+          },
+          {
+            "date": "2026-10-01",
+            "steps": 11190,
+            "level": 3
+          },
+          {
+            "date": "2026-10-02",
+            "steps": 6250,
+            "level": 2
+          },
+          {
+            "date": "2026-10-03",
+            "steps": 8260,
+            "level": 3
+          },
+          {
+            "date": "2026-10-04",
+            "steps": 4320,
+            "level": 2
+          },
+          {
+            "date": "2026-10-05",
+            "steps": 9890,
+            "level": 3
+          },
+          {
+            "date": "2026-10-06",
+            "steps": 7470,
+            "level": 2
+          },
+          {
+            "date": "2026-10-07",
+            "steps": 11910,
+            "level": 3
+          },
+          {
+            "date": "2026-10-08",
+            "steps": 7610,
+            "level": 2
+          },
+          {
+            "date": "2026-10-09",
+            "steps": 8640,
+            "level": 3
+          },
+          {
+            "date": "2026-10-10",
+            "steps": 3790,
+            "level": 1
+          },
+          {
+            "date": "2026-10-11",
+            "steps": 4610,
+            "level": 2
+          },
+          {
+            "date": "2026-10-12",
+            "steps": 7450,
+            "level": 2
+          },
+          {
+            "date": "2026-10-13",
+            "steps": 10670,
+            "level": 3
+          },
+          {
+            "date": "2026-10-14",
+            "steps": 8720,
+            "level": 3
+          },
+          {
+            "date": "2026-10-15",
+            "steps": 6270,
+            "level": 2
+          },
+          {
+            "date": "2026-10-16",
+            "steps": 7640,
+            "level": 2
+          },
+          {
+            "date": "2026-10-17",
+            "steps": 9290,
+            "level": 3
+          },
+          {
+            "date": "2026-10-18",
+            "steps": 9450,
+            "level": 3
+          },
+          {
+            "date": "2026-10-19",
+            "steps": 10140,
+            "level": 3
+          },
+          {
+            "date": "2026-10-20",
+            "steps": 12020,
+            "level": 4
+          },
+          {
+            "date": "2026-10-21",
+            "steps": 9600,
+            "level": 3
+          },
+          {
+            "date": "2026-10-22",
+            "steps": 5950,
+            "level": 2
+          },
+          {
+            "date": "2026-10-23",
+            "steps": 6150,
+            "level": 2
+          },
+          {
+            "date": "2026-10-24",
+            "steps": 4900,
+            "level": 2
+          },
+          {
+            "date": "2026-10-25",
+            "steps": 5600,
+            "level": 2
+          },
+          {
+            "date": "2026-10-26",
+            "steps": 10650,
+            "level": 3
+          },
+          {
+            "date": "2026-10-27",
+            "steps": 9350,
+            "level": 3
+          },
+          {
+            "date": "2026-10-28",
+            "steps": 9020,
+            "level": 3
+          },
+          {
+            "date": "2026-10-29",
+            "steps": 6650,
+            "level": 2
+          },
+          {
+            "date": "2026-10-30",
+            "steps": 8210,
+            "level": 3
+          },
+          {
+            "date": "2026-10-31",
+            "steps": 7250,
+            "level": 2
+          },
+          {
+            "date": "2026-11-01",
+            "steps": 5900,
+            "level": 2
+          },
+          {
+            "date": "2026-11-02",
+            "steps": 11800,
+            "level": 3
+          },
+          {
+            "date": "2026-11-03",
+            "steps": 9360,
+            "level": 3
+          },
+          {
+            "date": "2026-11-04",
+            "steps": 5570,
+            "level": 2
+          },
+          {
+            "date": "2026-11-05",
+            "steps": 9840,
+            "level": 3
+          },
+          {
+            "date": "2026-11-06",
+            "steps": 6310,
+            "level": 2
+          },
+          {
+            "date": "2026-11-07",
+            "steps": 3660,
+            "level": 1
+          },
+          {
+            "date": "2026-11-08",
+            "steps": 19500,
+            "level": 4
+          },
+          {
+            "date": "2026-11-09",
+            "steps": 11950,
+            "level": 3
+          },
+          {
+            "date": "2026-11-10",
+            "steps": 6680,
+            "level": 2
+          },
+          {
+            "date": "2026-11-11",
+            "steps": 8380,
+            "level": 3
+          },
+          {
+            "date": "2026-11-12",
+            "steps": 7300,
+            "level": 2
+          },
+          {
+            "date": "2026-11-13",
+            "steps": 6730,
+            "level": 2
+          },
+          {
+            "date": "2026-11-14",
+            "steps": 5070,
+            "level": 2
+          },
+          {
+            "date": "2026-11-15",
+            "steps": 7610,
+            "level": 2
+          },
+          {
+            "date": "2026-11-16",
+            "steps": 7120,
+            "level": 2
+          },
+          {
+            "date": "2026-11-17",
+            "steps": 5480,
+            "level": 2
+          },
+          {
+            "date": "2026-11-18",
+            "steps": 8350,
+            "level": 3
+          },
+          {
+            "date": "2026-11-19",
+            "steps": 6240,
+            "level": 2
+          }
+        ]
+      },
+      "conversions": [
+        {
+          "key": "distance",
+          "label": "≈ 深圳走到上海",
+          "detail": "今年走了 1998 公里"
+        },
+        {
+          "key": "floors",
+          "label": "≈ 爬了 1.1 座珠峰",
+          "detail": "今年爬了 3,257 层楼"
+        },
+        {
+          "key": "marathon",
+          "label": "≈ 跑完 55 场全程马拉松",
+          "detail": "累计 3,281,070 步"
+        }
+      ],
+      "milestones": [
+        {
+          "key": "steps:1000000",
+          "label": "第 100 万步",
+          "detail": "累计步数达到 1,000,000",
+          "achieved": true,
+          "achievedLabel": "2026 年 3 月 3 日",
+          "progress": 1
+        },
+        {
+          "key": "steps:2000000",
+          "label": "第 200 万步",
+          "detail": "累计步数达到 2,000,000",
+          "achieved": true,
+          "achievedLabel": "2026 年 6 月 25 日",
+          "progress": 1
+        },
+        {
+          "key": "steps:5000000",
+          "label": "第 500 万步",
+          "detail": "还差 1,718,930 步",
+          "achieved": false,
+          "achievedLabel": null,
+          "progress": 0.656214
+        },
+        {
+          "key": "best-day",
+          "label": "单日最高",
+          "detail": "22,160 步",
+          "achieved": true,
+          "achievedLabel": "2026 年 7 月 8 日",
+          "progress": 1
+        },
+        {
+          "key": "streak",
+          "label": "连续 10 天达标",
+          "detail": "正在连续 1 天",
+          "achieved": true,
+          "achievedLabel": "2026 年 3 月 17 日",
+          "progress": 1
+        },
+        {
+          "key": "provinces:10",
+          "label": "点亮 10 个省份",
+          "detail": "已点亮 5 个",
+          "achieved": false,
+          "achievedLabel": null,
+          "progress": 0.5
+        }
+      ],
+      "topPlaces": [
+        {
+          "name": "宿舍",
+          "kind": "mine",
+          "minutes": 8761,
+          "minutesLabel": "146 小时",
+          "visits": 31
+        },
+        {
+          "name": "图书馆",
+          "kind": "poi",
+          "minutes": 3642,
+          "minutesLabel": "60 小时 42 分",
+          "visits": 19
+        },
+        {
+          "name": "南区食堂",
+          "kind": "poi",
+          "minutes": 935,
+          "minutesLabel": "15 小时 35 分",
+          "visits": 29
+        },
+        {
+          "name": "致理楼",
+          "kind": "poi",
+          "minutes": 661,
+          "minutesLabel": "11 小时",
+          "visits": 4
+        },
+        {
+          "name": "尖沙咀海滨长廊",
+          "kind": "poi",
+          "minutes": 91,
+          "minutesLabel": "1 小时 31 分",
+          "visits": 1
+        },
+        {
+          "name": "深圳湾公园",
+          "kind": "poi",
+          "minutes": 56,
+          "minutesLabel": "56 分钟",
+          "visits": 1
+        }
+      ],
+      "celebrations": [
+        {
+          "key": "city:hongkong",
+          "kind": "city",
+          "label": "第 6 座城市 · 香港",
+          "detail": "2026 年 11 月 8 日",
+          "center": [
+            114.177,
+            22.302
+          ]
+        },
+        {
+          "key": "province:HK",
+          "kind": "province",
+          "label": "点亮香港",
+          "detail": "第 5 个省份",
+          "center": [
+            114.177,
+            22.302
+          ]
+        }
+      ]
+    }
+  }
+}

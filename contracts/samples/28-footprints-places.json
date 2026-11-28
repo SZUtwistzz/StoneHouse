@@ -1,0 +1,23 @@
+{
+  "note": "我的地点",
+  "request": {
+    "method": "GET",
+    "url": "/v1/life/footprints/places"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "items": [
+        {
+          "id": "plc_dorm",
+          "name": "宿舍",
+          "kind": "dorm",
+          "kindLabel": "宿舍",
+          "blur": true,
+          "radiusM": 80,
+          "version": 1
+        }
+      ]
+    }
+  }
+}

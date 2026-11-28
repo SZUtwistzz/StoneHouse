@@ -63,6 +63,9 @@ import { collectionEnrichmentMigration, registerCollectionEnrichmentJobs } from 
 import { maintainGithub, registerPortfolioRoutes } from './modules/portfolio/routes.js';
 import { registerSettingsRoutes } from './modules/settings/routes.js';
 import { registerLifeRoutes } from './modules/life/routes.js';
+import { registerFootprintRoutes } from './modules/footprints/routes.js';
+import { footprintsMigration } from './modules/footprints/schema.js';
+import { maintainFootprints } from './modules/footprints/retention.js';
 import { registerLedgerRoutes } from './modules/ledger/routes.js';
 import { registerSubscriptionRoutes } from './modules/ledger/subscriptions.js';
 import { maintainCalends, syncCalendsConnection } from './modules/ledger/calends.js';
@@ -198,7 +201,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   migrate(db, [...migrations, mailAuthorizationMigration, feishuAccountMigration, {
     id: 'owner_second_factor',
     sql: 'ALTER TABLE owners ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT -1; ALTER TABLE sessions ADD COLUMN second_factor_verified INTEGER NOT NULL DEFAULT 0;',
-  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration, proxyQualityMigration, feishuOauthCallbackMigration]);
+  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration, proxyQualityMigration, feishuOauthCallbackMigration, footprintsMigration]);
 
   if (deps.chatDatabasePath) {
     try {
@@ -333,6 +336,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   registerPortfolioRoutes(app, ctx);
   registerSettingsRoutes(app, ctx);
   registerLifeRoutes(app, ctx);
+  registerFootprintRoutes(app, ctx);
   registerLedgerRoutes(app, ctx);
   registerSubscriptionRoutes(app, ctx);
   registerHomelabRoutes(app, ctx);
@@ -383,6 +387,11 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
           sweepProxy(ctx);
         } catch (err) {
           app.log.error({ err }, 'proxy sweep failed');
+        }
+        try {
+          maintainFootprints(ctx);
+        } catch (err) {
+          app.log.error({ err }, 'footprints maintenance failed');
         }
         try {
           maintainCalends(ctx);
