@@ -25,10 +25,10 @@ const R = 100;
 const SPACE = '#04060C';
 const ATMOSPHERE = '#6FA8FF';
 const ALERT = '#D97757';
-/** Camera rests over the North Pacific, where the Shenzhen → Los Angeles arcs bend, so both shores stay in view. */
-const START: LonLat = [180, 36];
-/** Idle motion: a slow sway either side of the Pacific rather than a full spin that would hide the chains half the time. */
-const SWAY_DEG = 18;
+/** Camera rests over the North Pacific so Shenzhen, Los Angeles and New York all stay above the horizon. */
+const START: LonLat = [190, 45];
+/** Idle motion: a gentle sway either side of the Pacific that keeps both coasts in view. */
+const SWAY_DEG = 14;
 const RESUME_AFTER_MS = 6000;
 
 type Hop = RouteView['hops'][number];

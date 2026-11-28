@@ -4,7 +4,7 @@ import type { Get } from '../../live/api';
 import { useMotionAllowed } from '../homelab/marks';
 import { useWidth } from '../viz/charts';
 import { COASTS, ISLAND_DASHES } from './coast';
-import { CHART_RATIO, EXTENT, HOME, LA, along, bow, greatCircle, inInset, packetSeconds, pathOf, project, regionPoint, type Pt } from './geo';
+import { CHART_RATIO, EXTENT, HOME, LA, along, bow, chartRegionPoint, greatCircle, inInset, packetSeconds, pathOf, project, type Pt } from './geo';
 
 export type Overview = Get<'/v1/homelab/proxy'>;
 export type RouteView = Overview['routes'][number];
@@ -70,7 +70,7 @@ function wideGeometry(routes: RouteView[], alerting: Set<string>, width: number)
   const home = p(HOME);
   const used = new Map<string, number>();
   const entry = new Map(entryNodes(routes).map(h => {
-    let at = p(regionPoint(h.regionCode));
+    let at = p(chartRegionPoint(h.regionCode));
     // Hong Kong is next door to Shenzhen: nudge it off the home mark so both stay legible.
     if (Math.hypot(at.x - home.x, at.y - home.y) < 16) at = { x: home.x + 16, y: home.y + 14 };
     const n = used.get(h.regionCode) ?? 0;
@@ -85,7 +85,7 @@ function wideGeometry(routes: RouteView[], alerting: Set<string>, width: number)
       const target = slot.get(h.nodeKey);
       const last = pts[pts.length - 1]!;
       if (target && geo === LA) { pts.push(target); continue; }
-      const end: readonly [number, number] = target ? LA : regionPoint(h.regionCode);
+      const end: readonly [number, number] = target ? LA : chartRegionPoint(h.regionCode);
       let leg = greatCircle(geo, end).map(p);
       if (target) {
         leg = leg.filter(q => Math.hypot(q.x - inset.cx, q.y - inset.cy) > r);
@@ -113,7 +113,7 @@ function verticalGeometry(routes: RouteView[], alerting: Set<string>, width: num
     x: inset.cx - r * 0.38,
     y: inset.cy + (landing.length === 1 ? 0 : -r * 0.45 + (r * 0.9 * i) / (landing.length - 1)),
   }]));
-  const entries = entryNodes(routes).sort((a, b) => regionPoint(a.regionCode)[0] - regionPoint(b.regionCode)[0]);
+  const entries = entryNodes(routes).sort((a, b) => chartRegionPoint(a.regionCode)[0] - chartRegionPoint(b.regionCode)[0]);
   const entry = new Map(entries.map((h, i) => [h.nodeKey, { x: 32 + ((width - 64) * (i + 0.5)) / entries.length, y: 150 }]));
   const lines = routes.map(route => {
     const pts: Pt[] = [home];

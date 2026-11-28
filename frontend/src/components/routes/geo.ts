@@ -18,14 +18,29 @@ export function project([lon, lat]: LonLat, width: number, height: number): Pt {
 export const HOME: LonLat = [114.06, 22.54];
 export const LA: LonLat = [241.76, 34.05];
 
-/** Region code → chart position. Unknown codes fall back to their country, then to the home city. */
+/** Region code → true spherical lon/lat (0–360° east). Unknown codes fall back to their country, then to the home city. */
 const REGIONS: Record<string, LonLat> = {
   HK: [114.17, 22.3], TW: [121.5, 25.03], JP: [139.7, 35.7], 'JP-TYO': [139.7, 35.7], 'JP-OSA': [135.5, 34.7],
   KR: [126.98, 37.57], SG: [103.82, 1.35], 'US-LAX': LA, 'US-SJC': [238.1, 37.34], 'US-SEA': [237.67, 47.6], US: [238.0, 37.0],
-  'US-NYC': [255.5, 40.7], GB: [100.5, 51.5], DE: [100.5, 50.1], CN: HOME,
+  'US-NYC': [286.0, 40.71], 'US-NY': [286.0, 40.71], GB: [359.87, 51.51], DE: [8.68, 50.11], CN: HOME,
 };
 export function regionPoint(code: string): LonLat {
   return REGIONS[code] ?? REGIONS[code.slice(0, 2)] ?? HOME;
+}
+/** Clamp a real-world lon/lat (0–360° east) onto the 2D Pacific chart window so off-window cities sit on the nearest edge. */
+export function clampToChart([lon, lat]: LonLat): LonLat {
+  const norm = ((lon % 360) + 360) % 360;
+  let clampedLon = norm;
+  if (norm < EXTENT.west + 0.5 || norm > EXTENT.east - 0.5) {
+    const dEast = (norm - EXTENT.east + 360) % 360;
+    const dWest = (EXTENT.west - norm + 360) % 360;
+    clampedLon = dEast < dWest ? EXTENT.east - 0.5 : EXTENT.west + 0.5;
+  }
+  const clampedLat = Math.min(EXTENT.north - 0.5, Math.max(EXTENT.south + 0.5, lat));
+  return [clampedLon, clampedLat];
+}
+export function chartRegionPoint(code: string): LonLat {
+  return clampToChart(regionPoint(code));
 }
 /** Nodes that land on the US west coast are drawn inside the 洛杉矶 inset instead of on the chart. */
 export const inInset = (code: string) => code === 'US-LAX';

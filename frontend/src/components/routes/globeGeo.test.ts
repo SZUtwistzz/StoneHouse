@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOME, LA } from './geo';
+import { HOME, LA, regionPoint } from './geo';
 import { angleBetween, liftedArc, spread, toVec } from './globeGeo';
 
 const len = (v: number[]) => Math.hypot(v[0]!, v[1]!, v[2]!);
@@ -34,5 +34,14 @@ describe('globe geometry', () => {
     expect(spread(LA, 0, 1)).toEqual(LA);
     expect(spread(LA, 0, 3)[1]).toBeCloseTo(LA[1] - 0.9);
     expect(spread(LA, 2, 3)[1]).toBeCloseTo(LA[1] + 0.9);
+  });
+
+  it('places US-NYC at true east-coast longitude (-74° / 286°E) on the 3D sphere', () => {
+    const nyc = regionPoint('US-NYC');
+    const a = toVec(nyc, 100);
+    const b = toVec([-74.0, 40.71], 100);
+    expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])).toBeLessThan(1e-6);
+    // LA → NYC is ~3,940 km (~0.62 rad), not ~1,340 km (Denver).
+    expect(angleBetween(LA, nyc)).toBeGreaterThan(0.58);
   });
 });

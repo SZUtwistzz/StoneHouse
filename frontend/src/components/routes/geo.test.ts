@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHART_RATIO, HOME, LA, along, bow, greatCircle, packetSeconds, project, regionPoint } from './geo';
+import { CHART_RATIO, EXTENT, HOME, LA, along, bow, chartRegionPoint, greatCircle, packetSeconds, project, regionPoint } from './geo';
 
 describe('flight chart geometry', () => {
   it('projects the chart corners and keeps Shenzhen left of Los Angeles', () => {
@@ -37,9 +37,26 @@ describe('flight chart geometry', () => {
     expect(packetSeconds(5000)).toBe(6);
   });
 
-  it('places regions, falling back to the country and then home', () => {
+  it('places regions at true global coordinates, falling back to the country and then home', () => {
     expect(regionPoint('JP-TYO')).toEqual(regionPoint('JP'));
     expect(regionPoint('US-XYZ')).toEqual(regionPoint('US'));
     expect(regionPoint('ZZ')).toEqual(HOME);
+    // New York sits on the US east coast (~74°W = 286°E), well east of Los Angeles (~118.24°W = 241.76°E).
+    const nyc = regionPoint('US-NYC');
+    expect(nyc[0]).toBeCloseTo(286.0, 1);
+    expect(nyc[1]).toBeCloseTo(40.71, 1);
+    expect(nyc[0] - LA[0]).toBeGreaterThan(40);
+    expect(regionPoint('US-NY')).toEqual(nyc);
+    // Europe sits at real longitudes rather than clamped to 100.5°E.
+    expect(regionPoint('GB')[0]).toBeCloseTo(359.87, 1);
+    expect(regionPoint('DE')[0]).toBeCloseTo(8.68, 1);
+  });
+
+  it('clamps off-Pacific cities onto the nearest 2D chart edge without moving Pacific hubs', () => {
+    expect(chartRegionPoint('US-LAX')).toEqual(LA);
+    expect(chartRegionPoint('SG')).toEqual(regionPoint('SG'));
+    expect(chartRegionPoint('US-NYC')).toEqual([EXTENT.east - 0.5, 40.71]);
+    expect(chartRegionPoint('GB')).toEqual([EXTENT.west + 0.5, 51.51]);
+    expect(chartRegionPoint('DE')).toEqual([EXTENT.west + 0.5, 50.11]);
   });
 });

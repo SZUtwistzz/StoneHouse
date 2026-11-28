@@ -88,6 +88,7 @@ test('measurement math: median latency, loss and jitter; status thresholds', asy
   assert.equal(statusOf({ latencyMs: null, lossPct: 100 }, 400), 'down');
   assert.equal(guessRegion('🇭🇰 香港 IEPL 03'), 'HK');
   assert.equal(guessRegion('Los Angeles 02'), 'US-LAX');
+  assert.equal(guessRegion('🇺🇸 纽约 01'), 'US-NYC');
   assert.equal(guessRegion('剩余流量：12 GB'), null);
 });
 
