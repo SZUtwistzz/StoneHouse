@@ -6,6 +6,13 @@
 
 ## 2026-11-28
 
+### 21:57 · 新加坡正式版发布 `6d31bdafd5d8`（畅课双镜像修复与提交状态解析、Gmail/飞书公网域名 OAuth 回调与路由地球仪/Shadowrocket 同步）
+
+- 候选提交 `184afa6`（含已合入 `main` 的 `#30` 地球仪构图/NYC 3D 坐标与 Shadowrocket 只读同步工具、`#31` `stonehousedesk.cn` 公网 2FA 域名入口 Gmail OAuth 授权与回调、`#32` 畅课真实深大 DOM 校准/僵死会话自动恢复/临时失败保留 `can_read`/退避收敛至 6h/`/connections` 重试入口与 `--changke` 门禁、`#33` 飞书公网域名 OAuth 回调/全权限平滑升级与发送者姓名自愈）。
+- 新加坡活动发布包 `6d31bdafd5d8734d4d2dfe99c09c81cef2cb52f2245d11be8ac69b94327c6cf8`（回滚点保留 `cada830ba8b670fbc186a698d03cc5a423addc09c468eb8b9f70c2cbf9db19e4`），工作台镜像 `sha256:6c9040bc0cd9f3ca48a13ddac581cef8c9b8c4803645dfed849123ae114e93e3`，**同步重建并上线新版畅课镜像 `sha256:6fcb13f65bfa602882b5112c1a7c0533324b34b4cf85298c62f34a7e5abaac5a`**（容器内 `szu_changke_service.py` 摘要 `fc6d3afe900d…`、`szu_changke_login.py` 摘要 `6cbe8720ebe6…` 与 `main` 逐字节一致）。
+- 打包阶段经 `./deploy/build-release.sh ... linux/amd64 --changke` 完成全量前后端、集成、畅课 Python（38 项）、发布管理器与监控单测及容器内构建校验；经 8 路并发 4 MB 分片上传并在新加坡完成 `SHA256SUMS` 与双 LUKS2 卷隔离副本 **旧 → 新 → 旧** SQLite 读写兼容核验后重建激活双容器；广州端活跃 `agent.mjs` 摘要仍为 `5c4a864926d7…`（与本版逐字节一致），因广州 QQ 小号处于风控掉线状态保留原运行容器。
+- 线上真实回执：公网直连 `https://stonehousedesk.cn/v1/health` 返回 `200`（`0.42s`，`env: production`、`clockPinned: false`）、HTTP→HTTPS `308`、匿名 `/v1/auth/session` 与 `/v1/mail` 返回 `401`、公网 `/v1/ops/ready/chat` 与 `POST /v1/ingest/homelab/heartbeat` 返回 `404`；新加坡环回 `/v1/health` 返回 `200`、`/v1/ops/ready/chat` 返回 `{"ok":true}`、Calends 返回 `200`、Caddy `active`、双 LUKS2 加密卷挂载正常，`stone-house-changke-1` 内 `stone-changke` / `selenium-standalone` / `novnc` 全部 `RUNNING`；本机 Colima 已停止并清理临时构建包。
+
 ### 13:09 · 新加坡正式版发布 `b9bc55aa297c`（应用页 v1、24 小时日程、路由星空地球仪与代理测速、Motion 动效与统一日期时间选择器）
 
 - 候选提交 `9aed962`（含已合入 `main` 的 `#19` 应用页 v1 暖纸墨线重构与服务过期口径、`#20` Tailscale DERP RTT 修复、`#21`/`#24`/`#27`/`#28` 路由与代理测速/质量分/星空地球仪与星空加密、`#23` 课程表升级 24 小时「日程」含 `calendar_v1` 增量建表、`#25` Motion 弹簧动效底座、`#26` 统一日期/时间选择器）。
