@@ -4,6 +4,15 @@
 
 ---
 
+## 2026-11-28
+
+### 13:09 · 新加坡正式版发布 `b9bc55aa297c`（应用页 v1、24 小时日程、路由星空地球仪与代理测速、Motion 动效与统一日期时间选择器）
+
+- 候选提交 `9aed962`（含已合入 `main` 的 `#19` 应用页 v1 暖纸墨线重构与服务过期口径、`#20` Tailscale DERP RTT 修复、`#21`/`#24`/`#27`/`#28` 路由与代理测速/质量分/星空地球仪与星空加密、`#23` 课程表升级 24 小时「日程」含 `calendar_v1` 增量建表、`#25` Motion 弹簧动效底座、`#26` 统一日期/时间选择器）。
+- 新加坡活动发布包 `b9bc55aa297c11e57304d792ae93d251fde904f28b5bbe0c8ef6cc2e4385269a`（回滚点保留 `5d76afaeb33ef5bb671e49a54cbd76d49d66424a2c1c7633354a0122bd40614c`），工作台镜像 `sha256:fcbf9bd78fe8c9f72c308213cdb0ee9f4ae3a055d0e35b98ac3a141eb58c8519`，沿用生产畅课镜像 `sha256:5c751a3024d1bebb1c069e4128eafe88e5ee61cc9079892448c5bf4655042fd1`。
+- 打包阶段全量后端、前端、集成与部署脚本测试及容器内 `private-journal` 测试通过；远端完成 `SHA256SUMS` 校验与加密卷隔离副本 **旧 → 新 → 旧** SQLite 读写兼容核验并平滑切换容器；因广州 QQ 小号处于平台风控掉线状态且本版 `agent.mjs` 摘要未变（`5c4a864926d7…`），经所有者确认先行激活新加坡主工作台，广州 `--reconcile` 待 QQ 渠道恢复或调整后再行补齐。
+- 线上真实回执：广州公网直连 `https://stonehousedesk.cn/v1/health` 返回 `200`（`0.29s`，`env: production`、`clockPinned: false`）；新加坡 Caddy 公网 Host 核验 `HTTP→HTTPS 308`、匿名 `/v1/auth/session` / `/v1/calendar` / `/v1/homelab/apps` 均返回 `401`、公网 `POST /v1/ingest/homelab/heartbeat` 与 `GET /v1/ops/ready/chat` 均返回 `404`；新加坡环回 `/v1/ops/ready/chat` 返回 `{"ok":true}`、Calends 返回 `200`、双 LUKS2 加密卷挂载正常；本机 Colima 已停止并清理临时构建包。
+
 ## 2026-11-27
 
 ### 00:05 · 新加坡正式版发布 `5d76afaeb33e`（多盘存储、真实独显优先与 24h 云端 Tailnet/iPhone 观测枢纽）
