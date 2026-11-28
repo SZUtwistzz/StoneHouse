@@ -25,6 +25,19 @@ export function requestedScopes(config: FeishuAppConfig): string[] {
   if (!config.scopes.length || config.scopes.some((scope) => !allowed.has(scope))) throw new Error('飞书应用授权范围无效');
   return [...new Set(config.scopes)];
 }
+export function scopeCoveredBy(scope: string, allowed: readonly string[]): boolean {
+  return allowed.includes(scope) || (scope === 'im:message:readonly' && allowed.includes('im:message'));
+}
+export function isRawFeishuSenderId(value: string | null | undefined): boolean {
+  const trimmed = (value ?? '').trim();
+  return !trimmed || trimmed === '未知发送者' || trimmed === '飞书成员' || /^(?:ou|cli|on)_[A-Za-z0-9_-]+$/.test(trimmed);
+}
+export function resolveFeishuAccountLabel(name: string, enName: string): string {
+  const cn = name.trim();
+  const en = enName.trim();
+  if ((!cn || /^用户\d{4,}$/.test(cn)) && en) return en;
+  return cn || en;
+}
 export function abilities(scopes: readonly string[]) {
   const granted = new Set(scopes);
   const baseRead = granted.has('im:message') || granted.has('im:message:readonly');
@@ -407,7 +420,11 @@ export class FeishuClient {
   }
   async identity(token: string) {
     const data = await this.api(token, 'authen/v1/user_info');
-    return { openId: requiredString(data.open_id), tenantKey: requiredString(data.tenant_key), name: string(data.name) };
+    return {
+      openId: requiredString(data.open_id),
+      tenantKey: requiredString(data.tenant_key),
+      name: resolveFeishuAccountLabel(string(data.name), string(data.en_name)),
+    };
   }
   async listChats(
     token: string,
@@ -426,7 +443,10 @@ export class FeishuClient {
     return page(data, (item) => {
       const chat = object(item);
       const mode = string(chat.chat_mode);
-      const peer = !mode && chat.p2p_target_type === 'user' && /^ou_[A-Za-z0-9_-]+$/.test(string(chat.p2p_target_id));
+      const peer =
+        !mode &&
+        ['user', 'bot', 'app'].includes(string(chat.p2p_target_type)) &&
+        /^(?:ou|cli)_[A-Za-z0-9_-]+$/.test(string(chat.p2p_target_id));
       let kind: FeishuChat['kind'] = 'unknown';
       if (mode === 'p2p' || peer) kind = 'direct';
       if (mode === 'group' || mode === 'topic') kind = 'group';

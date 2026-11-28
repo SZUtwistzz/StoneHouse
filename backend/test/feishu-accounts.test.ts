@@ -542,4 +542,134 @@ describe('Feishu account lifecycle', () => {
       ]),
     ).toEqual({ enabled: 0 });
   });
+
+  it('reports sendConfigured, blocks explicit full auth on read-only app config, and keeps existing im:message:readonly working after server upgrade', async () => {
+    const base = built.ctx.feishuConfig()!;
+    const roServerScopes = [
+      'offline_access',
+      'im:chat:read',
+      'search:message',
+      'im:message:readonly',
+      'im:message.p2p_msg:get_as_user',
+      'im:message.group_msg:get_as_user',
+    ];
+    built.ctx.feishuConfig = () => ({ ...base, scopes: roServerScopes });
+    const roSetup = await built.app.inject({ url: '/v1/chat/setup', headers: headers() });
+    expect(roSetup.json().sendConfigured).toBe(false);
+    const blockedFull = await start(undefined, true, false);
+    expect(blockedFull.statusCode).toBe(409);
+    expect(blockedFull.json().error.code).toBe('FEISHU_SEND_SCOPE_UNCONFIGURED');
+
+    vi.mocked(built.ctx.feishu.exchange).mockResolvedValueOnce(
+      grant({ scopes: roServerScopes, expiresAt: Date.now() - 1000 }),
+    );
+    const roStart = new URL((await start(undefined, true, true)).json().authorizeUrl);
+    expect((await finish(roStart.searchParams.get('state')!)).headers.location).toBe('/connections?feishu=connected');
+    const row = built.ctx.db.get<{ id: string }>('SELECT id FROM connections')!;
+
+    // Upgrade server config to default FEISHU_SCOPES (im:message + im:message.send_as_user, without im:message:readonly).
+    built.ctx.feishuConfig = () => ({ ...base });
+    const upgradedSetup = await built.app.inject({ url: '/v1/chat/setup', headers: headers() });
+    expect(upgradedSetup.json().sendConfigured).toBe(true);
+    const refresh = vi.spyOn(built.ctx.feishu, 'refresh').mockResolvedValueOnce(grant({ scopes: roServerScopes }));
+    expect(await withFeishuAccount(built.ctx, owner, row.id, async (token) => token)).toBe('access-fixture');
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(refresh.mock.calls[0]![2]).toEqual(roServerScopes);
+
+    // Reauthorize with full scopes succeeds and enables sendAsSelf.
+    vi.mocked(built.ctx.feishu.exchange).mockResolvedValueOnce(grant({ scopes: FEISHU_SCOPES }));
+    const fullStart = new URL((await start(row.id, true, false)).json().authorizeUrl);
+    expect(fullStart.searchParams.get('scope')!.split(' ')).toEqual(FEISHU_SCOPES);
+    expect((await finish(fullStart.searchParams.get('state')!)).headers.location).toBe('/connections?feishu=connected');
+    expect(built.ctx.db.get('SELECT can_send_as_self FROM connections WHERE id=?', [row.id])).toEqual({
+      can_send_as_self: 1,
+    });
+  });
+
+  it('completes Feishu OAuth on the public domain with a TOTP-verified session and rejects unverified or cross-host callbacks', async () => {
+    vi.stubEnv('STONE_HOUSE_CLOUD', '1');
+    vi.stubEnv('STONE_HOUSE_PUBLIC', '0');
+    vi.resetModules();
+    const { buildApp: buildProdApp } = await import('../src/app.js');
+    const { loadConfig: loadProdConfig } = await import('../src/config.js');
+    const { createSession: createProdSession } = await import('../src/modules/auth/routes.js');
+    // MAIL_ORIGIN is locked at import time above; clear STONE_HOUSE_CLOUD so chat volume runs on non-Linux dev hosts.
+    vi.stubEnv('STONE_HOUSE_CLOUD', '0');
+    const domain = 'stonehousedesk.cn';
+    const domainOrigin = 'https://' + domain;
+    const domainCallback = domainOrigin + cb;
+    const prod = await buildProdApp(
+      loadProdConfig(
+        {
+          NODE_ENV: 'production',
+          LOG_LEVEL: 'silent',
+          DATABASE_PATH: ':memory:',
+          CREDENTIALS_KEY: Buffer.alloc(32, 9).toString('base64'),
+        },
+        {
+          cookieSecure: false,
+          domainTotp: 'A'.repeat(32),
+        },
+      ),
+      {
+        mail: {} as MailGateway,
+        feishuFetch: vi.fn(async () => {
+          throw new Error('Unexpected network');
+        }),
+        feishuConfig: () => ({
+          appId: 'cli_domain',
+          appSecret: 'secret-domain',
+          callbackUrl: 'http://localhost:5175' + cb,
+        }),
+        chatDatabasePath: ':memory:',
+      },
+    );
+    try {
+      prod.ctx.db.run('INSERT INTO owners(id,display_name,created_at) VALUES(?,?,?)', [owner, '测试', Date.now()]);
+      const verified = createProdSession(prod.ctx, owner, 'cookie', 'Domain', true);
+      const unverified = createProdSession(prod.ctx, owner, 'cookie', 'Local', false);
+      const domainCookie = MAIL_COOKIE + '=' + verified.token;
+      const localCookie = MAIL_COOKIE + '=' + unverified.token;
+
+      const setupRes = await prod.app.inject({ url: '/v1/chat/setup', headers: { host: domain, cookie: domainCookie } });
+      expect(setupRes.statusCode).toBe(200);
+      expect(setupRes.json()).toMatchObject({ callbackUrl: domainCallback, sendConfigured: true });
+
+      const startRes = await prod.app.inject({
+        method: 'POST',
+        url: '/v1/chat/oauth/feishu/start',
+        headers: { host: domain, origin: domainOrigin, cookie: domainCookie },
+        payload: { organizationAllowsSingapore: true },
+      });
+      expect(startRes.statusCode).toBe(200);
+      const authUrl = new URL(startRes.json().authorizeUrl);
+      expect(authUrl.searchParams.get('redirect_uri')).toBe(domainCallback);
+      const state = authUrl.searchParams.get('state')!;
+
+      // Unverified cookie on domain cannot consume the state.
+      const unverifiedCb = await prod.app.inject({
+        url: cb + '?state=' + state + '&code=fake',
+        headers: { host: domain, cookie: localCookie },
+      });
+      expect(unverifiedCb.statusCode).toBe(303);
+      expect(unverifiedCb.headers.location).toBe('/connections?feishu=expired');
+
+      const exchangeSpy = vi.spyOn(prod.ctx.feishu, 'exchange').mockResolvedValueOnce(grant());
+      vi.spyOn(prod.ctx.feishu, 'identity').mockResolvedValueOnce({
+        openId: 'ou_domain',
+        tenantKey: 'tenant-domain',
+        name: 'Domain User',
+      });
+      const okCb = await prod.app.inject({
+        url: cb + '?state=' + state + '&code=fake',
+        headers: { host: domain, cookie: domainCookie },
+      });
+      expect(okCb.statusCode).toBe(303);
+      expect(okCb.headers.location).toBe('/connections?feishu=connected');
+      expect(exchangeSpy.mock.calls[0]![0].callbackUrl).toBe(domainCallback);
+    } finally {
+      await prod.close();
+      vi.unstubAllEnvs();
+    }
+  });
 });

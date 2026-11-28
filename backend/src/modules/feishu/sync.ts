@@ -1,6 +1,6 @@
 import { withFeishuAccount } from './accounts.js';
 import type { AppContext } from '../../context.js';
-import { FeishuApiError, type FeishuMessage, type FeishuChat, type FeishuPage } from '../../connectors/feishu/client.js';
+import { FeishuApiError, isRawFeishuSenderId, type FeishuMessage, type FeishuChat, type FeishuPage } from '../../connectors/feishu/client.js';
 import {
   CHAT_RETENTION,
   chatMeta,
@@ -230,7 +230,7 @@ async function readPage(ctx: AppContext, owner: string, scope: Scope, token: str
     if (account.groupRead) types.push('group');
     const sweep = scope.kind === 'list_sweep';
     const page = await client.listChats(token, sweep ? pageToken : undefined, types, sweep ? 'ByCreateTimeAsc' : 'ByActiveTimeDesc');
-    let detailBudget = sweep ? 6 : 3;
+    let detailBudget = sweep ? 6 : 8;
     for (const item of page.items) {
       let chat = item;
       if (chat.kind === 'unknown') {
@@ -310,6 +310,22 @@ async function readPage(ctx: AppContext, owner: string, scope: Scope, token: str
     // Feishu thread history is newest-first and ignores date bounds.
     if (scope.kind === 'thread' && messages.some((m) => m.createdAt <= start)) next = null;
     messages = messages.filter((m) => m.createdAt >= start && m.createdAt <= end);
+    const needNames = messages
+      .filter((m) => !m.deleted && m.senderId !== account.openId && isRawFeishuSenderId(m.senderName))
+      .map((m) => m.id);
+    if (needNames.length) {
+      try {
+        const enriched = await client.getMessages(token, needNames);
+        const byId = new Map(enriched.map((item) => [item.id, item]));
+        messages = messages.map((m) => {
+          const hit = byId.get(m.id);
+          return hit && !isRawFeishuSenderId(hit.senderName) ? { ...m, senderName: hit.senderName } : m;
+        });
+      } catch (err) {
+        if (err instanceof FeishuApiError && (err.kind === 'auth' || err.kind === 'rate_limit')) throw err;
+        // Best-effort sender name enrichment; never block history ingestion on partial mget rejections.
+      }
+    }
     if (scope.kind === 'chat' && scope.last_success === null && scope.conversation_id && !pageToken) {
       try {
         const chat = await client.getChat(token, scope.external_id);
@@ -335,9 +351,11 @@ async function processScope(ctx: AppContext, owner: string, scope: Scope, initia
   const cutoff = now - CHAT_RETENTION;
   // Freeze the query bounds together with the provider page token, including across restarts.
   const cold = scope.kind === 'group' || scope.kind === 'p2p';
+  const searchRecent = scope.kind === 'p2p_recent' || scope.kind === 'group_recent';
   const initialCursor = scope.kind.endsWith('_recent') ? initialBefore : cutoff;
   const cursor = scope.cursor_at ?? initialCursor;
-  const nextStart = scope.kind === 'audit' ? cutoff : cursor - (cold ? 0 : 2 * MINUTE);
+  const overlap = cold ? 0 : searchRecent ? 10 * MINUTE : 2 * MINUTE;
+  const nextStart = scope.kind === 'audit' ? cutoff : cursor - overlap;
   const start = scope.window_start ?? Math.max(cutoff, nextStart);
   const end = scope.window_end ?? (cold ? initialBefore : now);
   try {

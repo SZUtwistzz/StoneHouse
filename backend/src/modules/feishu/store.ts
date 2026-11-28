@@ -1,5 +1,5 @@
 import type { AppContext } from '../../context.js';
-import type { FeishuChat, FeishuMessage } from '../../connectors/feishu/client.js';
+import { isRawFeishuSenderId, type FeishuChat, type FeishuMessage } from '../../connectors/feishu/client.js';
 import type { Db } from '../../platform/db/db.js';
 import { newId } from '../../platform/ids.js';
 import { AppError } from '../../platform/errors.js';
@@ -187,8 +187,13 @@ export function ingestFeishuMessage(
   const key = `msg:feishu:${connectionId}:${m.chatId}:${m.id}`;
   const existing = db.get<MessageRow>('SELECT * FROM messages WHERE source_key=?', [key]);
   const prev = existing && messageMeta(ctx, existing.id);
+  const mine = m.senderId === selfId && (!m.senderType || m.senderType === 'user');
+  const author = mine ? '我' : m.senderName || '飞书成员';
   const fillOldAttachments = prev && prev.attachments_json == null && m.updatedAt === prev.revision && m.attachments?.length;
-  const unchanged = prev && (prev.deleted || (!m.deleted && m.updatedAt <= prev.revision && !fillOldAttachments));
+  const fillAuthorName =
+    existing && !m.deleted && !mine && isRawFeishuSenderId(existing.author_name) && !isRawFeishuSenderId(author);
+  const unchanged =
+    prev && (prev.deleted || (!m.deleted && m.updatedAt <= prev.revision && !fillOldAttachments && !fillAuthorName));
   const isRoot = !m.parentId && (!m.rootId || m.rootId === m.id);
   if (unchanged && (!m.threadId || (prev.topic_conversation_id && (!isRoot || existing?.conversation_id !== prev.topic_conversation_id))))
     return;
@@ -197,6 +202,22 @@ export function ingestFeishuMessage(
     [connectionId, m.chatId],
   );
   if (!parent) throw new Error('FEISHU_CHAT_UNDISCOVERED');
+  if (
+    parent.chat_type === 'direct' &&
+    !mine &&
+    !isRawFeishuSenderId(m.senderName) &&
+    (/^飞书单聊(?: |$)/.test(parent.title) || isRawFeishuSenderId(parent.title))
+  ) {
+    parent.title = m.senderName;
+    db.run(`UPDATE ${db.chatTable('conversations')} SET title=?,avatar_char=?,updated_at=? WHERE id=?`, [
+      parent.title,
+      [...parent.title][0] ?? '飞',
+      now,
+      parent.id,
+    ]);
+    db.run(`UPDATE ${db.chatTable('feishu_chat_meta')} SET chat_title=? WHERE conversation_id=?`, [parent.title, parent.id]);
+    ctx.events.record(ownerId, 'conversation.updated', 'conversation', parent.id);
+  }
   const topic = m.threadId
     ? rememberChat(
         ctx,
@@ -232,10 +253,8 @@ export function ingestFeishuMessage(
     ctx.events.record(ownerId, 'message.received', 'message', existing.id, { conversationId: conv });
     return;
   }
-  const mine = m.senderId === selfId && (!m.senderType || m.senderType === 'user');
   const id = existing?.id ?? newId('msg');
   const text = m.deleted ? '消息已撤回' : m.text;
-  const author = mine ? '我' : m.senderName || '飞书成员';
   const direction = mine ? 'out' : 'in';
   const unread = m.deleted || mine ? 0 : existing ? (prev?.unread ?? 0) : Number(m.createdAt > initialBefore);
   const mention = m.deleted ? 0 : Number(m.mentions.includes(selfId));

@@ -9,6 +9,7 @@
     "body": {
       "storageReady": false,
       "appConfigured": false,
+      "sendConfigured": false,
       "callbackUrl": "http://127.0.0.1:5174/v1/chat/oauth/feishu/callback",
       "accounts": []
     }

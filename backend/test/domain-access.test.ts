@@ -50,7 +50,11 @@ it('keeps the SSH workbench and requires a separately verified session on the pu
       headers: { host: domain } });
     expect(anonCallback.statusCode).toBe(303);
     expect(anonCallback.headers.location).toBe('/connections?mail=expired');
-    expect((await service.app.inject({ method: 'GET', url: '/v1/chat/oauth/feishu/callback',
+    const anonFeishuCallback = await service.app.inject({ method: 'GET', url: '/v1/chat/oauth/feishu/callback',
+      headers: { host: domain } });
+    expect(anonFeishuCallback.statusCode).toBe(303);
+    expect(anonFeishuCallback.headers.location).toBe('/connections?feishu=expired');
+    expect((await service.app.inject({ method: 'GET', url: '/v1/collections/saved-accounts/youtube/callback',
       headers: { host: domain } })).statusCode).toBe(404);
     expect((await service.app.inject({ method: 'POST', url: '/v1/auth/logout',
       headers: { host: domain, cookie: publicCookie } })).statusCode).toBe(200);

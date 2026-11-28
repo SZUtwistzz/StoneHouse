@@ -10,7 +10,13 @@ import { WORKBENCH_DOMAIN, WORKBENCH_HTTPS_ORIGIN, type AppConfig } from './conf
 import type { AppContext } from './context.js';
 import { registerFeishuResources } from './modules/feishu/resources.js';
 import { FeishuClient, type FeishuAppConfig } from './connectors/feishu/client.js';
-import { createFeishuAdapter, feishuAccountMigration, registerFeishuAccounts, setupFeishuAccountStore } from './modules/feishu/accounts.js';
+import {
+  createFeishuAdapter,
+  feishuAccountMigration,
+  feishuOauthCallbackMigration,
+  registerFeishuAccounts,
+  setupFeishuAccountStore,
+} from './modules/feishu/accounts.js';
 import { expireFeishuChat, registerFeishuSyncJobs, setupFeishuChatStore, startFeishuSync } from './modules/feishu/sync.js';
 import { validInterval, type ChangkeConfig } from './connectors/changke/browser.js';
 import { changkeMigration, maintainChangke, registerChangkeJobs, registerChangkeRoutes } from './modules/campus/changke.js';
@@ -173,11 +179,12 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
       const site = req.headers['sec-fetch-site'];
       const domainRequest = !!config.domainTotp && req.headers.host === WORKBENCH_DOMAIN;
       const expectedOrigin = domainRequest ? WORKBENCH_HTTPS_ORIGIN : MAIL_ORIGIN;
-      // Machine-to-machine endpoints and non-Gmail provider callbacks keep their existing private ingress.
-      // Gmail OAuth callback is allowed on the domain ingress and enforces a 2FA-verified browser session + one-time state.
+      // Machine-to-machine endpoints and other provider callbacks keep their existing private ingress.
+      // Gmail and Feishu OAuth callbacks are allowed on the domain ingress and enforce a 2FA-verified browser session + one-time state.
       const domainAllowedPublic = req.routeOptions.url === '/v1/auth/login'
         || req.routeOptions.url === '/v1/health'
-        || req.routeOptions.url === GOOGLE_CALLBACK_PATH;
+        || req.routeOptions.url === GOOGLE_CALLBACK_PATH
+        || req.routeOptions.url === '/v1/chat/oauth/feishu/callback';
       if (domainRequest && req.routeOptions.config?.public && !domainAllowedPublic) {
         throw new AppError(404, 'ROUTE_NOT_FOUND', '此操作使用私有工作台入口。');
       }
@@ -191,7 +198,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   migrate(db, [...migrations, mailAuthorizationMigration, feishuAccountMigration, {
     id: 'owner_second_factor',
     sql: 'ALTER TABLE owners ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT -1; ALTER TABLE sessions ADD COLUMN second_factor_verified INTEGER NOT NULL DEFAULT 0;',
-  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration, proxyQualityMigration]);
+  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration, proxyQualityMigration, feishuOauthCallbackMigration]);
 
   if (deps.chatDatabasePath) {
     try {
