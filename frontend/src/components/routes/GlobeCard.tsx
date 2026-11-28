@@ -1,14 +1,11 @@
 import { lazy, Suspense, useState } from 'react';
 import { useMotionAllowed } from '../homelab/marks';
+import { canWebGL } from '../viz/webgl';
 import { FlightMap, type Overview } from './FlightMap';
 import { GRADE_LABEL, GRADE_ORDER } from './palette';
 
 const Globe3D = lazy(() => import('./Globe3D'));
 
-const canWebGL = () => {
-  if (typeof window === 'undefined' || (typeof WebGL2RenderingContext === 'undefined' && typeof WebGLRenderingContext === 'undefined')) return false;
-  try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') ?? c.getContext('webgl')); } catch { return false; }
-};
 const media = (q: string) => typeof matchMedia === 'function' && matchMedia(q).matches;
 
 /**

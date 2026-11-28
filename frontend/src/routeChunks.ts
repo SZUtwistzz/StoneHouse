@@ -72,6 +72,7 @@ const PREFETCHERS: Record<string, () => Promise<unknown>> = {
   collection: loadCollections,
   portfolio: loadCollections,
   journal: loadLife,
+  footprints: loadLife,
   ledger: loadLife,
   subscriptions: loadLife,
   devices: loadHomelab,
