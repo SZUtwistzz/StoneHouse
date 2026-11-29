@@ -51,6 +51,32 @@ export const SHOWCASE_OWNER = {
  */
 export const SHOWCASE_PROJECTS: readonly ShowcaseProject[] = [
   {
+    slug: 'cs61a',
+    title: 'CS61A · 用 Python 拆解程序',
+    subtitle: 'UC Berkeley CS61A · The Structure and Interpretation of Computer Programs',
+    summary: '从 Cats 的拼写纠错开始，修改输入、单步展开递归，逐行对照我的源码。目录涵盖 6 份 HW、7 份 Lab 和 3 个 Project。',
+    category: 'course',
+    date: '2026-11',
+    tags: ['Python', '递归', '高阶函数', '数据抽象'],
+    href: '/projects/cs61a/',
+    cover: '/projects/cs61a/cover.webp',
+    repoUrl: 'https://github.com/SZUtwistzz/UCB_cs61a',
+    featured: true,
+  },
+  {
+    slug: 'cs61b',
+    title: 'CS61B · 用 Java 实现数据结构',
+    subtitle: 'UC Berkeley CS61B · Data Structures',
+    summary: '拨动吉他弦，听双端队列合成的声音，再跟着代码看一次采样如何出队、计算、入队。目录涵盖 3 份 HW、10 份 Lab 和 8 个 Project。',
+    category: 'course',
+    date: '2026-11',
+    tags: ['Java', '双端队列', '图', '数据结构'],
+    href: '/projects/cs61b/',
+    cover: '/projects/cs61b/cover.webp',
+    repoUrl: 'https://github.com/SZUtwistzz/UCB_cs61b',
+    featured: true,
+  },
+  {
     slug: 'cs336-assignment1',
     title: 'CS336 作业一：从零实现 Transformer 语言模型',
     subtitle: 'Stanford CS336 · Language Modeling from Scratch',
