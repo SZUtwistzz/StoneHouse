@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { categoryOfTypeName, categoryOfTypecode, cellOf, lookupPlace, pickPlace, wgsToGcj } from '../src/modules/footprints/geocode.js';
 import { haversine } from '../src/modules/footprints/geo.js';
-import { upstreamFor } from '../src/modules/footprints/amap.js';
+import { fetchAmap, upstreamFor } from '../src/modules/footprints/amap.js';
 import { makeApp } from './helpers.js';
 
 afterEach(() => vi.unstubAllEnvs());
@@ -32,6 +35,30 @@ describe('今天的时间线', () => {
 });
 
 describe('高德地点识别', () => {
+  it('reaches the IPv4 endpoint after a connect timeout and does not retry a certificate error', async () => {
+    const handler = vi.fn((_req, res) => res.end('map data'));
+    const server = createServer(handler);
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const url = new URL(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+    const options = { signal: AbortSignal.timeout(5000) };
+    const transport = vi.spyOn(globalThis, 'fetch');
+    try {
+      const dial = Object.assign(new Error('connect'), { code: 'ETIMEDOUT' });
+      transport.mockRejectedValueOnce(new TypeError('fetch failed', { cause: dial }));
+      expect(await (await fetchAmap(url, options)).text()).toBe('map data');
+      const cert = Object.assign(new Error('certificate'), { code: 'CERT_HAS_EXPIRED' });
+      const failure = new TypeError('fetch failed', { cause: cert });
+      transport.mockRejectedValueOnce(failure);
+      await expect(fetchAmap(url, options)).rejects.toBe(failure);
+      expect(handler).toHaveBeenCalledTimes(1);
+    } finally {
+      transport.mockRestore();
+      server.closeAllConnections();
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  });
+
   it('converts WGS-84 to GCJ-02 inside China only', () => {
     const [lat, lng] = wgsToGcj(22.5338, 113.9372);
     const shift = haversine(22.5338, 113.9372, lat, lng);
