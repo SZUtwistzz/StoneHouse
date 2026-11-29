@@ -43,7 +43,7 @@ const COMMON = [
 ].join('\n');
 
 const REVIEW = [
-  '检查变化与可能值得主动做的工作。跨校园、收藏、生活、沟通、财务、项目、设备和公开资料查证。优先主人现有待办，可按需 read_workspace 找到 taskId。',
+  '根据本轮事件选择相关领域查证。空闲回顾先查最值得推进的一条线索，其他领域可留到下次。优先主人现有待办，可按需 read_workspace 找到 taskId。已交办的工作由独立执行轮完成，本轮决定它的优先级。',
   '同一件事沿用稳定 key 或已有 taskId；不要重做、凭空创造工作或仅改写提醒。新证据对已交付结果有实质影响时再推进该任务。',
   '用 advance 给出可直接执行的委托、0–100 的优先级；高价值或时间紧迫时提高优先级。根据时限、活动节奏与可得资料设置 nextReviewAt，安静时拉长间隔。',
   '从 observations 中多个不同真实交互的 seq 总结偏好，避免把助手自己的行为当偏好。重复出现而未获授权的规律只用 suggest 提议 cadence 和 firstAt，等待主人接受。',
@@ -54,6 +54,7 @@ const REVIEW = [
 const WORK = [
   '完成本次工作，交付可以直接使用的研究结论、草稿、整理结果或可下载产物。有 previous/lastResult 时复用它，与新证据核对后更新。',
   '在 deliver.body 写结果，事实须附本轮查询返回的 citations，脚本产物须附此任务实际成功的 runIds。引用的 href 必须逐字取自回执；写出进展、下一步打算不算交付。',
+  'finish_work 的 deliver 会把正文、来源和附件保存到原待办并标记完成。主人说“写入本待办的成果”时直接交付。update_task 的 notes 编辑的是主人的个人备注。',
   '项目/课程材料经 list_materials 查看文件和以往产物，按需 request_material，再用 run_script 处理不可变快照；本机暂缺、需要主人确认或证据不足时用 wait 并设置 nextCheckAt。',
   '确实需要主人回答时用 wait、needsOwner:true，并把具体问题写入 reason。等待外部数据用 needsOwner:false。',
   '有 periodAt 时评估本期是否仍值得补做；有价值就完成，错过时效或重复则 skip 并说明原因。',
@@ -230,6 +231,8 @@ async function run(
       throw new SourceChanged();
   }
   let decision: ExecutionDecision | ReviewDecision | undefined;
+  const finishName = mode.kind === 'review' ? 'finish_review' : 'finish_work';
+  let finalizing = false;
   let count = 0;
   type ToolOutput = { value: unknown; stop?: boolean };
   function tool<T>(
@@ -247,7 +250,7 @@ async function run(
       async execute(_id, raw) {
         try {
           validateSources();
-          if (++count > 20 || decision) return errorReply('本轮工具额度已用完');
+          if (decision || (name !== finishName && ++count > 20)) return errorReply('本轮工具额度已用完');
           if (protectedText(ctx, ownerId, json(raw))) return errorReply('工具参数含受保护的信息');
           const result = await fn(schema.parse(raw));
           validateSources();
@@ -314,6 +317,16 @@ async function run(
     ),
   ];
   if (mode.kind === 'review') {
+    const reviewProblem = (action: ReviewDecision['actions'][number]) => {
+      if (action.kind === 'suggest' && previousKeys.has(action.key)) return '主人已收到这个周期建议';
+      if (action.kind === 'suggest' && evidenceEvents.size < 2) return '周期建议须源于主人反复出现的实际行为';
+      if (action.kind === 'advance' && action.taskId && !readableTasks.has(action.taskId))
+        return '仅已有待办使用 taskId，须取自本轮读取的待办。无依据的候选请移除。';
+      if (action.kind === 'preference') {
+        if (new Set(action.evidence).size < 2 || action.evidence.some((id) => !evidenceEvents.has(id)))
+          return '偏好须引用两次实际的主人操作';
+      } else if (checkHardBlockedIntent(action.instruction)) return '这项操作需由主人在工作台处理';
+    };
     tools.push(
       tool(
         'list_authorized_files',
@@ -324,32 +337,23 @@ async function run(
     );
     tools.push(
       tool(
-        'finish_review',
+        finishName,
         '提交下次复查时刻、可推进的任务、观察到的偏好或周期建议。',
         z.object({ decision: ReviewDecisionSchema }),
         ({ decision: d }) => {
-          for (const action of d.actions) {
-            if (action.kind === 'suggest' && previousKeys.has(action.key))
-              throw new ToolFeedback('主人已收到这个周期建议');
-            if (action.kind === 'suggest' && evidenceEvents.size < 2)
-              throw new ToolFeedback('周期建议须源于主人反复出现的实际行为');
-            if (action.kind === 'advance' && action.taskId && !readableTasks.has(action.taskId))
-              throw new ToolFeedback('先从工作台读取已有任务标识');
-            if (
-              action.kind === 'preference' &&
-              (new Set(action.evidence).size < 2 || action.evidence.some((id) => !evidenceEvents.has(id)))
-            )
-              throw new ToolFeedback('偏好须引用两次实际的主人操作');
-            if (action.kind !== 'preference' && checkHardBlockedIntent(action.instruction))
-              throw new ToolFeedback('这项操作需由主人在工作台处理');
-          }
-          decision = d;
+          const actions = d.actions.filter((action) => {
+            const problem = reviewProblem(action);
+            if (problem && !finalizing) throw new ToolFeedback(problem);
+            return !problem;
+          });
+          decision = { ...d, actions };
           return { value: { accepted: true }, stop: true };
         },
       ),
     );
   } else {
     const taskId = mode.input.task.id;
+    let clarifiedNotes = false;
     const runResult = (r: MaterialRun): ToolOutput => {
       if (r.status === 'succeeded' && r.artifact && r.taskId === taskId) successfulRuns.add(r.id);
       return {
@@ -429,7 +433,7 @@ async function run(
       );
     tools.push(
       tool(
-        'finish_work',
+        finishName,
         '提交已查证结果、等待条件、跳过原因，或请求一个受工作台权限治理的动作。',
         z.object({ decision: ExecutionDecisionSchema }),
         ({ decision: d }) => {
@@ -457,6 +461,18 @@ async function run(
               (!Object.hasOwn(WRITE_TOOL_META, d.tool) || checkHardBlockedIntent(json(d.args)))
             )
               throw new ToolFeedback('该动作不属于已授权工作台工具');
+            if (
+              !clarifiedNotes &&
+              d.kind === 'action' &&
+              d.tool === 'update_task' &&
+              typeof d.args.notes === 'string' &&
+              (d.args.taskId === taskId || (!d.args.taskId && d.args.titleQuery === mode.input.task.title))
+            ) {
+              clarifiedNotes = true;
+              throw new ToolFeedback(
+                '原待办的成果由 deliver 保存并完成。请提交正文、来源与 runIds。若主人明确要求修改个人备注，可再次提交该 action。',
+              );
+            }
             decision = watch && d.kind === 'wait' ? { ...d, reason: '等待原会话的新回复。' } : d;
           }
           return { value: { accepted: true }, stop: true };
@@ -473,6 +489,8 @@ async function run(
     provider,
     validateSources,
   );
+  let completedRounds = 0;
+  const explorationLimit = mode.kind === 'review' ? 4 : 6;
   const agent = new Agent({
     initialState: {
       model: provider.model,
@@ -501,7 +519,29 @@ async function run(
     },
     toolExecution: 'sequential',
     identity: { attribution: null },
-    finishTurn: () => (decision ? { action: 'end' } : undefined),
+    prepareNextTurnWithContext: ({ context, toolResults }) => {
+      completedRounds++;
+      if (finalizing || (completedRounds < explorationLimit && count < 20 && toolResults.length > 0)) return;
+      finalizing = true;
+      // Narrow both the executable tools and the provider's next declaration. The model still
+      // chooses its decision, and a rejected citation or action can be corrected within the cap.
+      return {
+        context: { ...context, tools: tools.filter((t) => t.name === finishName) },
+        messages: [
+          {
+            role: 'system',
+            content: mode.kind === 'review'
+              ? '本轮查证结束。现在调用 finish_review，根据已取得的事实提交优先级和下次复查时间。没有新事项时提交空 actions。'
+              : '本轮查证结束。现在调用 finish_work。仅用已核实来源交付，证据不足时提交 wait 并说明还需要什么。',
+            timestamp: mode.input.now,
+          },
+        ],
+      };
+    },
+    finishTurn: ({ message, toolResults }) => {
+      if (decision) return { action: 'end' };
+      if (message.stopReason === 'stop' && !toolResults.length) return { action: 'continue' };
+    },
   });
   const abort = () => agent.abort();
   signal.addEventListener('abort', abort, { once: true });

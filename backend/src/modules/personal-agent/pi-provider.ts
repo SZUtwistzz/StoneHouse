@@ -1,5 +1,6 @@
 import type { StreamFn } from '@earendil-works/pi-agent-core';
-import { lazyStream, type Api, type Model } from '@earendil-works/pi-ai';
+import { getCurrentTools, lazyStream, type Api, type Model } from '@earendil-works/pi-ai';
+import type { OpenAICompletionsOptions } from '@earendil-works/pi-ai/api/openai-completions';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy';
 import { ANTHROPIC_MODELS } from '@earendil-works/pi-ai/providers/anthropic.models';
@@ -31,8 +32,18 @@ export function resolvePiProvider(ctx: AppContext, ownerId: string): PiProvider 
     const api = openAICompletionsApi();
     return {
       model,
-      streamFn: (_m, context, opts) =>
-        api.streamSimple(model, context, { ...opts, apiKey: deepseek.apiKey, fetch: ctx.deepseekFetch }),
+      streamFn: (_m, context, opts) => {
+        const options = { ...opts, apiKey: deepseek.apiKey, fetch: ctx.deepseekFetch };
+        const tools = getCurrentTools(context.messages);
+        const name = tools.length === 1 ? tools[0]?.name : undefined;
+        if (name === 'finish_review' || name === 'finish_work') {
+          // DeepSeek can repeat a tool from the transcript after its declaration was removed.
+          // A named choice constrains only the tool, leaving the validated decision to the model.
+          const finish: OpenAICompletionsOptions = { ...options, toolChoice: { type: 'function', function: { name } } };
+          return api.stream(model, context, finish);
+        }
+        return api.streamSimple(model, context, options);
+      },
     };
   }
   const apiKey = process.env.ANTHROPIC_API_KEY?.trim();

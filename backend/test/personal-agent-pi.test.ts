@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { createFauxCore, fauxAssistantMessage, fauxToolCall, type TranscriptContext } from '@earendil-works/pi-ai';
+import {
+  createFauxCore,
+  fauxAssistantMessage,
+  fauxToolCall,
+  getCurrentTools,
+  normalizeContext,
+  type TranscriptContext,
+} from '@earendil-works/pi-ai';
 import { makeApp } from './helpers.js';
 import { createPiDriver, piModelReady } from '../src/modules/personal-agent/pi.js';
+import { resolvePiProvider } from '../src/modules/personal-agent/pi-provider.js';
 import { reserveModelUsage } from '../src/modules/ai/model-budget.js';
 import type { ExecutionInput } from '../src/modules/personal-agent/protocol.js';
 
@@ -30,6 +38,84 @@ function scripted() {
 }
 
 describe('Pi personal assistant', () => {
+  it('reserves a decision after repeated reads and retains only verified review candidates', async () => {
+    const app = await makeApp();
+    try {
+      const faux = scripted();
+      const now = app.ctx.clock.now();
+      const action = { kind: 'advance', key: 'campus', title: '核对课程', instruction: '核对课程时间', priority: 9 };
+      const review = { nextReviewAt: now + 3600000, actions: [action] };
+      const browsing = (context: TranscriptContext) => {
+        const names = getCurrentTools(context.messages).map((t) => t.name);
+        if (names.includes('read_workspace')) {
+          return fauxAssistantMessage(fauxToolCall('read_workspace', { domain: 'inbox' }));
+        }
+        expect(names).toEqual(['finish_review']);
+        return fauxAssistantMessage(fauxToolCall('finish_review', {
+          decision: { ...review, actions: [{ ...action, taskId: 'unobserved-task' }, action] },
+        }));
+      };
+      faux.setResponses(Array(8).fill(browsing));
+      const driver = createPiDriver(app.ctx, { model: faux.getModel(), streamFn: faux.streamSimple });
+      const result = await driver.review(owner, { now, events: [], tasks: [], preferences: [], reason: 'review' }, signal);
+      expect(result).toEqual(review);
+      expect(faux.state.callCount).toBeGreaterThan(1);
+      expect(faux.state.callCount).toBeLessThanOrEqual(8);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('asks for the work decision when the model stops at a plain-text plan', async () => {
+    const app = await makeApp();
+    try {
+      const faux = scripted();
+      const input = execution(app.ctx.clock.now());
+      const wait = { kind: 'wait', reason: '等待材料。', nextCheckAt: input.now + 3600000 };
+      faux.setResponses([
+        fauxAssistantMessage('还需要材料。'),
+        (context) => {
+          expect(getCurrentTools(context.messages).map((t) => t.name)).toEqual(['finish_work']);
+          return fauxAssistantMessage(fauxToolCall('finish_work', { decision: wait }));
+        },
+      ]);
+      const driver = createPiDriver(app.ctx, { model: faux.getModel(), streamFn: faux.streamSimple });
+      expect(await driver.execute(owner, input, signal)).toEqual(wait);
+      expect(faux.state.callCount).toBe(2);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('redirects an attempted result in the original notes to a revision and preserves explicit note edits', async () => {
+    const app = await makeApp();
+    try {
+      const faux = scripted();
+      const input = execution(app.ctx.clock.now());
+      const action = {
+        kind: 'action', tool: 'update_task', args: { taskId: input.task.id, notes: '核对结果' }, reason: '记下结果',
+      };
+      const note = () => fauxAssistantMessage(fauxToolCall('finish_work', { decision: action }));
+      const deliver = {
+        kind: 'deliver', body: '课程资料已核对。', citations: [{ label: '校园作业', href: '/assignments' }], runIds: [],
+      };
+      const driver = createPiDriver(app.ctx, { model: faux.getModel(), streamFn: faux.streamSimple });
+      faux.setResponses([
+        fauxAssistantMessage(fauxToolCall('read_workspace', { domain: 'campus' })), note,
+        (context) => {
+          expect(JSON.stringify(context)).toContain('原待办的成果');
+          return fauxAssistantMessage(fauxToolCall('finish_work', { decision: deliver }));
+        },
+      ]);
+      expect(await driver.execute(owner, input, signal)).toMatchObject({ kind: 'deliver', body: deliver.body });
+      input.task.instruction = '请把这条待办的备注改为核对结果。';
+      faux.setResponses([note, note]);
+      expect(await driver.execute(owner, input, signal)).toEqual(action);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('keeps a previous result out of the model context when its cited workbench record is no longer readable', async () => {
     const app = await makeApp();
     try {
@@ -252,6 +338,37 @@ it('only notifies on a verified new inbound in the explicitly delegated original
     const answer = await driver.execute(owner, input, signal);
     expect(answer).toMatchObject({ kind: 'deliver', citations: [{ href: '/tasks/' + taskId + '/edit' }] });
     expect(JSON.stringify(answer)).not.toContain(marker);
+  } finally {
+    await app.close();
+  }
+});
+
+it.each(['finish_review', 'finish_work'])('requires DeepSeek to call %s when exploration closes', async (name) => {
+  let request: { tool_choice?: unknown; thinking?: unknown } = {};
+  const app = await makeApp(
+    {
+      ai: {
+        provider: 'deepseek', model: 'deepseek-flash', deepseekApiKey: 'synthetic-fixture', effort: 'low', timeoutMs: 2000,
+      },
+    },
+    {
+      deepseekFetch: async (_url, opts) => {
+        request = JSON.parse(String(opts?.body));
+        return new Response('data: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } });
+      },
+    },
+  );
+  try {
+    const provider = resolvePiProvider(app.ctx, owner)!;
+    const context = normalizeContext({
+      systemPrompt: '提交决定',
+      tools: [{ name, description: '提交决定', parameters: { type: 'object', properties: {} } }],
+      messages: [{ role: 'user', content: '完成本次工作', timestamp: 1 }],
+    });
+    const stream = await provider.streamFn(provider.model, context);
+    await stream.result();
+    expect(request.tool_choice).toEqual({ type: 'function', function: { name } });
+    expect(request.thinking).toEqual({ type: 'disabled' });
   } finally {
     await app.close();
   }
