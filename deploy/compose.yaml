@@ -5,6 +5,10 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
+    env_file:
+      - path: /srv/stone-house-private/keys/amap.env
+        required: false
+        format: raw
     environment:
       STONE_HOUSE_PUBLIC: "${STONE_HOUSE_PUBLIC:-0}"
       STONE_HOUSE_DOMAIN_ACCESS: "${STONE_HOUSE_DOMAIN_ACCESS:-0}"
