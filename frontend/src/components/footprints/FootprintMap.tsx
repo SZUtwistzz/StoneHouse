@@ -61,7 +61,7 @@ const gcjPath = (pts: [number, number, number][]) => pts.map((p) => toGcj([p[1],
 export type DayFocus = { kind: 'stay'; id: string } | { kind: 'move'; segments: number[] } | null;
 
 export interface DayMapProps {
-  day: DrawDay & { isToday: boolean };
+  day: DrawDay & { isToday: boolean; date: string };
   focus: DayFocus;
   onPickStay: (id: string) => void;
   label: string;
@@ -90,6 +90,7 @@ export function DayMap({ day, focus, onPickStay, label }: DayMapProps) {
   const pins = useMemo(() => day.stays.filter((s) => !s.blurred).map((s) => ({ stay: s, el: document.createElement('div') })), [day.stays]);
   const lines = useRef<AMapNS[]>([]);
   const markers = useRef<Map<string, AMapNS>>(new Map());
+  const fitted = useRef<string | null>(null);
 
   useEffect(() => {
     if (engine.status !== 'ready') return;
@@ -123,7 +124,11 @@ export function DayMap({ day, focus, onPickStay, label }: DayMapProps) {
       overlays.push(new AMap.Marker({ position: toGcj(here), content: dot, anchor: 'center', zIndex: 80 }));
     }
     map.add(overlays);
-    map.setFitView(overlays, true, [72, 56, 56, 56]);
+    // Fit once per day; a live refresh of the same day keeps where you've panned and zoomed.
+    if (fitted.current !== day.date) {
+      fitted.current = day.date;
+      map.setFitView(overlays, true, [72, 56, 56, 56]);
+    }
     return () => { map.remove(overlays); };
   }, [engine, day, pins]);
 

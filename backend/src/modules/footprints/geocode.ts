@@ -33,6 +33,22 @@ export function categoryOfTypecode(code: string): Category {
   return map[two] ?? 'place';
 }
 
+/**
+ * 高德 POI type names, as reverse geocoding returns them for nearby places
+ * (「科教文化服务;学校;高等院校」, 「餐饮服务;咖啡厅;星巴克咖啡」) → category.
+ */
+export function categoryOfTypeName(type: string): Category {
+  if (type.includes('咖啡')) return 'cafe';
+  const head = type.split(';')[0] ?? '';
+  if (head === '风景名胜') return type.includes('公园') ? 'park' : 'sight';
+  if (head === '商务住宅') return type.includes('楼宇') || type.includes('产业园') ? 'work' : 'place';
+  const map: Record<string, Category> = {
+    餐饮服务: 'food', 购物服务: 'shop', 体育休闲服务: 'sport', 医疗保健服务: 'health', 住宿服务: 'hotel',
+    科教文化服务: 'school', 交通设施服务: 'transit', 公司企业: 'work', 汽车服务: 'place', 生活服务: 'place',
+  };
+  return map[head] ?? 'place';
+}
+
 /** ~50 m grid cell. */
 export function cellOf(lat: number, lng: number): string {
   return `${Math.round(lat * 2000)}:${Math.round(lng * 2000)}`;
@@ -99,9 +115,10 @@ export function pickPlace(body: Regeo): { name: string; category: Category } | n
   const rg = body.regeocode;
   if (!rg) return null;
   const poi = (rg.pois ?? []).filter((p) => p.name && Number(p.distance ?? 999) <= 120).sort((a, b) => Number(a.distance) - Number(b.distance))[0];
-  if (poi) return { name: poi.name!.slice(0, 40), category: categoryOfTypecode(str(poi.typecode)) };
+  // Nearby places carry a type name; a numeric typecode (other 高德 endpoints) is used when present.
+  if (poi) return { name: poi.name!.slice(0, 40), category: /^\d{6}/.test(str(poi.typecode)) ? categoryOfTypecode(str(poi.typecode)) : categoryOfTypeName(str(poi.type)) };
   const aoi = (rg.aois ?? []).find((a) => a.name);
-  if (aoi) return { name: aoi.name!.slice(0, 40), category: categoryOfTypecode(str(aoi.type)) };
+  if (aoi) return { name: aoi.name!.slice(0, 40), category: /^\d{6}/.test(str(aoi.type)) ? categoryOfTypecode(str(aoi.type)) : categoryOfTypeName(str(aoi.type)) };
   const building = str(rg.addressComponent?.building?.name) || str(rg.addressComponent?.neighborhood?.name);
   return building ? { name: building.slice(0, 40), category: 'place' } : null;
 }

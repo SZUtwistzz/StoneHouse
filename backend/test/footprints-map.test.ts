@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { categoryOfTypecode, cellOf, lookupPlace, pickPlace, wgsToGcj } from '../src/modules/footprints/geocode.js';
+import { categoryOfTypeName, categoryOfTypecode, cellOf, lookupPlace, pickPlace, wgsToGcj } from '../src/modules/footprints/geocode.js';
 import { haversine } from '../src/modules/footprints/geo.js';
 import { upstreamFor } from '../src/modules/footprints/amap.js';
 import { makeApp } from './helpers.js';
@@ -44,6 +44,15 @@ describe('高德地点识别', () => {
     expect(pickPlace({ regeocode: { pois: [{ name: '远处商场', typecode: '060100', distance: '300' }, { name: 'Manner Coffee', typecode: '050500', distance: '18' }] } })).toEqual({ name: 'Manner Coffee', category: 'cafe' });
     expect(pickPlace({ regeocode: { pois: [{ name: '远', distance: '400' }], aois: [{ name: '深圳大学粤海校区', type: '141201' }] } })).toEqual({ name: '深圳大学粤海校区', category: 'school' });
     expect(pickPlace({ regeocode: {} })).toBeNull();
+    // Reverse geocoding gives nearby places a type name, not a code.
+    expect(pickPlace({ regeocode: { pois: [{ name: '学生的自习室', type: '科教文化服务;图书馆;图书馆', distance: '12' }] } })).toEqual({ name: '学生的自习室', category: 'school' });
+    expect(categoryOfTypeName('餐饮服务;咖啡厅;星巴克咖啡')).toBe('cafe');
+    expect(categoryOfTypeName('餐饮服务;中餐厅;中餐厅')).toBe('food');
+    expect(categoryOfTypeName('风景名胜;公园广场;公园')).toBe('park');
+    expect(categoryOfTypeName('风景名胜;风景名胜;国家级景点')).toBe('sight');
+    expect(categoryOfTypeName('交通设施服务;地铁站;地铁站')).toBe('transit');
+    expect(categoryOfTypeName('商务住宅;楼宇;商务写字楼')).toBe('work');
+    expect(categoryOfTypeName('通行设施;临街院门;临街院正门')).toBe('place');
     expect(categoryOfTypecode('110101')).toBe('park');
     expect(categoryOfTypecode('150500')).toBe('transit');
     expect(categoryOfTypecode('999999')).toBe('place');
