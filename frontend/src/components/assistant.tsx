@@ -29,6 +29,8 @@ interface AssistantState {
   ask: (text: string, contextLabel?: string) => void;
   pending: { id: number; text: string; contextLabel?: string } | null;
   takePending: (id: number) => void;
+  delegationDraft: string;
+  setDelegationDraft: (text: string) => void;
   mode: AssistantMode;
   width: number;
   setWidth: (width: number) => void;
@@ -68,6 +70,7 @@ export function AssistantProvider({ children, pathname, pageLabel }: { children:
   const [available, setAvailable] = useState(false);
   const [open, setOpenState] = useState(() => readFlag(ASSISTANT_OPEN_KEY));
   const [width, setWidthState] = useState(() => Math.min(PANEL_MAX, Math.max(PANEL_MIN, readNumber(ASSISTANT_WIDTH_KEY, PANEL_DEFAULT))));
+  const [delegationDraft, setDelegationDraft] = useState('');
   const [pending, setPending] = useState<AssistantState['pending']>(null);
   const trigger = useRef<HTMLElement | null>(null);
   const viewport = useViewportWidth();
@@ -116,8 +119,8 @@ export function AssistantProvider({ children, pathname, pageLabel }: { children:
   }, available);
 
   const value = useMemo<AssistantState>(() => ({
-    available, setAvailable, open: available && open, setOpen, toggle, close, ask, pending, takePending, mode, width, setWidth, pageLabel,
-  }), [available, open, setOpen, toggle, close, ask, pending, takePending, mode, width, setWidth, pageLabel]);
+    available, setAvailable, open: available && open, setOpen, toggle, close, ask, pending, takePending, delegationDraft, setDelegationDraft, mode, width, setWidth, pageLabel,
+  }), [available, open, setOpen, toggle, close, ask, pending, takePending, delegationDraft, mode, width, setWidth, pageLabel]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

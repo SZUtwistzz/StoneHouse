@@ -2,6 +2,7 @@ import React, { Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppProvider } from './store/AppStore';
 import { SessionGate } from './live/Session';
+import { AssistantObservation } from './live/AssistantObservation';
 import { useLive } from './live/api';
 import { Appearance, LazyAiAssistant } from './live/WorkbenchChrome';
 import { AppShell } from './components/AppShell';
@@ -62,6 +63,7 @@ const RouteFallback: React.FC = () => (
 
 export const LiveAppRoutes: React.FC = () => (
   <AppShell assistant={<LazyAiAssistant />}>
+    <AssistantObservation />
     <Suspense fallback={<RouteFallback />}>
       <Routes>
         {/* 工作台: 01, 02, 03, 04, 05, 49 */}

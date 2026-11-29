@@ -461,3 +461,50 @@ test('isolated synthetic drill guards live pushes, preserves production monitor.
     rmSync(folder, { recursive: true });
   }
 });
+
+test('assistant delivery survives a lost tunnel receipt and relay restart with one encrypted Apple submission', async () => {
+  const { AssistantRelay } = await import('./assistant-relay.mjs');
+  const { createPorts } = await import('./transport.mjs');
+  const { DatabaseSync } = await import('node:sqlite');
+  const webpush = (await import('web-push')).default;
+  const identity = { ...webpush.generateVAPIDKeys(), token: randomBytes(32).toString('base64url') };
+  const phone = syntheticDevice();
+  const job = { id: 'ac'.repeat(16), taskId: 'tsk_test', message: '原待办的成果已修订。', subscription: phone.subscription };
+  const folder = mkdtempSync(join(tmpdir(), 'assistant-relay-'));
+  let db = new DatabaseSync(join(folder,'monitor.db'));
+  let lease = randomUUID(), failAck = true;
+  const pushes = [], receipts = [];
+  const json = body => ({ status:200, body:Buffer.from(JSON.stringify(body)), headers:{ 'content-type':'application/json' } });
+  const ports = createPorts(identity, async (url, options) => {
+    if (url === phone.subscription.endpoint) {
+      pushes.push(options);
+      return { status:201, body:Buffer.alloc(0), headers:{} };
+    }
+    assert.equal(options.headers.host, 'localhost:5175');
+    assert.equal(options.headers.authorization, 'Bearer ' + identity.token);
+    const body = JSON.parse(options.body);
+    if (url === 'http://127.0.0.1:5175/v1/ops/push/assistant-claim')
+      return json({ challenge:body.challenge, deliveries:[{ ...job,lease }] });
+    assert.equal(url, 'http://127.0.0.1:5175/v1/ops/push/assistant-receipt');
+    receipts.push(body);
+    if (failAck) throw new Error('tunnel down');
+    return json({ ok:true });
+  });
+  try {
+    await new AssistantRelay(db,ports).tick();
+    db.close();
+    db = new DatabaseSync(join(folder,'monitor.db'));
+    const firstLease = lease;
+    lease = randomUUID();
+    failAck = false;
+    await new AssistantRelay(db,ports).tick();
+    assert.equal(pushes.length, 1);
+    assert.equal(pushes[0].headers.Topic, job.id);
+    assert.equal(pushes[0].headers['Content-Encoding'], 'aes128gcm');
+    assert.equal(pushes[0].body.includes(Buffer.from(job.taskId)), false);
+    assert.equal(pushes[0].body.includes(Buffer.from(job.message)), false);
+    assert.deepEqual(receipts.map(r => [r.id, r.lease, r.status]), [[job.id,firstLease,201],[job.id,lease,201]]);
+    assert.equal(receipts[1].acceptedAt, receipts[0].acceptedAt);
+    await assert.rejects(ports.assistantPush({ ...job, taskId:'../login' }));
+  } finally { db.close(); rmSync(folder, { recursive:true }); }
+});

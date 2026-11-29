@@ -13,6 +13,72 @@ spec.loader.exec_module(release)
 
 
 class ReleaseTests(unittest.TestCase):
+    def check_worker(self, worker_at, chat=True, expect_worker=True):
+        age = [0]
+        epoch = 1800000000
+        def sleep(seconds):
+            age[0] += seconds
+        def container(name=release.SERVICE):
+            mounts = [{"Type": "bind", "Destination": "/data", "Source": str(release.PRIVATE / "data"), "RW": True}]
+            if chat:
+                mounts.append({"Type": "bind", "Destination": "/chat", "Source": str(release.CHAT / "data"), "RW": True})
+            if name == release.SERVICE:
+                return {"Image": "candidate", "Mounts": mounts}
+            self.assertEqual(name, "stone-house-assistant-1")
+            self.assertTrue(expect_worker, "an older release has no assistant")
+            if chat:
+                mounts[-1]["RW"] = False
+            heartbeat = {"ExitCode": 0, "Output": str((epoch + age[0]) * 1000)}
+            worker = {"Id": "one", "Image": "candidate", "Mounts": mounts, "RestartCount": 0,
+                      "State": {"Running": True, "Restarting": False, "StartedAt": "start",
+                                "Health": {"Status": "healthy", "Log": [heartbeat]}}}
+            worker_at(worker, heartbeat, age[0])
+            return worker
+        with patch.object(release.time, "monotonic", side_effect=lambda: age[0]), \
+                patch.object(release.time, "time", side_effect=lambda: epoch + age[0]), \
+                patch.object(release.time, "sleep", side_effect=sleep), \
+                patch.object(release, "live_container", side_effect=container), \
+                patch.object(release, "response", side_effect=lambda host, path: 200 if path.endswith("health") else 401), \
+                patch.object(release, "chat_ready", return_value=True):
+            release.verify_running("candidate", True, chat, expect_assistant=expect_worker)
+        return age[0]
+
+    def test_assistant_requires_advancing_receipts_from_one_instance(self):
+        def pulses(worker, beat, age):
+            worker["Id"] = "one" if age < 3 else "two"
+            beat["Output"] = str((1800000000 + (0 if age < 3 else 3 if age < 6 else 6)) * 1000)
+        self.assertEqual(self.check_worker(pulses), 6)
+        self.assertGreater(self.check_worker(lambda *args: None, chat=False), 0)
+        self.assertEqual(self.check_worker(None, expect_worker=False), 0)
+
+    def test_wrong_image_mount_lost_or_stale_worker_blocks_cutover(self):
+        def wrong_main(w, h, age):
+            w["Mounts"][0]["Source"] = "/wrong"
+        def missing(w, h, age):
+            raise subprocess.CalledProcessError(1, "docker inspect")
+        cases = dict(image=lambda w, h, t: w.update(Image="previous"), source=wrong_main,
+                     chat_source=lambda w, h, t: w["Mounts"][-1].update(Source="/wrong"),
+                     writable_chat=lambda w, h, t: w["Mounts"][-1].update(RW=True),
+                     chat_missing=lambda w, h, t: w["Mounts"].pop(), missing=missing,
+                     old=lambda w, h, t: h.update(Output="1700000000000"),
+                     future=lambda w, h, t: h.update(Output="1800000100000"),
+                     still=lambda w, h, t: h.update(Output="1800000000000"),
+                     broken=lambda w, h, t: h.update(ExitCode=1),
+                     unhealthy=lambda w, h, t: w["State"]["Health"].update(Status="unhealthy"),
+                     stopped=lambda w, h, t: w["State"].update(Running=False),
+                     restarting=lambda w, h, t: w.update(RestartCount=t))
+        for reason, alter in cases.items():
+            with self.subTest(reason=reason), self.assertRaises(RuntimeError):
+                self.check_worker(alter)
+
+    def test_release_checks_services_declared_by_its_own_compose(self):
+        folder = Path("/releases/stored-version")
+        for services, expected in (("workbench\nchangke\n", False), ("assistant\nworkbench\n", True)):
+            with patch.object(release, "run", return_value=services) as compose:
+                self.assertEqual(release.declares_assistant(folder), expected)
+                self.assertIn(str(folder / "compose.yaml"), compose.call_args.args)
+                self.assertIn("--services", compose.call_args.args)
+
     def test_archives_optional_qq_main_template_only_when_checksummed(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

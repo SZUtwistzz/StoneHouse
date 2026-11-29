@@ -125,7 +125,7 @@ function plainDisk(sys: string, slave: string) {
 /** A container overlay root has no usable host block-device ID. The host preflight resolves the
  * root and mail (including its loop backing file) to whole disks and binds that result to this boot.
  * Check the container's own mounts and the live kernel mapper again before opening any chat file. */
-export function cloudChatDatabase(attestation: string | undefined, paths = linuxPaths): string | undefined {
+export function cloudChatDatabase(attestation: string | undefined, paths = linuxPaths, access: 'read-write' | 'read-only' = 'read-write'): string | undefined {
   if (!attestation) return undefined;
   try {
     const p = proofSchema.parse(JSON.parse(attestation));
@@ -139,7 +139,7 @@ export function cloudChatDatabase(attestation: string | undefined, paths = linux
       chat.device !== p.chatDevice ||
       mail.device !== p.mailDevice ||
       chat.root !== '/data' ||
-      !chat.options.includes('rw') ||
+      !chat.options.includes(access === 'read-only' ? 'ro' : 'rw') ||
       !['ext4', 'xfs'].includes(chat.fs!)
     )
       return undefined;
@@ -155,7 +155,7 @@ export function cloudChatDatabase(attestation: string | undefined, paths = linux
     const names = readdirSync(slaves);
     if (names.length !== 1 || plainDisk(paths.sys, join(slaves, names[0]!)) !== p.chatDisk) return undefined;
     if (realpathSync(paths.chat) !== paths.chat) return undefined;
-    accessSync(paths.chat, constants.R_OK | constants.W_OK | constants.X_OK);
+    accessSync(paths.chat, constants.R_OK | constants.X_OK | (access === 'read-write' ? constants.W_OK : 0));
     const path = join(paths.chat, 'chat.db');
     for (const file of [path, path + '-journal', path + '-wal', path + '-shm']) {
       const st = lstatSync(file, { throwIfNoEntry: false });

@@ -11,12 +11,13 @@ const vapidKey = Uint8Array.from({ length: 65 }, (_, index) => index + 4);
 const encode = (key: Uint8Array) => btoa(String.fromCharCode(...key)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 
 function browser({ standalone = true, initialPermission = 'default', serverStatus = 200, failures = 0, initialKey,
-  supported = true, enabled = true, expired = false, removeFailures = 0 }: {
-  standalone?: boolean; initialPermission?: NotificationPermission; serverStatus?: number; failures?: number;
+  supported = true, enabled = true, expired = false, removeFailures = 0, topics = false }: {
+  topics?: boolean; standalone?: boolean; initialPermission?: NotificationPermission; serverStatus?: number; failures?: number;
   initialKey?: Uint8Array<ArrayBuffer>; supported?: boolean; enabled?: boolean; expired?: boolean; removeFailures?: number;
 } = {}) {
   let subscription: ReturnType<typeof newSubscription> | null = null;
   let permission = initialPermission;
+  const enrolled = { outage:false, assistant:false };
   const requestPermission = vi.fn(async () => permission = 'granted');
   const unsubscribe = vi.fn(async () => { subscription = null; return true; });
   function newSubscription(applicationServerKey: Uint8Array<ArrayBuffer>, address = endpoint) {
@@ -36,6 +37,12 @@ function browser({ standalone = true, initialPermission = 'default', serverStatu
   });
   const api = vi.fn(async (path: string, options: RequestInit) => {
     if (path === configPath) return serverStatus === 200 ? Response.json({ enabled, publicKey: enabled ? encode(vapidKey) : null }) : Response.json({ error: { message: 'auth failed' } }, { status: serverStatus });
+    if (topics && (path === subscriptionPath || path === '/v1/ops/push/assistant-subscription')) {
+      const topic = path === subscriptionPath ? 'outage' : 'assistant';
+      if (options.method === 'POST') return Response.json({ ...enrolled, assistantRevision:null, outageRevision:null, lastAcceptedAt:null, lastOpenedAt:null });
+      enrolled[topic] = options.method === 'PUT';
+      return Response.json({ registered:enrolled[topic],keepSubscription:enrolled[topic === 'outage' ? 'assistant' : 'outage'] || undefined });
+    }
     if (path === subscriptionPath && options.method === 'PUT') {
       if (failures-- > 0) throw Error('network down');
       if (expired) {
@@ -246,4 +253,22 @@ it('never reconciles an already approved subscription when its removal is pendin
   fireEvent.click(await action('重试关闭通知'));
   await action('开启通知');
   expect(mock.mutations().map(({ method }) => method)).toEqual(['PUT', 'DELETE', 'DELETE']);
+});
+
+it('enrolls assistant delivery on a gesture and preserves the other notification consent when either is disabled', async () => {
+  const mock = browser({initialPermission:'granted',topics:true});
+  setup();
+  const assistant = within(await screen.findByRole('region',{name:'助手交付通知'}));
+  fireEvent.click(await assistant.findByRole('button',{name:'开启通知'}));
+  await assistant.findByRole('button',{name:'关闭通知'});
+  expect(mock.mutations()).toHaveLength(0);
+  fireEvent.click(await action('开启通知'));
+  await action('关闭通知');
+  expect(mock.subscribe).toHaveBeenCalledTimes(1);
+  fireEvent.click(await assistant.findByRole('button',{name:'关闭通知'}));
+  await assistant.findByRole('button',{name:'开启通知'});
+  expect(mock.unsubscribe).not.toHaveBeenCalled();
+  fireEvent.click(await action('关闭通知'));
+  await action('开启通知');
+  expect(mock.unsubscribe).toHaveBeenCalledOnce();
 });

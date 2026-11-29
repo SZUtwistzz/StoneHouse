@@ -1,7 +1,7 @@
 import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { mountChatDatabase, openJournalGuard, type JournalGuard } from './chat-volume.js';
+import { mountChatDatabase, openJournalGuard, retainUnseenSuperJournals, type JournalGuard } from './chat-volume.js';
 
 export type Params = Record<string, SQLInputValue | boolean | undefined> | Array<SQLInputValue | boolean | undefined>;
 
@@ -13,7 +13,7 @@ export class ChatStorageUnavailableError extends Error {
 /**
  * Thin, synchronous SQLite wrapper on top of the built-in `node:sqlite` driver.
  *
- * - One process, one writer: every write path runs inside `tx()` with BEGIN IMMEDIATE,
+ * - One writer at a time across processes: every write path runs inside `tx()` with BEGIN IMMEDIATE,
  *   so check-then-insert sequences are atomic even when HTTP handlers interleave.
  * - Statements are cached by SQL text.
  * - Booleans and `undefined` are normalised (SQLite has neither).
@@ -63,12 +63,17 @@ export class Db {
     this.chatAttached = true;
   }
 
-  constructor(private readonly path: string) {
-    if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
+  constructor(private readonly path: string, options: {
+    preserveJournal?: boolean;
+    unseenChatRecovery?: { testExtension?: string };
+  } = {}) {
+    if (path !== ':memory:') {
+      mkdirSync(dirname(path), { recursive: true });
+      if (options.unseenChatRecovery) retainUnseenSuperJournals(path, options.unseenChatRecovery.testExtension);
+    }
     this.raw = new DatabaseSync(path);
     this.raw.exec(`
-      PRAGMA journal_mode = WAL;
-      PRAGMA synchronous = NORMAL;
+      ${options.preserveJournal || options.unseenChatRecovery ? 'PRAGMA synchronous = EXTRA;' : 'PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;'}
       PRAGMA foreign_keys = ON;
       PRAGMA busy_timeout = 5000;
       PRAGMA temp_store = MEMORY;
@@ -188,11 +193,14 @@ export function migrate(db: Db, migrations: Migration[]): string[] {
   const ran: string[] = [];
   for (const m of migrations) {
     if (applied.has(m.id)) continue;
-    db.tx(() => {
+    const changed = db.tx(() => {
+      // Another process may have migrated this version while we waited for the writer.
+      if (db.get('SELECT id FROM schema_migrations WHERE id=?', [m.id])) return false;
       db.exec(m.sql);
       db.run('INSERT INTO schema_migrations (id, applied_at) VALUES (?, ?)', [m.id, Date.now()]);
+      return true;
     });
-    ran.push(m.id);
+    if (changed) ran.push(m.id);
   }
   return ran;
 }

@@ -17,8 +17,10 @@ export class FetchBlockedError extends Error {
   }
 }
 
+export interface PageRequest { signal?: AbortSignal; allowUrl?: (url:string)=>boolean }
+
 export interface ContentFetcher {
-  fetchPage(url: string): Promise<FetchedPage>;
+  fetchPage(url: string, request?:PageRequest): Promise<FetchedPage>;
 }
 
 /** Parses an IPv6 address (with optional %zone) into eight 16-bit groups, or null if invalid. */
@@ -164,12 +166,15 @@ export class HttpContentFetcher implements ContentFetcher {
     await this.agent.close();
   }
 
-  async fetchPage(url: string): Promise<FetchedPage> {
+  async fetchPage(url: string, request:PageRequest={}): Promise<FetchedPage> {
+    const timeout = AbortSignal.timeout(this.opts.timeoutMs ?? 10_000);
+    const signal = request.signal ? AbortSignal.any([request.signal,timeout]) : timeout;
     const maxRedirects = this.opts.maxRedirects ?? 5;
     const maxBytes = this.opts.maxBytes ?? 3 * 1024 * 1024;
     const fetchFn = this.opts.fetch ?? undiciFetch;
     let current = url;
     for (let hop = 0; hop <= maxRedirects; hop++) {
+      if (request.allowUrl && !request.allowUrl(current)) throw new FetchBlockedError('BLOCKED_ADDRESS','page is outside the allowed scope');
       let u: URL;
       try {
         u = new URL(current);
@@ -187,7 +192,7 @@ export class HttpContentFetcher implements ContentFetcher {
         res = await fetchFn(u, {
           dispatcher: this.agent,
           redirect: 'manual',
-          signal: AbortSignal.timeout(this.opts.timeoutMs ?? 10_000),
+          signal,
           headers: {
             'user-agent': this.opts.userAgent ?? 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15 StoneHouseReader/0.1',
             accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5',
@@ -260,7 +265,9 @@ export class StaticContentFetcher implements ContentFetcher {
   set(url: string, page: Partial<FetchedPage>): void {
     this.pages[url] = page;
   }
-  async fetchPage(url: string): Promise<FetchedPage> {
+  async fetchPage(url: string, request:PageRequest={}): Promise<FetchedPage> {
+    request.signal?.throwIfAborted();
+    if (request.allowUrl && !request.allowUrl(url)) throw new FetchBlockedError('BLOCKED_ADDRESS','page is outside the allowed scope');
     this.calls.push(url);
     const p = this.pages[url];
     if (!p) throw new FetchBlockedError('NETWORK', 'offline demo: page not available');

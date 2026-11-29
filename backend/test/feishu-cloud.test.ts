@@ -124,3 +124,14 @@ it('refuses a masked sysfs or a read-only chat bind', () => {
   writeFileSync(paths.mountInfo, original.replace('/data /chat rw', '/data /chat ro'));
   expect(probe()).toBeUndefined();
 });
+
+it('lets a primary-only worker verify the same independent read-only journal mount', () => {
+  const { paths, proof } = fixture();
+  const original = readFileSync(paths.mountInfo, 'utf8');
+  const probe = () => cloudChatDatabase(JSON.stringify(proof), paths, 'read-only');
+  writeFileSync(paths.mountInfo, original.replace('/data /chat rw', '/data /chat ro'));
+  expect(probe()).toBe(join(paths.chat, 'chat.db'));
+  expect(cloudChatDatabase(JSON.stringify(proof), paths)).toBeUndefined();
+  writeFileSync(paths.mountInfo, original.replace('253:1 /data /chat rw', '253:0 /data /chat ro'));
+  expect(probe()).toBeUndefined();
+});

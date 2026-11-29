@@ -68,3 +68,30 @@ it('opens the fixed home page if the matching window closes before it receives f
   expect(focus).toHaveBeenCalledOnce();
   expect(worker.openWindow).toHaveBeenCalledExactlyOnceWith('https://stonehousedesk.cn/');
 });
+
+it('collapses duplicate deliveries and opens only the original task on the workbench origin', async () => {
+  const worker = loadWorker();
+  const id = 'ab'.repeat(16);
+  const payload = { type: 'assistant', id, taskId: 'tsk_example', message: '原待办的成果已修订。', url: 'https://elsewhere.invalid/' };
+  await worker.fire('push', { data: { json: () => payload } });
+  await worker.fire('push', { data: { json: () => ({ ...payload, message: 'private content' }) } });
+  const [first, duplicate] = worker.showNotification.mock.calls;
+  expect(first).toEqual(['Stone House 助手', {
+    body: '原待办的成果已修订。', tag: 'assistant-' + id, data: { type: 'assistant', id, taskId: 'tsk_example' },
+  }]);
+  expect(duplicate[1]).toMatchObject({ tag: first[1].tag, body: '打开待办查看更新。' });
+  const target = 'https://stonehousedesk.cn/tasks/tsk_example/edit?assistantDelivery=' + id;
+  const other = vi.fn(), original = vi.fn();
+  const notification = { close: vi.fn(), data: first[1].data };
+  worker.matchAll.mockResolvedValueOnce([{ url: 'https://stonehousedesk.cn/tasks/tsk_other/edit', focus: other }]);
+  await worker.fire('notificationclick', { notification });
+  expect(worker.openWindow).toHaveBeenCalledExactlyOnceWith(target);
+  worker.matchAll.mockResolvedValueOnce([{ url: target, focus: original }]);
+  await worker.fire('notificationclick', { notification });
+  expect(original).toHaveBeenCalledOnce();
+  expect(other).not.toHaveBeenCalled();
+  for (const taskId of ['..', 'one/../../v1', 'https://elsewhere.invalid/', '%2e%2e', 'bad?query']) {
+    await worker.fire('notificationclick', { notification: { ...notification, data: { ...payload, taskId } } });
+    expect(worker.openWindow).toHaveBeenLastCalledWith('https://stonehousedesk.cn/');
+  }
+});

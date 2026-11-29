@@ -221,9 +221,48 @@ def chat_ready(legacy):
     return subprocess.run(["docker", "exec", SERVICE, "sh", "-c", probe], capture_output=True).returncode == 0
 
 
-def verify_running(image, domain, expect_chat, legacy=False):
+def declares_assistant(folder):
+    services = run("docker", "compose", "-f", str(folder / "compose.yaml"), "config", "--services", capture=True)
+    return "assistant" in services.splitlines()
+
+
+def assistant_receipt(image, chat_mounted, since):
+    try:
+        worker = live_container("stone-house-assistant-1")
+    except subprocess.CalledProcessError:
+        return None
+    state = worker["State"]
+    health = state.get("Health", {})
+    if (worker["Image"] != image or not state["Running"] or state.get("Restarting")
+            or health.get("Status") != "healthy" or not health.get("Log")):
+        return None
+    mounts = {m["Destination"]: m for m in worker["Mounts"]}
+    expected = {"/data": (PRIVATE / "data", True)}
+    if chat_mounted:
+        expected["/chat"] = (CHAT / "data", False)
+    elif "/chat" in mounts:
+        return None
+    for target, (source, writable) in expected.items():
+        mount = mounts.get(target, {})
+        if mount.get("Type") != "bind" or mount.get("Source") != str(source) or mount.get("RW") is not writable:
+            return None
+    last = health["Log"][-1]
+    stamp = last.get("Output", "").strip()
+    if last.get("ExitCode") != 0 or not re.fullmatch(r"[0-9]{13}", stamp):
+        return None
+    stamp = int(stamp)
+    now = int(time.time() * 1000)
+    if stamp < since or not 0 <= now - stamp < 30000:
+        return None
+    return (worker["Id"], state["StartedAt"], worker["RestartCount"]), stamp
+
+
+def verify_running(image, domain, expect_chat, legacy=False, expect_assistant=False):
     deadline = time.monotonic() + 75
+    since = int(time.time() * 1000)
+    previous = None
     while time.monotonic() < deadline:
+        receipt = None
         if response(LOCAL, "/v1/health") == 200:
             live = live_container()
             actual_chat = any(m["Destination"] == "/chat" for m in live["Mounts"])
@@ -231,9 +270,14 @@ def verify_running(image, domain, expect_chat, legacy=False):
             if (live["Image"] == image and (not expect_chat or (actual_chat and chat_ready(legacy)))
                     and all(response(h, "/v1/health") == 200 and response(h, "/v1/auth/session") == 401
                             and response(h, "/v1/mail") == 401 for h in hosts)):
-                return
+                if not expect_assistant:
+                    return
+                receipt = assistant_receipt(image, actual_chat, since)
+                if receipt and previous and receipt[0] == previous[0] and receipt[1] > previous[1]:
+                    return
+        previous = receipt
         time.sleep(1)
-    raise RuntimeError("release did not pass workbench health, mounts and anonymous access checks")
+    raise RuntimeError("release did not pass workbench access, mounts or assistant heartbeat checks")
 
 
 def check_compatibility(old, new, script):
@@ -348,14 +392,17 @@ def main():
             current = releases / read_state(releases)["current"]
             check_compatibility(live["Image"], json.loads((releases / selected / "release.json").read_text())["images"]["workbench"],
                                 current / "schema-check.mjs" if (current / "schema-check.mjs").exists() else releases / selected / "schema-check.mjs")
+        def verify_version(name):
+            folder = releases / name
+            image = json.loads((folder / "release.json").read_text())["images"]["workbench"]
+            verify_running(image, domain, expect_chat, name.startswith("original-"), declares_assistant(folder))
+
         def boot_and_check(name):
             boot_version(releases, name)
-            image = json.loads((releases / name / "release.json").read_text())["images"]["workbench"]
-            verify_running(image, domain, expect_chat, name.startswith("original-"))
+            verify_version(name)
         state = read_state(releases)
         if state["current"] == selected:
-            image = json.loads((releases / selected / "release.json").read_text())["images"]["workbench"]
-            verify_running(image, domain, expect_chat, selected.startswith("original-"))
+            verify_version(selected)
         else:
             switch(releases, state, selected, boot_and_check)
         print("Active release:", selected)

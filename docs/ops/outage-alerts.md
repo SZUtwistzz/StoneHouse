@@ -6,7 +6,7 @@
 
 本人在 iOS 16.4 或更新版本上将 Stone House 添加到主屏幕，从该应用登录公网域名，在设置中主动开启设备通知。工作台的域名会话要求密码和 TOTP。Safari 的 Web Push 使用标准 VAPID 和 APNs，免 Apple Developer Program 会费。Apple 要求网页在收到推送后立即呈现用户可见的通知。[Apple 的 Web Push 指引](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers)
 
-新加坡将本人授权设备的 Apple 端点及推送加密材料封装后写入既有 LUKS 邮箱卷内的 SQLite，最多 32 个有效订阅。广州每分钟通过既有 SSH 隧道拉取完整快照，使用单独令牌，服务只在私有入口接受快照读取和按登记 ID 上报订阅失效。新加坡保存令牌摘要。广州进程向外连接，设备订阅、令牌和 VAPID 私钥保存在广州现有主机 `/var/lib/stonehouse-monitor`。目录权限为 0700，运行账号为独立 UID 65532，文件权限为 0600；广州主机管理员仍有读取权限。
+新加坡将本人授权设备的 Apple 端点及推送加密材料封装后写入既有 LUKS 邮箱卷内的 SQLite，最多 32 个有效订阅。广州每分钟通过既有 SSH 隧道拉取完整快照，使用单独令牌，设备清单、失效回报和助手投递队列限私有入口访问。新加坡保存令牌摘要。广州进程向外连接，设备订阅、令牌和 VAPID 私钥保存在广州现有主机 `/var/lib/stonehouse-monitor`。目录权限为 0700，运行账号为独立 UID 65532，文件权限为 0600；广州主机管理员仍有读取权限。
 
 广州向 Apple 的 HTTPS 服务提交加密的 `{"type":"outage"}` 或 `{"type":"recovery"}`。通知服务接收设备端点、VAPID 身份、加密载荷及投递所需请求头。工作台的消息、邮件和账号资料不进入载荷。推送范围限本人设备。手机开启专注模式、关闭通知或离线都会影响实际显示时间。Apple 接受请求后，真机是否显示由本人核对。[Apple 的投递规则与状态码](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers)
 
@@ -123,3 +123,11 @@ npm --prefix backend test -- test/ops-push.test.ts test/domain-access.test.ts
   GZ
   deploy/monitor/status.sh
   ```
+
+## iPhone 上的助手交付通知
+
+从 iPhone 主屏幕打开 Stone House，在「设置 → 通知 → 助手交付通知」点「开启通知」。这台设备可分别开关助手通知与工作台故障通知，两项授权共用一个 Apple 订阅。新授权从下一次交付生效。锁屏文案只提示成果、修订、建议或待确认事项，正文与附件在登录后的原待办中查看。
+
+新加坡与任务交付一起记录通知和当时已授权的设备。广州经私有隧道领取短期投递租约，对 Apple 使用每次交付固定的 Web Push Topic，手机通知也使用固定标签。广州先在本地记录 Apple 接受回执，再向新加坡确认。隧道中断后，广州用原回执续办。临时错误按退避时间重试，Apple 返回 404 或 410 后停用对应助手订阅。工作台故障监测独立运行。若广州在 Apple 接受与本机落盘之间断电，Apple 可能再次收到同一 Topic。
+
+真机验收使用一条实际完成的委托。记下锁屏出现通知的时间，点通知并在需要时完成密码与验证码登录，核对原待办标题、成果版本与附件。在本机「助手交付通知」中可分别查看 Apple 最近接受推送的时间和本机从通知打开原待办的时间。工作台按同一个逐设备交付 ID 关联两项回执。离线测试产生的模拟回执只用于本机回归，锁屏展示时间由本人核对。

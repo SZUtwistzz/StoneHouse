@@ -64,6 +64,7 @@ export function saveHeader(ctx: AppContext, conn: ConnectionRow, h: MailHeader) 
     indexMail(ctx, mailById(ctx, conn.owner_id, id)!);
   }
   if (marker) ctx.db.run('DELETE FROM removed_mail_keys WHERE source_hash = ?', [hash]);
+  if (!existing && !marker) ctx.events.record(conn.owner_id, 'mail.received', 'email', id);
   if (!existing && !marker && h.unread && h.receivedAt > conn.created_at) {
     upsertInboxItem(ctx, conn.owner_id, { type: 'email', id }, {
       title: h.subject, subtitle: `${h.fromName} · ${conn.display_name}`, bodyPreview: h.preview, receivedAt: h.receivedAt,

@@ -1,5 +1,6 @@
-/* SQLite's Unix VFS owns locking, journal recovery and the super-journal commit.
- * Interpose only on retiring the one registered private rollback-journal inode.
+/* SQLite's Unix VFS owns locking, recovery and the atomic super-journal commit.
+ * A dual-volume writer scrubs its private rollback journal on retirement.
+ * A main-only process missing the chat bind defers super-journal cleanup.
  * The extension is pinned because SQLite's Unix syscall table is process-wide. */
 #define _POSIX_C_SOURCE 200809L
 #ifdef __APPLE__
@@ -28,6 +29,8 @@ static int fault(const char *point) {
 
 static pthread_mutex_t install_lock = PTHREAD_MUTEX_INITIALIZER;
 static _Atomic(char *) private_journal = NULL;
+static _Atomic(char *) unseen_super_prefix = NULL;
+static char unseen_chat_mode;
 static atomic_int unavailable = 0;
 static int (*unix_unlink)(const char *);
 static int (*unix_truncate)(int, off_t);
@@ -81,6 +84,12 @@ static int guarded_unlink(const char *path) {
 #ifdef STONEHOUSE_JOURNAL_TEST
   if (fault("before-super-delete") && strstr(path, "-mj")) kill(getpid(), SIGKILL);
 #endif
+  /* A main-only container can roll back its own hot child journal. It cannot
+   * prove a super-journal is stale when SQLite cannot see the other volume.
+   * Defer that cleanup to the process with both participants. This mode
+   * never attaches another database or commits a multi-database transaction. */
+  const char *prefix = atomic_load(&unseen_super_prefix);
+  if (prefix && strncmp(path, prefix, strlen(prefix)) == 0) return 0;
   const char *target = atomic_load(&private_journal);
   if (!target || strcmp(path, target) != 0) return unix_unlink(path);
   int fd = open(path, O_RDWR | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
@@ -129,9 +138,15 @@ static void configure(sqlite3_context *ctx, int argc, sqlite3_value **argv) {
     return;
   }
   pthread_mutex_lock(&install_lock);
-  const char *installed = atomic_load(&private_journal);
+  int primary_only = sqlite_api->user_data(ctx) == &unseen_chat_mode;
+  _Atomic(char *) *setting = primary_only ? &unseen_super_prefix : &private_journal;
+  const char *installed = atomic_load(setting);
   int ok = 0;
-  if (installed) {
+  if (atomic_load(primary_only ? &private_journal : &unseen_super_prefix)) {
+    /* Opposite roles must use separate processes. A normal dual-file
+     * writer must be able to unlink its own super-journal to commit. */
+    ok = 0;
+  } else if (installed) {
     ok = strcmp(installed, path) == 0;
   } else {
     unix_unlink = (int (*)(const char *))vfs->xGetSystemCall(vfs, "unlink");
@@ -140,7 +155,7 @@ static void configure(sqlite3_context *ctx, int argc, sqlite3_value **argv) {
     if (copy && unix_unlink && unix_truncate &&
         vfs->xSetSystemCall(vfs, "unlink", (sqlite3_syscall_ptr)guarded_unlink) == SQLITE_OK) {
       if (vfs->xSetSystemCall(vfs, "ftruncate", (sqlite3_syscall_ptr)guarded_truncate) == SQLITE_OK) {
-        atomic_store(&private_journal, copy);
+        atomic_store(setting, copy);
         copy = NULL;
         ok = 1;
       } else {
@@ -195,6 +210,7 @@ int sqlite3_stonehousejournal_init(sqlite3 *db, char **error, const sqlite3_api_
   sqlite_api = api;
   const int flags = SQLITE_UTF8 | SQLITE_DIRECTONLY;
   int rc = sqlite_api->create_function(db, "stonehouse_guard_configure", 1, flags, NULL, configure, NULL, NULL);
+  if (rc == SQLITE_OK) rc = sqlite_api->create_function(db, "stonehouse_guard_unseen_chat", 1, flags, &unseen_chat_mode, configure, NULL, NULL);
   if (rc == SQLITE_OK) rc = sqlite_api->create_function(db, "stonehouse_guard_clean_cold", 0, flags, NULL, clean_cold, NULL, NULL);
   if (rc == SQLITE_OK) rc = sqlite_api->create_function(db, "stonehouse_guard_check", 0, flags, NULL, check, NULL, NULL);
   return rc == SQLITE_OK ? SQLITE_OK_LOAD_PERMANENTLY : rc;

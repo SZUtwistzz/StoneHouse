@@ -23,6 +23,9 @@ if ((PUBLIC_WORKBENCH || domainAccess) && !/^[A-Z2-7]{32}$/.test(enrolledTotp ??
 const config = loadConfig({
   NODE_ENV: 'production', LOG_LEVEL: 'warn', DATABASE_PATH: paths.database,
   CREDENTIALS_KEY: readFileSync('/run/secrets/credentials', 'utf8').trim(),
+  AI_PROVIDER: process.env.AI_PROVIDER, AI_MODEL: process.env.AI_MODEL, AI_EFFORT: process.env.AI_EFFORT,
+  AI_TIMEOUT_MS: process.env.AI_TIMEOUT_MS, DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY,
+  DEEPSEEK_BASE_URL: process.env.DEEPSEEK_BASE_URL,
 }, {
   host: '127.0.0.1', port: 5175, cookieSecure: MAIL_ORIGIN !== 'http://localhost:5175',
   ownerTotp: PUBLIC_WORKBENCH ? enrolledTotp : undefined, domainTotp: domainAccess ? enrolledTotp : undefined,

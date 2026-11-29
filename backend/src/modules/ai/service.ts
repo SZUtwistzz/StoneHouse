@@ -1,3 +1,5 @@
+import { generateMetered } from './model-budget.js';
+import { DEFAULT_DEEPSEEK_MODEL } from '../../connectors/ai/pricing.js';
 import { expireInboxSources, inboxAtTime } from '../inbox/query.js';
 import { isPrivateCollection } from './collection-privacy.js';
 import { privateCollectionReason } from '../collections/saved-store.js';
@@ -29,6 +31,8 @@ import type { ContentBlock } from '../collections/extract.js';
 const limiter = new RateLimiter(30, 60_000);
 
 const UNAVAILABLE_REASON: Record<ModelErrorCode | 'NO_CONTENT' | 'NOT_ENOUGH_CONTEXT' | 'MAIL_PRIVATE' | 'CHAT_PRIVATE' | 'COLLECTION_PRIVATE', string> = {
+  MONTHLY_BUDGET_EXCEEDED: '本月 AI 预算不足，可在设置中调整',
+  UNPRICED_MODEL: '当前模型尚无可核算的单价，可在设置中调整',
   NOT_CONFIGURED: '智能建议未开启，可直接查看原文或手动处理',
   AUTH: '智能建议的模型授权无效，可直接查看原文或手动处理',
   TIMEOUT: '智能建议响应超时，可直接查看原文或手动处理',
@@ -86,8 +90,8 @@ function record(
 ): string {
   const id = newId('ai');
   ctx.db.run(
-    `INSERT INTO ai_runs (id, owner_id, task, status, error_code, model, latency_ms, input_tokens, output_tokens, subject_type, subject_id, result, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO ai_runs (id, owner_id, task, status, error_code, model, latency_ms, input_tokens, output_tokens, subject_type, subject_id, result, metered, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
     [id, ownerId, task, out.status, out.errorCode ?? null, out.model ?? null, out.latencyMs, out.inputTokens ?? null, out.outputTokens ?? null, subject.type, subject.id,
       out.result === undefined ? null : JSON.stringify(out.result), Date.now()],
   );
@@ -127,7 +131,8 @@ async function run<Raw, T>(
   if (wait) throw Errors.rateLimited(wait);
   if (!ctx.ai.available) return unavailable(ctx, ownerId, task, subject, 'NOT_CONFIGURED');
   try {
-    const r = await ctx.ai.generate({ task, system: `${BASE_SYSTEM}\n\n${req.system}`, user: req.user, schema: req.schema, maxTokens: req.maxTokens }, { timeoutMs: ctx.config.ai.timeoutMs });
+    const model = ctx.ai.name === 'deepseek' && ctx.config.ai.model.startsWith('claude-') ? DEFAULT_DEEPSEEK_MODEL : ctx.config.ai.model;
+    const r = await generateMetered(ctx, ownerId, ctx.ai, model, { task, system: `${BASE_SYSTEM}\n\n${req.system}`, user: req.user, schema: req.schema, maxTokens: req.maxTokens }, ctx.config.ai.timeoutMs);
     if (subject.type === 'collection' && isPrivateCollection(ctx, ownerId, subject.id)) {
       return unavailable(ctx, ownerId, task, subject, 'COLLECTION_PRIVATE', r.latencyMs, r);
     }

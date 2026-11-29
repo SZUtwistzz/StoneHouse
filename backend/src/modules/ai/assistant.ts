@@ -2,14 +2,16 @@ import { isPrivateCollection, mentionsPrivateCollection } from './collection-pri
 import { privateCollectionReason } from '../collections/saved-store.js';
 import { z } from 'zod';
 import type { AppContext } from '../../context.js';
-import { DeepSeekModelClient, ModelUnavailableError, type ModelClient } from '../../connectors/ai/model.js';
-import { DEFAULT_DEEPSEEK_BASE_URL, DEFAULT_DEEPSEEK_MODEL, estimateModelCostUsd } from '../../connectors/ai/pricing.js';
+import { ModelUnavailableError } from '../../connectors/ai/model.js';
+import { loadAiPrefsRow as loadPrefsRow, resolveAiEngine as resolveEngine, type ResolvedEngine } from './model-resolver.js';
+import { estimateOwnerMonthlySpentCents as estimateMonthlySpentCents, generateMetered } from './model-budget.js';
+import { DEFAULT_DEEPSEEK_BASE_URL, DEFAULT_DEEPSEEK_MODEL } from '../../connectors/ai/pricing.js';
 import { AppError, Errors } from '../../platform/errors.js';
 import { newId } from '../../platform/ids.js';
 import { RateLimiter } from '../../platform/ratelimit.js';
 import { bjParts, hhmm, toBjIso, WEEKDAY_LABEL } from '../../platform/time.js';
 import { parseJson } from '../shared.js';
-import { monthRange, yuanLabel } from '../ledger/routes.js';
+import { yuanLabel } from '../ledger/routes.js';
 import {
   AUTO_EXECUTE_MODULES,
   MODULE_LABELS,
@@ -27,7 +29,6 @@ import {
   type DryRunResult,
 } from './tools.js';
 
-const USD_TO_CNY = 7.2;
 const PROPOSAL_TTL_MS = 5 * 60_000;
 const assistantLimiter = new RateLimiter(30, 60_000);
 
@@ -153,19 +154,6 @@ export type AssistantTurnResponse = z.infer<typeof AssistantTurnResponseSchema>;
 // Database Row Types & Prefs
 // ============================================================================
 
-interface PrefsRow {
-  owner_id: string;
-  enabled: number;
-  provider: string;
-  model: string;
-  base_url: string;
-  api_key_enc: string | null;
-  auto_execute_modules: string;
-  monthly_budget_cents: number;
-  history_retention_days: number;
-  updated_at: number;
-}
-
 interface ProposalRow {
   id: string;
   owner_id: string;
@@ -198,29 +186,6 @@ interface AuditRow {
   after_json: string | null;
   undone_at: number | null;
   created_at: number;
-}
-
-function loadPrefsRow(ctx: AppContext, ownerId: string): PrefsRow {
-  const row = ctx.db.get<PrefsRow>('SELECT * FROM ai_assistant_prefs WHERE owner_id = ?', [ownerId]);
-  if (row) return row;
-  return {
-    owner_id: ownerId,
-    enabled: 1,
-    provider: 'deepseek',
-    model: DEFAULT_DEEPSEEK_MODEL,
-    base_url: ctx.config.ai.deepseekBaseUrl || DEFAULT_DEEPSEEK_BASE_URL,
-    api_key_enc: null,
-    auto_execute_modules: '[]',
-    monthly_budget_cents: 2000,
-    history_retention_days: 30,
-    updated_at: 0,
-  };
-}
-
-function maskApiKey(key: string): string {
-  const trimmed = key.trim();
-  if (trimmed.length <= 8) return '••••••••';
-  return `${trimmed.slice(0, 4)}••••${trimmed.slice(-4)}`;
 }
 
 function parseAutoExecuteModules(raw: string): AutoExecuteModule[] {
@@ -258,104 +223,6 @@ function validateBaseUrl(ctx: AppContext, rawUrl: string): string {
     }
   }
   return u.origin + u.pathname.replace(/\/+$/, '');
-}
-
-function estimateMonthlySpentCents(ctx: AppContext, ownerId: string): number {
-  const month = bjParts(ctx.clock.now()).date.slice(0, 7);
-  const [start, end] = monthRange(month);
-  const rows = ctx.db.all<{ model: string | null; input_tokens: number | null; output_tokens: number | null; created_at: number }>(
-    `SELECT model, input_tokens, output_tokens, created_at FROM ai_runs
-      WHERE owner_id = ? AND created_at >= ? AND created_at < ? AND model IS NOT NULL AND (input_tokens IS NOT NULL OR output_tokens IS NOT NULL)`,
-    [ownerId, start, end],
-  );
-  let usd = 0;
-  for (const r of rows) {
-    const cost = estimateModelCostUsd(r.model ?? '', r.input_tokens ?? 0, r.output_tokens ?? 0, r.created_at);
-    if (cost != null) usd += cost;
-  }
-  return Math.round(usd * USD_TO_CNY * 100);
-}
-
-interface ResolvedEngine {
-  engine: 'deepseek' | 'anthropic' | 'scripted' | 'local';
-  engineLabel: string;
-  modelName: string | null;
-  client: ModelClient | null;
-  apiKeySource: 'owner' | 'env' | 'none';
-  apiKeyPreview: string | null;
-}
-
-function resolveEngine(ctx: AppContext, row: PrefsRow): ResolvedEngine {
-  // 1. Owner-configured encrypted DeepSeek API Key (highest priority)
-  if (row.api_key_enc && ctx.secrets.available) {
-    try {
-      const apiKey = ctx.secrets.open(row.api_key_enc);
-      if (apiKey.trim()) {
-        const model = row.model?.trim() || DEFAULT_DEEPSEEK_MODEL;
-        const baseUrl = row.base_url?.trim() || DEFAULT_DEEPSEEK_BASE_URL;
-        const client = new DeepSeekModelClient({
-          apiKey,
-          model,
-          baseUrl,
-          fetch: ctx.deepseekFetch,
-        });
-        return {
-          engine: 'deepseek',
-          engineLabel: `DeepSeek V4.1 Flash (${model})`,
-          modelName: model,
-          client,
-          apiKeySource: 'owner',
-          apiKeyPreview: maskApiKey(apiKey),
-        };
-      }
-    } catch {
-      ctx.log.warn({ ownerId: row.owner_id }, 'failed to decrypt owner deepseek api key');
-    }
-  }
-
-  // 2. Environment DEEPSEEK_API_KEY
-  if (ctx.config.ai.deepseekApiKey?.trim()) {
-    const apiKey = ctx.config.ai.deepseekApiKey.trim();
-    const model = row.model?.trim() || DEFAULT_DEEPSEEK_MODEL;
-    const baseUrl = row.base_url?.trim() || ctx.config.ai.deepseekBaseUrl || DEFAULT_DEEPSEEK_BASE_URL;
-    const client = new DeepSeekModelClient({
-      apiKey,
-      model,
-      baseUrl,
-      fetch: ctx.deepseekFetch,
-    });
-    return {
-      engine: 'deepseek',
-      engineLabel: `DeepSeek V4.1 Flash (${model})`,
-      modelName: model,
-      client,
-      apiKeySource: 'env',
-      apiKeyPreview: maskApiKey(apiKey),
-    };
-  }
-
-  // 3. Injected/configured ctx.ai (e.g. ScriptedModelClient in tests or Anthropic)
-  if (ctx.ai.available) {
-    const engine = ctx.ai.name === 'deepseek' ? 'deepseek' : ctx.ai.name === 'anthropic' ? 'anthropic' : 'scripted';
-    return {
-      engine,
-      engineLabel: engine === 'deepseek' ? `DeepSeek (${row.model})` : engine === 'anthropic' ? `Claude (${ctx.config.ai.model})` : '测试脚本引擎',
-      modelName: engine === 'anthropic' ? ctx.config.ai.model : engine === 'deepseek' ? row.model : 'scripted',
-      client: ctx.ai,
-      apiKeySource: engine === 'scripted' ? 'none' : 'env',
-      apiKeyPreview: engine === 'scripted' ? null : '已由系统配置',
-    };
-  }
-
-  // 4. Local zero-cost intent fallback
-  return {
-    engine: 'local',
-    engineLabel: '本地快捷模式（配置 DeepSeek Key 解锁完整对话）',
-    modelName: null,
-    client: null,
-    apiKeySource: 'none',
-    apiKeyPreview: null,
-  };
 }
 
 export function getAssistantPrefs(ctx: AppContext, ownerId: string): AssistantPrefsView {
@@ -529,7 +396,7 @@ function recordAudit(
   return toAuditView(ctx.db.get<AuditRow>('SELECT * FROM ai_action_audit WHERE id = ?', [id])!);
 }
 
-function executeOrPropose(
+export function executeOrPropose(
   ctx: AppContext,
   ownerId: string,
   dry: DryRunResult,
@@ -982,7 +849,7 @@ export async function runAssistantTurn(
 
     let modelRes;
     try {
-      modelRes = await resolved.client.generate(
+      modelRes = await generateMetered(ctx, ownerId, resolved.client, resolved.modelName!,
         {
           task: 'assistant_turn',
           system,
@@ -990,19 +857,21 @@ export async function runAssistantTurn(
           schema: PlannerOutputSchema,
           maxTokens: 2400,
         },
-        { timeoutMs: ctx.config.ai.timeoutMs },
+        ctx.config.ai.timeoutMs,
       );
     } catch (err) {
       if (err instanceof ModelUnavailableError) {
         const msgMap: Record<string, string> = {
           AUTH: 'DeepSeek API Key 无效或已过期，请前往「设置 → AI 助手」核对 Key。',
+          MONTHLY_BUDGET_EXCEEDED: '本月剩余预算不足以覆盖本次调用，可在 AI 设置中调整。',
+          UNPRICED_MODEL: '该模型尚无可核算的单价，可在 AI 设置中选择支持的模型。',
           RATE_LIMITED: 'DeepSeek 接口当前请求较忙，请稍后几秒再试。',
           TIMEOUT: 'DeepSeek 响应超时，请稍后重试。',
           INVALID_OUTPUT: '这次模型输出格式异常，请换一种说法再试一次。',
         };
         ctx.db.run(
-          `INSERT INTO ai_runs (id, owner_id, task, status, error_code, model, latency_ms, input_tokens, output_tokens, subject_type, subject_id, result, created_at)
-           VALUES (?, ?, 'assistant_turn', 'unavailable', ?, ?, ?, ?, ?, 'assistant', 'turn', NULL, ?)`,
+          `INSERT INTO ai_runs (id, owner_id, task, status, error_code, model, latency_ms, input_tokens, output_tokens, subject_type, subject_id, result, metered, created_at)
+           VALUES (?, ?, 'assistant_turn', 'unavailable', ?, ?, ?, ?, ?, 'assistant', 'turn', NULL, 1, ?)`,
           [newId('ai'), ownerId, err.code, err.usage?.model ?? resolved.modelName, err.latencyMs, err.usage?.inputTokens ?? null, err.usage?.outputTokens ?? null, Date.now()],
         );
         return {
@@ -1013,7 +882,8 @@ export async function runAssistantTurn(
           citations: [{ label: '检查 AI 助手设置', href: '/settings' }],
           proposals: [],
           executedActions: [],
-          blocked: null,
+          blocked: err.code === 'MONTHLY_BUDGET_EXCEEDED'
+            ? {code:err.code,reason:'本月剩余预算不足以覆盖这次请求',guidance:'可在设置中调整 AI 月度预算。'} : null,
           usage: { inputTokens: err.usage?.inputTokens ?? null, outputTokens: err.usage?.outputTokens ?? null, latencyMs: err.latencyMs },
         };
       }
@@ -1087,8 +957,8 @@ export async function runAssistantTurn(
   }
 
   ctx.db.run(
-    `INSERT INTO ai_runs (id, owner_id, task, status, error_code, model, latency_ms, input_tokens, output_tokens, subject_type, subject_id, result, created_at)
-     VALUES (?, ?, 'assistant_turn', ?, ?, ?, ?, ?, ?, 'assistant', 'turn', NULL, ?)`,
+    `INSERT INTO ai_runs (id, owner_id, task, status, error_code, model, latency_ms, input_tokens, output_tokens, subject_type, subject_id, result, metered, created_at)
+     VALUES (?, ?, 'assistant_turn', ?, ?, ?, ?, ?, ?, 'assistant', 'turn', NULL, 1, ?)`,
     [
       newId('ai'),
       ownerId,

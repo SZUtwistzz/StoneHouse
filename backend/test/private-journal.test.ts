@@ -1,4 +1,4 @@
-import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readSync, rmSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, fstatSync, mkdtempSync, openSync, readdirSync, readSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,6 +50,29 @@ it.each([
     expect(read().every(value => value === 0)).toBe(true);
     expect(existsSync(journal)).toBe(false);
   } finally { closeSync(fd); }
+});
+
+it.each([true, false])('keeps both files at their pre-commit version when a main-only worker recovers first (chat visible: %s)', (chatVisible) => {
+  const folder = mkdtempSync(join(fixtures, 'worker-first-'));
+  const crashed = run('before-super-delete', folder);
+  expect(crashed.signal, crashed.stderr).toBe('SIGKILL');
+  const journals = () => readdirSync(folder).filter(name => name.startsWith('system.db-mj'));
+  expect(journals()).toHaveLength(1);
+  // The assistant either sees read-only participants or has no /chat bind at all.
+  const privateFiles = ['chat.db', 'chat.db-journal'];
+  for (const name of privateFiles) {
+    if (chatVisible) chmodSync(join(folder, name), 0o400);
+    else renameSync(join(folder, name), join(folder, name + '.offline'));
+  }
+  const primary = result(chatVisible ? 'worker-visible' : 'worker-offline', folder);
+  expect(primary).toEqual({ main: 0, chatAttached: false, stillWritable: true });
+  expect(journals()).toHaveLength(1);
+  for (const name of privateFiles) {
+    if (chatVisible) chmodSync(join(folder, name), 0o600);
+    else renameSync(join(folder, name + '.offline'), join(folder, name));
+  }
+  expect(result('recover', folder)).toEqual({ main: 0, chat: 0 });
+  expect(journals()).toHaveLength(0);
 });
 
 it('surfaces a failed scrub after the super-journal commit and recovers the residual journal on restart', () => {

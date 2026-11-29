@@ -5,6 +5,7 @@ import { newId } from '../../platform/ids.js';
 import { bjParts, daysBetween, relativeLabel, dateTimeLabel, toBjIsoOrNull } from '../../platform/time.js';
 import { IsoTime, parseJson, reminderLabel } from '../shared.js';
 import { SourceRefSchema, resolveSource, type SourceRef, SourceInputSchema } from './sources.js';
+import { reviewTaskText } from './model-privacy.js';
 
 interface TaskRow {
   id: string;
@@ -109,6 +110,7 @@ export function taskFromSource(ctx: AppContext, ownerId: string, input: z.infer<
         [taskId, ownerId, input.title ?? src.defaultTitle, input.dueAt !== undefined ? (input.dueAt ? Date.parse(input.dueAt) : null) : src.defaultDueAt,
           input.reminderOffsetMinutes ?? 30, src.key, JSON.stringify(src.ref), now, now],
       );
+      reviewTaskText(ctx, ownerId, taskId);
       ctx.search.upsert(ownerId, 'task', taskId, input.title ?? src.defaultTitle, src.ref.label);
       ctx.events.record(ownerId, 'task.created', 'task', taskId, { sourceKey: src.key });
       created = true;
@@ -129,7 +131,7 @@ export const TaskInputSchema = z.object({
   reminderOffsetMinutes: z.number().int().min(0).max(20160).nullable().default(30),
 });
 
-export function createTask(ctx: AppContext, ownerId: string, input: z.infer<typeof TaskInputSchema>): TaskView {
+export function createTask(ctx: AppContext, ownerId: string, input: z.infer<typeof TaskInputSchema>, actor?: 'personal_agent', modelGenerated = false): TaskView {
   return ctx.db.tx(() => {
     const id = newId('tsk');
     const now = Date.now();
@@ -137,8 +139,9 @@ export function createTask(ctx: AppContext, ownerId: string, input: z.infer<type
       `INSERT INTO tasks (id, owner_id, title, notes, due_at, reminder_offset_minutes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [id, ownerId, input.title, input.notes, input.dueAt ? Date.parse(input.dueAt) : null, input.reminderOffsetMinutes, now, now],
     );
+    reviewTaskText(ctx, ownerId, id, modelGenerated);
     ctx.search.upsert(ownerId, 'task', id, input.title, input.notes);
-    ctx.events.record(ownerId, 'task.created', 'task', id);
+    ctx.events.record(ownerId, 'task.created', 'task', id, actor ? { actor } : {});
     return toTaskView(ctx, getTaskRow(ctx, ownerId, id));
   });
 }
@@ -151,7 +154,7 @@ export const TaskPatchSchema = z.object({
   completed: z.boolean().optional(),
 });
 
-export function patchTask(ctx: AppContext, ownerId: string, id: string, patch: z.infer<typeof TaskPatchSchema>, expectedVersion: number | null): TaskView {
+export function patchTask(ctx: AppContext, ownerId: string, id: string, patch: z.infer<typeof TaskPatchSchema>, expectedVersion: number | null, actor?: 'personal_agent'): TaskView {
   return ctx.db.tx(() => {
     const t = getTaskRow(ctx, ownerId, id);
     if (expectedVersion !== null && t.version !== expectedVersion) throw Errors.versionConflict(toTaskView(ctx, t));
@@ -167,8 +170,9 @@ export function patchTask(ctx: AppContext, ownerId: string, id: string, patch: z
       `UPDATE tasks SET title = ?, notes = ?, due_at = ?, reminder_offset_minutes = ?, completed = ?, completed_at = ?, version = version + 1, updated_at = ? WHERE id = ?`,
       [next.title, next.notes, next.due_at, next.reminder, next.completed, completedAt, Date.now(), id],
     );
+    if (patch.title !== undefined || patch.notes !== undefined) reviewTaskText(ctx, ownerId, id);
     ctx.search.upsert(ownerId, 'task', id, next.title, next.notes);
-    ctx.events.record(ownerId, 'task.updated', 'task', id, { fields: Object.keys(patch) });
+    ctx.events.record(ownerId, 'task.updated', 'task', id, { fields: Object.keys(patch), ...(actor ? { actor } : {}) });
     return toTaskView(ctx, getTaskRow(ctx, ownerId, id));
   });
 }

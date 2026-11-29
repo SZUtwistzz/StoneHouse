@@ -487,6 +487,11 @@ export const AiAssistant: React.FC = () => {
       <div className="sr-only" aria-live="polite">{announce}</div>
 
       <div className="ai-tools">
+        <Button size="sm" variant="ghost" onClick={() => {
+          shell.setDelegationDraft(input);
+          navigate('/tasks/new?assistant=1', { state: { fromAssistant: true, returnTo: location.pathname } });
+          followLink();
+        }}>交给助手</Button>
         <Button size="sm" variant="ghost" icon={FileUp} onClick={bills.pick}>导入账单</Button>
       </div>
       <form

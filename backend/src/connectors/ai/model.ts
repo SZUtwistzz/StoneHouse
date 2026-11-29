@@ -25,7 +25,7 @@ export interface ModelResult<T> {
   latencyMs: number;
 }
 
-export type ModelErrorCode = 'NOT_CONFIGURED' | 'AUTH' | 'TIMEOUT' | 'RATE_LIMITED' | 'REFUSED' | 'INVALID_OUTPUT' | 'UPSTREAM';
+export type ModelErrorCode = 'NOT_CONFIGURED' | 'AUTH' | 'TIMEOUT' | 'RATE_LIMITED' | 'REFUSED' | 'INVALID_OUTPUT' | 'UPSTREAM' | 'MONTHLY_BUDGET_EXCEEDED' | 'UNPRICED_MODEL';
 
 export interface ModelErrorUsage {
   model?: string | null;
@@ -116,7 +116,7 @@ export class ClaudeModelClient implements ModelClient {
     this.client =
       opts.client ??
       new Anthropic({
-        maxRetries: opts.maxRetries ?? 1,
+        maxRetries: opts.maxRetries ?? 0,
         ...(opts.apiKey !== undefined ? { apiKey: opts.apiKey } : {}),
         ...(opts.fetch !== undefined ? { fetch: opts.fetch } : {}),
       });

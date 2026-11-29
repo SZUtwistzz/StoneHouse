@@ -244,6 +244,12 @@ save('30-import-too-large', { method: 'POST', url: importUrl }, oversized, '以 
 await sample('30-import-unreadable', '文件内容编码无效，未创建预览。', 'POST', importUrl, { source: 'auto', fileName: '示例.csv', contentBase64: '?' });
 await sample('00-workbench-chrome', '工作台外壳轻量聚合：侧栏待处理计数、外观偏好与 AI 助手开关', 'GET', '/v1/workbench/chrome');
 
+await sample('assistant-status', '模拟工作台的助手状态与下次回顾，无外部模型调用。', 'GET', '/v1/assistant/status');
+const delegation = await sample('assistant-delegate', '创建一条立即可见的普通待办并委托助手。', 'POST', '/v1/assistant/tasks', {
+  title: '汇总本周阅读', instruction: '从公开收藏中整理本周阅读清单并附来源。',
+});
+await sample('assistant-task', '委托、状态、关联期次与成品版本都归于原待办。', 'GET', '/v1/assistant/tasks/' + delegation.body.taskId);
+
 await built.close();
 
 execFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'node_modules', '.bin', 'openapi-typescript'), [join(root, 'openapi.json'), '-o', join(root, 'api-types.ts')], { stdio: 'inherit' });

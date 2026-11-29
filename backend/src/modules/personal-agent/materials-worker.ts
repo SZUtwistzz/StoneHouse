@@ -1,0 +1,67 @@
+// This worker receives only the selected immutable bytes. The untrusted program runs inside
+// a fresh QuickJS WASM heap. No Node function, module loader, file descriptor or network
+// binding is installed in that heap. The parent can terminate even a stalled WASM call.
+import { parentPort, workerData } from 'node:worker_threads';
+import { DefaultIntrinsics, getQuickJS } from 'quickjs-emscripten';
+
+async function run() {
+  const { script, inputs, params, outputLimit } = workerData;
+  const wasm = await getQuickJS();
+  const runtime = wasm.newRuntime();
+  runtime.setMemoryLimit(80 * 1024 * 1024);
+  runtime.setMaxStackSize(384 * 1024);
+  const deadline = Date.now() + 900;
+  runtime.setInterruptHandler(() => Date.now() >= deadline);
+  const vm = runtime.newContext({ intrinsics: { ...DefaultIntrinsics, Date: false } });
+  try {
+    const payload = vm.newString(JSON.stringify({ inputs, params }));
+    vm.setProp(vm.global, 'payload', payload);
+    payload.dispose();
+    const scope = vm.evalCode(
+      `
+      Object.defineProperty(Math, 'random', { value: undefined, writable: false, configurable: false });
+      const { inputs, params } = JSON.parse(globalThis.payload);
+      delete globalThis.payload;
+    `,
+      'scope.js',
+      { type: 'global' },
+    );
+    if (scope.error) {
+      scope.error.dispose();
+      return { errorCode: 'SCRIPT_LIMIT' };
+    }
+    scope.value.dispose();
+    const value = vm.evalCode('(() => { "use strict";\n' + script + '\n})()', 'task.js', { type: 'global' });
+    if (value.error) {
+      value.error.dispose();
+      return { errorCode: Date.now() >= deadline ? 'SCRIPT_LIMIT' : 'SCRIPT_FAILED' };
+    }
+    try {
+      const isText = vm.typeof(value.value) === 'string';
+      if (!isText && vm.typeof(value.value) !== 'object') return { errorCode: 'SCRIPT_OUTPUT' };
+      const data = isText ? value.value : vm.getProp(value.value, 'base64');
+      try {
+        if (vm.typeof(data) !== 'string') return { errorCode: 'SCRIPT_OUTPUT' };
+        const length = vm.getProp(data, 'length').consume((handle) => vm.getNumber(handle));
+        if (length > (isText ? outputLimit : 4 * Math.ceil(outputLimit / 3)))
+          return { errorCode: 'SCRIPT_OUTPUT_LIMIT' };
+        const contents = vm.getString(data);
+        if (isText && Buffer.byteLength(contents) > outputLimit) return { errorCode: 'SCRIPT_OUTPUT_LIMIT' };
+        return { encoding: isText ? 'utf8' : 'base64', contents };
+      } finally {
+        if (!isText) data.dispose();
+      }
+    } finally {
+      value.value.dispose();
+    }
+  } finally {
+    vm.dispose();
+    runtime.dispose();
+  }
+}
+
+try {
+  parentPort!.postMessage(await run());
+} catch {
+  parentPort!.postMessage({ errorCode: 'SCRIPT_FAILED' });
+}

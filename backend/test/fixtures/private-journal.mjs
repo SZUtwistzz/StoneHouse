@@ -7,8 +7,18 @@ const { Db, migrate } = nativeExtension ? await import('../../src/platform/db/db
 const { migrations } = nativeExtension ? await import('../../src/platform/db/migrations/index.ts') : await import('../../dist/platform/db/migrations/index.js');
 const chatFile = join(directory, 'chat.db');
 const marker = 'synthetic-private-journal-47e21a';
-const db = new Db(join(directory, 'system.db'));
-try {
+const primaryOnly = mode === 'worker-visible' || mode === 'worker-offline';
+const db = new Db(join(directory, 'system.db'), {
+  preserveJournal: primaryOnly,
+  unseenChatRecovery: mode === 'worker-offline' ? { testExtension: nativeExtension } : undefined,
+});
+function runCase() {
+  if (primaryOnly) {
+    const main = db.get('SELECT version FROM main.fixture').version;
+    const stillWritable = db.tx(() => db.run("UPDATE main.fixture SET note='worker heartbeat'").changes === 1);
+    console.log(JSON.stringify({ main, chatAttached: db.chatStorageReady, stillWritable }));
+    return;
+  }
   migrate(db, migrations);
   db.attachChatStorage(chatFile, nativeExtension ? { testExtension: nativeExtension } : undefined);
   const versions = () => ({ main: db.get('SELECT version FROM main.fixture').version, chat: db.get('SELECT version FROM chat_data.fixture').version });
@@ -60,4 +70,5 @@ try {
       console.log(JSON.stringify(actual));
     }
   }
-} finally { db.close(); }
+}
+try { runCase(); } finally { db.close(); }

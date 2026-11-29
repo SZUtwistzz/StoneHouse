@@ -35,6 +35,7 @@ const EVENT_DOMAINS: Record<string, ResourceDomain[]> = {
   'message.status': ['messaging', 'inbox', 'today', 'chrome'],
   'draft.updated': ['messaging'],
   'conversation.read': ['messaging', 'today', 'chrome'],
+  'assistant.updated': ['assistant', 'tasks'],
   'task.created': ['tasks', 'today', 'search'],
   'task.updated': ['tasks', 'today', 'search'],
   'task.deleted': ['tasks', 'today', 'search'],

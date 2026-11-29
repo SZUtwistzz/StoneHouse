@@ -62,8 +62,9 @@ function immutableAssets(dist: string): Set<string> {
 }
 
 /** Serve only the built web client and static portfolio projects. Database files live elsewhere. */
-export function serveMailFrontend(app: FastifyInstance, dist: string) {
-  const index = readFileSync(join(dist, 'index.html'), 'utf8');
+export function serveMailFrontend(app: FastifyInstance, dist: string, assistantLab = false) {
+  const html = readFileSync(join(dist, 'index.html'), 'utf8');
+  const index = assistantLab ? html.replace('</head>', '<meta name="stonehouse-assistant-lab" content="1"></head>') : html;
   const bundled = immutableAssets(dist);
   const projectsRoot = resolve(dist, 'projects');
   const options = { schema: { hide: true } };

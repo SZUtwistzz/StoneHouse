@@ -6,6 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import webpush from 'web-push';
 import { Monitor, readStatus } from './monitor.mjs';
 import { createPorts } from './transport.mjs';
+import { AssistantRelay } from './assistant-relay.mjs';
 import { formatBeijingTime, parseDrillArgs, runDrill } from './drill.mjs';
 
 process.umask(0o077);
@@ -47,6 +48,10 @@ async function run() {
     const db = new DatabaseSync(database,{ readOnly:true });
     try {
       const status = readStatus(db);
+      if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='assistant_push_receipts'").get()) {
+        status.assistant = db.prepare(`SELECT COUNT(*) AS appleAccepted, MAX(received_at) AS lastAppleAcceptedAt
+          FROM assistant_push_receipts WHERE status BETWEEN 200 AND 299`).get();
+      }
       if (command === 'verify') {
         const since = Number(process.argv[3]);
         if (!Number.isSafeInteger(since) || status.last_check < since ||
@@ -124,8 +129,27 @@ async function run() {
     },
   };
   const monitor = new Monitor(database, ports);
+  const relay = new AssistantRelay(monitor.db, ports);
   const stop = new AbortController();
   for (const signal of ['SIGINT','SIGTERM']) process.once(signal,() => stop.abort());
+  const pause = ms => sleep(ms,undefined,{ signal:stop.signal }).catch(e => { if (e.name !== 'AbortError') throw e; });
+  // Relay short batches independently. A busy assistant or unavailable SG tunnel cannot delay outage probes.
+  const deliver = async () => {
+    let failures = 0;
+    while (!stop.signal.aborted) {
+      let delay = 3000;
+      try {
+        const count = await relay.tick();
+        failures = 0;
+        if (count === 8) delay = 1;
+      } catch {
+        failures++;
+        delay = Math.min(60_000, 3000 * 2 ** Math.min(failures,5));
+      }
+      await pause(delay);
+    }
+  };
+  const delivery = deliver();
   try {
     while (!stop.signal.aborted) {
       const start = Date.now();
@@ -134,9 +158,9 @@ async function run() {
       const current = monitor.status();
       if (previous.outage !== current.outage) console.log(current.outage ? 'public health unavailable' : 'public health recovered');
       const delay = Math.max(1,Math.min(60000,current.last_check+60000-Date.now()));
-      await sleep(delay,undefined,{ signal:stop.signal }).catch(e => { if (e.name !== 'AbortError') throw e; });
+      await pause(delay);
     }
-  } finally { monitor.close(); }
+  } finally { stop.abort(); await delivery; monitor.close(); }
 }
 
 run().catch(() => { console.error('Outage monitor could not complete the operation. Check private state and service configuration.'); process.exitCode=1; });

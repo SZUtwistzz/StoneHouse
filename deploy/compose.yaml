@@ -9,6 +9,9 @@ services:
       - path: /srv/stone-house-private/keys/amap.env
         required: false
         format: raw
+      - path: /srv/stone-house-private/keys/assistant.env
+        required: false
+        format: raw
     environment:
       STONE_HOUSE_PUBLIC: "${STONE_HOUSE_PUBLIC:-0}"
       STONE_HOUSE_DOMAIN_ACCESS: "${STONE_HOUSE_DOMAIN_ACCESS:-0}"
@@ -24,6 +27,58 @@ services:
       core: 0
     tmpfs:
       - /tmp:rw,nosuid,nodev,noexec,size=64m
+    volumes:
+      - type: bind
+        source: /srv/stone-house-private/data
+        target: /data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /srv/stone-house-private/keys/credentials
+        target: /run/secrets/credentials
+        read_only: true
+        bind:
+          create_host_path: false
+
+  assistant:
+    image: "${STONE_HOUSE_WORKBENCH_IMAGE:-stone-house-workbench:latest}"
+    env_file:
+      - path: /srv/stone-house-private/keys/assistant.env
+        required: false
+        format: raw
+    command: ["node", "dist/cli/personal-agent.js"]
+    environment:
+      STONE_HOUSE_ASSISTANT_HEARTBEAT: /tmp/stone-house-assistant-heartbeat
+    depends_on:
+      workbench:
+        condition: service_started
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 64
+    ulimits:
+      core: 0
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - |
+          const file = process.env.STONE_HOUSE_ASSISTANT_HEARTBEAT;
+          const stamp = Math.trunc(require('node:fs').statSync(file, {throwIfNoEntry: false})?.mtimeMs ?? 0);
+          const age = Date.now() - stamp;
+          if (stamp > 0 && age >= 0 && age < 30000) console.log(stamp);
+          else process.exitCode = 1;
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=32m
     volumes:
       - type: bind
         source: /srv/stone-house-private/data

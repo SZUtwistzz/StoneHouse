@@ -319,7 +319,15 @@ export function ingestFeishuMessage(
   scheduleChatExpiry(ctx, m.createdAt);
   recount(ctx, storedConv);
   if (topic && topic !== conv) recount(ctx, topic);
-  ctx.events.record(ownerId, 'message.received', 'message', id, { conversationId: storedConv });
+  ctx.events.record(ownerId, 'message.received', 'message', id, {
+    conversationId: storedConv,
+    connectionId,
+    direction,
+    chatType: parent.chat_type,
+    sentAt: m.createdAt,
+    newIncoming: !existing && !m.deleted && !!selfId && !!m.senderId && m.senderId !== selfId
+      && (!m.senderType || m.senderType === 'user') && m.createdAt > initialBefore,
+  });
 }
 
 /** A quote is always resolved against the authenticated owner's local provider record. */
