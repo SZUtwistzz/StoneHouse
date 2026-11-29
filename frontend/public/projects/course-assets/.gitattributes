@@ -1,0 +1,2 @@
+# Vite embeds the pinned Python files verbatim in this lazy chunk.
+worker-sources-*.js -whitespace

@@ -1,0 +1,2 @@
+# Keep the browser distribution and its licenses byte-identical on every checkout.
+pyodide-*/* -text -whitespace

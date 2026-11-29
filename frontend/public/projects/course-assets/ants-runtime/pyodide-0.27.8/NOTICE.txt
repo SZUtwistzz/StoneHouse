@@ -1,0 +1,14 @@
+This directory contains the unmodified browser core of Pyodide 0.27.8.
+
+Pyodide is distributed under the Mozilla Public License, version 2.0.
+Source for this release is available at https://github.com/pyodide/pyodide/tree/0.27.8
+Package: https://registry.npmjs.org/pyodide/-/pyodide-0.27.8.tgz
+See Pyodide-LICENSE.txt.
+
+CPython 3.12.7 is distributed under the Python Software Foundation License
+and the additional notices included in CPython-LICENSE.txt.
+Source: https://github.com/python/cpython/tree/v3.12.7
+
+The runtime was built with Emscripten 3.1.58.
+See Emscripten-LICENSE.txt for its licenses and notices.
+Source: https://github.com/emscripten-core/emscripten/tree/3.1.58

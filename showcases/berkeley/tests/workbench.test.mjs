@@ -11,12 +11,12 @@ test("direct course, assignment, question, and fallback URLs", () => {
   const url = (path) => new URL(path, "https://stonehousedesk.cn");
   assert.deepEqual(readLocation(url("/projects/cs61a/")), {
     key: "cs61a",
-    assignment: "cats",
+    assignment: "ants",
     requested: null,
   });
   assert.deepEqual(readLocation(url("/projects/cs61b/")), {
     key: "cs61b",
-    assignment: "proj1c",
+    assignment: "proj2a",
     requested: null,
   });
   assert.deepEqual(readLocation(url(locationFor("cs61a", "hw03", "num-eights"))), {
@@ -24,7 +24,11 @@ test("direct course, assignment, question, and fallback URLs", () => {
     assignment: "hw03",
     requested: "num-eights",
   });
-  assert.equal(readLocation(url("/projects/cs61b/?assignment=absent")).assignment, "proj1c");
+  assert.equal(readLocation(url("/projects/cs61b/?assignment=absent")).assignment, "proj2a");
+  for (const q of python.cats)
+    assert.equal(readLocation(url("/projects/cs61a/?question=" + q.id)).assignment, "cats", q.id);
+  for (const q of projects.proj1c)
+    assert.equal(readLocation(url("/projects/cs61b/?question=" + q.id)).assignment, "proj1c", q.id);
   assert.match(
     githubLink(courses.cs61a, "project/cats/cats.py", 266, 268),
     /2706c3273f88314a03fb33b9c3739d3c2b5e8b80\/project\/cats\/cats.py#L266-L268$/,

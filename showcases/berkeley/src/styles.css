@@ -1505,3 +1505,6 @@ summary svg {
 .source-scroll {
   max-height: 220px;
 }
+
+.featured-heading { margin-bottom: 14px; }
+.featured-return { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); margin-bottom: 14px; font-size: 13px; }

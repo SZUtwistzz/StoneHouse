@@ -179,6 +179,14 @@ it('serves static portfolio projects publicly with trailing-slash redirect, rela
     writeFileSync(join(dist, 'projects', 'cs336-assignment1', 'cover.jpg'), Buffer.from([0xff, 0xd8, 0xff]));
     writeFileSync(join(dist, 'projects', 'cs336-assignment1', 'figures', 'no-rmsnorm.png'), Buffer.from([137, 80, 78, 71]));
     writeFileSync(join(dist, 'projects', 'cs336-assignment1', '.secret.txt'), 'hidden');
+    for (const [folder, file] of [
+      ['ants-runtime', 'pyodide.asm.wasm'], ['ants-runtime', 'python_stdlib.zip'], ['ngordnet', 'words.gz'],
+    ] as const) {
+      const path = join(dist, 'projects', 'course-assets', folder);
+      mkdirSync(path, { recursive: true });
+      writeFileSync(join(path, file), Buffer.from([0, 1, 2]));
+    }
+    writeFileSync(join(dist, 'projects', 'cs336-assignment1', 'other.zip'), 'private package');
     serveMailFrontend(service.app, dist);
 
     const get = (url: string) => service.app.inject({ url, headers: { host: 'stonehousedesk.cn' } });
@@ -215,6 +223,16 @@ it('serves static portfolio projects publicly with trailing-slash redirect, rela
     const coverRes = await get('/projects/cs336-assignment1/cover.jpg');
     expect(coverRes.statusCode).toBe(200);
     expect(coverRes.headers['content-type']).toBe('image/jpeg');
+    for (const [file, mime] of [
+      ['ants-runtime/pyodide.asm.wasm', 'application/wasm'],
+      ['ants-runtime/python_stdlib.zip', 'application/zip'],
+      ['ngordnet/words.gz', 'application/gzip'],
+    ]) {
+      const runtime = await get('/projects/course-assets/' + file);
+      expect(runtime.statusCode).toBe(200);
+      expect(runtime.headers['content-type']).toContain(mime);
+      expect([...runtime.rawPayload]).toEqual([0, 1, 2]);
+    }
 
     // Traversal, hidden files, unknown slugs and missing assets must return 404 (not SPA fallback)
     for (const bad of [
@@ -222,6 +240,7 @@ it('serves static portfolio projects publicly with trailing-slash redirect, rela
       '/projects/nonexistent/',
       '/projects/cs336-assignment1/missing.js',
       '/projects/cs336-assignment1/.secret.txt',
+      '/projects/cs336-assignment1/other.zip',
       '/projects/cs336-assignment1/..%2f..%2findex.html',
       '/projects/..%2findex.html',
     ]) {
