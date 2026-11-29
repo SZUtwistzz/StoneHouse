@@ -1,28 +1,44 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { canWebGL } from '../viz/webgl';
-import { loadAmap, mapConfig, toGcj, type AMapNS } from './amap';
+import { loadAmap, toGcj, type AMapNS, type MapConfig } from './amap';
 import { dayColor, drawDay, drawTrip, fitProjector, spanOf, type DrawDay, type DrawTripDay, type LngLat, type Pad } from './draw';
 import { CATEGORY_ICON, MODE_COLOR } from './modes';
 
 type Engine = { status: 'loading' } | { status: 'fallback' } | { status: 'ready'; AMap: AMapNS; map: AMapNS };
 
 /** A 高德 map in `container`, or `fallback` when there's no key, no WebGL, or it fails to load. */
-function useAmap(container: RefObject<HTMLDivElement | null>): Engine {
+function useAmap(container: RefObject<HTMLDivElement | null>, config: MapConfig): Engine {
   const [engine, setEngine] = useState<Engine>({ status: 'loading' });
   useEffect(() => {
-    if (!canWebGL()) { setEngine({ status: 'fallback' }); return; }
+    if (config.provider !== 'amap' || !canWebGL()) { setEngine({ status: 'fallback' }); return; }
     let cancelled = false;
     let map: AMapNS = null;
-    void mapConfig()
-      .then((cfg) => loadAmap(cfg).then((AMap) => {
+    let resize: ResizeObserver | undefined;
+    const fallback = () => {
+      if (cancelled) return;
+      cancelled = true;
+      resize?.disconnect();
+      map?.destroy?.();
+      map = null;
+      setEngine({ status: 'fallback' });
+    };
+    const deadline = window.setTimeout(fallback, 15000);
+    void loadAmap(config)
+      .then((AMap) => {
         if (cancelled || !container.current) return;
-        map = new AMap.Map(container.current, { mapStyle: cfg.style || 'amap://styles/normal', viewMode: '2D', zoom: 15, resizeEnable: true, showIndoorMap: false });
-        setEngine({ status: 'ready', AMap, map });
-      }))
-      .catch(() => { if (!cancelled) setEngine({ status: 'fallback' }); });
-    return () => { cancelled = true; map?.destroy?.(); };
-  }, [container]);
+        map = new AMap.Map(container.current, { mapStyle: config.style || 'amap://styles/normal', viewMode: '2D', zoom: 15, resizeEnable: false, showIndoorMap: false });
+        map.on('complete', () => {
+          if (cancelled) return;
+          window.clearTimeout(deadline);
+          setEngine(current => current.status === 'ready' ? current : { status: 'ready', AMap, map });
+        });
+        resize = new ResizeObserver(() => map?.resize?.());
+        resize.observe(container.current);
+      })
+      .catch(fallback);
+    return () => { cancelled = true; window.clearTimeout(deadline); resize?.disconnect(); map?.destroy?.(); };
+  }, [container, config]);
   return engine;
 }
 
@@ -80,9 +96,9 @@ function nowAt(day: DrawDay): LngLat | null {
   return last ? [last[1], last[2]] : day.stays.at(-1)?.center ?? null;
 }
 
-export function DayMap({ day, focus, onPickStay, label }: DayMapProps) {
+export function DayMap({ day, focus, onPickStay, label, config }: DayMapProps & { config: MapConfig }) {
   const host = useRef<HTMLDivElement | null>(null);
-  const engine = useAmap(host);
+  const engine = useAmap(host, config);
   const bounds = dayBounds(day);
   const pick = useRef(onPickStay);
   pick.current = onPickStay;
@@ -152,6 +168,7 @@ export function DayMap({ day, focus, onPickStay, label }: DayMapProps) {
   return <div className="fp-map" role="img" aria-label={label}>
     <div className="fp-map-engine" ref={host} />
     {engine.status === 'fallback' && bounds && <CanvasLayer bounds={bounds} pad={PAD} paint={(ctx, w, h, proj) => drawDay(ctx, w, h, day, proj, segFocus, stayFocus)} />}
+    {engine.status === 'fallback' && <span className="fp-map-note">底图暂未加载</span>}
     {engine.status === 'ready' && pins.map((p) => {
       const Icon = CATEGORY_ICON[p.stay.category];
       return createPortal(<Icon size={15} strokeWidth={2.2} aria-hidden="true" />, p.el, p.stay.id);
@@ -161,9 +178,11 @@ export function DayMap({ day, focus, onPickStay, label }: DayMapProps) {
 
 // ======================================================================= trip
 
-export function TripMap({ days, bbox, focus, label }: { days: DrawTripDay[]; bbox: [number, number, number, number]; focus: number | null; label: string }) {
+export interface TripMapProps { days: DrawTripDay[]; bbox: [number, number, number, number]; focus: number | null; label: string }
+
+export function TripMap({ days, bbox, focus, label, config }: TripMapProps & { config: MapConfig }) {
   const host = useRef<HTMLDivElement | null>(null);
-  const engine = useAmap(host);
+  const engine = useAmap(host, config);
   const lines = useRef<{ day: number; pl: AMapNS }[]>([]);
 
   useEffect(() => {
@@ -192,5 +211,6 @@ export function TripMap({ days, bbox, focus, label }: { days: DrawTripDay[]; bbo
   return <div className="fp-map fp-map--trip" role="img" aria-label={label}>
     <div className="fp-map-engine" ref={host} />
     {engine.status === 'fallback' && <CanvasLayer bounds={bbox} pad={pad} paint={(ctx, w, h, proj) => drawTrip(ctx, w, h, days, proj, focus)} />}
+    {engine.status === 'fallback' && <span className="fp-map-note">底图暂未加载</span>}
   </div>;
 }

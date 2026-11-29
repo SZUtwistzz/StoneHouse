@@ -4,8 +4,6 @@
  * server's `serviceHost` proxy. Routes are drawn from our own data — nothing
  * about the track is sent to 高德 beyond the area being viewed.
  */
-import { read } from '../../live/api';
-
 export interface MapConfig { provider: 'amap' | 'none'; key: string | null; serviceHost: string; style: string }
 
 /** Minimal surface of the AMap namespace that the maps use. */
@@ -19,19 +17,13 @@ declare global {
   }
 }
 
-let configPromise: Promise<MapConfig> | null = null;
-export function mapConfig(): Promise<MapConfig> {
-  configPromise ??= read<MapConfig>('/v1/life/map').catch(() => ({ provider: 'none' as const, key: null, serviceHost: '', style: '' }));
-  return configPromise;
-}
-
 let loadPromise: Promise<AMapNS> | null = null;
 /** Load the 高德 script once; resolves to `window.AMap`, rejects if it can't load. */
 export function loadAmap(config: MapConfig): Promise<AMapNS> {
   if (config.provider !== 'amap' || !config.key) return Promise.reject(new Error('no map key'));
   if (window.AMap) return Promise.resolve(window.AMap);
   loadPromise ??= new Promise((resolve, reject) => {
-    window._AMapSecurityConfig = { serviceHost: `${location.origin}${config.serviceHost}` };
+    window._AMapSecurityConfig = { serviceHost: new URL('/_AMapService', location.href).href };
     const s = document.createElement('script');
     s.src = `https://webapi.amap.com/maps?v=2.0&key=${encodeURIComponent(config.key!)}`;
     s.async = true;

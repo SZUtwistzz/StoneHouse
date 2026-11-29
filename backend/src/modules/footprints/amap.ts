@@ -40,6 +40,12 @@ export function upstreamFor(path: string): string | null {
 }
 
 export function registerAmapRoutes(app: FastifyInstance, _ctx: AppContext, fetcher = fetchAmap): void {
+  // The SDK loads its initialization callback as a classic script. The opaque frame asks its
+  // signed-in parent to make this single request through the existing private signing proxy.
+  app.get('/_AMapService/v3/log/init', { schema: { hide: true } }, (_req, reply) =>
+    reply.header('access-control-allow-origin', '*').header('cache-control', 'no-store').type('application/javascript')
+      .send("if (self.origin === 'null' && document.currentScript) window.dispatchEvent(new CustomEvent('stonehouse-map-init', { detail: document.currentScript.src }));"),
+  );
   app.withTypeProvider<ZodTypeProvider>().get('/v1/life/map', {
     schema: {
       tags: ['life'],

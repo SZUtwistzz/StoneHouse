@@ -167,6 +167,11 @@ describe('高德底图配置与代理', () => {
     try {
       expect((await anon.get('/v1/life/map')).status).toBe(401);
       expect((await anon.get('/v1/life/amap-service/v3/place/text?x=1')).status).toBe(401);
+      expect((await anon.get('/v1/life/amap-service/v3/log/init')).status).toBe(401);
+      const init = await anon.app.inject('/_AMapService/v3/log/init?callback=uncheckedInput');
+      expect(init.headers['content-type']).toContain('javascript');
+      expect(init.body).toContain('stonehouse-map-init');
+      expect(init.body).not.toContain('uncheckedInput');
     } finally {
       await anon.close();
     }
