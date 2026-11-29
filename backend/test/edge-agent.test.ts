@@ -140,6 +140,17 @@ describe('发送与核对', () => {
     expect(await agent.execute({ ...lookup(), channel: 'wechat' })).toEqual({ outcome: 'unknown' });
   });
 
+  it('honours the private send scope from the deployed receiver entry point', () => {
+    const preload = fileURLToPath(new URL('./fixtures/qq-send-entry.mjs', import.meta.url));
+    const run = spawnSync(process.execPath, ['--import', preload, fileURLToPath(agentModule)], {
+      env: { STONEHOUSE_URL: 'http://127.0.0.1:5175', STONEHOUSE_EDGE_TOKEN: 'synthetic',
+        STONEHOUSE_QQ_ACCOUNT_ID: String(SELF), STONEHOUSE_QQ_SEND_SCOPES: 'direct' },
+      encoding: 'utf8', timeout: 5000,
+    });
+    expect(run.status, run.error?.message ?? run.stderr).toBe(0);
+    expect(run.stdout).toContain('Verified one private send and zero group sends');
+  });
+
   it('defaults to read-only (fail-closed) when allowedSendKinds is omitted, blocking direct and group sends while keeping lookup', async () => {
     const { agent, onebot } = agentWith(
       {
