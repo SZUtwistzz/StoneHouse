@@ -128,10 +128,16 @@ it('服务端未启用飞书发送权限配置时，禁用全权限按钮并提�
 
 it('从连接页进入真实 QQ，可见断线缺口和原文核对入口', async () => {
   const note = '历史窗口未覆盖全部消息，请在手机 QQ 打开原会话核对。';
-  vi.stubGlobal('fetch', vi.fn(async () => response({ items: [
-    { ...account, id: 'real-qq', provider: 'qq', displayName: 'QQ', note, status: 'ok', canRead: true },
-  ] })));
+  const fetch = vi.fn(async (path: string) => {
+    if (path === '/v1/bridge/edges') return response({items:[{id:'incomplete-edge'}]});
+    return response({ items: [
+      { ...account, id: 'real-qq', provider: 'qq', displayName: 'QQ', note, status: 'ok', canRead: true },
+    ] });
+  });
+  vi.stubGlobal('fetch', fetch);
   page(false, '/connections?focus=real-qq');
   expect(await screen.findByText(note)).toBeVisible();
+  await waitFor(() => expect(fetch.mock.calls.some(([path]) => path === '/v1/bridge/edges')).toBe(true));
+  expect(screen.queryByRole('button', {name:'开启已有私聊回复'})).toBeNull();
   expect(screen.queryByText('个人会话未接入')).toBeNull();
 });

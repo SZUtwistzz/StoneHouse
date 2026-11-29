@@ -729,7 +729,7 @@ function ConnectionRow({ c, reload, editMail, editFeishu, setup, focused = false
     isRealQq && actionsOpen && c.status !== 'disconnected' ? '/v1/bridge/edges' : null,
     { freshOnly: true, skipQqRead: true },
   );
-  const qqEdge = edges.data?.items.find(edge => !edge.revoked && edge.connections.some(source =>
+  const qqEdge = edges.data?.items?.find(edge => !edge.revoked && edge.connections?.some(source =>
     source.id === c.id && source.channel === 'qq' && !source.qqAccountRole));
   const qq = qqEdge?.connections.find(source => source.id === c.id);
   const replyEnabled = qq ? qq.canSendAsSelf || !!qq.allowedSendKinds?.length : c.canSendAsSelf;
