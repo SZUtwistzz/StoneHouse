@@ -72,6 +72,41 @@ describe('DatePicker', () => {
     expect(document.activeElement).toHaveAccessibleName('2026 年 12 月 26 日 周六');
     expect(within(panel).getByRole('group', { name: '2026 年 12 月' })).toBeInTheDocument();
   });
+
+  // Safari: a clicked button takes no focus, so focus is still on a day when the month changes.
+  it('pages months from a focused day inside a sheet and stays open', async () => {
+    render(<Presence><Sheet title="补录旅程" onClose={() => {}}><DateHost /></Sheet></Presence>);
+    fireEvent.click(screen.getByRole('button', { name: '日期' }));
+    const panel = screen.getByRole('dialog', { name: '日期' });
+    within(panel).getByRole('button', { name: '2026 年 11 月 19 日 周四' }).focus();
+    const prev = within(panel).getByRole('button', { name: '上个月' });
+    // Pressing the arrow does not take focus away from the grid.
+    expect(fireEvent.mouseDown(prev)).toBe(false);
+    fireEvent.pointerDown(prev);
+    fireEvent.click(prev);
+    expect(within(panel).getByRole('group', { name: '2026 年 10 月' })).toBeInTheDocument();
+    // Focus follows to the same day of the new month instead of falling to the page.
+    await waitFor(() => expect(document.activeElement).toHaveAccessibleName('2026 年 10 月 19 日 周一'));
+    fireEvent.pointerDown(prev);
+    fireEvent.click(prev);
+    expect(within(panel).getByRole('group', { name: '2026 年 9 月' })).toBeInTheDocument();
+    await new Promise(r => requestAnimationFrame(() => r(null)));
+    expect(screen.getByRole('dialog', { name: '日期' })).toBeInTheDocument();
+  });
+
+  it('stays open when focus just drops to the page, and closes when focus moves elsewhere', async () => {
+    render(<><DateHost /><button type="button">别处</button></>);
+    fireEvent.click(screen.getByRole('button', { name: '日期' }));
+    const panel = screen.getByRole('dialog', { name: '日期' });
+    const day = within(panel).getByRole('button', { name: '2026 年 11 月 19 日 周四' });
+    day.focus();
+    day.blur();
+    await new Promise(r => requestAnimationFrame(() => r(null)));
+    expect(screen.getByRole('dialog', { name: '日期' })).toBeInTheDocument();
+    day.focus();
+    screen.getByRole('button', { name: '别处' }).focus();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '日期' })).toBeNull());
+  });
 });
 
 function TimeHost({ after, start = '' }: { after?: string; start?: string }) {

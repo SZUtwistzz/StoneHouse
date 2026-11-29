@@ -42,7 +42,16 @@ export function MonthCalendar({ value, today, onPick, min, max, allow }: {
   }, [focus, month]);
 
   const go = (date: string) => { moved.current = true; setFocus(date); if (date.slice(0, 7) !== month) setMonth(date.slice(0, 7)); };
-  const shiftMonth = (n: number) => { const m = addMonths(`${month}-01`, n).slice(0, 7); setMonth(m); setFocus(addMonths(focus, n)); };
+  const shiftMonth = (n: number) => {
+    const m = addMonths(`${month}-01`, n).slice(0, 7);
+    // If a day had focus it is about to leave the grid: move focus to the same day in the new month,
+    // so it never drops to the page (Safari then reads that as leaving the picker and closes it).
+    if (grid.current?.contains(document.activeElement)) moved.current = true;
+    setMonth(m);
+    setFocus(addMonths(focus, n));
+  };
+  // Paging months must not take focus away from the grid (Safari does not focus clicked buttons).
+  const keepFocus = (event: React.MouseEvent) => event.preventDefault();
 
   function onKey(event: KeyboardEvent<HTMLDivElement>) {
     const step: Record<string, () => string> = {
@@ -59,10 +68,10 @@ export function MonthCalendar({ value, today, onPick, min, max, allow }: {
   const nextMonth = addMonths(`${month}-01`, 1).slice(0, 7);
   return <div className="ui-cal">
     <div className="ui-cal-head">
-      <IconButton size="sm" icon={ChevronLeft} label="上个月" tooltip={false} onClick={() => shiftMonth(-1)}
+      <IconButton size="sm" icon={ChevronLeft} label="上个月" tooltip={false} onClick={() => shiftMonth(-1)} onMouseDown={keepFocus}
         disabled={!!min && min.slice(0, 7) > prevMonth} />
       <span className="ui-cal-title tabular" aria-live="polite">{monthTitle(month)}</span>
-      <IconButton size="sm" icon={ChevronRight} label="下个月" tooltip={false} onClick={() => shiftMonth(1)}
+      <IconButton size="sm" icon={ChevronRight} label="下个月" tooltip={false} onClick={() => shiftMonth(1)} onMouseDown={keepFocus}
         disabled={!!max && max.slice(0, 7) < nextMonth} />
     </div>
     <div className="ui-cal-week" aria-hidden="true">{WEEK_HEAD.map(d => <span key={d}>{d}</span>)}</div>

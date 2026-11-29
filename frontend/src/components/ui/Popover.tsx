@@ -69,8 +69,10 @@ function Panel({ anchor, onClose, label, children, id, role = 'dialog', classNam
   useEffect(() => {
     if (phone || !present) return;
     const outside = (event: PointerEvent) => {
-      const t = event.target as Node;
-      if (!panel.current?.contains(t) && !anchor.current?.contains(t)) onClose();
+      // The event path is fixed at dispatch, so a press stays "inside" even if what was pressed re-renders away.
+      const path = event.composedPath();
+      const inside = (el: Element | null) => !!el && path.includes(el);
+      if (!inside(panel.current) && !inside(anchor.current)) onClose();
     };
     document.addEventListener('pointerdown', outside);
     return () => document.removeEventListener('pointerdown', outside);
@@ -91,9 +93,18 @@ function Panel({ anchor, onClose, label, children, id, role = 'dialog', classNam
     }
   }, [present, anchor]);
 
+  // Close when focus has really moved to something else on the page (Tab away, a click elsewhere).
+  // Decided a frame later from where focus actually landed: Safari reports focus changes inside the
+  // panel differently (clicked buttons take no focus, a re-rendered day drops focus), which must not close it.
   const leaveOnBlur = (event: React.FocusEvent) => {
+    if (phone) return;
     const next = event.relatedTarget as Node | null;
-    if (!phone && next && !panel.current?.contains(next) && !anchor.current?.contains(next)) onClose();
+    if (next && (panel.current?.contains(next) || anchor.current?.contains(next))) return;
+    requestAnimationFrame(() => {
+      const now = document.activeElement;
+      if (!now || now === document.body || !panel.current) return;
+      if (!panel.current.contains(now) && !anchor.current?.contains(now)) onClose();
+    });
   };
 
   if (phone) {
