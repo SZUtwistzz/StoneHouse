@@ -5,6 +5,7 @@
  * blur zones first). The REST key comes from AMAP_REST_KEY and is never logged.
  */
 import type { AppContext } from '../../context.js';
+import { fetchAmap } from './amap.js';
 
 export type Category = 'home' | 'school' | 'food' | 'cafe' | 'shop' | 'sight' | 'park' | 'transit' | 'hotel' | 'work' | 'sport' | 'health' | 'place';
 
@@ -123,7 +124,7 @@ export function pickPlace(body: Regeo): { name: string; category: Category } | n
   return building ? { name: building.slice(0, 40), category: 'place' } : null;
 }
 
-export async function lookupPlace(ctx: AppContext, ownerId: string, lat: number, lng: number, fetcher: typeof fetch = fetch): Promise<void> {
+export async function lookupPlace(ctx: AppContext, ownerId: string, lat: number, lng: number, fetcher = fetchAmap): Promise<void> {
   const key = process.env.AMAP_REST_KEY;
   if (!key) return;
   const cell = cellOf(lat, lng);

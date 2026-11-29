@@ -9,12 +9,27 @@
  */
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { Agent, fetch as undiciFetch } from 'undici';
 import { z } from 'zod';
 import type { AppContext } from '../../context.js';
 import { errorResponses } from '../../platform/http.js';
 
 export const AMAP_SERVICE = '/v1/life/amap-service';
 const SAFE_PATH = /^[A-Za-z0-9/_.-]{1,200}$/;
+const ipv4 = new Agent({ connect: { family: 4 } });
+const connectionErrors = new Set(['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'ENETUNREACH', 'EHOSTUNREACH']);
+
+export async function fetchAmap(url: URL, options: { signal: AbortSignal }) {
+  try {
+    return await fetch(url, options);
+  } catch (error) {
+    const cause = error instanceof TypeError ? error.cause : null;
+    if (options.signal.aborted || !(cause instanceof Error) || !('code' in cause) || !connectionErrors.has(String(cause.code))) throw error;
+    // A short dual-stack connection race can abandon a reachable IPv4 address.
+    // Use the remaining request deadline to try IPv4 once, before any HTTP response.
+    return undiciFetch(url, { ...options, dispatcher: ipv4 });
+  }
+}
 
 /** Which 高德 host serves a proxied path (from 高德's own serviceHost guide). */
 export function upstreamFor(path: string): string | null {
@@ -24,7 +39,7 @@ export function upstreamFor(path: string): string | null {
   return `https://restapi.amap.com/${path}`;
 }
 
-export function registerAmapRoutes(app: FastifyInstance, _ctx: AppContext, fetcher: typeof fetch = fetch): void {
+export function registerAmapRoutes(app: FastifyInstance, _ctx: AppContext, fetcher = fetchAmap): void {
   app.withTypeProvider<ZodTypeProvider>().get('/v1/life/map', {
     schema: {
       tags: ['life'],
