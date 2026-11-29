@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import type { PreviewServer, ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
+import { footprintMapFrame } from './scripts/footprint-map-frame';
 
 const PUBLIC_PROJECTS_DIR = fileURLToPath(new URL('./public/projects', import.meta.url));
 const PROJECT_BARE_PATH = /^\/projects\/([a-z0-9][a-z0-9-]{0,63})(\?.*)?$/;
@@ -44,6 +45,7 @@ async function serveWorkbench(server: ViteDevServer | PreviewServer) {
 export default defineConfig({
   plugins: [
     react(),
+    footprintMapFrame(),
     {
       name: 'stone-house-static-projects',
       configureServer: serveStaticProjects,

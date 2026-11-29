@@ -12,7 +12,7 @@ export async function mountWorkbench(server) {
   await built.app.ready();
   built.startWorkers();
   server.middlewares.use((req, res, next) => {
-    if (!req.url?.startsWith('/v1/')) return next();
+    if (!req.url?.startsWith('/v1/') && req.url?.split('?')[0] !== '/_AMapService/v3/log/init') return next();
     built.app.routing(req, res);
   });
   server.httpServer?.once('close', () => void built.close());

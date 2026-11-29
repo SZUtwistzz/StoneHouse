@@ -366,6 +366,9 @@ describe('生活、资产与告警的本地接口联调', () => {
   it('足迹今天：三个数字与竖向时间线，点地点或行程会选中，宿舍附近不画路线', async () => {
     open('/footprints');
     expect(await screen.findByText('6,240')).toBeVisible();
+    const mapFrame = screen.getByTitle(/的路线/);
+    expect(mapFrame).toHaveAttribute('sandbox', 'allow-scripts');
+    expect(mapFrame).toHaveAttribute('src', '/footprint-map.html');
     expect(screen.getByText('距目标还差 1,760')).toBeVisible();
     expect(screen.getByText('个地点')).toBeVisible();
     const timeline = screen.getByRole('region', { name: '时间线' });

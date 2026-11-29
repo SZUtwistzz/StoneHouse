@@ -15,9 +15,12 @@
 !frontend/index.html
 !frontend/tsconfig.json
 !frontend/vite.config.ts
+!frontend/scripts/
+!frontend/scripts/footprint-map-frame.ts
 !frontend/src/
 !frontend/src/**
 !frontend/public/
+!frontend/public/footprint-map.html
 !frontend/public/manifest.webmanifest
 !frontend/public/sw.js
 !frontend/public/icons/

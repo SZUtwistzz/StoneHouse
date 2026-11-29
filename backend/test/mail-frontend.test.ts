@@ -8,6 +8,31 @@ import { serveMailFrontend } from '../src/platform/mail-frontend.js';
 const noStore = 'private, no-store';
 const immutable = 'private, max-age=31536000, immutable';
 
+it('serves the map renderer in an opaque frame while keeping dynamic evaluation out of the workbench', async () => {
+  const dist = mkdtempSync(join(tmpdir(), 'stone-house-map-'));
+  const app = Fastify();
+  try {
+    writeFileSync(join(dist, 'index.html'), '<title>Workbench</title>');
+    writeFileSync(join(dist, 'footprint-map.html'), '<title>Map frame</title>');
+    mkdirSync(join(dist, 'footprint-map'));
+    writeFileSync(join(dist, 'footprint-map/frame.js'), '/* public renderer */');
+    serveMailFrontend(app, dist);
+    const frame = await app.inject('/footprint-map.html');
+    expect(frame.body).toContain('<title>Map frame</title>');
+    const policy = String(frame.headers['content-security-policy']);
+    expect(policy.split(';').map(s => s.trim())).toContain('sandbox allow-scripts');
+    expect(policy).toContain("'unsafe-eval'");
+    expect(policy).toContain("frame-ancestors 'self'");
+    const workbench = await app.inject('/footprints');
+    expect(workbench.headers['content-security-policy']).not.toContain("'unsafe-eval'");
+    expect((await app.inject({ url: '/footprint-map/frame.js', headers: { origin: 'null' } })).headers['access-control-allow-origin']).toBe('*');
+    expect(workbench.headers['access-control-allow-origin']).toBeUndefined();
+  } finally {
+    await app.close();
+    rmSync(dist, { recursive: true, force: true });
+  }
+});
+
 it('installs from public static files and caches only successful manifest-listed hashed build assets', async () => {
   const dist = mkdtempSync(join(tmpdir(), 'stone-house-web-'));
   const app = Fastify();

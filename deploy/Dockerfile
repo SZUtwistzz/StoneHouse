@@ -18,6 +18,7 @@ COPY contracts/api-types.ts ../contracts/
 COPY contracts/samples ../contracts/samples
 COPY frontend/src ./src
 COPY frontend/public ./public
+COPY frontend/scripts/footprint-map-frame.ts ./scripts/
 COPY frontend/tsconfig.json frontend/vite.config.ts frontend/index.html ./
 RUN npm run build
 

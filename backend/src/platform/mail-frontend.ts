@@ -15,6 +15,9 @@ const projectSegment = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 const AMAP = 'https://*.amap.com https://*.autonavi.com';
 const spaCsp =
   `default-src 'self'; script-src 'self' ${AMAP}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: ${AMAP}; connect-src 'self' ${AMAP}; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`;
+// The SDK compiles its renderer at runtime. Only this credentialless, opaque document may do so.
+const mapFrameCsp =
+  `sandbox allow-scripts; default-src 'none'; script-src 'self' ${AMAP} 'unsafe-eval'; style-src 'self' 'unsafe-inline' ${AMAP}; img-src data: blob: ${AMAP}; connect-src ${AMAP}; worker-src blob:; frame-src 'none'; frame-ancestors 'self'; form-action 'none'; base-uri 'none'`;
 const projectHtmlCsp =
   "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'";
 
@@ -117,6 +120,16 @@ export function serveMailFrontend(app: FastifyInstance, dist: string) {
 
   app.get('/manifest.webmanifest', options, (_req, reply) => serveFile(reply, 'manifest.webmanifest', 'application/manifest+json; charset=utf-8'));
   app.get('/sw.js', options, (_req, reply) => serveFile(reply, 'sw.js', types.js!));
+  app.get('/footprint-map.html', options, (_req, reply) => {
+    reply.header('content-security-policy', mapFrameCsp).header('x-frame-options', 'SAMEORIGIN').header('referrer-policy', 'strict-origin');
+    return serveFile(reply, 'footprint-map.html', 'text/html; charset=utf-8');
+  });
+  for (const file of ['frame.js', 'frame.css']) {
+    app.get('/footprint-map/' + file, options, (_req, reply) => {
+      reply.header('access-control-allow-origin', '*');
+      return serveFile(reply, 'footprint-map/' + file, file.endsWith('.js') ? types.js! : types.css!);
+    });
+  }
   app.get('/favicon.ico', options, (_req, reply) => serveFile(reply, 'favicon.ico', 'image/x-icon'));
   for (const file of ['stone-house-icon.svg', 'stone-house-favicon.svg', 'stone-house-apple-180.png', 'stone-house-192.png', 'stone-house-maskable-512.png']) {
     const type = file.endsWith('.svg') ? types.svg! : types.png!;

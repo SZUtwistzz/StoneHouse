@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, Footprints, MapPin, Plus, Route } from 'luci
 import { useResource, write, type Get } from './api';
 import { ActionLink, ErrorText, Field, Heading, Result, useCreate, useSubmit } from './LifeUI';
 import { Button, DatePicker, EmptyState, IconButton, ListGroup, ListRow, Presence, Section, Segmented, Sheet, SourceLine, type PickerPreset } from '../components/ui';
-import { DayMap, type DayFocus } from '../components/footprints/FootprintMap';
+import { DayMap, type DayFocus } from '../components/footprints/FootprintMapHost';
 import { Timeline } from '../components/footprints/Timeline';
 import { addDays } from '../utils/dateLabel';
 import { useServerNow } from './clock';
