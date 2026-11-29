@@ -724,6 +724,15 @@ function ConnectionRow({ c, reload, editMail, editFeishu, setup, focused = false
   const lock = useRef(false);
   const isFeishu = c.category === 'chat' && c.provider === 'feishu' && !c.demo;
   const isChangke = !c.demo && c.category === 'campus' && c.provider === 'changke';
+  const isRealQq = !c.demo && c.category === 'chat' && c.provider === 'qq';
+  const edges = useResource<Get<'/v1/bridge/edges'>>(
+    isRealQq && actionsOpen && c.status !== 'disconnected' ? '/v1/bridge/edges' : null,
+    { freshOnly: true, skipQqRead: true },
+  );
+  const qqEdge = edges.data?.items.find(edge => !edge.revoked && edge.connections.some(source =>
+    source.id === c.id && source.channel === 'qq' && !source.qqAccountRole));
+  const qq = qqEdge?.connections.find(source => source.id === c.id);
+  const replyEnabled = qq ? qq.canSendAsSelf || !!qq.allowedSendKinds?.length : c.canSendAsSelf;
   const grant = !setup.error ? setup.data?.accounts.find(account => account.connectionId === c.id) : undefined;
   const known = !!setup.data && !setup.error;
   const readScope = isFeishu ? <FeishuReadScope grant={grant} known={known}/> : (c.canRead ? c.readScope : '未授权读取');
@@ -731,6 +740,7 @@ function ConnectionRow({ c, reload, editMail, editFeishu, setup, focused = false
   if (isFeishu) replyScope = <FeishuReplyScope connection={c} grant={grant} known={known}/>;
   else if ((c.demo || c.provider === 'qq') && c.category === 'chat') {
     if (!c.canSendAsSelf) replyScope = '不能回复';
+    else if (isRealQq) replyScope = c.replyScope;
     else replyScope = c.status === 'ok' ? '允许本人回复' : `已授权，${c.statusLabel}`;
   }
   async function retryChangke() {
@@ -757,8 +767,11 @@ function ConnectionRow({ c, reload, editMail, editFeishu, setup, focused = false
     const path = `/v1/connections/${encodeURIComponent(c.id)}`;
     try {
       if (action === 'permission') {
-        const saved = await write<Connection>('PUT', `${path}/permissions`, {canSendAsSelf: !c.canSendAsSelf}, {version: c.version});
-        setStatus(saved.canSendAsSelf ? '已开启本人回复权限' : '已关闭本人回复');
+        const permission = qq && !replyEnabled
+          ? {canSendAsSelf: true, allowedSendKinds: ['direct']}
+          : {canSendAsSelf: !replyEnabled};
+        const saved = await write<Connection>('PUT', `${path}/permissions`, permission, {version: qq?.version ?? c.version});
+        setStatus(saved.canSendAsSelf ? (qq ? '已开启已有私聊回复' : '已开启本人回复权限') : '已关闭本人回复');
       } else if (action === 'reauthorize') {
         await write('POST', `${path}/reauthorize`); setStatus('已更新模拟授权');
       } else {
@@ -798,6 +811,10 @@ function ConnectionRow({ c, reload, editMail, editFeishu, setup, focused = false
       {isFeishu && <FeishuAccountActions connection={c} grant={grant} open={editFeishu} reload={reload}/>}
       {isChangke && c.status === 'error' && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void retryChangke()}>重试同步</button>}
       {isChangke && <Link className="btn btn-sm" to="/campus">前往校园来源</Link>}
+      {edges.error && isRealQq && <RetryNotice error={edges.error} retry={edges.reload}/>}
+      {qq && <button type="button" className="btn btn-sm"
+        disabled={busy || (!replyEnabled && (!qqEdge?.online || !qq.canRead || qq.status !== 'ok' || qq.channelState !== 'online'))}
+        onClick={() => void update('permission')}>{replyEnabled ? '关闭本人回复' : '开启已有私聊回复'}</button>}
       {c.demo && c.category === 'chat' && <button className="btn btn-sm" disabled={busy} onClick={() => void update('permission')}>{c.canSendAsSelf ? '关闭回复' : '开放回复'}</button>}
       {c.demo && c.status !== 'disconnected' && <button className="btn btn-sm" disabled={busy} onClick={() => void update('reauthorize')}>重新授权</button>}
       {c.demo && (c.category === 'campus' || c.category === 'code') && c.status !== 'disconnected' && <button className="btn btn-sm" disabled={busy} onClick={() => void update('sync')}>立即同步</button>}

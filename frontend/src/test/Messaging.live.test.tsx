@@ -389,6 +389,39 @@ describe('联调消息与授权', () => {
     act(() => invalidate());
   });
 
+  it('真实小号只开放已有私聊，可以关回仅读；大号不显示开关', async () => {
+    const seed = connectionsFixture.response.body.items.find(c => c.provider === 'qq')!;
+    const secondary = {...seed, id:'secondary', displayName:'测试小号', demo:false, canRead:true,
+      status:'ok', canSendAsSelf:false, version:5, replyScope:'不能回复'};
+    const main = {...secondary, id:'main', displayName:'测试大号'};
+    const updates: RequestInit[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      if (url === '/v1/connections') return reply({items:[secondary, main]});
+      if (url === '/v1/bridge/edges') return reply({items:[{online:true, revoked:false, connections:[
+        {...secondary, channel:'qq', channelState:'online', allowedSendKinds:secondary.canSendAsSelf ? ['direct'] : []},
+        {...main, channel:'qq', channelState:'online', qqAccountRole:'main_read_only', allowedSendKinds:[]},
+      ]}]});
+      if (url === '/v1/connections/secondary/permissions') {
+        updates.push(init);
+        secondary.canSendAsSelf = JSON.parse(String(init.body)).canSendAsSelf;
+        secondary.version += 1;
+        secondary.replyScope = secondary.canSendAsSelf ? '仅私聊（仅已有会话）' : '不能回复';
+        return reply(secondary);
+      }
+      throw new Error(`unexpected ${url}`);
+    }));
+    page('/connections?focus=secondary', false);
+    fireEvent.click(await screen.findByRole('button', {name:'开启已有私聊回复'}));
+    expect(await screen.findByText('仅私聊（仅已有会话）')).toBeVisible();
+    expect(updates[0]).toMatchObject({headers:{'If-Match':'"5"'}, body:'{"canSendAsSelf":true,"allowedSendKinds":["direct"]}'});
+    fireEvent.click(await screen.findByRole('button', {name:'关闭本人回复'}));
+    expect(await screen.findByText('已关闭本人回复')).toBeVisible();
+    expect(updates[1]).toMatchObject({headers:{'If-Match':'"6"'}, body:'{"canSendAsSelf":false}'});
+    fireEvent.click(screen.getByRole('button', {name:'测试大号'}));
+    const mainRow = await screen.findByRole('article', {name:'测试大号连接'});
+    expect(within(mainRow).queryByRole('button', {name:/开启已有私聊回复|关闭本人回复/})).toBeNull();
+  });
+
   it('按渠道分段切换 QQ / 飞书 / 微信，首次优先落在有未读渠道，未接入渠道展示引导空态', async () => {
     const base = listFixture.response.body.items[0]!;
     const qqItem = { ...base, id: 'conv_qq_1', href: '/messages/conv_qq_1', channel: 'qq', channelLabel: 'QQ', title: '1746', unreadCount: 3, mentionsMe: false, needsAttention: true };
