@@ -1,7 +1,84 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import http from 'node:http';
 import { multiPeerReceiver, receiver } from './windows-receiver.mjs';
+
+const locationPath = '/v1/ingest/locations';
+const phonePeer = { profile: 'iphone', peerIp: '127.0.0.1', isPaired: async () => true };
+
+async function startLocationReceiver(t, peer, workbenchPort) {
+  const hub = multiPeerReceiver([peer], assert.fail, { workbenchPort }).listen(0, '127.0.0.1');
+  await once(hub, 'listening');
+  t.after(() => hub.close());
+  return 'http://127.0.0.1:' + hub.address().port + locationPath;
+}
+
+function postLocations(url, batch, authorization = 'Bearer shi_test_locations') {
+  return fetch(url, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', authorization }, body: JSON.stringify(batch),
+  });
+}
+
+test('only an opted-in iPhone with its paired address, identity and own bearer can upload locations', async t => {
+  for (const [overrides, status] of [
+    [{}, 404],
+    [{ profile: 'windows', locations: true }, 404],
+    [{ locations: true, peerIp: '127.0.0.2' }, 403],
+    [{ locations: true, isPaired: async () => false }, 403],
+  ]) {
+    const url = await startLocationReceiver(t, { ...phonePeer, ...overrides });
+    assert.equal((await postLocations(url, { locations: [] })).status, status);
+  }
+  const url = await startLocationReceiver(t, { ...phonePeer, locations: true });
+  assert.equal((await postLocations(url, { locations: [] }, '')).status, 401);
+  const publicHostStatus = await new Promise((resolve, reject) => {
+    const req = http.request(url, { method: 'POST', headers: { host: 'stonehousedesk.cn' } }, res => {
+      res.resume();
+      resolve(res.statusCode);
+    });
+    req.on('error', reject);
+    req.end();
+  });
+  assert.equal(publicHostStatus, 404);
+});
+
+test('Overland receives a confirmed batch receipt for new and replayed points, never for upstream errors', async t => {
+  let status = 200;
+  let receipt = { result: 'ok', accepted: 1 };
+  const received = [];
+  const upstream = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    received.push({ path: req.url, auth: req.headers.authorization, host: req.headers.host, batch: JSON.parse(Buffer.concat(chunks)) });
+    res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(receipt));
+  }).listen(0, '127.0.0.1');
+  await once(upstream, 'listening');
+  t.after(() => upstream.close());
+  const url = await startLocationReceiver(t, { ...phonePeer, locations: true }, upstream.address().port);
+  const point = { type: 'Feature', geometry: { type: 'Point', coordinates: [1, 2] }, properties: { timestamp: '2026-11-28T11:05:00Z' } };
+  // A normal offline batch exceeds the hardware snapshot limit.
+  const batch = { locations: Array(200).fill(point) };
+  for (const accepted of [1, 0]) {
+    receipt = { result: 'ok', accepted };
+    const res = await postLocations(url, batch);
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { result: 'ok', accepted });
+    assert.deepEqual(received.at(-1), { path: locationPath, auth: 'Bearer shi_test_locations', host: 'localhost:5175', batch });
+  }
+  for (const invalid of [{ ok: true, accepted: 1 }, { result: 'ok' }, { result: 'ok', accepted: 201 }]) {
+    receipt = invalid;
+    assert.equal((await postLocations(url, batch)).status, 502);
+  }
+  for (const rejectedStatus of [400, 401, 403, 429, 503]) {
+    status = rejectedStatus;
+    assert.equal((await postLocations(url, batch)).status, rejectedStatus === 503 ? 502 : rejectedStatus);
+  }
+  const count = received.length;
+  assert.equal((await postLocations(url, { _type: 'location' })).status, 400);
+  assert.equal((await postLocations(url, { locations: [], extra: 'x'.repeat(2 * 1024 * 1024) })).status, 413);
+  assert.equal(received.length, count);
+});
 
 test('only paired hardware snapshots with a confirmed upstream receipt succeed', async t => {
   let paired = false;

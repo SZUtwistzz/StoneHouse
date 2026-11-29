@@ -3,7 +3,7 @@ import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { loadToken, sendHeartbeat } from './collector.mjs';
+import { isPublicWorkbenchHost, loadToken, sendHeartbeat, sendOverlandBatch } from './collector.mjs';
 
 const exec = promisify(execFile);
 const modelFields = ['cpuModel', 'gpuModel'];
@@ -12,6 +12,8 @@ const appKeyPattern = /^[A-Za-z0-9_.:-]{1,64}$/;
 const appFields = new Set(['key', 'name', 'status', 'latencyMs', 'portLabel', 'description']);
 const appStatuses = new Set(['up', 'degraded', 'down']);
 const MAX_BODY_BYTES = 16384;
+const MAX_LOCATION_BYTES = 2 * 1024 * 1024;
+const LOCATION_PATH = '/v1/ingest/locations';
 
 const windows = { key: 'windows-desktop', name: 'Windows 主机', kind: 'desktop' };
 const iphone = { key: 'iphone-18-pro', name: 'iPhone 18 Pro', kind: 'phone' };
@@ -120,6 +122,9 @@ function buildPeerRoutes(peers) {
     const isIphone = peer.profile === 'iphone' || Boolean(peer.iphoneScript);
     const device = peer.device ?? (isIphone ? iphone : windows);
     if (isIphone) {
+      if (peer.profile === 'iphone' && peer.locations === true) {
+        routes.push({ method: 'POST', url: LOCATION_PATH, kind: 'locations', peer });
+      }
       if (peer.iphoneScript) {
         routes.push({ method: 'GET', url: '/iphone.py', kind: 'download', peer, device, script: peer.iphoneScript });
       }
@@ -132,44 +137,58 @@ function buildPeerRoutes(peers) {
   return routes;
 }
 
-export function multiPeerReceiver(peers, forward) {
+export function multiPeerReceiver(peers, forward, { workbenchPort = 5175 } = {}) {
   const routes = buildPeerRoutes(peers);
   const server = http.createServer({ requestTimeout: 10000, headersTimeout: 5000 }, async (req, res) => {
     const end = status => res.writeHead(status, { 'Cache-Control': 'no-store' }).end();
     const path = (req.url ?? '').split('?')[0];
-    const matched = routes.find(r => r.method === req.method && r.url === path);
-    if (!matched) return end(404);
-    if (req.socket.remoteAddress !== matched.peer.peerIp) return end(403);
+    if (path === LOCATION_PATH && (req.url !== path || isPublicWorkbenchHost(req.headers.host))) return end(404);
+    const candidates = routes.filter(r => r.method === req.method && r.url === path);
+    if (!candidates.length) return end(404);
+    const matched = candidates.find(r => req.socket.remoteAddress === r.peer.peerIp);
+    if (!matched) return end(403);
+    const locations = matched.kind === 'locations';
     try {
       if (!await matched.peer.isPaired(req.socket.remoteAddress)) return end(403);
       if (matched.kind === 'download') {
         res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
         return res.end(matched.script);
       }
+      const token = locations ? /^Bearer (shi_[\w-]+)$/.exec(req.headers.authorization ?? '')?.[1] : undefined;
+      if (locations && !token) return end(401);
+      const limit = locations ? MAX_LOCATION_BYTES : MAX_BODY_BYTES;
       const rawLength = req.headers['content-length'];
       const length = rawLength == null ? 0 : Number(rawLength);
-      if (!Number.isInteger(length) || length < 0 || length > MAX_BODY_BYTES) return end(413);
-      if (!matched.allowEmpty && length < 2) return end(413);
+      if (!Number.isInteger(length) || length < 0 || length > limit) return end(413);
+      const chunkedBatch = locations && rawLength == null && req.headers['transfer-encoding'] === 'chunked';
+      if (!matched.allowEmpty && length < 2 && !chunkedBatch) return end(413);
       const contentType = req.headers['content-type']?.split(';')[0].trim();
-      if (length > 0 && contentType !== 'application/json') return end(415);
+      if ((locations || length > 0) && contentType !== 'application/json') return end(415);
       const chunks = [];
       let totalBytes = 0;
       for await (const chunk of req) {
         totalBytes += chunk.length;
-        if (totalBytes > MAX_BODY_BYTES) return end(413);
+        if (totalBytes > limit) return end(413);
         chunks.push(chunk);
       }
       let payload;
       try {
-        payload = parseSnapshot(Buffer.concat(chunks).toString('utf8'), new Date(), matched.device, { allowEmpty: matched.allowEmpty });
+        const body = Buffer.concat(chunks).toString('utf8');
+        payload = locations ? JSON.parse(body) : parseSnapshot(body, new Date(), matched.device, { allowEmpty: matched.allowEmpty });
       } catch {
         return end(400);
+      }
+      if (locations) {
+        if (!Array.isArray(payload?.locations)) return end(400);
+        const { accepted } = await sendOverlandBatch({ payload, token, workbenchPort });
+        res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ result: 'ok', accepted }));
       }
       const receipt = await forward(payload);
       const expectedAccepted = 1 + (payload.apps?.length ?? 0);
       end(receipt.status === 200 && receipt.accepted === expectedAccepted ? 204 : 502);
-    } catch {
-      end(502);
+    } catch (error) {
+      end(locations && [400, 401, 403, 413, 415, 429].includes(error?.status) ? error.status : 502);
     }
   });
   server.setTimeout(12000, socket => socket.destroy());
@@ -207,6 +226,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
         profile: p.profile,
         peerIp: p.peerIp,
         isPaired: makeWhois(p.peerId),
+        locations: p.locations === true,
         device: p.device,
         iphoneScript: p.profile === 'iphone' ? renderIphoneScript() : undefined,
       };
@@ -221,6 +241,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       profile: isIphone ? 'iphone' : 'windows',
       peerIp: config.peerIp,
       isPaired: makeWhois(config.peerId),
+      locations: config.locations === true,
       iphoneScript: isIphone ? renderIphoneScript() : undefined,
     }];
   }

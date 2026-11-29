@@ -33,15 +33,19 @@ function roundPrecision(value, precision) {
   return Math.round(value * factor) / factor;
 }
 
+export function isPublicWorkbenchHost(host) {
+  return PUBLIC_BLOCKED_HOSTS.has(String(host ?? '').split(':')[0].toLowerCase().replace(/\.$/, ''));
+}
+
 function assertPrivateEndpoint(endpoint, hostHeader) {
   const parsed = new URL(endpoint);
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new Error('config.endpoint must use http or https');
   }
-  if (PUBLIC_BLOCKED_HOSTS.has(parsed.hostname.toLowerCase())) {
+  if (isPublicWorkbenchHost(parsed.hostname)) {
     throw new Error('Refusing to send homelab ingest token to public domain; use an approved private ingress');
   }
-  if (hostHeader && PUBLIC_BLOCKED_HOSTS.has(String(hostHeader).split(':')[0].toLowerCase())) {
+  if (isPublicWorkbenchHost(hostHeader)) {
     throw new Error('Refusing to send homelab ingest token with public Host header');
   }
   return parsed;
@@ -761,7 +765,10 @@ export async function buildHeartbeatPayload(validatedConfig, deps = {}) {
   };
 }
 
-function postPrivateJson({ endpoint, hostHeader, token, payload, timeoutMs = 8000, label = 'Ingest' }) {
+function postPrivateJson({
+  endpoint, hostHeader, token, payload, timeoutMs = 8000, label = 'Ingest',
+  confirmReceipt = json => json?.ok === true,
+}) {
   let parsed;
   try {
     parsed = assertPrivateEndpoint(endpoint, hostHeader);
@@ -795,7 +802,7 @@ function postPrivateJson({ endpoint, hostHeader, token, payload, timeoutMs = 800
         let json = null;
         try { json = JSON.parse(text); } catch { /* non-JSON error body */ }
         const requestId = res.headers['x-request-id'] ?? json?.error?.requestId ?? null;
-        if (res.statusCode === 200 && json?.ok === true) {
+        if (res.statusCode === 200 && confirmReceipt(json)) {
           resolve({ status: 200, ok: true, accepted: json.accepted, requestId });
         } else {
           const code = json?.error?.code ?? `HTTP_${res.statusCode}`;
@@ -819,6 +826,18 @@ function postPrivateJson({ endpoint, hostHeader, token, payload, timeoutMs = 800
 
 export function sendHeartbeat({ endpoint, hostHeader, token, payload, timeoutMs = 8000 }) {
   return postPrivateJson({ endpoint, hostHeader, token, payload, timeoutMs, label: 'Heartbeat' });
+}
+
+/** Forward only to the loopback workbench, using the phone's locations-scoped bearer. */
+export function sendOverlandBatch({ payload, token, workbenchPort = 5175 }) {
+  const endpoint = new URL('http://127.0.0.1:5175/v1/ingest/locations');
+  endpoint.port = workbenchPort;
+  return postPrivateJson({
+    endpoint: endpoint.href,
+    hostHeader: 'localhost:5175', token, payload, label: 'Overland',
+    confirmReceipt: json => json?.result === 'ok' && Number.isSafeInteger(json.accepted)
+      && json.accepted >= 0 && json.accepted <= payload.locations.length,
+  });
 }
 
 export function sendSamples({ endpoint, hostHeader, token, payload, timeoutMs = 8000 }) {
