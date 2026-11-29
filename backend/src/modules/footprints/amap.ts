@@ -28,7 +28,7 @@ export function registerAmapRoutes(app: FastifyInstance, _ctx: AppContext, fetch
   app.withTypeProvider<ZodTypeProvider>().get('/v1/life/map', {
     schema: {
       tags: ['life'],
-      summary: '足迹地图配置：有高德 Key 时用高德暗色底图，否则只画路线',
+      summary: '足迹地图配置：有高德 Key 时用高德标准底图，否则只画路线',
       response: {
         200: z.object({
           provider: z.enum(['amap', 'none']),
@@ -43,7 +43,7 @@ export function registerAmapRoutes(app: FastifyInstance, _ctx: AppContext, fetch
       reply.header('cache-control', 'private, no-store');
       const key = process.env.AMAP_JS_KEY ?? null;
       const ready = !!key && !!process.env.AMAP_JS_SECURITY_CODE;
-      return { provider: ready ? ('amap' as const) : ('none' as const), key: ready ? key : null, serviceHost: AMAP_SERVICE, style: 'amap://styles/darkblue' };
+      return { provider: ready ? ('amap' as const) : ('none' as const), key: ready ? key : null, serviceHost: AMAP_SERVICE, style: 'amap://styles/normal' };
     },
   });
 

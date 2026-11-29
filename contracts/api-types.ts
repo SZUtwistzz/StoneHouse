@@ -37269,7 +37269,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 足迹地图配置：有高德 Key 时用高德暗色底图，否则只画路线 */
+        /** 足迹地图配置：有高德 Key 时用高德标准底图，否则只画路线 */
         get: {
             parameters: {
                 query?: never;

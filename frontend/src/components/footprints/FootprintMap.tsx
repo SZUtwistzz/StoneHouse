@@ -17,7 +17,7 @@ function useAmap(container: RefObject<HTMLDivElement | null>): Engine {
     void mapConfig()
       .then((cfg) => loadAmap(cfg).then((AMap) => {
         if (cancelled || !container.current) return;
-        map = new AMap.Map(container.current, { mapStyle: cfg.style, viewMode: '2D', zoom: 15, resizeEnable: true, showIndoorMap: false });
+        map = new AMap.Map(container.current, { mapStyle: cfg.style || 'amap://styles/normal', viewMode: '2D', zoom: 15, resizeEnable: true, showIndoorMap: false });
         setEngine({ status: 'ready', AMap, map });
       }))
       .catch(() => { if (!cancelled) setEngine({ status: 'fallback' }); });
@@ -99,15 +99,15 @@ export function DayMap({ day, focus, onPickStay, label }: DayMapProps) {
     lines.current = day.track.segments.map((seg) => {
       const pl = new AMap.Polyline({
         path: gcjPath(seg.points), strokeColor: MODE_COLOR[seg.mode], strokeWeight: 6, strokeOpacity: 0.95,
-        isOutline: true, outlineColor: 'rgba(6, 10, 20, 0.85)', borderWeight: 2, lineJoin: 'round', lineCap: 'round',
+        isOutline: true, outlineColor: '#FFFFFF', borderWeight: 2.5, lineJoin: 'round', lineCap: 'round',
         strokeStyle: seg.mode === 'flight' ? 'dashed' : 'solid', strokeDasharray: [10, 8], zIndex: 50,
       });
       overlays.push(pl);
       return pl;
     });
     for (const h of day.halos) {
-      overlays.push(new AMap.Circle({ center: toGcj(h.center), radius: h.radiusM, strokeOpacity: 0, fillColor: '#C9D2FF', fillOpacity: 0.16, zIndex: 40 }));
-      overlays.push(new AMap.Text({ text: h.label, position: toGcj(h.center), anchor: 'center', zIndex: 60, style: { background: 'rgba(10,18,34,.8)', color: '#E8EEF8', border: '0', borderRadius: '10px', padding: '2px 8px', fontSize: '12px' } }));
+      overlays.push(new AMap.Circle({ center: toGcj(h.center), radius: h.radiusM, strokeOpacity: 0, fillColor: '#5B6B8C', fillOpacity: 0.14, zIndex: 40 }));
+      overlays.push(new AMap.Text({ text: h.label, position: toGcj(h.center), anchor: 'center', zIndex: 60, style: { background: 'rgba(255,255,255,.92)', color: '#1F1E1B', border: '0', borderRadius: '10px', padding: '2px 8px', fontSize: '12px', boxShadow: '0 1px 4px rgba(0,0,0,.15)' } }));
     }
     markers.current = new Map();
     for (const p of pins) {
@@ -173,12 +173,13 @@ export function TripMap({ days, bbox, focus, label }: { days: DrawTripDay[]; bbo
       day: d.dayIndex,
       pl: new AMap.Polyline({
         path: gcjPath(seg.points), strokeColor: dayColor(d.dayIndex), strokeWeight: 5, strokeOpacity: 0.95, isOutline: true,
-        outlineColor: 'rgba(6, 10, 20, 0.85)', borderWeight: 2, lineJoin: 'round', lineCap: 'round', strokeStyle: seg.mode === 'flight' ? 'dashed' : 'solid',
+        outlineColor: '#FFFFFF', borderWeight: 2.5, lineJoin: 'round', lineCap: 'round', strokeStyle: seg.mode === 'flight' ? 'dashed' : 'solid',
       }),
     })));
     const overlays = lines.current.map((l) => l.pl);
     map.add(overlays);
-    if (overlays.length) map.setFitView(overlays, true, [64, window.innerWidth >= 900 ? 470 : 48, 48, 48]);
+    // 高德 avoid order: [top, bottom, left, right]; leave room for the trip sheet on the right.
+    if (overlays.length) map.setFitView(overlays, true, [64, 48, 48, window.innerWidth >= 900 ? 470 : 48]);
     else map.setBounds(new AMap.Bounds(toGcj([bbox[0], bbox[1]]), toGcj([bbox[2], bbox[3]])));
     return () => { map.remove(overlays); };
   }, [engine, days, bbox]);

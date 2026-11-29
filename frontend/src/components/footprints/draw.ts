@@ -1,6 +1,6 @@
 /**
  * Canvas fallback for the 足迹 maps when 高德 isn't available (no key, no
- * WebGL, or the script failed): the same routes, pins and halos on a dark grid.
+ * WebGL, or the script failed): the same routes, pins and halos on a light grid.
  */
 import { CATEGORY_COLOR, MODE_COLOR, type Category, type Mode } from './modes';
 
@@ -16,7 +16,9 @@ export interface DrawDay {
 }
 
 function grid(ctx: CanvasRenderingContext2D, width: number, height: number) {
-  ctx.strokeStyle = 'rgba(160, 184, 230, 0.07)';
+  ctx.fillStyle = '#EEF0F2';
+  ctx.fillRect(0, 0, width, height);
+  ctx.strokeStyle = 'rgba(31, 30, 27, 0.06)';
   ctx.lineWidth = 1;
   for (let x = 0.5; x < width; x += 48) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke(); }
   for (let y = 0.5; y < height; y += 48) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke(); }
@@ -25,8 +27,8 @@ function grid(ctx: CanvasRenderingContext2D, width: number, height: number) {
 function line(ctx: CanvasRenderingContext2D, seg: DrawSegment, proj: Projector, color: string, alpha: number) {
   ctx.setLineDash(seg.mode === 'flight' ? [6, 6] : []);
   ctx.globalAlpha = alpha;
-  ctx.strokeStyle = 'rgba(6, 10, 20, 0.8)';
-  ctx.lineWidth = 8;
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 9;
   ctx.beginPath();
   seg.points.forEach((p, i) => { const [x, y] = proj.project([p[1], p[2]]); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
   ctx.stroke();
@@ -47,8 +49,8 @@ export function drawDay(ctx: CanvasRenderingContext2D, width: number, height: nu
     const [x, y] = proj.project(h.center);
     const r = Math.max(18, h.radiusM * proj.scale(h.center));
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, 'rgba(200, 210, 255, 0.24)');
-    g.addColorStop(1, 'rgba(200, 210, 255, 0)');
+    g.addColorStop(0, 'rgba(91, 107, 140, 0.22)');
+    g.addColorStop(1, 'rgba(91, 107, 140, 0)');
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
   }
@@ -59,14 +61,14 @@ export function drawDay(ctx: CanvasRenderingContext2D, width: number, height: nu
     const [x, y] = proj.project(s.center);
     const on = focusStay === s.id;
     ctx.fillStyle = CATEGORY_COLOR[s.category];
-    ctx.strokeStyle = '#0B1424';
+    ctx.strokeStyle = '#FFFFFF';
     ctx.lineWidth = 2.5;
     ctx.beginPath(); ctx.arc(x, y, on ? 9 : 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     // A place visited twice is labelled once.
     if (on || (focusStay == null && !named.has(s.name))) {
       named.add(s.name);
       ctx.font = '500 12px "PingFang SC", -apple-system, system-ui, sans-serif';
-      ctx.fillStyle = 'rgba(232, 238, 248, 0.92)';
+      ctx.fillStyle = '#1F1E1B';
       ctx.textBaseline = 'middle';
       ctx.fillText(s.name, x + 12, y);
     }
@@ -74,7 +76,7 @@ export function drawDay(ctx: CanvasRenderingContext2D, width: number, height: nu
 }
 
 /** One calm colour per day of a trip. */
-export const DAY_COLORS = ['#7FD6E0', '#F2C46D', '#E98F84', '#A7C7FF', '#B5D68A', '#D3A6F2', '#F0A6C8'];
+export const DAY_COLORS = ['#0B9FCB', '#E0961A', '#D9534F', '#2F6BEA', '#3D9A4B', '#8B5CF6', '#D6478A'];
 export const dayColor = (i: number) => DAY_COLORS[i % DAY_COLORS.length]!;
 export interface DrawTripDay { dayIndex: number; segments: DrawSegment[] }
 

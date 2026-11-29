@@ -1,6 +1,6 @@
 /**
  * How a route is drawn by travel mode, and how a stay is drawn by category.
- * Colours are read on the dark map and on paper.
+ * Colours are read on the light 高德 map and on paper.
  */
 import {
   Activity, BedDouble, Bike, Briefcase, CarFront, Coffee, Dumbbell, Footprints, GraduationCap, House, MapPin, Plane,
@@ -10,12 +10,13 @@ import {
 export type Mode = 'walk' | 'run' | 'cycle' | 'drive' | 'flight';
 export type Category = 'home' | 'school' | 'food' | 'cafe' | 'shop' | 'sight' | 'park' | 'transit' | 'hotel' | 'work' | 'sport' | 'health' | 'place';
 
+/** Deep enough to read on the light 高德 map and on paper; drawn with a white edge. */
 export const MODE_COLOR: Record<Mode, string> = {
-  walk: '#3DDC97',
-  run: '#FF9F5A',
-  cycle: '#3CC8F0',
-  drive: '#6E9BFF',
-  flight: '#C79BFF',
+  walk: '#12A35A',
+  run: '#F2711C',
+  cycle: '#0B9FCB',
+  drive: '#2F6BEA',
+  flight: '#8B5CF6',
 };
 export const MODE_ICON: Record<Mode, LucideIcon> = { walk: Footprints, run: Activity, cycle: Bike, drive: CarFront, flight: Plane };
 

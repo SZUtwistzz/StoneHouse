@@ -118,7 +118,7 @@ describe('高德底图配置与代理', () => {
     const on = await makeApp();
     try {
       const r = await on.get('/v1/life/map');
-      expect(r.body).toEqual({ provider: 'amap', key: 'public-js-key', serviceHost: '/v1/life/amap-service', style: 'amap://styles/darkblue' });
+      expect(r.body).toEqual({ provider: 'amap', key: 'public-js-key', serviceHost: '/v1/life/amap-service', style: 'amap://styles/normal' });
       expect(JSON.stringify(r.body)).not.toContain('secret-security-code');
     } finally {
       await on.close();
