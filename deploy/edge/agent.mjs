@@ -1118,6 +1118,7 @@ export function createAgent({ server, token, onebot, accountId, mainReadOnly = f
     flushOnce,
     pollMediaOnce,
     async start() {
+      log('info', 'stone house edge starting', { version: VERSION, mainReadOnly, allowedSendKinds: [...sendScopes] });
       void onebot.run();
       void flushLoop();
       void commandLoop();
@@ -1157,15 +1158,14 @@ async function startReceiver(mainReadOnly) {
     }
     if (process.env.STONEHOUSE_QQ_ACCOUNT_ID) throw Error('Keep main and secondary QQ configurations separate');
   }
-  const allowedSendKinds = parseAllowedSendKinds(mainReadOnly ? '' : process.env.STONEHOUSE_QQ_SEND_SCOPES);
   const agent = createAgent({
-    server, accountId, mainReadOnly, allowedSendKinds,
+    server, accountId, mainReadOnly,
+    allowedSendKinds: process.env.STONEHOUSE_QQ_SEND_SCOPES,
     fullGroupIds: process.env.STONEHOUSE_QQ_MAIN_FULL_GROUP_IDS ?? '',
     secondaryFullGroupIds: process.env.STONEHOUSE_QQ_FULL_GROUP_IDS,
     token: need('STONEHOUSE_EDGE_TOKEN'),
     onebot: new OneBot(wsUrl, mainReadOnly ? need('NAPCAT_WS_TOKEN') : process.env.NAPCAT_WS_TOKEN),
   });
-  log('info', 'stone house edge starting', { version: VERSION, mainReadOnly, allowedSendKinds: [...allowedSendKinds] });
   await agent.start();
 }
 
