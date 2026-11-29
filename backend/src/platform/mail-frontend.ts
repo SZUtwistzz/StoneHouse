@@ -86,7 +86,13 @@ export function serveMailFrontend(app: FastifyInstance, dist: string) {
       return reply.callNotFound();
     }
     const ext = segments.at(-1)!.split('.').at(-1)?.toLowerCase() ?? '';
-    if (!Object.hasOwn(projectTypes, ext)) return reply.callNotFound();
+    let mime = Object.hasOwn(projectTypes, ext) ? projectTypes[ext] : undefined;
+    if (slug === 'course-assets' && segments[0] === 'ants-runtime') {
+      if (ext === 'wasm') mime = 'application/wasm';
+      if (ext === 'zip') mime = 'application/zip';
+    }
+    if (slug === 'course-assets' && segments[0] === 'ngordnet' && ext === 'gz') mime = 'application/gzip';
+    if (!mime) return reply.callNotFound();
 
     const projectDir = resolve(projectsRoot, slug);
     const targetPath = resolve(projectDir, ...segments);
@@ -106,7 +112,7 @@ export function serveMailFrontend(app: FastifyInstance, dist: string) {
     } else {
       reply.header('cache-control', projectAssetCache);
     }
-    return reply.type(projectTypes[ext]!).send(bytes);
+    return reply.type(mime).send(bytes);
   }
 
   app.get('/manifest.webmanifest', options, (_req, reply) => serveFile(reply, 'manifest.webmanifest', 'application/manifest+json; charset=utf-8'));

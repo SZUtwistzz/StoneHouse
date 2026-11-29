@@ -762,7 +762,8 @@ summary svg {
   display: block;
   background: var(--accent);
   height: 100%;
-  transition: width 0.22s ease-out;
+  transform-origin: left center;
+  transition: transform 0.22s ease-out;
 }
 .step-body {
   animation: step-in 0.18s ease-out;
@@ -1505,3 +1506,6 @@ summary svg {
 .source-scroll {
   max-height: 220px;
 }
+
+.featured-heading { margin-bottom: 14px; }
+.featured-return { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); margin-bottom: 14px; font-size: 13px; }

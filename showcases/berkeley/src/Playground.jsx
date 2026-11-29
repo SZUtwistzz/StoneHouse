@@ -177,7 +177,7 @@ function StepDetails({ step, index, total, columns }) {
         </small>
       </div>
       <div className="step-progress" aria-hidden="true">
-        <i style={{ width: ((index + 1) / total) * 100 + "%" }} />
+        <i style={{ transform: `scaleX(${(index + 1) / total})` }} />
       </div>
       <div key={index} className="step-body">
         <p>{step.label}</p>

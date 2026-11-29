@@ -60,7 +60,7 @@ function QuestionList({ questions, active, assignment, courseKey, name, onChoose
   );
 }
 
-export function App({ catalog }) {
+export function App({ catalog, Featured }) {
   const [route, setRoute] = useState(() => readLocation(new URL(window.location.href)));
   const [sheet, setSheet] = useState(false);
   const mainRef = useRef(null),
@@ -70,13 +70,16 @@ export function App({ catalog }) {
     course = courses[key];
   const [, name, topic] = course.items.find(([id]) => id === assignment);
   const questions = catalog[assignment];
-  const desired =
-    requested ||
-    (assignment === course.opener ? course.firstQuestion : firstChoices[key + "." + assignment]);
+  const desired = requested || (assignment === course.legacyOpening.assignment
+    ? course.legacyOpening.question : firstChoices[key + "." + assignment]);
   const question = questions.find((q) => q.id === desired) || questions[0];
+  const featuredProject = assignment === course.opener || (key === "cs61b" && assignment === "proj2b");
+  const showFeatured = Boolean(Featured && featuredProject && !requested);
   const cats = key === "cs61a" && assignment === "cats" && question.id === "minimum-mewtations";
   const guitar = key === "cs61b" && assignment === "proj1c" && question.id === "guitar-string";
-  const heading = cats ? "递归纠错" : guitar ? "吉他弦" : cleanTitle(question.title);
+  const heading = showFeatured ? (key === "cs61a" ? "地下蚁巢" : assignment === "proj2b" ? "词义图" : "历年词频")
+    : cats ? "递归纠错" : guitar ? "吉他弦" : cleanTitle(question.title);
+  const projectName = showFeatured && key === "cs61b" ? "NGordnet" : name;
   const category = groups.find((g) => g.accepts(assignment));
   function choose(id, questionId) {
     const url = locationFor(key, id, questionId);
@@ -96,7 +99,7 @@ export function App({ catalog }) {
     return () => window.removeEventListener("popstate", pop);
   }, []);
   useEffect(() => {
-    document.title = name + " · " + heading + " | " + course.code + " · SZUtwistzz";
+    document.title = projectName + " · " + heading + " | " + course.code + " · SZUtwistzz";
     document.documentElement.dataset.course = key;
     if (userNavigated.current) {
       mainRef.current?.scrollTo(0, 0);
@@ -104,7 +107,7 @@ export function App({ catalog }) {
       titleRef.current?.focus({ preventScroll: true });
       userNavigated.current = false;
     }
-  }, [key, name, heading, route, course.code]);
+  }, [key, projectName, heading, route, course.code]);
   const directory = {
     course,
     courseKey: key,
@@ -131,11 +134,11 @@ export function App({ catalog }) {
               <ArrowDown size={13} />
             </a>
           </div>
-          <header className="exercise-heading">
+          <header className={"exercise-heading" + (showFeatured ? " featured-heading" : "")}>
             <h1 ref={titleRef} tabIndex={-1}>
-              {name} <span className="middot">·</span> {heading}
+              {projectName} <span className="middot">·</span> {heading}
             </h1>
-            <p>
+            {!showFeatured && <p>
               {question.status !== "ready" && (
                 <span className={"current-status status " + question.status}>
                   {statusNames[question.status]}
@@ -146,22 +149,30 @@ export function App({ catalog }) {
                 : guitar
                   ? "拨动一根弦，听听 Java 双端队列里的采样值如何合成为一个音。"
                   : question.summary}
-            </p>
+            </p>}
           </header>
-          <Playground
-            key={key + "/" + assignment + "/" + question.id}
-            {...{ course, courseKey: key, question, cats, guitar }}
-          />
-          <Related courseKey={key} course={course} question={question} onChoose={choose} />
+          {showFeatured ? (
+            <Featured key={assignment} course={course} courseKey={key} initialGraph={assignment === "proj2b"} />
+          ) : (
+            <>
+              {featuredProject && <a className="featured-return" href={locationFor(key, assignment)}
+                onClick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); choose(assignment); } }}>
+                {key === "cs61a" ? "进入完整 Ants 对局" : "打开 NGordnet 查询"} <ArrowRight size={15} />
+              </a>}
+              <Playground key={key + "/" + assignment + "/" + question.id}
+                {...{ course, courseKey: key, question, cats, guitar }} />
+              <Related courseKey={key} course={course} question={question} onChoose={choose} />
+            </>
+          )}
           <QuestionList
             {...{ questions, assignment, courseKey: key, name, onChoose: choose }}
-            active={question.id}
+            active={showFeatured ? null : question.id}
           />
           <footer className="workspace-foot">
             <span>
               <Code size={15} /> SZUtwistzz · 深圳大学
             </span>
-            <span>浏览器重演 · 源码版本 {course.revision.slice(0, 7)}</span>
+            <span>{showFeatured ? course.language + " 课程实现" : "浏览器重演"} · 源码版本 {course.revision.slice(0, 7)}</span>
             <a href={"https://github.com/" + course.repo} target="_blank" rel="noreferrer">
               {course.code} 仓库 <ArrowRight size={14} />
             </a>

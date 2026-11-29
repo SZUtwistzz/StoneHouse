@@ -3,10 +3,10 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.jsx";
 import "./styles.css";
 
-export function mountCourse(catalog) {
+export function mountCourse(catalog, Featured) {
   createRoot(document.getElementById("root")).render(
     <React.StrictMode>
-      <App catalog={catalog} />
+      <App catalog={catalog} Featured={Featured} />
     </React.StrictMode>,
   );
 }

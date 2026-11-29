@@ -1,0 +1,31 @@
+NGordnet course portfolio
+
+Java coursework by SZUtwistzz, UC Berkeley CS 61B Projects 2A and 2B.
+https://github.com/SZUtwistzz/UCB_cs61b/tree/7a797bfd37d66d48a11e62ddf758784ff136193b
+
+Google Books Ngram Viewer supplies the historical counts.
+https://books.google.com/ngrams
+Princeton University's WordNet supplies the noun synsets and hyponym edges.
+https://wordnet.princeton.edu/
+The WordNet copyright notice and license accompany this distribution in WordNet-LICENSE.txt.
+
+The course selects, numbers and distributes these datasets in ngordnetData2022.zip.
+https://sp24.datastructur.es/projects/proj2a/
+https://drive.google.com/file/d/1xGTZqCo5maiZjA307OPocmKDOTYlJXnz/view
+This edition stores the course's original query inputs in losslessly compressed shards.
+
+The JavaScript module was compiled with TeaVM 0.12.3.
+https://github.com/konsoletyper/teavm/tree/0.12.3
+The license appears in Apache-2.0.txt. The upstream notices follow.
+
+This product includes software developed by Alexey Andreev
+(http://teavm.org).
+
+This product includes software developed by The Apache Software
+Foundation (http://www.apache.org/).
+
+=============================================================================
+= NOTICE file corresponding to section 4d of the Apache License Version 2.0 =
+=============================================================================
+This product includes software developed by
+Joda.org (http://www.joda.org/).

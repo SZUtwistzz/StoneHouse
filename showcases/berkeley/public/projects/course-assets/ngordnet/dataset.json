@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "archiveSha256": "c267fd13a5c7161539819ab5dac7c5bb743b997c82acc3bc55a8615963fca3d7",
+  "historyBuckets": 256,
+  "termBuckets": 128,
+  "pageSize": 256,
+  "words": 49888,
+  "observations": 15517030,
+  "firstYear": 1470,
+  "lastYear": 2019,
+  "terms": 119188,
+  "synsets": 82192,
+  "edges": 84505
+}

@@ -5,8 +5,8 @@ export const courses = {
     subject: "程序的结构与解释",
     repo: "SZUtwistzz/UCB_cs61a",
     revision: "2706c3273f88314a03fb33b9c3739d3c2b5e8b80",
-    opener: "cats",
-    firstQuestion: "minimum-mewtations",
+    opener: "ants",
+    legacyOpening: { assignment: "cats", question: "minimum-mewtations" },
     items: [
       ["hw01", "HW 01", "函数与算术"],
       ["hw02", "HW 02", "高阶函数"],
@@ -32,8 +32,8 @@ export const courses = {
     subject: "数据结构",
     repo: "SZUtwistzz/UCB_cs61b",
     revision: "7a797bfd37d66d48a11e62ddf758784ff136193b",
-    opener: "proj1c",
-    firstQuestion: "guitar-string",
+    opener: "proj2a",
+    legacyOpening: { assignment: "proj1c", question: "guitar-string" },
     items: [
       ["hw0a", "HW 0A", "Java 语法"],
       ["hw0b", "HW 0B", "集合与映射"],
@@ -88,8 +88,10 @@ export function readLocation(url) {
   const key = /(?:^|\/)cs61b(?:\/|$)/i.test(url.pathname) ? "cs61b" : "cs61a";
   const course = courses[key];
   const chosen = url.searchParams.get("assignment");
-  const assignment = course.items.some(([id]) => id === chosen) ? chosen : course.opener;
-  return { key, assignment, requested: url.searchParams.get("question") };
+  const requested = url.searchParams.get("question");
+  const fallback = requested ? course.legacyOpening.assignment : course.opener;
+  const assignment = course.items.some(([id]) => id === chosen) ? chosen : fallback;
+  return { key, assignment, requested };
 }
 
 export function githubLink(course, path, start, end = start, revision = course.revision) {

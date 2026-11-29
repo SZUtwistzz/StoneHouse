@@ -147,7 +147,7 @@ export function Directory(props) {
   return (
     <aside className="desktop-side">
       <div className="sidebar-head">
-        <a className="back-site" href="https://stonehousedesk.cn/projects">
+        <a className="back-site" href="/projects">
           <BookOpen size={16} /> Stone House 作品集
         </a>
         <div>
@@ -231,7 +231,7 @@ export function MobileSheet({ isOpen, close, ...props }) {
           <AssignmentGroups {...props} sheet />
           <div className="sheet-footer">
             <CourseLinks courseKey={props.courseKey} />
-            <a className="text-link" href="https://stonehousedesk.cn/projects">
+            <a className="text-link" href="/projects">
               返回作品集
             </a>
           </div>
