@@ -73,7 +73,7 @@ export function domainsForPath(path: string): ResourceDomain[] {
   if (pathname.startsWith('/v1/tasks')) return ['tasks'];
   if (pathname.startsWith('/v1/collections')) return ['collections'];
   if (pathname.startsWith('/v1/portfolio')) return ['portfolio'];
-  if (pathname.startsWith('/v1/journal') || pathname.startsWith('/v1/footprints') || pathname.startsWith('/v1/health')) return ['life'];
+  if (pathname.startsWith('/v1/life/') || pathname.startsWith('/v1/journal') || pathname.startsWith('/v1/footprints') || pathname.startsWith('/v1/health')) return ['life'];
   if (pathname.startsWith('/v1/ledger') || pathname.startsWith('/v1/finance') || pathname.startsWith('/v1/subscriptions')) return ['ledger'];
   if (pathname.startsWith('/v1/homelab/events')) return ['homelab_events', 'homelab'];
   if (pathname.startsWith('/v1/homelab/')) return ['homelab'];

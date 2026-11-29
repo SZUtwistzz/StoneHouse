@@ -64,8 +64,9 @@ import { maintainGithub, registerPortfolioRoutes } from './modules/portfolio/rou
 import { registerSettingsRoutes } from './modules/settings/routes.js';
 import { registerLifeRoutes } from './modules/life/routes.js';
 import { registerFootprintRoutes } from './modules/footprints/routes.js';
-import { registerTileRoutes } from './modules/footprints/tiles.js';
-import { footprintsMigration } from './modules/footprints/schema.js';
+import { registerAmapRoutes } from './modules/footprints/amap.js';
+import { registerGeocodeJobs } from './modules/footprints/geocode.js';
+import { footprintsMigration, footprintsV3Migration } from './modules/footprints/schema.js';
 import { maintainFootprints } from './modules/footprints/retention.js';
 import { bookingMailMigration, queueBookingMail, registerBookingJobs } from './modules/footprints/bookings.js';
 import { refreshStaleOwners } from './modules/footprints/locations.js';
@@ -204,7 +205,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   migrate(db, [...migrations, mailAuthorizationMigration, feishuAccountMigration, {
     id: 'owner_second_factor',
     sql: 'ALTER TABLE owners ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT -1; ALTER TABLE sessions ADD COLUMN second_factor_verified INTEGER NOT NULL DEFAULT 0;',
-  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration, proxyQualityMigration, feishuOauthCallbackMigration, footprintsMigration, bookingMailMigration]);
+  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration, proxyQualityMigration, feishuOauthCallbackMigration, footprintsMigration, bookingMailMigration, footprintsV3Migration]);
 
   if (deps.chatDatabasePath) {
     try {
@@ -316,6 +317,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   registerConnectionRoutes(app, ctx);
   registerConnectionJobs(ctx);
   registerBookingJobs(ctx);
+  registerGeocodeJobs(ctx);
   registerCampusRoutes(app, ctx);
   registerChangkeRoutes(app, ctx);
   registerCalendarRoutes(app, ctx);
@@ -341,7 +343,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   registerSettingsRoutes(app, ctx);
   registerLifeRoutes(app, ctx);
   registerFootprintRoutes(app, ctx);
-  registerTileRoutes(app, ctx);
+  registerAmapRoutes(app, ctx);
   registerLedgerRoutes(app, ctx);
   registerSubscriptionRoutes(app, ctx);
   registerHomelabRoutes(app, ctx);

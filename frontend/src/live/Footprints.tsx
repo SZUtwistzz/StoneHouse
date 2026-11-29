@@ -1,13 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, MapPin, MoreHorizontal, Pencil, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Footprints, MapPin, Plus, Route } from 'lucide-react';
 import { useResource, write, type Get } from './api';
 import { ActionLink, ErrorText, Field, Heading, Result, useCreate, useSubmit } from './LifeUI';
-import { Button, DatePicker, EmptyState, IconButton, ListGroup, ListRow, Menu, Presence, Section, Segmented, Sheet, SourceLine, StatTile, type PickerPreset } from '../components/ui';
-import { DayMap } from '../components/footprints/DayMap';
-import { DayTimeline } from '../components/footprints/DayTimeline';
-import { hm, routeSpan, timeColor } from '../components/footprints/time';
-import { useMotionAllowed } from '../components/homelab/marks';
+import { Button, DatePicker, EmptyState, IconButton, ListGroup, ListRow, Presence, Section, Segmented, Sheet, SourceLine, type PickerPreset } from '../components/ui';
+import { DayMap, type DayFocus } from '../components/footprints/FootprintMap';
+import { Timeline } from '../components/footprints/Timeline';
 import { addDays } from '../utils/dateLabel';
 import { useServerNow } from './clock';
 import { AtlasSection } from './FootprintsAtlas';
@@ -18,7 +16,6 @@ type Stay = Day['stays'][number];
 type Places = Get<'/v1/life/footprints/places'>;
 
 const DAY_PATH = '/v1/life/footprints/day';
-const PLAY_MS = 7000;
 
 const RECENT_DAYS: PickerPreset[] = [
   { label: '今天', value: ({ today }) => today },
@@ -49,84 +46,46 @@ export function FootprintsPage() {
   </div>;
 }
 
-/** The stay at `minute`; after the last movement of the day you're still at the last stay. */
-function stayAt(stays: Stay[], minute: number, routeEnd: number): Stay | null {
-  const hit = stays.find(s => minute >= s.startMinute && minute <= s.endMinute);
-  if (hit) return hit;
-  const last = stays.at(-1);
-  return last && minute > last.endMinute && last.endMinute >= routeEnd - 1 ? last : null;
-}
+const ORDER_KEY = 'stonehouse.ui.footprints.newestFirst';
 
 function DayView({ day }: { day: Day }) {
-  const motion = useMotionAllowed();
-  const span = routeSpan(day.track);
-  const max = day.nowMinute ?? 1439;
-  const [minute, setMinute] = useState(max);
-  const [playing, setPlaying] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
   const [naming, setNaming] = useState<Stay | null>(null);
   const [adding, setAdding] = useState(false);
-  const active = stayAt(day.stays, minute, span?.[1] ?? 0);
+  const [newestFirst, setNewestFirst] = useState(() => {
+    try { return localStorage.getItem(ORDER_KEY) !== '0'; } catch { return true; }
+  });
+  const toggleOrder = () => setNewestFirst(v => {
+    try { localStorage.setItem(ORDER_KEY, v ? '0' : '1'); } catch { /* private mode */ }
+    return !v;
+  });
   const hasRoute = day.track.segments.length > 0 || day.stays.length > 0;
-  const minuteRef = useRef(minute);
-  minuteRef.current = minute;
-
-  useEffect(() => {
-    if (!playing) return;
-    const start = span ? Math.floor(span[0]) : 0;
-    const from = minuteRef.current >= max - 1 ? start : minuteRef.current;
-    const duration = PLAY_MS * Math.max(0.15, (max - from) / Math.max(1, max - start));
-    const t0 = performance.now();
-    let raf = 0;
-    const tick = (t: number) => {
-      const f = Math.min(1, (t - t0) / duration);
-      setMinute(Math.round(from + (max - from) * f));
-      if (f < 1) raf = requestAnimationFrame(tick);
-      else setPlaying(false);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing]);
-
-  const togglePlay = () => {
-    if (!motion) { setMinute(max); return; }
-    setPlaying(p => !p);
-  };
-  const scrub = (m: number) => { setPlaying(false); setMinute(m); };
-  const where = active ? `${active.name} · ${active.durationLabel}` : minute < (span?.[0] ?? 0) ? '还没出门' : '在路上';
-  const moving = day.track.segments.length > 0;
+  const focus: DayFocus = useMemo(() => {
+    if (!selected) return null;
+    if (day.stays.some(s => s.id === selected)) return { kind: 'stay', id: selected };
+    const move = day.moves.find(m => m.id === selected);
+    if (!move) return null;
+    const segments = day.track.segments.flatMap((sg, i) => {
+      const start = sg.points[0]?.[0] ?? -1;
+      return start >= move.fromMinute - 0.5 && start <= move.toMinute + 0.5 ? [i] : [];
+    });
+    return { kind: 'move', segments };
+  }, [selected, day]);
+  const select = (_kind: 'stay' | 'move', id: string) => setSelected(cur => (cur === id ? null : id));
 
   return <div className="fp-today">
-    <section className="fp-window" aria-label="这一天走过的路">
+    <section className="fp-mapcol" aria-label="这一天走过的路">
       {hasRoute
-        ? <DayMap day={day} minute={minute} activeStay={active?.id ?? null} live={motion && day.isToday && minute === max && !playing}
-            label={`${day.dateLabel}的路线，停留 ${day.stays.length} 处${day.halos.length ? '，宿舍和家附近已模糊' : ''}`} />
-        : <div className="fp-map fp-map--empty"><EmptyState icon={MapPin} title="这一天没有位置记录" description="开启位置记录后，走过的路会按时间画在这里。" /></div>}
-      <div className="fp-window-head" aria-live="polite">
-        <span className="fp-clock tabular">{hm(minute)}</span>
-        <span className="fp-where">{active?.course ? `${active.course.title} · ${active.course.room}` : where}</span>
-      </div>
-      {moving && <DayTimeline minute={minute} max={max} now={day.nowMinute} hours={day.hours} stays={day.stays} playing={playing}
-        valueText={`${hm(minute)}，${active ? active.name : where}`} onChange={scrub} onTogglePlay={togglePlay} />}
+        ? <DayMap day={day} focus={focus} onPickStay={id => setSelected(id)}
+            label={`${day.dateLabel}的路线，${day.placesCount} 个地点${day.halos.length ? '，宿舍和家附近已模糊' : ''}`} />
+        : <div className="fp-map fp-map--empty"><EmptyState icon={MapPin} title="这一天没有位置记录" description="开启位置记录后，走过的路会画在这里。" /></div>}
     </section>
 
     <div className="fp-side">
       <span className="fp-grabber" aria-hidden="true" />
-      <StepsBlock day={day} />
-      {day.stays.length > 0 && <Section title="停留">
-        <ListGroup label="停留的地方">{day.stays.map(s => <ListRow key={s.id}
-          leading={<svg className="fp-dot" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill={timeColor(s.startMinute)} /></svg>}
-          title={s.name}
-          subtitle={s.course ? `${s.course.title} · ${s.course.room} · ${s.timeLabel}` : s.timeLabel}
-          meta={s.durationLabel}
-          selected={active?.id === s.id}
-          label={`${s.name}，${s.timeLabel}，${s.durationLabel}`}
-          onClick={() => scrub(Math.round((s.startMinute + s.endMinute) / 2))}
-          actions={<Menu triggerLabel={`${s.name}的操作`} align="end" trigger={({ toggle, open, id }) =>
-            <IconButton label={`${s.name}的操作`} icon={MoreHorizontal} size="sm" aria-expanded={open} aria-controls={id} onClick={toggle} />}
-            items={[{ label: s.placeKind === 'mine' ? '改名' : '记为我的地点', icon: Pencil, onSelect: () => setNaming(s) }]} />}
-        />)}</ListGroup>
-      </Section>}
+      <DayStats day={day} />
+      {(day.stays.length > 0 || day.moves.length > 0) && <Timeline stays={day.stays} moves={day.moves} newestFirst={newestFirst} onToggleOrder={toggleOrder}
+        selected={selected} onSelect={select} onRename={s => setNaming(day.stays.find(x => x.id === s.id) ?? null)} />}
       <Section title="记下的地点" action={<Button size="sm" variant="ghost" icon={Plus} onClick={() => setAdding(true)}>记一个地点</Button>}>
         {day.visits.length
           ? <ListGroup label="记下的地点">{day.visits.map(v => <ListRow key={v.id} title={v.place} subtitle={v.detail || undefined} meta={v.sourceLabel} />)}</ListGroup>
@@ -142,21 +101,23 @@ function DayView({ day }: { day: Day }) {
   </div>;
 }
 
-function StepsBlock({ day }: { day: Day }) {
+/** Three numbers, like a glance at the day: steps, how far you moved, how many places. */
+function DayStats({ day }: { day: Day }) {
   const steps = day.steps;
-  const progress = Math.min(1, day.goalProgress ?? 0);
   const left = steps != null ? day.goalSteps - steps : null;
-  return <div className="fp-steps">
-    <p className="fp-steps-num"><span className="tabular">{steps != null ? steps.toLocaleString('en-US') : '—'}</span><small>步</small></p>
-    <svg className="fp-goal" viewBox="0 0 100 4" preserveAspectRatio="none" role="img" aria-label={steps != null ? `完成目标的 ${Math.round(progress * 100)}%` : '暂无步数'}>
-      <rect x="0" y="0" width="100" height="4" rx="2" className="fp-goal-track" />
-      <rect x="0" y="0" width={progress * 100} height="4" rx="2" className="fp-goal-fill" />
-    </svg>
-    <p className="fp-goal-text">{steps == null ? '这一天没有步数记录' : left != null && left > 0 ? `目标 ${day.goalSteps.toLocaleString('en-US')} 步，还差 ${left.toLocaleString('en-US')}` : `达成 ${day.goalSteps.toLocaleString('en-US')} 步目标`}</p>
-    <div className="fp-stats">
-      <StatTile label="距离" value={day.distanceLabel ?? '—'} detail={day.distanceEstimated && day.distanceLabel ? '按步数估算' : undefined} />
-      <StatTile label="爬楼" value={day.floors != null ? `${day.floors} 层` : '—'} />
-      <StatTile label="活动" value={day.activeMinutes != null ? `${day.activeMinutes} 分钟` : '—'} />
+  return <div className="fp-stats3">
+    <div className="fp-stat">
+      <span className="fp-stat-value tabular">{steps != null ? steps.toLocaleString('en-US') : '—'}</span>
+      <span className="fp-stat-label"><Footprints size={13} aria-hidden="true" />步</span>
+      <span className="fp-stat-note">{steps == null ? '没有步数记录' : left != null && left > 0 ? `距目标还差 ${left.toLocaleString('en-US')}` : '已达成目标'}</span>
+    </div>
+    <div className="fp-stat">
+      <span className="fp-stat-value tabular">{day.movedLabel.replace(' 公里', '')}<small>公里</small></span>
+      <span className="fp-stat-label"><Route size={13} aria-hidden="true" />移动</span>
+    </div>
+    <div className="fp-stat">
+      <span className="fp-stat-value tabular">{day.placesCount}</span>
+      <span className="fp-stat-label"><MapPin size={13} aria-hidden="true" />个地点</span>
     </div>
   </div>;
 }

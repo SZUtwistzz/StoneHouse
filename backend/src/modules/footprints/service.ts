@@ -10,7 +10,8 @@ import { findCurrentTerm, meetsInWeek, teachingWeek } from '../campus/courses.js
 import { bbox, haversine, hash32, round5, simplify } from './geo.js';
 import { PROVINCES, cityById, countryName, provinceName } from './gazetteer.js';
 import { placesOf, zoneAt, zonesOf, type PlaceRow, type Zone } from './privacy.js';
-import { detectStays, segmentTrack, usable, type PointRow, type Segment } from './stays.js';
+import { detectStays, segmentTrack, trackLength, usable, type Mode, type PointRow, type Segment } from './stays.js';
+import { CATEGORY_LABEL, cachedPlace, categoryOfKind, requestGeocode, type Category } from './geocode.js';
 import { GOAL_STEPS, PROVINCES_TOTAL, conversions, fullDateLabel, healthDays, kmLabel, milestones, stepsLabel, visited } from './stats.js';
 import { VISIT_MS, cityPresence, legsOf, listTrips, type LegRow, type TripRow } from './trips.js';
 
@@ -23,13 +24,13 @@ const LngLat = z.tuple([z.number(), z.number()]).describe('[lng, lat] WGS-84');
 const Bbox = z.tuple([z.number(), z.number(), z.number(), z.number()]).describe('[west, south, east, north]');
 
 function pointsBetween(ctx: AppContext, ownerId: string, from: number, to: number): PointRow[] {
-  return ctx.db.all<PointRow>('SELECT ts, lat, lng, accuracy_m, speed_mps FROM footprint_points WHERE owner_id = ? AND ts >= ? AND ts < ? ORDER BY ts', [ownerId, from, to]);
+  return ctx.db.all<PointRow>('SELECT ts, lat, lng, accuracy_m, speed_mps, activity FROM footprint_points WHERE owner_id = ? AND ts >= ? AND ts < ? ORDER BY ts', [ownerId, from, to]);
 }
 
 // ======================================================================= shared pieces
 
 const SegmentSchema = z.object({
-  mode: z.enum(['walk', 'ride']),
+  mode: z.enum(['walk', 'run', 'cycle', 'drive', 'flight']),
   points: z.array(z.tuple([z.number(), z.number(), z.number()])).describe('[minuteOfDay, lng, lat]'),
 });
 const HaloSchema = z.object({ center: LngLat, radiusM: z.number(), label: z.string() });
@@ -77,6 +78,56 @@ function courseAt(ctx: AppContext, ownerId: string, date: string, startMin: numb
 
 // ======================================================================= day
 
+const TRAVEL_LABEL = { walk: '步行', run: '跑步', cycle: '骑行', drive: '乘车', flight: '飞行' } as const;
+
+export const MoveSchema = z.object({
+  id: z.string(),
+  fromMinute: z.number(),
+  toMinute: z.number(),
+  timeLabel: z.string(),
+  mode: z.enum(['walk', 'run', 'cycle', 'drive', 'flight']),
+  modeLabel: z.string(),
+  distanceM: z.number().int(),
+  distanceLabel: z.string(),
+  durationLabel: z.string(),
+});
+
+const distLabel = (m: number) => (m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} 米` : `${(m / 1000).toFixed(1)} 公里`);
+
+/** One line per trip between two stays: total distance, how long, and the main way of travel. */
+function movesOf(segments: Segment[], stays: { startTs: number; endTs: number }[], midnight: number) {
+  const bounds = [-Infinity, ...stays.flatMap((x) => [x.startTs, x.endTs]), Infinity];
+  const moves: z.infer<typeof MoveSchema>[] = [];
+  for (let i = 0; i < bounds.length; i += 2) {
+    const from = bounds[i]!;
+    const to = bounds[i + 1]!;
+    const inGap = segments.filter((sg) => {
+      const mid = (sg.points[0]!.ts + sg.points.at(-1)!.ts) / 2;
+      return mid > from && mid < to;
+    });
+    if (!inGap.length) continue;
+    const byMode = new Map<Mode, number>();
+    for (const sg of inGap) byMode.set(sg.mode, (byMode.get(sg.mode) ?? 0) + trackLength(sg.points));
+    const total = [...byMode.values()].reduce((a, b) => a + b, 0);
+    if (total < 80) continue;
+    const mode = [...byMode].sort((a, b) => b[1] - a[1])[0]![0];
+    const a = Math.max(0, (inGap[0]!.points[0]!.ts - midnight) / 60_000);
+    const b = Math.min(1439, (inGap.at(-1)!.points.at(-1)!.ts - midnight) / 60_000);
+    moves.push({
+      id: `move_${Math.round(a * 10)}`,
+      fromMinute: Math.round(a * 10) / 10,
+      toMinute: Math.round(b * 10) / 10,
+      timeLabel: `${hm(a)}–${hm(b)}`,
+      mode,
+      modeLabel: TRAVEL_LABEL[mode],
+      distanceM: Math.round(total),
+      distanceLabel: distLabel(total),
+      durationLabel: durationLabel(Math.max(1, b - a)),
+    });
+  }
+  return moves;
+}
+
 export const StaySchema = z.object({
   id: z.string(),
   startMinute: z.number(),
@@ -84,7 +135,9 @@ export const StaySchema = z.object({
   timeLabel: z.string(),
   durationLabel: z.string(),
   name: z.string(),
-  placeKind: z.enum(['mine', 'poi', 'unknown']),
+  placeKind: z.enum(['mine', 'geo', 'poi', 'unknown']).describe('mine: 我的地点 · geo: 地图查到的地点 · poi: 本地地点表'),
+  category: z.enum(['home', 'school', 'food', 'cafe', 'shop', 'sight', 'park', 'transit', 'hotel', 'work', 'sport', 'health', 'place']),
+  categoryLabel: z.string(),
   placeId: z.string().nullable(),
   course: z.object({ title: z.string(), room: z.string() }).nullable(),
   center: LngLat,
@@ -109,6 +162,10 @@ export const DaySchema = z.object({
   hours: z.array(z.object({ hour: z.number().int(), steps: z.number().int().nullable(), future: z.boolean() })),
   track: z.object({ segments: z.array(SegmentSchema), bbox: Bbox.nullable() }),
   stays: z.array(StaySchema),
+  moves: z.array(MoveSchema).describe('the travel between two stays, one line each in the timeline'),
+  movedM: z.number().int(),
+  movedLabel: z.string(),
+  placesCount: z.number().int(),
   halos: z.array(HaloSchema),
   visits: z.array(z.object({ id: z.string(), place: z.string(), detail: z.string(), sourceLabel: z.string() })).describe('name-only visits recorded by hand or Shortcut'),
   prevDate: z.string().nullable(),
@@ -125,15 +182,22 @@ function stayViews(ctx: AppContext, ownerId: string, date: string, points: Point
     const zone = zoneAt(zones, s.lat, s.lng);
     const place = zone?.place ?? nearestPlace(places, s.lat, s.lng);
     const poi = place ? null : nearestPoi(pois, s.lat, s.lng);
+    const geo = place ? null : cachedPlace(ctx, ownerId, s.lat, s.lng);
+    // Not named yet: ask the map in the background (never for home / dorm, which are always "mine").
+    if (!place && !geo) requestGeocode(ctx, ownerId, s.lat, s.lng);
     const course = courseAt(ctx, ownerId, date, startMinute, endMinute, poi?.room_prefix ?? null);
+    const category: Category = place ? (place.kind === 'custom' ? 'place' : 'home') : geo?.category ?? (poi ? categoryOfKind(poi.kind) : 'place');
+    const categoryLabel = place ? (place.kind === 'dorm' ? '宿舍' : place.kind === 'home' ? '家' : '我的地点') : CATEGORY_LABEL[category];
     return {
       id: `stay_${hash32(`${ownerId}:${s.startTs}`).toString(36)}`,
       startMinute: Math.round(startMinute * 10) / 10,
       endMinute: Math.round(endMinute * 10) / 10,
       timeLabel: `${hm(Math.max(0, startMinute))}–${hm(Math.min(1439, endMinute))}`,
       durationLabel: durationLabel(endMinute - startMinute),
-      name: place?.name ?? poi?.name ?? '未命名地点',
-      placeKind: (place ? 'mine' : poi ? 'poi' : 'unknown') as 'mine' | 'poi' | 'unknown',
+      name: place?.name ?? geo?.name ?? poi?.name ?? '未命名地点',
+      placeKind: (place ? 'mine' : geo ? 'geo' : poi ? 'poi' : 'unknown') as 'mine' | 'geo' | 'poi' | 'unknown',
+      category,
+      categoryLabel,
       placeId: place?.id ?? null,
       course,
       center: (zone ? [zone.halo.lng, zone.halo.lat] : [round5(s.lng), round5(s.lat)]) as [number, number],
@@ -173,6 +237,7 @@ export function dayView(ctx: AppContext, ownerId: string, date: string): z.infer
   const { stays, views } = stayViews(ctx, ownerId, date, points, places, zones, pois(ctx));
   const segments = segmentTrack(points, stays, (p) => !!zoneAt(zones, p.lat, p.lng));
   const visible = segments.flatMap((s) => s.points);
+  const moves = movesOf(segments, stays, midnight);
 
   const h = healthDays(ctx, ownerId, date, date).get(date);
   const hourRows = ctx.db.all<{ hour: number; source: string; steps: number }>('SELECT hour, source, steps FROM health_hourly WHERE owner_id = ? AND day = ?', [ownerId, date]);
@@ -202,6 +267,10 @@ export function dayView(ctx: AppContext, ownerId: string, date: string): z.infer
     hours,
     track: { segments: segmentView(segments, midnight), bbox: bbox(visible) },
     stays: views,
+    moves,
+    movedM: Math.round(moves.reduce((n, m) => n + m.distanceM, 0)),
+    movedLabel: kmLabel(moves.reduce((n, m) => n + m.distanceM, 0)),
+    placesCount: new Set(views.map((v) => v.name)).size,
     halos: zones.filter((z) => views.some((v) => v.placeId === z.place.id) || points.some((p) => zoneAt([z], p.lat, p.lng))).map((z) => ({ center: [z.halo.lng, z.halo.lat] as [number, number], radiusM: z.halo.radiusM, label: z.halo.label })),
     visits: visits.map((v) => ({ id: v.id, place: v.place, detail: v.detail, sourceLabel: v.source === 'manual' ? '手动记录' : '快捷指令' })),
     prevDate: neighbourDate(ctx, ownerId, date, 'prev'),
@@ -332,7 +401,7 @@ export function tripDetail(ctx: AppContext, ownerId: string, id: string): z.infe
       steps: h?.steps ?? null,
       distanceLabel: h?.distanceM != null ? kmLabel(h.distanceM) : null,
       segments: segmentView(segments, midnight, 12),
-      highlights: [...new Set(views.filter((v) => v.placeKind === 'poi').map((v) => v.name))].slice(0, 4),
+      highlights: [...new Set(views.filter((v) => v.placeKind === 'poi' || v.placeKind === 'geo').map((v) => v.name))].slice(0, 4),
     };
   });
   const city = cityById(t.city_id);
@@ -374,7 +443,7 @@ export const AtlasSchema = z.object({
   heatmap: z.object({ from: z.string(), to: z.string(), goalSteps: z.number().int(), days: z.array(z.object({ date: z.string(), steps: z.number().int().nullable(), level: z.number().int().min(0).max(4) })) }),
   conversions: z.array(z.object({ key: z.string(), label: z.string(), detail: z.string() })),
   milestones: z.array(z.object({ key: z.string(), label: z.string(), detail: z.string(), achieved: z.boolean(), achievedLabel: z.string().nullable(), progress: z.number() })),
-  topPlaces: z.array(z.object({ name: z.string(), kind: z.enum(['mine', 'poi']), minutes: z.number().int(), minutesLabel: z.string(), visits: z.number().int() })),
+  topPlaces: z.array(z.object({ name: z.string(), kind: z.enum(['mine', 'geo', 'poi']), minutes: z.number().int(), minutesLabel: z.string(), visits: z.number().int() })),
   celebrations: z.array(CelebrationSchema),
 });
 
@@ -389,7 +458,7 @@ function topPlaces(ctx: AppContext, ownerId: string, from: string, to: string, l
   const places = placesOf(ctx, ownerId);
   const zones = zonesOf(places);
   const allPois = pois(ctx);
-  const tally = new Map<string, { name: string; kind: 'mine' | 'poi'; minutes: number; visits: number }>();
+  const tally = new Map<string, { name: string; kind: 'mine' | 'geo' | 'poi'; minutes: number; visits: number }>();
   const dates = ctx.db.all<{ d: string }>(
     "SELECT DISTINCT date(ts / 1000 + 28800, 'unixepoch') AS d FROM footprint_points WHERE owner_id = ? AND ts >= ? AND ts < ?",
     [ownerId, bjMidnight(from), bjMidnight(to) + DAY_MS],

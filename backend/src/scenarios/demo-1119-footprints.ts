@@ -60,7 +60,7 @@ function rng(seed: number) {
   };
 }
 
-interface Pt { ts: number; lat: number; lng: number; acc: number; speed: number | null }
+interface Pt { ts: number; lat: number; lng: number; acc: number; speed: number | null; activity: 'walk' | 'run' | 'cycle' | 'drive' | 'still' }
 
 /** Walks a polyline / stays put, emitting points the way a background logger would. */
 class Day {
@@ -72,7 +72,8 @@ class Day {
     this.pos = start;
   }
   private emit(lat: number, lng: number, acc: number, speed: number | null) {
-    this.pts.push({ ts: this.t, lat, lng, acc, speed });
+    const activity = speed == null || speed === 0 ? 'still' : speed >= 6 ? 'drive' : speed >= 2.4 ? 'run' : 'walk';
+    this.pts.push({ ts: this.t, lat, lng, acc, speed, activity });
   }
   stay(minutes: number, every = 5) {
     const end = this.t + minutes * 60_000;
@@ -337,8 +338,8 @@ export function seedFootprints(ctx: AppContext, ownerId: string): void {
 function insertPoints(ctx: AppContext, ownerId: string, pts: Pt[]): void {
   for (const p of pts) {
     ctx.db.run(
-      `INSERT OR IGNORE INTO footprint_points (owner_id, ts, lat, lng, accuracy_m, speed_mps, source) VALUES (?, ?, ?, ?, ?, ?, 'demo')`,
-      [ownerId, p.ts, Math.round(p.lat * 1e6) / 1e6, Math.round(p.lng * 1e6) / 1e6, Math.round(p.acc), p.speed],
+      `INSERT OR IGNORE INTO footprint_points (owner_id, ts, lat, lng, accuracy_m, speed_mps, source, activity) VALUES (?, ?, ?, ?, ?, ?, 'demo', ?)`,
+      [ownerId, p.ts, Math.round(p.lat * 1e6) / 1e6, Math.round(p.lng * 1e6) / 1e6, Math.round(p.acc), p.speed, p.activity],
     );
   }
 }

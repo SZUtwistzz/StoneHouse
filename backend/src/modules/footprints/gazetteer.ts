@@ -1,7 +1,7 @@
 /**
  * Offline gazetteer: nearest city → province / country, plus city search.
- * A curated starter set (city centres, rounded). The tile build in deploy/tiles
- * can later replace it with a fuller GeoNames extract without changing callers.
+ * A curated starter set (city centres, rounded); a fuller GeoNames extract can
+ * replace it later without changing callers.
  * Nothing here is sent anywhere; lookups run in-process.
  */
 import { haversine } from './geo.js';

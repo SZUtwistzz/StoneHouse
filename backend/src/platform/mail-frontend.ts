@@ -11,8 +11,10 @@ const buildAsset = /^assets\/(?!.*\.\.)[a-zA-Z0-9_-][a-zA-Z0-9._-]*-[a-zA-Z0-9_-
 const safeAssetFile = /^(?!.*\.\.)[a-zA-Z0-9_-][a-zA-Z0-9._-]*\.[a-zA-Z0-9]+$/;
 const projectSlug = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const projectSegment = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
+// 高德地图 (足迹) loads its script, tiles and workers from 高德's own hosts; its security code stays behind the server proxy.
+const AMAP = 'https://*.amap.com https://*.autonavi.com';
 const spaCsp =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+  `default-src 'self'; script-src 'self' ${AMAP}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: ${AMAP}; connect-src 'self' ${AMAP}; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`;
 const projectHtmlCsp =
   "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'";
 

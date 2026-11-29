@@ -29,9 +29,20 @@ describe('iPhone 后台定位上报', () => {
     expect(first.body).toEqual({ result: 'ok', accepted: 2 });
     expect((await t.send('POST', '/v1/ingest/locations', batch, auth)).body).toEqual({ result: 'ok', accepted: 0 });
     const cols = t.ctx.db.all<{ name: string }>('PRAGMA table_info(footprint_points)').map((c) => c.name);
-    expect(cols).toEqual(['owner_id', 'ts', 'lat', 'lng', 'accuracy_m', 'speed_mps', 'source', 'downsampled']);
-    const row = t.ctx.db.get<{ source: string; accuracy_m: number }>('SELECT source, accuracy_m FROM footprint_points WHERE ts = ?', [Date.parse('2026-11-19T13:30:07+08:00')]);
-    expect(row).toEqual({ source: 'overland', accuracy_m: 12 });
+    expect(cols).toEqual(['owner_id', 'ts', 'lat', 'lng', 'accuracy_m', 'speed_mps', 'source', 'downsampled', 'activity']);
+    const row = t.ctx.db.get<{ source: string; accuracy_m: number; activity: string | null }>('SELECT source, accuracy_m, activity FROM footprint_points WHERE ts = ?', [Date.parse('2026-11-19T13:30:07+08:00')]);
+    expect(row).toEqual({ source: 'overland', accuracy_m: 12, activity: null });
+  });
+
+  it('keeps the phone activity type as the travel mode', async () => {
+    const batch = { locations: [
+      feature('2026-11-19T12:00:07+08:00', 113.93, 22.53, { motion: ['driving', 'stationary'] }),
+      feature('2026-11-19T12:01:07+08:00', 113.931, 22.531, { motion: ['cycling'] }),
+      feature('2026-11-19T12:02:07+08:00', 113.932, 22.532, { motion: [] }),
+    ] };
+    expect((await t.send('POST', '/v1/ingest/locations', batch, auth)).body.accepted).toBe(3);
+    const rows = t.ctx.db.all<{ activity: string | null }>("SELECT activity FROM footprint_points WHERE source = 'overland' ORDER BY ts");
+    expect(rows.map((r) => r.activity)).toEqual(['drive', 'cycle', null]);
   });
 
   it('accepts an OwnTracks location and ignores its other messages', async () => {

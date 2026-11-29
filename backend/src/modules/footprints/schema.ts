@@ -103,3 +103,20 @@ ALTER TABLE health_daily ADD COLUMN distance_m INTEGER;
 ALTER TABLE health_daily ADD COLUMN floors INTEGER;
 `,
 };
+
+/** v3: the phone's activity type per point, and cached place lookups (高德逆地理编码). */
+export const footprintsV3Migration = {
+  id: 'footprints_v3_activity_geocode',
+  sql: `
+ALTER TABLE footprint_points ADD COLUMN activity TEXT CHECK (activity IN ('walk','run','cycle','drive','still'));
+
+CREATE TABLE footprint_geocode (
+  owner_id   TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+  cell       TEXT NOT NULL,
+  name       TEXT NOT NULL,
+  category   TEXT NOT NULL,
+  fetched_at INTEGER NOT NULL,
+  PRIMARY KEY (owner_id, cell)
+);
+`,
+};

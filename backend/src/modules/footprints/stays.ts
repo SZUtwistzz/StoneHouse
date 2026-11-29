@@ -1,14 +1,13 @@
 /** Stay-point detection and track segmentation for one day of points. */
 import { haversine } from './geo.js';
 
-export interface PointRow { ts: number; lat: number; lng: number; accuracy_m: number | null; speed_mps: number | null }
+export interface PointRow { ts: number; lat: number; lng: number; accuracy_m: number | null; speed_mps: number | null; activity?: string | null }
 
 export interface Stay { startTs: number; endTs: number; lat: number; lng: number; first: number; last: number }
 
 export const STAY_RADIUS_M = 100;
 export const STAY_MIN_MS = 10 * 60_000;
 const GAP_MS = 20 * 60_000;
-const RIDE_MPS = 4;
 /** Readings worse than this are noise for drawing and distance. */
 export const MAX_ACCURACY_M = 100;
 
@@ -46,12 +45,39 @@ export function detectStays(points: PointRow[]): Stay[] {
   return stays;
 }
 
-export interface TrackPoint { ts: number; lat: number; lng: number }
-export interface Segment { mode: 'walk' | 'ride'; points: TrackPoint[] }
+export interface TrackPoint { ts: number; lat: number; lng: number; activity?: string | null }
+export type Mode = 'walk' | 'run' | 'cycle' | 'drive' | 'flight';
+export interface Segment { mode: Mode; points: TrackPoint[] }
 
-/** Collapse stay jitter to its centroid, then split by gaps and travel mode. */
+/** Speed bands used when the phone gave no activity (m/s). */
+function modeBySpeed(mps: number): Mode {
+  if (mps > 70) return 'flight';
+  if (mps > 6.5) return 'drive';
+  if (mps > 2.6) return 'cycle';
+  return 'walk';
+}
+
+function pairMode(a: TrackPoint, b: TrackPoint): Mode {
+  const dt = (b.ts - a.ts) / 1000;
+  const v = dt > 0 ? haversine(a.lat, a.lng, b.lat, b.lng) / dt : 0;
+  if (v > 70) return 'flight';
+  const act = b.activity ?? a.activity;
+  if (act === 'walk' || act === 'run' || act === 'cycle' || act === 'drive') return act;
+  return modeBySpeed(v);
+}
+
+/** Majority vote over a small window so a single noisy pair doesn't split a walk. */
+function smooth(modes: Mode[]): Mode[] {
+  return modes.map((_, i) => {
+    const tally = new Map<Mode, number>();
+    for (let k = Math.max(0, i - 2); k <= Math.min(modes.length - 1, i + 2); k++) tally.set(modes[k]!, (tally.get(modes[k]!) ?? 0) + 1);
+    return [...tally].sort((x, y) => y[1] - x[1])[0]![0];
+  });
+}
+
+/** Collapse stay jitter to its centroid, then split by gaps, hidden areas and travel mode. */
 export function segmentTrack(points: PointRow[], stays: Stay[], hidden: (p: TrackPoint) => boolean): Segment[] {
-  const path: (TrackPoint | null)[] = [];
+  const path: TrackPoint[] = [];
   let s = 0;
   for (let i = 0; i < points.length; i++) {
     const stay = stays[s];
@@ -61,28 +87,39 @@ export function segmentTrack(points: PointRow[], stays: Stay[], hidden: (p: Trac
       s += 1;
       continue;
     }
-    path.push(points[i]!);
+    const p = points[i]!;
+    path.push({ ts: p.ts, lat: p.lat, lng: p.lng, activity: p.activity ?? null });
   }
-  const segments: Segment[] = [];
-  let cur: Segment | null = null;
-  let prev: TrackPoint | null = null;
+  // Runs of visible points, broken by hidden areas and long silent gaps.
+  const runs: TrackPoint[][] = [];
+  let cur: TrackPoint[] = [];
   for (const p of path) {
-    if (!p || hidden(p)) {
-      cur = null;
-      prev = null;
+    const prev = cur.at(-1);
+    if (hidden(p) || (prev && p.ts - prev.ts > GAP_MS && !(prev.lat === p.lat && prev.lng === p.lng))) {
+      if (cur.length > 1) runs.push(cur);
+      cur = hidden(p) ? [] : [p];
       continue;
     }
-    if (prev) {
-      const dt = (p.ts - prev.ts) / 1000;
-      const mode: Segment['mode'] = dt > 0 && haversine(prev.lat, prev.lng, p.lat, p.lng) / dt > RIDE_MPS ? 'ride' : 'walk';
-      if (p.ts - prev.ts > GAP_MS && !(prev.lat === p.lat && prev.lng === p.lng)) cur = null;
-      if (!cur || cur.mode !== mode) {
-        cur = { mode, points: cur ? [prev] : [prev] };
-        segments.push(cur);
+    cur.push(p);
+  }
+  if (cur.length > 1) runs.push(cur);
+
+  const segments: Segment[] = [];
+  for (const run of runs) {
+    const modes = smooth(run.slice(1).map((p, i) => pairMode(run[i]!, p)));
+    let seg: Segment | null = null;
+    modes.forEach((mode, i) => {
+      const a = run[i]!;
+      const b = run[i + 1]!;
+      // A stay's two centroid points are not travel.
+      const still = a.lat === b.lat && a.lng === b.lng;
+      if (still) { seg = null; return; }
+      if (!seg || seg.mode !== mode) {
+        seg = { mode, points: [a] };
+        segments.push(seg);
       }
-      cur.points.push(p);
-    }
-    prev = p;
+      seg.points.push(b);
+    });
   }
   return segments.filter((x) => x.points.length > 1);
 }

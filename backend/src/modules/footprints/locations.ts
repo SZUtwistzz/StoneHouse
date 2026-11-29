@@ -1,7 +1,8 @@
 /**
  * Background-location upload from the phone (Overland batches; OwnTracks
- * location messages as a fallback). Only time, position, accuracy and speed
- * are kept — battery, Wi-Fi, device and motion fields are dropped on arrival.
+ * location messages as a fallback). Only time, position, accuracy, speed and
+ * the travel mode (walk / run / cycle / drive) are kept — battery, Wi-Fi and
+ * device fields are dropped on arrival.
  * Re-sent points are absorbed by the (owner, ts) primary key.
  */
 import { z } from 'zod';
@@ -21,6 +22,7 @@ export const OverlandBatch = z.object({
       timestamp: z.string().min(10).max(40),
       horizontal_accuracy: z.number().min(0).max(100_000).optional(),
       speed: z.number().optional(),
+      motion: z.array(z.string().max(20)).max(8).optional().describe('iPhone 运动协处理器给出的类型，如 walking / cycling / driving'),
     }).passthrough(),
   }).passthrough()).max(1000),
 }).passthrough();
@@ -35,7 +37,19 @@ export const OwnTracksMessage = z.object({
   vel: z.number().optional(),
 }).passthrough();
 
-export interface IncomingPoint { ts: number; lat: number; lng: number; accuracy: number | null; speed: number | null }
+export type Activity = 'walk' | 'run' | 'cycle' | 'drive' | 'still';
+export interface IncomingPoint { ts: number; lat: number; lng: number; accuracy: number | null; speed: number | null; activity?: Activity | null }
+
+/** Overland reports CoreMotion activity names; only the travel mode is kept. */
+export function activityOf(motion: string[] | undefined): Activity | null {
+  const m = new Set((motion ?? []).map((x) => x.toLowerCase()));
+  if (m.has('driving') || m.has('automotive')) return 'drive';
+  if (m.has('cycling')) return 'cycle';
+  if (m.has('running')) return 'run';
+  if (m.has('walking')) return 'walk';
+  if (m.has('stationary')) return 'still';
+  return null;
+}
 
 /** "2017-01-01T10:00:00-0700" → also accept offsets without a colon. */
 export function parseStamp(s: string): number {
@@ -48,7 +62,7 @@ export function fromOverland(body: z.infer<typeof OverlandBatch>): IncomingPoint
     const [lng, lat] = f.geometry.coordinates;
     if (!Number.isFinite(ts)) return [];
     const speed = f.properties.speed;
-    return [{ ts, lat, lng, accuracy: f.properties.horizontal_accuracy ?? null, speed: speed != null && speed >= 0 ? speed : null }];
+    return [{ ts, lat, lng, accuracy: f.properties.horizontal_accuracy ?? null, speed: speed != null && speed >= 0 ? speed : null, activity: activityOf(f.properties.motion) }];
   });
 }
 
@@ -75,8 +89,8 @@ export function storePoints(ctx: AppContext, ownerId: string, source: 'overland'
     let added = 0;
     for (const p of usable) {
       added += ctx.db.run(
-        `INSERT OR IGNORE INTO footprint_points (owner_id, ts, lat, lng, accuracy_m, speed_mps, source) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [ownerId, Math.round(p.ts), Math.round(p.lat * 1e6) / 1e6, Math.round(p.lng * 1e6) / 1e6, p.accuracy, p.speed, source],
+        `INSERT OR IGNORE INTO footprint_points (owner_id, ts, lat, lng, accuracy_m, speed_mps, source, activity) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [ownerId, Math.round(p.ts), Math.round(p.lat * 1e6) / 1e6, Math.round(p.lng * 1e6) / 1e6, p.accuracy, p.speed, source, p.activity ?? null],
       ).changes;
     }
     if (added) {
