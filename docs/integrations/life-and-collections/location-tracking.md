@@ -18,7 +18,7 @@
 以下步骤涉及手机、网络与令牌，均由所有者本人操作。
 
 1. **选定 App**：在你所用的 App Store 地区确认能安装 Overland（首选）或 OwnTracks。如果都不可用，告诉我，再评估其他开源记录器。
-2. **手机可达的私有入口**：与快捷指令上报共用同一条路径（[iPhone 足迹手册](ios-footprints.md) 第 4 节仍待确认）。Mac 上的 `localhost:5175` 对手机无效。
+2. **手机可达的私有入口**：新加坡的 [Tailscale 手机接收器](../../ops/homelab/homelab-heartbeat.md) 支持为单台已配对的 iPhone 开启定位。在手机对应的 `peers[]` 配置中设置 `"locations": true` 并重启接收器。Overland 的 Server URL 使用 `http://<新加坡节点的 MagicDNS 全名>:18765/v1/ingest/locations`，手机通过 Tailscale 加密连接访问。接收器核对来源地址与节点身份，携手机提交的令牌转发到同机工作台。其他私网方式见 [iPhone 足迹手册](ios-footprints.md)。Mac 上的 `localhost:5175` 只供 Mac 使用。
 3. **签发 `locations` 令牌**：在 Mac 已登录的 `http://localhost:5175` 标签页控制台运行下面一段。只有首次 `201` 返回明文，重复运行只返回 ID。
 
 ```js
@@ -39,7 +39,7 @@ void (async () => {
 })();
 ```
 
-4. **配置 Overland**：接收地址填「私有入口 + `/v1/ingest/locations`」，访问令牌填上一步的 `shi_…`（以 `Authorization: Bearer` 请求头发送）。批量大小 50–200 即可；日常建议省电的「显著位置变化」加「停留时降低频率」，出行时可临时调高精度。
+4. **配置 Overland**：接收地址填第 2 步的完整地址，Access Token 填上一步签发的令牌原文，App 会自动加上 `Bearer`。锁屏记录使用「始终」定位，开启 Tracking Enabled 并选 Logging Mode → All Data。每批可用 200 个点，发送间隔可选 5 分钟。私网断开时定位点保留在手机的 Queued 队列，连接恢复后在发送时补传。同一批点重复上传也能得到成功回执。
    - 如果你的 Overland 版本只能把令牌放在网址参数里，先不要上报，告诉我，再加专用的接收方式，避免令牌出现在访问日志中。
    - OwnTracks 需要能自定义 `Authorization` 请求头；若只能填用户名密码，同样先告诉我。
 5. **验收**：出门走一段后打开足迹，「今天」出现路线和停留点，宿舍附近只有光晕；同一批重发后点数不变。
