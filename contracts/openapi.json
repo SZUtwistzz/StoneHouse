@@ -103805,7 +103805,10 @@
                                 "type": "string",
                                 "enum": [
                                   "walk",
-                                  "ride"
+                                  "run",
+                                  "cycle",
+                                  "drive",
+                                  "flight"
                                 ]
                               },
                               "points": {
@@ -103899,9 +103902,32 @@
                             "type": "string",
                             "enum": [
                               "mine",
+                              "geo",
                               "poi",
                               "unknown"
+                            ],
+                            "description": "mine: 我的地点 · geo: 地图查到的地点 · poi: 本地地点表"
+                          },
+                          "category": {
+                            "type": "string",
+                            "enum": [
+                              "home",
+                              "school",
+                              "food",
+                              "cafe",
+                              "shop",
+                              "sight",
+                              "park",
+                              "transit",
+                              "hotel",
+                              "work",
+                              "sport",
+                              "health",
+                              "place"
                             ]
+                          },
+                          "categoryLabel": {
+                            "type": "string"
                           },
                           "placeId": {
                             "type": [
@@ -103959,6 +103985,8 @@
                           "durationLabel",
                           "name",
                           "placeKind",
+                          "category",
+                          "categoryLabel",
                           "placeId",
                           "course",
                           "center",
@@ -103966,6 +103994,76 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "moves": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "fromMinute": {
+                            "type": "number"
+                          },
+                          "toMinute": {
+                            "type": "number"
+                          },
+                          "timeLabel": {
+                            "type": "string"
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "walk",
+                              "run",
+                              "cycle",
+                              "drive",
+                              "flight"
+                            ]
+                          },
+                          "modeLabel": {
+                            "type": "string"
+                          },
+                          "distanceM": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "distanceLabel": {
+                            "type": "string"
+                          },
+                          "durationLabel": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "fromMinute",
+                          "toMinute",
+                          "timeLabel",
+                          "mode",
+                          "modeLabel",
+                          "distanceM",
+                          "distanceLabel",
+                          "durationLabel"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "the travel between two stays, one line each in the timeline"
+                    },
+                    "movedM": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "movedLabel": {
+                      "type": "string"
+                    },
+                    "placesCount": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
                     },
                     "halos": {
                       "type": "array",
@@ -104087,6 +104185,10 @@
                     "hours",
                     "track",
                     "stays",
+                    "moves",
+                    "movedM",
+                    "movedLabel",
+                    "placesCount",
                     "halos",
                     "visits",
                     "prevDate",
@@ -105302,6 +105404,7 @@
                             "type": "string",
                             "enum": [
                               "mine",
+                              "geo",
                               "poi"
                             ]
                           },
@@ -107114,7 +107217,10 @@
                                   "type": "string",
                                   "enum": [
                                     "walk",
-                                    "ride"
+                                    "run",
+                                    "cycle",
+                                    "drive",
+                                    "flight"
                                   ]
                                 },
                                 "points": {
@@ -113913,9 +114019,9 @@
         }
       }
     },
-    "/v1/life/tiles": {
+    "/v1/life/map": {
       "get": {
-        "summary": "已安装的离线底图（足迹地图）。没有底图时地图只画路线",
+        "summary": "足迹地图配置：有高德 Key 时用高德暗色底图，否则只画路线",
         "tags": [
           "life"
         ],
@@ -113927,15 +114033,31 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
+                    "provider": {
+                      "type": "string",
+                      "enum": [
+                        "amap",
+                        "none"
+                      ]
+                    },
+                    "key": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "serviceHost": {
+                      "type": "string"
+                    },
+                    "style": {
+                      "type": "string"
                     }
                   },
                   "required": [
-                    "items"
+                    "provider",
+                    "key",
+                    "serviceHost",
+                    "style"
                   ],
                   "additionalProperties": false
                 }
@@ -162470,6 +162592,15 @@
                                 },
                                 "speed": {
                                   "type": "number"
+                                },
+                                "motion": {
+                                  "description": "iPhone 运动协处理器给出的类型，如 walking / cycling / driving",
+                                  "maxItems": 8,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "maxLength": 20
+                                  }
                                 }
                               },
                               "required": [

@@ -162,7 +162,12 @@
                 458.5,
                 113.93529,
                 22.53124
-              ],
+              ]
+            ]
+          },
+          {
+            "mode": "walk",
+            "points": [
               [
                 485,
                 113.93529,
@@ -197,7 +202,12 @@
                 488,
                 113.93718,
                 22.53382
-              ],
+              ]
+            ]
+          },
+          {
+            "mode": "walk",
+            "points": [
               [
                 700.5,
                 113.93718,
@@ -362,11 +372,6 @@
                 716.5,
                 113.93518,
                 22.53114
-              ],
-              [
-                755.5,
-                113.93518,
-                22.53114
               ]
             ]
           },
@@ -497,6 +502,8 @@
           "durationLabel": "7 小时 36 分",
           "name": "宿舍",
           "placeKind": "mine",
+          "category": "home",
+          "categoryLabel": "宿舍",
           "placeId": "plc_dorm",
           "course": null,
           "center": [
@@ -513,6 +520,8 @@
           "durationLabel": "27 分钟",
           "name": "南区食堂",
           "placeKind": "poi",
+          "category": "food",
+          "categoryLabel": "餐厅",
           "placeId": null,
           "course": null,
           "center": [
@@ -529,6 +538,8 @@
           "durationLabel": "3 小时 33 分",
           "name": "图书馆",
           "placeKind": "poi",
+          "category": "school",
+          "categoryLabel": "学校",
           "placeId": null,
           "course": null,
           "center": [
@@ -545,6 +556,8 @@
           "durationLabel": "39 分钟",
           "name": "南区食堂",
           "placeKind": "poi",
+          "category": "food",
+          "categoryLabel": "餐厅",
           "placeId": null,
           "course": null,
           "center": [
@@ -561,6 +574,8 @@
           "durationLabel": "44 分钟",
           "name": "宿舍",
           "placeKind": "mine",
+          "category": "home",
+          "categoryLabel": "宿舍",
           "placeId": "plc_dorm",
           "course": null,
           "center": [
@@ -570,6 +585,55 @@
           "blurred": true
         }
       ],
+      "moves": [
+        {
+          "id": "move_4575",
+          "fromMinute": 457.5,
+          "toMinute": 458.5,
+          "timeLabel": "07:37–07:38",
+          "mode": "walk",
+          "modeLabel": "步行",
+          "distanceM": 86,
+          "distanceLabel": "90 米",
+          "durationLabel": "1 分钟"
+        },
+        {
+          "id": "move_4850",
+          "fromMinute": 485,
+          "toMinute": 488,
+          "timeLabel": "08:05–08:08",
+          "mode": "walk",
+          "modeLabel": "步行",
+          "distanceM": 351,
+          "distanceLabel": "350 米",
+          "durationLabel": "3 分钟"
+        },
+        {
+          "id": "move_7005",
+          "fromMinute": 700.5,
+          "toMinute": 716.5,
+          "timeLabel": "11:40–11:56",
+          "mode": "walk",
+          "modeLabel": "步行",
+          "distanceM": 1346,
+          "distanceLabel": "1.3 公里",
+          "durationLabel": "16 分钟"
+        },
+        {
+          "id": "move_8040",
+          "fromMinute": 804,
+          "toMinute": 814,
+          "timeLabel": "13:24–13:34",
+          "mode": "walk",
+          "modeLabel": "步行",
+          "distanceM": 810,
+          "distanceLabel": "810 米",
+          "durationLabel": "10 分钟"
+        }
+      ],
+      "movedM": 2593,
+      "movedLabel": "2.6 公里",
+      "placesCount": 3,
       "halos": [
         {
           "center": [
@@ -582,7 +646,7 @@
       ],
       "visits": [
         {
-          "id": "fp_01m8h9ac83d3es2b99y08wfnbh",
+          "id": "fp_01m8jrqh0bj44dv4atfnjkqt0t",
           "place": "深圳大学粤海校区",
           "detail": "图书馆 · 致理楼 N203",
           "sourceLabel": "手动记录"

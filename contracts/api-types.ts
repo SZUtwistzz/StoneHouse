@@ -33932,7 +33932,7 @@ export interface paths {
                             track: {
                                 segments: {
                                     /** @enum {string} */
-                                    mode: "walk" | "ride";
+                                    mode: "walk" | "run" | "cycle" | "drive" | "flight";
                                     /** @description [minuteOfDay, lng, lat] */
                                     points: [
                                         number,
@@ -33954,8 +33954,14 @@ export interface paths {
                                 timeLabel: string;
                                 durationLabel: string;
                                 name: string;
+                                /**
+                                 * @description mine: 我的地点 · geo: 地图查到的地点 · poi: 本地地点表
+                                 * @enum {string}
+                                 */
+                                placeKind: "mine" | "geo" | "poi" | "unknown";
                                 /** @enum {string} */
-                                placeKind: "mine" | "poi" | "unknown";
+                                category: "home" | "school" | "food" | "cafe" | "shop" | "sight" | "park" | "transit" | "hotel" | "work" | "sport" | "health" | "place";
+                                categoryLabel: string;
                                 placeId: string | null;
                                 course: {
                                     title: string;
@@ -33968,6 +33974,22 @@ export interface paths {
                                 ];
                                 blurred: boolean;
                             }[];
+                            /** @description the travel between two stays, one line each in the timeline */
+                            moves: {
+                                id: string;
+                                fromMinute: number;
+                                toMinute: number;
+                                timeLabel: string;
+                                /** @enum {string} */
+                                mode: "walk" | "run" | "cycle" | "drive" | "flight";
+                                modeLabel: string;
+                                distanceM: number;
+                                distanceLabel: string;
+                                durationLabel: string;
+                            }[];
+                            movedM: number;
+                            movedLabel: string;
+                            placesCount: number;
                             halos: {
                                 /** @description [lng, lat] WGS-84 */
                                 center: [
@@ -34354,7 +34376,7 @@ export interface paths {
                             topPlaces: {
                                 name: string;
                                 /** @enum {string} */
-                                kind: "mine" | "poi";
+                                kind: "mine" | "geo" | "poi";
                                 minutes: number;
                                 minutesLabel: string;
                                 visits: number;
@@ -34940,7 +34962,7 @@ export interface paths {
                                 distanceLabel: string | null;
                                 segments: {
                                     /** @enum {string} */
-                                    mode: "walk" | "ride";
+                                    mode: "walk" | "run" | "cycle" | "drive" | "flight";
                                     /** @description [minuteOfDay, lng, lat] */
                                     points: [
                                         number,
@@ -37240,14 +37262,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/life/tiles": {
+    "/v1/life/map": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 已安装的离线底图（足迹地图）。没有底图时地图只画路线 */
+        /** 足迹地图配置：有高德 Key 时用高德暗色底图，否则只画路线 */
         get: {
             parameters: {
                 query?: never;
@@ -37264,7 +37286,11 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            items: string[];
+                            /** @enum {string} */
+                            provider: "amap" | "none";
+                            key: string | null;
+                            serviceHost: string;
+                            style: string;
                         };
                     };
                 };
@@ -52992,6 +53018,8 @@ export interface paths {
                                 timestamp: string;
                                 horizontal_accuracy?: number;
                                 speed?: number;
+                                /** @description iPhone 运动协处理器给出的类型，如 walking / cycling / driving */
+                                motion?: string[];
                             } & {
                                 [key: string]: unknown;
                             };

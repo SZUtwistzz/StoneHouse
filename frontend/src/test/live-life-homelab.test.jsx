@@ -363,21 +363,26 @@ describe('生活、资产与告警的本地接口联调', () => {
     expect(list.filter(item => item.place === '虚构阅览室')).toHaveLength(1);
   });
 
-  it('足迹按时间回放今天：停留点可点选、时间轴可用键盘拖动，宿舍附近不画路线', async () => {
+  it('足迹今天：三个数字与竖向时间线，点地点或行程会选中，宿舍附近不画路线', async () => {
     open('/footprints');
     expect(await screen.findByText('6,240')).toBeVisible();
-    expect(screen.getByText('目标 8,000 步，还差 1,760')).toBeVisible();
-    const slider = screen.getByRole('slider', { name: '一天中的时间' });
-    expect(slider).toHaveAttribute('aria-valuenow', '820');
-    expect(slider).toHaveAttribute('aria-valuetext', '13:40，在路上');
-    fireEvent.click(screen.getByRole('button', { name: '图书馆，08:08–11:40，3 小时 33 分' }));
-    expect(slider).toHaveAttribute('aria-valuetext', '09:54，图书馆');
-    fireEvent.keyDown(slider, { key: 'ArrowRight', shiftKey: true });
-    expect(slider).toHaveAttribute('aria-valuetext', '10:54，图书馆');
-    fireEvent.keyDown(slider, { key: 'End' });
-    expect(slider).toHaveAttribute('aria-valuenow', '820');
-    fireEvent.keyDown(slider, { key: 'ArrowRight', isComposing: true });
-    expect(slider).toHaveAttribute('aria-valuenow', '820');
+    expect(screen.getByText('距目标还差 1,760')).toBeVisible();
+    expect(screen.getByText('个地点')).toBeVisible();
+    const timeline = screen.getByRole('region', { name: '时间线' });
+    const library = within(timeline).getByRole('button', { name: '图书馆，08:08–11:40，3 小时 33 分' });
+    expect(within(timeline).getAllByText('学校').length).toBeGreaterThan(0);
+    fireEvent.click(library);
+    expect(library).toHaveAttribute('aria-pressed', 'true');
+    const walks = within(timeline).getAllByRole('button', { name: /^步行 / });
+    expect(walks.length).toBeGreaterThan(2);
+    fireEvent.click(walks[0]);
+    expect(walks[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(library).toHaveAttribute('aria-pressed', 'false');
+    // Newest first by default; the toggle flips the order.
+    const firstName = () => within(timeline).getAllByRole('button', { name: /，\d{2}:\d{2}–/ })[0].getAttribute('aria-label');
+    expect(firstName()).toMatch(/^宿舍，12:38/);
+    fireEvent.click(within(timeline).getByRole('button', { name: /最新在前/ }));
+    expect(firstName()).toMatch(/^宿舍，00:00/);
     expect(screen.getByRole('region', { name: '这一天走过的路' })).toBeVisible();
     expect(screen.getByLabelText(/宿舍和家附近已模糊/)).toBeInTheDocument();
     expect(reads).toContain('/v1/life/footprints/day');
@@ -385,7 +390,7 @@ describe('生活、资产与告警的本地接口联调', () => {
 
   it('足迹可翻到前一天，并在课表教室里认出当时的课', async () => {
     open('/footprints?date=2026-11-17');
-    expect(await screen.findByText('机器学习 · N203 · 08:21–10:50')).toBeVisible();
+    expect(await screen.findByText('机器学习 · N203')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: '后一天' }));
     expect(await screen.findByText('11 月 18 日 星期三')).toBeVisible();
   });

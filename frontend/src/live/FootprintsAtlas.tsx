@@ -5,7 +5,7 @@ import { useResource, write, type Get } from './api';
 import { ErrorText, Field, Result, useCreate, useSubmit } from './LifeUI';
 import { Badge, Button, DatePicker, EmptyState, ListGroup, ListRow, Presence, Section, Sheet } from '../components/ui';
 import { AtlasGlobe } from '../components/footprints/AtlasGlobe';
-import { TripMap } from '../components/footprints/TripMap';
+import { TripMap } from '../components/footprints/FootprintMap';
 import { StepHeatmap } from '../components/footprints/StepHeatmap';
 import { dayColor } from '../components/footprints/draw';
 import { CARD_H, CARD_W, drawRecap } from '../components/footprints/recapCard';
