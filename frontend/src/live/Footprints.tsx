@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Footprints, MapPin, Plus, Route } from 'lucide-react';
 import { useResource, write, type Get } from './api';
 import { ActionLink, ErrorText, Field, Heading, Result, useCreate, useSubmit } from './LifeUI';
-import { Button, DatePicker, EmptyState, IconButton, ListGroup, ListRow, Presence, Section, Segmented, Sheet, SourceLine, type PickerPreset } from '../components/ui';
+import { Button, DatePicker, IconButton, ListGroup, ListRow, Presence, Section, Segmented, Sheet, SourceLine, type PickerPreset } from '../components/ui';
 import { DayMap, type DayFocus } from '../components/footprints/FootprintMapHost';
 import { Timeline } from '../components/footprints/Timeline';
 import { addDays } from '../utils/dateLabel';
@@ -59,7 +59,10 @@ function DayView({ day }: { day: Day }) {
     try { localStorage.setItem(ORDER_KEY, v ? '0' : '1'); } catch { /* private mode */ }
     return !v;
   });
-  const hasRoute = day.track.segments.length > 0 || day.stays.length > 0;
+  const hasLocations = day.track.segments.length > 0 || day.stays.length > 0 || day.halos.length > 0;
+  const mapLabel = hasLocations
+    ? `${day.dateLabel}的路线，${day.placesCount} 个地点${day.halos.length ? '，宿舍和家附近已模糊' : ''}`
+    : '深圳地图';
   const focus: DayFocus = useMemo(() => {
     if (!selected) return null;
     if (day.stays.some(s => s.id === selected)) return { kind: 'stay', id: selected };
@@ -74,16 +77,14 @@ function DayView({ day }: { day: Day }) {
   const select = (_kind: 'stay' | 'move', id: string) => setSelected(cur => (cur === id ? null : id));
 
   return <div className="fp-today">
-    <section className="fp-mapcol" aria-label="这一天走过的路">
-      {hasRoute
-        ? <DayMap day={day} focus={focus} onPickStay={id => setSelected(id)}
-            label={`${day.dateLabel}的路线，${day.placesCount} 个地点${day.halos.length ? '，宿舍和家附近已模糊' : ''}`} />
-        : <div className="fp-map fp-map--empty"><EmptyState icon={MapPin} title="这一天没有位置记录" description="开启位置记录后，走过的路会画在这里。" /></div>}
+    <section className="fp-mapcol" aria-label={hasLocations ? '这一天走过的路' : '地图'}>
+      <DayMap day={day} focus={focus} onPickStay={id => setSelected(id)} label={mapLabel} />
     </section>
 
     <div className="fp-side">
       <span className="fp-grabber" aria-hidden="true" />
       <DayStats day={day} />
+      {!hasLocations && <p className="fp-quiet" role="status">这一天没有位置记录</p>}
       {(day.stays.length > 0 || day.moves.length > 0) && <Timeline stays={day.stays} moves={day.moves} newestFirst={newestFirst} onToggleOrder={toggleOrder}
         selected={selected} onSelect={select} onRename={s => setNaming(day.stays.find(x => x.id === s.id) ?? null)} />}
       <Section title="记下的地点" action={<Button size="sm" variant="ghost" icon={Plus} onClick={() => setAdding(true)}>记一个地点</Button>}>

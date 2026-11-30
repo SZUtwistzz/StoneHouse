@@ -71,6 +71,7 @@ function CanvasLayer({ bounds, pad, paint }: { bounds: [number, number, number, 
 
 const PAD = (w: number): Pad => { const p = w < 500 ? 32 : 56; return { top: p, bottom: p, left: p, right: p }; };
 const gcjPath = (pts: [number, number, number][]) => pts.map((p) => toGcj([p[1], p[2]]));
+const SHENZHEN_BOUNDS: [LngLat, LngLat] = [[113.71, 22.40], [114.64, 22.87]];
 
 // ======================================================================= day
 
@@ -106,7 +107,7 @@ export function DayMap({ day, focus, onPickStay, label, config }: DayMapProps & 
   const pins = useMemo(() => day.stays.filter((s) => !s.blurred).map((s) => ({ stay: s, el: document.createElement('div') })), [day.stays]);
   const lines = useRef<AMapNS[]>([]);
   const markers = useRef<Map<string, AMapNS>>(new Map());
-  const fitted = useRef<string | null>(null);
+  const fitted = useRef<{ map: AMapNS; date: string; hasOverlays: boolean; hasRoute: boolean } | null>(null);
 
   useEffect(() => {
     if (engine.status !== 'ready') return;
@@ -139,13 +140,22 @@ export function DayMap({ day, focus, onPickStay, label, config }: DayMapProps & 
       dot.className = 'fp-now';
       overlays.push(new AMap.Marker({ position: toGcj(here), content: dot, anchor: 'center', zIndex: 80 }));
     }
-    map.add(overlays);
-    // Fit once per day; a live refresh of the same day keeps where you've panned and zoomed.
-    if (fitted.current !== day.date) {
-      fitted.current = day.date;
-      map.setFitView(overlays, true, [72, 56, 56, 56]);
+    const hasOverlays = overlays.length > 0;
+    if (hasOverlays) map.add(overlays);
+    const hasRoute = day.track.segments.length > 0;
+    const previous = fitted.current;
+    const newView = !previous || previous.map !== map || previous.date !== day.date || previous.hasOverlays !== hasOverlays;
+    // Fit the first route even if a stay arrived earlier. Later refreshes can reclassify old segments.
+    if (newView || (hasRoute && !previous?.hasRoute)) {
+      fitted.current = { map, date: day.date, hasOverlays, hasRoute };
+      if (hasOverlays) {
+        map.setFitView(overlays, true, [72, 56, 56, 56]);
+      } else {
+        const [southwest, northeast] = SHENZHEN_BOUNDS;
+        map.setBounds(new AMap.Bounds(toGcj(southwest), toGcj(northeast)), true, [24, 24, 24, 24]);
+      }
     }
-    return () => { map.remove(overlays); };
+    if (hasOverlays) return () => { map.remove(overlays); };
   }, [engine, day, pins]);
 
   // Focus: dim the other lines; fly to the stay or the trip.
