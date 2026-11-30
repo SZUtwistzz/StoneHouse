@@ -99,6 +99,23 @@
   --btn-send-fg: #FFFFFF;
   --btn-send-hover: #A54829;
 
+  /* Quiet paper fields and buttons: fields sit one step below the surface they are on (an inset fill,
+     no hard outline); focus is an ink ring, never terracotta. Disabled controls fade, they never turn into grey slabs. */
+  --field-bg: #F4F2EC;
+  --field-bg-hover: #EFEDE6;
+  --field-bg-focus: #FFFFFF;
+  --field-border: rgba(31, 30, 27, 0.06);
+  --field-border-hover: rgba(31, 30, 27, 0.12);
+  --field-border-focus: rgba(31, 30, 27, 0.42);
+  --focus-ring: 0 0 0 3px rgba(31, 30, 27, 0.08);
+  --focus-outline: rgba(31, 30, 27, 0.58);
+  --btn-bg: #FFFFFF;
+  --btn-border: rgba(31, 30, 27, 0.11);
+  --btn-shadow: 0 1px 1.5px rgba(31, 30, 27, 0.05);
+  --btn-primary-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --btn-disabled-bg: #EDEAE3;
+  --btn-disabled-fg: #A4A097;
+
   /* 日程 palette: plain tinted blocks (no rule, no border). dot = legend / chip / month dot,
      bg / hover = block fill, fg = title, sub = time and place; fg and sub stay ≥ 4.5:1 on bg, hover and
      the faded past fill. Courses are warm sand; terracotta stays reserved for the one urgent deadline. */
@@ -139,7 +156,7 @@ body,
 
 /* Focus visibility for desktop keyboard navigation */
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-outline);
   outline-offset: 2px;
   border-radius: 6px;
 }
@@ -194,6 +211,12 @@ a {
   --shadow-pop: 0 10px 32px rgba(0, 0, 0, 0.42);
   --btn-primary-bg: #F1ECE4; --btn-primary-fg: #1F1E1B; --btn-primary-hover: #FFFFFF;
   --btn-send-bg: #E08A69; --btn-send-fg: #1F1E1B; --btn-send-hover: #EA9C7E;
+  --field-bg: #2B2825; --field-bg-hover: #302D29; --field-bg-focus: #262422;
+  --field-border: rgba(241, 236, 228, 0.07); --field-border-hover: rgba(241, 236, 228, 0.14); --field-border-focus: rgba(241, 236, 228, 0.48);
+  --focus-ring: 0 0 0 3px rgba(241, 236, 228, 0.10); --focus-outline: rgba(241, 236, 228, 0.62);
+  --btn-bg: #35312C; --btn-border: rgba(241, 236, 228, 0.10); --btn-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.22);
+  --btn-primary-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  --btn-disabled-bg: #34312C; --btn-disabled-fg: #7E776D;
   --cal-course-dot: #D2C7B8; --cal-course-bg: #3E3830; --cal-course-hover: #49423A; --cal-course-fg: #F1ECE4; --cal-course-sub: #D2C7B8;
   --cal-none-dot: #8C8C89; --cal-none-bg: #333435; --cal-none-hover: #3D3E40; --cal-none-fg: #E4E4E2; --cal-none-sub: #BDBDBA;
   --cal-c0-dot: #8FB0D4; --cal-c0-bg: #2B3A4D; --cal-c0-hover: #33455B; --cal-c0-fg: #DCE7F4; --cal-c0-sub: #A9C0DB;

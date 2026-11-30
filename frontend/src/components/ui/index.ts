@@ -10,3 +10,5 @@ export { Popover } from './Popover';
 export { DatePicker, MonthCalendar, PresetRow, type PickerPreset } from './DatePicker';
 export { TimePicker, TimeList, timeSlots } from './TimePicker';
 export { DateTimePicker } from './DateTimePicker';
+export { Select, type SelectOption } from './Select';
+export { Checkbox, Disclosure, Chip, ChipGroup } from './FormControls';

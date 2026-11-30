@@ -95,9 +95,7 @@ describe('收藏与作品集 · 本地 SQLite 接口', () => {
     expect((await backend.get('/v1/collections/col_bpe')).body.personalNote).not.toBe('不要覆盖已有备注');
     page.unmount();
     openAt('/portfolio/new');
-    const details = screen.getByText('从 GitHub 模拟仓库挑选').closest('details');
-    details.open = true;
-    fireEvent(details, new Event('toggle', { bubbles: true }));
+    fireEvent.click(screen.getByRole('button', { name: '从 GitHub 模拟仓库挑选' }));
     fireEvent.change(await screen.findByLabelText('模拟 GitHub 用户名'), { target: { value: 'demo-student' } });
     fireEvent.click(screen.getByRole('button', { name: '连接模拟仓库' }));
     await waitFor(() => expect(writes.some(w => w.path === '/v1/portfolio/github/connect')).toBe(true));
@@ -224,9 +222,7 @@ describe('收藏与作品集 · 本地 SQLite 接口', () => {
       fireEvent.click(addLink);
 
       // 2. /portfolio/new shows real GitHub public repo form (not hidden by simulation check).
-      const details = (await screen.findByText('从 GitHub 公开仓库挑选')).closest('details');
-      details.open = true;
-      fireEvent(details, new Event('toggle', { bubbles: true }));
+      fireEvent.click(await screen.findByRole('button', { name: '从 GitHub 公开仓库挑选' }));
       fireEvent.change(await screen.findByLabelText('GitHub 用户名'), { target: { value: 'octo-test' } });
       fireEvent.click(screen.getByRole('button', { name: '连接公开仓库' }));
       await screen.findByText(/已提交同步/);
@@ -266,9 +262,7 @@ describe('收藏与作品集 · 本地 SQLite 接口', () => {
 
       // 6. 404 username shows clear error alert on /portfolio/new.
       const newPage = openAt('/portfolio/new', false);
-      const details2 = (await screen.findByText('从 GitHub 公开仓库挑选')).closest('details');
-      details2.open = true;
-      fireEvent(details2, new Event('toggle', { bubbles: true }));
+      fireEvent.click(await screen.findByRole('button', { name: '从 GitHub 公开仓库挑选' }));
       fireEvent.change(await screen.findByLabelText('GitHub 用户名'), { target: { value: 'no-such-user-404' } });
       fireEvent.click(screen.getByRole('button', { name: '切换用户名并同步' }));
       await screen.findByText(/已提交同步/);

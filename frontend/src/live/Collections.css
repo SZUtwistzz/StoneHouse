@@ -5,6 +5,7 @@
 .collection-form, .collection-reader { max-width: var(--w-read); margin: 0 auto; }
 .collection-library, .collection-page { max-width: var(--w-wide); margin: 0 auto; }
 .collection-form > h1, .collection-reader > h1 { margin: 12px 0 18px; }
+.collection-form > .portfolio-github { margin-top: 20px; }
 .collection-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .collection-actions > input { width: auto; flex: 1; min-width: 120px; }
 .collection-filters { margin: 12px 0 22px; }

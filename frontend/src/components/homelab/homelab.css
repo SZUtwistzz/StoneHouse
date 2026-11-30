@@ -62,7 +62,7 @@
 .hl-row-link { color: inherit; text-decoration: none; }
 .hl-row-link::after { content: ""; position: absolute; inset: 0; }
 .hl-row-link:focus-visible { outline: none; }
-.hl-row:has(.hl-row-link:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hl-row:has(.hl-row-link:focus-visible) { outline: 2px solid var(--focus-outline); outline-offset: -2px; }
 
 .hl-id { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .hl-id > div { display: grid; min-width: 0; }
@@ -119,7 +119,7 @@
 .hl-chart-head .hl-num { font-size: 22px; }
 .hl-chart-plot { width: 100%; min-width: 0; }
 .hl-chart-plot svg { display: block; overflow: visible; touch-action: pan-y; }
-.hl-chart-plot svg:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.hl-chart-plot svg:focus-visible { outline: 2px solid var(--focus-outline); outline-offset: 4px; border-radius: 4px; }
 .hl-chart-grid { fill: none; stroke: var(--border-hairline); }
 .hl-chart-area { fill: var(--text-primary); fill-opacity: 0.06; stroke: none; }
 .hl-chart-line { fill: none; stroke: var(--text-primary); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }

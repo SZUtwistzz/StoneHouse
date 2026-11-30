@@ -75,7 +75,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
 .ui-row-actions { flex-shrink: 0; display: flex; align-items: center; gap: 4px; padding-right: 4px; }
 
 /* ---------- Buttons ---------- */
-.btn { border-radius: var(--radius-sm); transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), opacity var(--dur-fast); }
 .btn.is-busy { cursor: progress; }
 .ui-spinner {
   width: 14px; height: 14px; border-radius: 50%;
@@ -278,12 +277,14 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
 /* ---------- Pickers: field, popover, drawer, calendar, time list ---------- */
 .ui-picker {
   display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 0 10px 0 12px;
-  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-main);
+  border: 1px solid var(--field-border); border-radius: var(--radius-sm); background: var(--field-bg);
   color: var(--text-primary); font-size: 14.5px; text-align: left;
-  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
-.ui-picker:hover:not(:disabled) { background: var(--bg-hover); }
-.ui-picker:focus-visible, .ui-picker[aria-expanded="true"] { outline: none; border-color: var(--accent); background: var(--bg-raised); }
+.ui-picker:hover:not(:disabled) { background: var(--field-bg-hover); border-color: var(--field-border-hover); }
+.ui-picker:focus-visible, .ui-picker[aria-expanded="true"] {
+  outline: none; border-color: var(--field-border-focus); background: var(--field-bg-focus); box-shadow: var(--focus-ring);
+}
 .ui-picker:disabled { opacity: 0.55; cursor: not-allowed; }
 .ui-picker-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-picker.is-empty .ui-picker-text { color: var(--text-muted); }
@@ -293,10 +294,11 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
 
 .ui-time {
   display: inline-flex; align-items: center; gap: 6px; min-width: 112px; min-height: 40px; padding: 0 10px;
-  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-main);
-  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+  border: 1px solid var(--field-border); border-radius: var(--radius-sm); background: var(--field-bg);
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
-.ui-time:focus-within { border-color: var(--accent); background: var(--bg-raised); }
+.ui-time:hover:not(:focus-within) { background: var(--field-bg-hover); border-color: var(--field-border-hover); }
+.ui-time:focus-within { border-color: var(--field-border-focus); background: var(--field-bg-focus); box-shadow: var(--focus-ring); }
 .ui-time-input { width: 100%; min-width: 0; border: none; background: transparent; color: var(--text-primary); font-size: 14.5px; outline: none; }
 .ui-time-input::placeholder { color: var(--text-muted); }
 
@@ -362,6 +364,89 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
 .ui-pop-link:hover, .ui-pop-link:focus-visible { background: var(--bg-hover); color: var(--text-primary); outline: none; }
 
 
+/* ---------- Select: the date field's twin with a checked list ---------- */
+.ui-select { cursor: pointer; }
+.ui-select-pop { padding: 4px; }
+.ui-select-list { display: flex; flex-direction: column; gap: 1px; max-height: 280px; overflow-y: auto; overscroll-behavior: contain; outline: none; }
+.ui-select-option {
+  display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 12px 0 8px;
+  border-radius: var(--radius-sm); font-size: var(--text-small); color: var(--text-primary); cursor: pointer; user-select: none;
+}
+.ui-select-option.is-active { background: var(--bg-hover); }
+.ui-select-option[aria-selected="true"] { font-weight: 600; }
+.ui-select-check { flex-shrink: 0; color: var(--text-primary); opacity: 0; }
+.ui-select-option[aria-selected="true"] .ui-select-check { opacity: 1; }
+.ui-select-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui-select-hint { font-size: var(--text-micro); color: var(--text-muted); white-space: nowrap; }
+
+/* ---------- Checkbox: ink box, drawn tick ---------- */
+.ui-check { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: var(--text-small); color: var(--text-primary); cursor: pointer; user-select: none; }
+.ui-check.is-disabled { color: var(--text-muted); cursor: not-allowed; }
+.ui-check-box {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--border-strong); background: var(--bg-raised);
+  color: var(--btn-primary-fg); cursor: inherit;
+  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+.ui-check:hover .ui-check-box[data-unchecked]:not([data-disabled]) { border-color: var(--field-border-focus); }
+.ui-check-box[data-checked] { background: var(--btn-primary-bg); border-color: var(--btn-primary-bg); }
+.ui-check-box[data-disabled] { opacity: 0.5; }
+.ui-check-box:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bg-raised), 0 0 0 4px var(--focus-outline); }
+.ui-check:active .ui-check-box:not([data-disabled]) { transform: scale(0.92); }
+.ui-check-mark { display: inline-flex; }
+.ui-check-mark svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ui-check-mark path { stroke-dasharray: 12; stroke-dashoffset: 12; transition: stroke-dashoffset 140ms var(--ease-out); }
+.ui-check-mark[data-checked] path { stroke-dashoffset: 0; }
+
+/* ---------- Disclosure: a quiet trigger and a panel that eases open ---------- */
+.ui-disclosure-trigger {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px 0 4px; margin-left: -4px;
+  border: none; border-radius: var(--radius-sm); background: none; color: var(--text-secondary);
+  font-size: var(--text-small); font-weight: 500; text-align: left;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.ui-disclosure-trigger:hover { background: var(--bg-hover); color: var(--text-primary); }
+.ui-disclosure-chevron { flex-shrink: 0; color: var(--text-muted); transition: transform var(--dur) var(--ease-out); }
+.ui-disclosure-trigger[data-panel-open] { color: var(--text-primary); }
+.ui-disclosure-trigger[data-panel-open] .ui-disclosure-chevron { transform: rotate(90deg); }
+.ui-disclosure-panel { height: var(--collapsible-panel-height); overflow: hidden; transition: height var(--dur) var(--ease-out); }
+.ui-disclosure-panel[data-starting-style], .ui-disclosure-panel[data-ending-style] { height: 0; }
+.ui-disclosure-panel[hidden]:not([hidden="until-found"]) { display: none; }
+.ui-disclosure-body { padding-top: 10px; }
+
+/* ---------- Chips: wrapping toggle pills ---------- */
+.ui-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ui-chip {
+  display: inline-flex; align-items: center; gap: 0; height: 32px; padding: 0 12px;
+  border: 1px solid var(--btn-border); border-radius: var(--radius-pill); background: var(--btn-bg);
+  color: var(--text-primary); font-size: var(--text-small); font-weight: 500; white-space: nowrap;
+  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out), gap var(--dur-fast) var(--ease-out), transform 80ms var(--ease-out);
+}
+.ui-chip:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--field-border-hover); }
+.ui-chip:active:not(:disabled) { transform: scale(0.97); }
+.ui-chip:disabled { color: var(--text-muted); cursor: not-allowed; }
+.ui-chip-tick { width: 0; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transition: width var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
+.ui-chip[aria-pressed="true"]:not(.ui-chip--tone) { gap: 5px; background: var(--btn-primary-bg); border-color: var(--btn-primary-bg); color: var(--btn-primary-fg); }
+.ui-chip[aria-pressed="true"] .ui-chip-tick { width: 12px; opacity: 1; }
+.ui-chip--tone { gap: 6px; }
+.ui-chip-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: var(--tone-dot); }
+.ui-chip--tone[aria-pressed="true"] { background: var(--tone-bg); border-color: var(--tone-dot); color: var(--tone-fg); font-weight: 600; box-shadow: inset 0 0 0 0.5px var(--tone-dot); }
+.ui-chip[aria-pressed="true"]:not(.ui-chip--tone):hover:not(:disabled) { background: var(--btn-primary-hover); border-color: var(--btn-primary-hover); }
+.ui-chip--tone[aria-pressed="true"]:hover:not(:disabled) { background: var(--tone-hover); border-color: var(--tone-dot); }
+.ui-chip--dashed { border-style: dashed; background: transparent; color: var(--text-secondary); }
+
+/* ---------- Form card: a raised sheet of paper that holds inset fields ---------- */
+.ui-form-card {
+  padding: 24px 24px 20px; background: var(--bg-raised); border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-xs);
+}
+.ui-form-card .field:last-of-type { margin-bottom: 24px; }
+.ui-form-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; padding-top: 4px; }
+.ui-form-actions--split { justify-content: space-between; }
+.ui-form-note { margin: 0 0 16px; font-size: var(--text-small); color: var(--text-secondary); line-height: 1.6; }
+.ui-field-aside { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -10px 0 20px; }
+
 /* ---------- Phone ---------- */
 @media (max-width: 899px) {
   .ui-sheet-backdrop { align-items: flex-end; padding: 0; }
@@ -392,4 +477,12 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
   .ui-segmented button { height: 36px; }
   .ui-menu-item { min-height: 44px; }
   .ui-source-trigger { min-height: 32px; }
+  .ui-drawer.ui-select-pop { padding: 0 16px calc(16px + env(safe-area-inset-bottom)); }
+  .ui-drawer .ui-select-list { max-height: 60dvh; }
+  .ui-drawer .ui-select-option { min-height: 44px; font-size: 15px; }
+  .ui-check { min-height: 44px; font-size: 15px; }
+  .ui-disclosure-trigger { min-height: 44px; }
+  .ui-chip { height: 36px; padding: 0 14px; }
+  .ui-form-card { padding: 18px 16px 16px; }
+  .ui-form-actions .btn { flex: 1; min-height: 44px; }
 }

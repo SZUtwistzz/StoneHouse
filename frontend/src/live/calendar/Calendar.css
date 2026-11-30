@@ -207,25 +207,17 @@
 }
 .cal-title-input:focus, .cal-title-input:focus-visible { border-bottom-color: var(--text-primary); outline: none; }
 .cal-title-input::placeholder { color: var(--text-muted); }
-.cal-switch { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; font-size: var(--text-small); color: var(--text-primary); cursor: pointer; }
-.cal-switch input { width: 16px; height: 16px; accent-color: var(--text-primary); }
 .cal-row { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; align-items: start; }
-.cal-row-label { padding-top: 7px; font-size: var(--text-small); color: var(--text-secondary); }
+.cal-row-label { padding-top: 10px; font-size: var(--text-small); color: var(--text-secondary); }
+.cal-row-body > .ui-chips { padding-top: 4px; }
 .cal-row-body { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }
 .cal-row-body > .input, .cal-row-body > .textarea { width: 100%; }
 .cal-when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cal-when .ui-picker.cal-date, .cal-until .ui-picker.cal-date { width: auto; min-width: 168px; }
+.ui-picker.cal-freq { width: auto; min-width: 156px; }
 .cal-when-times { display: inline-flex; align-items: center; gap: 6px; }
 .cal-sep { color: var(--text-muted); font-size: var(--text-small); }
-.cal-freq { width: auto; min-width: 120px; }
 .cal-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.cal-chip {
-  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--radius-pill);
-  border: 1px solid var(--border); background: var(--bg-raised); color: var(--text-primary); font: inherit; font-size: 13px; cursor: pointer;
-}
-.cal-chip:hover { border-color: var(--border-strong); }
-.cal-chip[aria-pressed="true"] { background: var(--tone-bg); border-color: var(--tone-dot); color: var(--tone-fg); font-weight: 600; }
-.cal-chip-add { border-style: dashed; color: var(--text-secondary); }
 .cal-weekday {
   width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border); background: var(--bg-raised);
   color: var(--text-primary); font: inherit; font-size: 13px; cursor: pointer;
@@ -280,6 +272,6 @@
   .cal-toast { bottom: calc(var(--mobile-tabbar-height) + 20px); }
   .cal-newcat .input, .cal-cat-name { width: 100%; }
   .cal-weekday { width: 40px; height: 40px; }
-  .cal-chip { height: 36px; }
   .cal-row { grid-template-columns: 36px minmax(0, 1fr); gap: 10px; }
+  .cal-row-label { padding-top: 12px; }
 }

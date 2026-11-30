@@ -43,7 +43,7 @@
 }
 
 .hl-app-row:has(.hl-app-row-btn:focus-visible) {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-outline);
   outline-offset: -2px;
 }
 

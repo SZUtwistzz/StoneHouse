@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, ArrowUpRight, Globe, Plus } from 'lucide-react';
 import { getOrderedShowcaseProjects, SHOWCASE_CATEGORY_LABEL } from '../data/showcaseProjects';
 import { useLocalSimulation, useResource, write, type Get } from './api';
 import { SourceBackLink, ResourceStatus, SourceLink, projectPath, useMutation, useRequestKey, type Project } from './CollectionShared';
-import { EmptyState } from '../components/ui';
+import { Checkbox, Disclosure, EmptyState, Select, type SelectOption } from '../components/ui';
 
 function HostedShowcaseSection() {
   const hosted = getOrderedShowcaseProjects();
@@ -113,8 +113,8 @@ function GithubCandidates() {
   const { connection, profile, lastSyncLabel, candidates } = github.data;
   const demoSource = simulation || connection?.demo === true;
   const connectLabel = demoSource ? '连接模拟仓库' : connection ? '切换用户名并同步' : '连接公开仓库';
-  return <section className="card-subtle">
-    {connection && <p>{connection.displayName}{connection.demo ? '（模拟）' : ''} · {connection.statusLabel}{connection.readScope && ' · ' + connection.readScope}{lastSyncLabel && ' · 最近同步 ' + lastSyncLabel}</p>}
+  return <section className="ui-form-card">
+    {connection && <p className="ui-form-note">{connection.displayName}{connection.demo ? '（模拟）' : ''} · {connection.statusLabel}{connection.readScope && ' · ' + connection.readScope}{lastSyncLabel && ' · 最近同步 ' + lastSyncLabel}</p>}
     {profile && <div className="collection-actions"><span>{profile.name || profile.login}（{profile.login}）</span>
       <SourceLink url={profile.htmlUrl}>查看 GitHub 主页</SourceLink></div>}
     {!demoSource && <p className="page-subtitle">仅匿名读取公开资料与公开仓库，不会写入或访问私有仓库。</p>}
@@ -129,8 +129,8 @@ function GithubCandidates() {
     }}><label className="field"><span className="field-label">{demoSource ? '模拟 GitHub 用户名' : 'GitHub 用户名'}</span>
       <input className="input" value={username} placeholder={connection?.accountLabel || (demoSource ? 'demo-student' : '例如 octocat')} maxLength={39}
         pattern="[A-Za-z0-9][A-Za-z0-9\-]{0,38}" required onChange={e => setUsername(e.target.value)} /></label>
-      <button className="btn" disabled={mutation.busy || !username.trim()}>{connectLabel}</button></form>
-    <div className="collection-actions"><button className="btn btn-sm" type="button" disabled={syncing.busy} onClick={() => void syncing.run(async () => {
+      <div className="collection-actions"><button className="btn" disabled={mutation.busy || !username.trim()}>{connectLabel}</button>
+      <button className="btn btn-ghost" type="button" disabled={syncing.busy} onClick={() => void syncing.run(async () => {
       setNotice('');
       try {
         if (connection && connection.status !== 'disconnected') {
@@ -140,7 +140,7 @@ function GithubCandidates() {
       } finally {
         github.reload();
       }
-    })}>刷新候选仓库</button></div>
+    })}>刷新候选仓库</button></div></form>
     {notice && <p role="status">{notice}</p>}
     {connection?.status === 'ok' && candidates.length === 0 && <p className="page-subtitle">当前没有尚未加入作品集的公开仓库。</p>}
     {candidates.map(repo => {
@@ -164,12 +164,11 @@ export function LiveProjectNewPage() {
   const simulation = useLocalSimulation();
   const [name, setName] = useState('');
   const [link, setLink] = useState('');
-  const [githubOpen, setGithubOpen] = useState(false);
   const navigate = useNavigate();
   const mutate = useMutation();
   const keyFor = useRequestKey();
   return <div className="collection-live collection-form"><h1 className="page-title">添加作品集</h1>
-    <form className="card" onSubmit={e => {
+    <form className="ui-form-card" onSubmit={e => {
       e.preventDefault();
       void mutate.run(async () => {
         const body = { name: name.trim(), link: link.trim() };
@@ -182,11 +181,11 @@ export function LiveProjectNewPage() {
       <label className="field"><span className="field-label">作品链接（选填）</span>
         <input className="input" type="url" pattern="https?://.+" maxLength={2000} value={link} onChange={e => setLink(e.target.value)} /></label>
       {mutate.error && <p role="alert">{mutate.error}</p>}
-      <div className="collection-actions"><Link className="btn" to="/portfolio">取消</Link>
+      <div className="ui-form-actions"><Link className="btn" to="/portfolio">取消</Link>
         <button className="btn btn-primary" disabled={!name.trim()}>保存</button></div>
     </fieldset></form>
-    <details onToggle={e => setGithubOpen(e.currentTarget.open)}><summary>{simulation ? '从 GitHub 模拟仓库挑选' : '从 GitHub 公开仓库挑选'}</summary>
-      {githubOpen && <GithubCandidates />}</details>
+    <Disclosure className="portfolio-github" summary={simulation ? '从 GitHub 模拟仓库挑选' : '从 GitHub 公开仓库挑选'}>
+      <GithubCandidates /></Disclosure>
   </div>;
 }
 
@@ -196,6 +195,10 @@ function projectFields(item: Project) {
     problem: item.problem, contribution: item.contribution, outcome: item.outcome, pinned: item.pinned, hidden: item.hidden, reviewed: false,
   };
 }
+
+const GROUP_OPTIONS: Array<SelectOption<Project['group']>> = [
+  { value: 'research', label: '研究' }, { value: 'course', label: '课程' }, { value: 'personal', label: '个人项目' }, { value: 'other', label: '其他' },
+];
 
 function ProjectEditor({ initial, done }: { initial: Project; done: () => void }) {
   const [base, setBase] = useState(initial);
@@ -211,23 +214,20 @@ function ProjectEditor({ initial, done }: { initial: Project; done: () => void }
       done();
     });
   };
-  return <form className="card" onSubmit={save}><fieldset disabled={change.busy}>
+  return <form className="ui-form-card" onSubmit={save}><fieldset disabled={change.busy}>
     <label className="field"><span className="field-label">作品名称</span>
       <input autoFocus className="input" required maxLength={100} value={draft.name} onChange={e => set('name', e.target.value)} /></label>
     <label className="field"><span className="field-label">作品链接（选填）</span>
       <input type="url" pattern="https?://.+" className="input" maxLength={2000} value={draft.link} onChange={e => set('link', e.target.value)} /></label>
-    <label className="field"><span className="field-label">分组</span><select className="select" value={draft.group}
-      onChange={e => set('group', e.target.value as Project['group'])}>
-      <option value="research">研究</option><option value="course">课程</option><option value="personal">个人项目</option><option value="other">其他</option>
-    </select></label>
+    <div className="field"><label className="field-label" htmlFor={`project-group-${base.id}`}>分组</label>
+      <Select id={`project-group-${base.id}`} label="分组" value={draft.group} options={GROUP_OPTIONS} onChange={group => set('group', group)} /></div>
     {([['role', '我的角色', 100], ['summary', '一句话说明', 300], ['problem', '解决了什么问题', 5000],
       ['contribution', '我具体做了什么', 5000], ['outcome', '有什么结果', 5000]] as const).map(([key, label, max]) =>
         <label className="field" key={key}><span className="field-label">{label}</span>
           <textarea className="textarea" maxLength={max} value={draft[key]} onChange={e => set(key, e.target.value)} /></label>)}
-    <div className="collection-actions"><label><input type="checkbox" checked={draft.pinned} onChange={e => set('pinned', e.target.checked)} />置顶</label>
-      <label><input type="checkbox" checked={draft.hidden} onChange={e => set('hidden', e.target.checked)} />隐藏</label></div>
-    {base.needsReview && <label><input type="checkbox" checked={draft.reviewed} onChange={e => set('reviewed', e.target.checked)} />
-      已复核作品，并解除旧仓库关联</label>}
+    <div className="collection-actions"><Checkbox checked={draft.pinned} onChange={on => set('pinned', on)}>置顶</Checkbox>
+      <Checkbox checked={draft.hidden} onChange={on => set('hidden', on)}>隐藏</Checkbox></div>
+    {base.needsReview && <Checkbox checked={draft.reviewed} onChange={on => set('reviewed', on)}>已复核作品，并解除旧仓库关联</Checkbox>}
     {change.error && <p role="alert">{change.error}</p>}
     {change.conflict && <div className="card-subtle collection-conflict"><strong>另一处刚改过这条作品</strong>
       <p className="collection-conflict-hint">你改过的字段会保留，其余采用下面的最新内容。</p><p>{change.conflict.name} · {change.conflict.groupLabel}</p>
@@ -243,7 +243,7 @@ function ProjectEditor({ initial, done }: { initial: Project; done: () => void }
         setDraft(merged);
         change.clearConflict();
       }}>合并更改</button></div>}
-    <div className="collection-actions"><button className="btn" type="button" onClick={done}>取消</button>
+    <div className="ui-form-actions"><button className="btn" type="button" onClick={done}>取消</button>
       <button className="btn btn-primary" disabled={!draft.name.trim() || !!change.conflict}>保存修改</button></div>
   </fieldset></form>;
 }
