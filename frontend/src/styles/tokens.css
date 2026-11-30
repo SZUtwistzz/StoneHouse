@@ -115,6 +115,8 @@
   --btn-primary-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.14);
   --btn-disabled-bg: #EDEAE3;
   --btn-disabled-fg: #A4A097;
+  --bar-track: rgba(31, 30, 27, 0.07);
+  --bar-inset: inset 0 1px 1px rgba(31, 30, 27, 0.06);
 
   /* 日程 palette: plain tinted blocks (no rule, no border). dot = legend / chip / month dot,
      bg / hover = block fill, fg = title, sub = time and place; fg and sub stay ≥ 4.5:1 on bg, hover and
@@ -217,6 +219,7 @@ a {
   --btn-bg: #35312C; --btn-border: rgba(241, 236, 228, 0.10); --btn-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.22);
   --btn-primary-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.5);
   --btn-disabled-bg: #34312C; --btn-disabled-fg: #7E776D;
+  --bar-track: rgba(241, 236, 228, 0.10); --bar-inset: inset 0 1px 1px rgba(0, 0, 0, 0.25);
   --cal-course-dot: #D2C7B8; --cal-course-bg: #3E3830; --cal-course-hover: #49423A; --cal-course-fg: #F1ECE4; --cal-course-sub: #D2C7B8;
   --cal-none-dot: #8C8C89; --cal-none-bg: #333435; --cal-none-hover: #3D3E40; --cal-none-fg: #E4E4E2; --cal-none-sub: #BDBDBA;
   --cal-c0-dot: #8FB0D4; --cal-c0-bg: #2B3A4D; --cal-c0-hover: #33455B; --cal-c0-fg: #DCE7F4; --cal-c0-sub: #A9C0DB;

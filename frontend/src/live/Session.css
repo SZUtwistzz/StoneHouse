@@ -52,17 +52,7 @@
 .session-lede { margin: 0; font-size: 15px; line-height: 1.6; color: var(--text-secondary); }
 .session-muted { margin: 0; font-size: var(--text-small); color: var(--text-secondary); }
 
-/* Indeterminate 2px progress bar */
-.session-progress {
-  position: relative; width: 160px; height: 2px; overflow: hidden;
-  border-radius: 2px; background: var(--border);
-}
-.session-progress span {
-  position: absolute; inset: 0 auto 0 0; width: 40%;
-  border-radius: 2px; background: var(--text-primary);
-  animation: session-progress 1.3s var(--ease-out) infinite;
-}
-@keyframes session-progress { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+.session-progress { width: 160px; }
 
 /* Form */
 .session-form { display: flex; flex-direction: column; gap: 10px; }
@@ -198,7 +188,6 @@
 @keyframes session-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) {
   .session-sample { animation: none; }
-  .session-progress span { animation: none; width: 100%; opacity: 0.4; }
 }
 
 :root[data-theme="dark"] .session-brand-panel {

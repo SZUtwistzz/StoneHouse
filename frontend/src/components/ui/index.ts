@@ -12,3 +12,4 @@ export { TimePicker, TimeList, timeSlots } from './TimePicker';
 export { DateTimePicker } from './DateTimePicker';
 export { Select, type SelectOption } from './Select';
 export { Checkbox, Disclosure, Chip, ChipGroup } from './FormControls';
+export { Spinner, Progress, Meter, type BarTone } from './Feedback';

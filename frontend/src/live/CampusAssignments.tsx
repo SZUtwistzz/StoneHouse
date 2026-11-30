@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BookOpen, Check, ChevronRight, ExternalLink, Layers } from 'lucide-react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { Badge, EmptyState, Page, PageHeader, Segmented, SourceLine, type BadgeTone, type SegmentOption } from '../components/ui';
+import { Badge, EmptyState, Page, PageHeader, Progress, Segmented, SourceLine, type BadgeTone, type SegmentOption } from '../components/ui';
 import { ApiError, type Get, useResource, write } from './api';
 import { CampusPending, beijingTime } from './CampusShared';
 
@@ -498,7 +498,7 @@ export function LiveAssignmentsPage() {
                       <div className="asg-metric asg-metric--progress">
                         <span className="asg-metric-label">完成进度</span>
                         <strong className="tabular asg-metric-value">{summary.submitted} / {summary.total}</strong>
-                        <progress className="asg-progress" value={summary.submitted} max={Math.max(summary.total, 1)} />
+                        <Progress className="asg-progress" value={summary.submitted} max={Math.max(summary.total, 1)} label={`已提交 ${summary.submitted} / ${summary.total}`} />
                       </div>
                       <div className="asg-metric">
                         <span className="asg-metric-label">最近截止</span>

@@ -76,12 +76,37 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
 
 /* ---------- Buttons ---------- */
 .btn.is-busy { cursor: progress; }
-.ui-spinner {
-  width: 14px; height: 14px; border-radius: 50%;
-  border: 2px solid currentColor; border-right-color: transparent;
-  animation: ui-spin 0.8s linear infinite; flex-shrink: 0;
+/* Twelve-spoke activity indicator: each spoke fades in turn, one full turn per second. */
+.ui-spinner { position: relative; display: inline-block; flex-shrink: 0; width: 14px; height: 14px; color: currentColor; }
+.ui-spinner--md { width: 18px; height: 18px; }
+.ui-spinner--lg { width: 24px; height: 24px; }
+.ui-spinner i {
+  position: absolute; left: calc(50% - 0.75px); top: 0; width: 1.5px; height: 28%;
+  border-radius: 1px; background: currentColor; opacity: 0.15; transform-origin: 50% 178%;
+  animation: ui-spoke 1s linear infinite;
 }
-@keyframes ui-spin { to { transform: rotate(360deg); } }
+.ui-spinner--md i { width: 1.75px; left: calc(50% - 0.875px); }
+.ui-spinner--lg i { width: 2px; left: calc(50% - 1px); }
+.ui-spinner i:nth-child(1) { transform: rotate(0deg); animation-delay: -1s; }
+.ui-spinner i:nth-child(2) { transform: rotate(30deg); animation-delay: -0.9167s; }
+.ui-spinner i:nth-child(3) { transform: rotate(60deg); animation-delay: -0.8333s; }
+.ui-spinner i:nth-child(4) { transform: rotate(90deg); animation-delay: -0.75s; }
+.ui-spinner i:nth-child(5) { transform: rotate(120deg); animation-delay: -0.6667s; }
+.ui-spinner i:nth-child(6) { transform: rotate(150deg); animation-delay: -0.5833s; }
+.ui-spinner i:nth-child(7) { transform: rotate(180deg); animation-delay: -0.5s; }
+.ui-spinner i:nth-child(8) { transform: rotate(210deg); animation-delay: -0.4167s; }
+.ui-spinner i:nth-child(9) { transform: rotate(240deg); animation-delay: -0.3333s; }
+.ui-spinner i:nth-child(10) { transform: rotate(270deg); animation-delay: -0.25s; }
+.ui-spinner i:nth-child(11) { transform: rotate(300deg); animation-delay: -0.1667s; }
+.ui-spinner i:nth-child(12) { transform: rotate(330deg); animation-delay: -0.0833s; }
+@keyframes ui-spoke { from { opacity: 1; } to { opacity: 0.15; } }
+.ui-spinner-status { display: inline-flex; align-items: center; color: var(--text-secondary); }
+@media (prefers-reduced-motion: reduce) {
+  /* Still: a graded fan instead of a moving one. */
+  .ui-spinner i { animation: none; }
+  .ui-spinner i:nth-child(n) { opacity: 0.25; }
+  .ui-spinner i:nth-child(-n+4) { opacity: 0.85; }
+}
 
 .ui-icon-btn {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
@@ -106,18 +131,42 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
   [data-tooltip]:hover::after, [data-tooltip]:focus-visible::after { opacity: 1; transform: translate(-50%, 0); transition-delay: 350ms; }
 }
 
-/* ---------- Badge ---------- */
+/* ---------- Badge: tinted fill, a hairline of its own colour, a leading dot on status tones ---------- */
 .ui-badge {
-  display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px;
-  border-radius: var(--radius-pill); font-size: var(--text-micro); font-weight: 500; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px;
+  border: 1px solid var(--border-hairline); border-radius: var(--radius-pill);
+  font-size: var(--text-micro); font-weight: 500; letter-spacing: 0.02em; line-height: 1; white-space: nowrap;
   background: var(--bg-subtle); color: var(--text-secondary);
 }
+.ui-badge:not(.ui-badge--neutral) { border-color: color-mix(in srgb, currentColor 18%, transparent); }
 .ui-badge--accent { background: var(--accent-soft); color: var(--accent-text); }
 .ui-badge--ok { background: var(--status-ok-bg); color: var(--status-ok); }
 .ui-badge--warn { background: var(--status-warn-bg); color: var(--status-warn); }
 .ui-badge--danger { background: var(--status-danger-bg); color: var(--status-danger); }
 .ui-badge--info { background: var(--status-info-bg); color: var(--status-info); }
-.ui-badge-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.ui-badge-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+
+/* ---------- Progress and Meter: a thin inset track with a round-ended ink fill ---------- */
+.ui-bar { display: block; width: 100%; min-width: 0; }
+.ui-bar-track {
+  position: relative; overflow: hidden; height: 4px; border-radius: var(--radius-pill);
+  background: var(--bar-track); box-shadow: var(--bar-inset);
+}
+.ui-bar--lg .ui-bar-track { height: 6px; }
+.ui-bar-fill { height: 100%; border-radius: inherit; background: var(--text-primary); transition: width 400ms var(--ease-out), background var(--dur) var(--ease-out); }
+.ui-bar--ok .ui-bar-fill { background: var(--status-ok); }
+.ui-bar--warn .ui-bar-fill { background: var(--status-warn); }
+.ui-bar--danger .ui-bar-fill { background: var(--status-danger); }
+.ui-bar--muted .ui-bar-fill { background: var(--text-muted); }
+.ui-bar-fill[data-indeterminate] {
+  position: absolute; inset: 0 auto 0 0; width: 40%;
+  background: linear-gradient(90deg, transparent, var(--text-primary) 45%, var(--text-primary) 55%, transparent);
+  animation: ui-bar-sweep 1.3s var(--ease-out) infinite;
+}
+@keyframes ui-bar-sweep { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+@media (prefers-reduced-motion: reduce) {
+  .ui-bar-fill[data-indeterminate] { animation: none; width: 100%; opacity: 0.35; background: var(--text-primary); }
+}
 
 /* ---------- Kbd ---------- */
 .ui-kbd {

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { Settings } from 'lucide-react';
-import { Button, Checkbox, Chip, ChipGroup, Disclosure, IconButton, ListRow, Menu, Presence, Segmented, Select, Sheet, Skeleton, SourceLine, relativeTime } from './index';
+import { Badge, Button, Checkbox, Chip, ChipGroup, Disclosure, IconButton, ListRow, Menu, Meter, Presence, Progress, Segmented, Select, Sheet, Skeleton, SourceLine, Spinner, relativeTime } from './index';
 
 afterEach(cleanup);
 
@@ -151,4 +151,24 @@ it('Checkbox toggles from its label; Disclosure opens its panel; Chip reports it
   fireEvent.click(within(group).getByRole('button', { name: '技术' }));
   expect(within(group).getByRole('button', { name: '技术' })).toHaveAttribute('aria-pressed', 'false');
   expect(within(group).getByRole('button', { name: '理财' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+it('Spinner is decorative unless labelled; Progress and Meter expose their values; status badges lead with a dot', () => {
+  render(<>
+    <Spinner />
+    <Spinner label="正在读取图片…" />
+    <Progress value={3} max={5} label="已提交 3 / 5" />
+    <Progress value={null} label="正在连接工作台" />
+    <Meter value={92} label="存储已用 92%" tone="warn" />
+    <Badge tone="warn">授权待更新</Badge>
+    <Badge>模拟数据</Badge>
+  </>);
+  expect(screen.getByRole('status')).toHaveTextContent('正在读取图片…');
+  const done = screen.getByRole('progressbar', { name: '已提交 3 / 5' });
+  expect(done).toHaveAttribute('aria-valuenow', '3');
+  expect(done).toHaveAttribute('aria-valuemax', '5');
+  expect(screen.getByRole('progressbar', { name: '正在连接工作台' })).not.toHaveAttribute('aria-valuenow');
+  expect(screen.getByRole('meter', { name: '存储已用 92%' })).toHaveAttribute('aria-valuenow', '92');
+  expect(screen.getByText('授权待更新').querySelector('.ui-badge-dot')).not.toBeNull();
+  expect(screen.getByText('模拟数据').querySelector('.ui-badge-dot')).toBeNull();
 });

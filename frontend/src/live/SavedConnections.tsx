@@ -203,7 +203,7 @@ function SavedAccount({ source, current, notify }: { source: Source; current: bo
         <Button disabled={busy} onClick={() => open(null)}>取消</Button></div>
     </>}
     {panel === 'targets' && <>
-      {busy && !choices && <p role="status">正在读取清单…</p>}
+      {busy && !choices && <Skeleton label="正在读取清单…" lines={3} />}
       {choices && <fieldset className="records-stack"><legend>选择要自动同步的清单</legend>
         {provider === 'zhihu' && discoveryLimit && <p className="records-meta">系统从前 {discoveryLimit} 个收藏夹中查找公开收藏夹。之前选过的也会列出。</p>}
         {choices.length === 0 && <p>此账号暂无可选清单。</p>}

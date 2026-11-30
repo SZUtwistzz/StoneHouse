@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { level, type DeviceBase, type Level, type SeriesPoint } from './deviceProfile';
+import { Meter as UiMeter } from '../ui';
 
 type Kind = DeviceBase['kind'];
 
@@ -54,9 +55,10 @@ export function DeviceGlyph({ kind, ghost, size = 28 }: { kind: Kind; ghost?: bo
   </svg>;
 }
 
-/** Thin usage bar. Native <meter> for semantics; the colour band follows `level()` unless an explicit risk tone is passed. */
+/** Thin usage bar on the shared Meter; the colour band follows `level()` unless an explicit risk tone is passed (ok stays ink). */
 export function Meter({ percent, label, tone }: { percent: number; label: string; tone?: Level }) {
-  return <meter className={'hl-meter is-' + (tone ?? level(percent))} min={0} max={100} value={Math.round(percent * 10) / 10} aria-label={label} title={label} />;
+  const band = tone ?? level(percent);
+  return <UiMeter className="hl-meter" value={Math.round(percent * 10) / 10} label={label} tone={band === 'ok' ? 'neutral' : band} />;
 }
 
 /** One-hour cpu sparkline, 0–100 % on the y axis. */

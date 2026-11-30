@@ -2,7 +2,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { FileDown, Image as ImageIcon, X } from 'lucide-react';
 import { chatMediaUrl } from '../components/ChatMediaImage';
 import { SHORTCUT_PRIORITY, useShortcut } from '../components/shortcuts';
-import { Button, IconButton } from '../components/ui';
+import { Button, IconButton, Spinner } from '../components/ui';
 import { RecentChatImages, useResource, write } from './api';
 import { errorMessage, type Message } from './MessagingDraft';
 
@@ -124,7 +124,7 @@ function MessageImage({
     <button type="button" ref={trigger} className="msg-image-thumb" aria-label="查看大图" onClick={() => setViewing(true)}>
       {thumbnail && thumbnail !== failedThumb
         ? <>
-          {waitingForSize && <span role="status"><ImageIcon size={16} aria-hidden="true"/>正在读取图片…</span>}
+          {waitingForSize && <Spinner size="md" label="正在读取图片…" />}
           <img alt="" src={thumbnail} width={width ? Math.max(1, Math.round(width * scale)) : undefined}
             height={height ? Math.max(1, Math.round(height * scale)) : undefined} className={waitingForSize ? 'msg-image-measuring' : undefined}
             loading="lazy" decoding="async" referrerPolicy="no-referrer" onLoad={({currentTarget}) => {
@@ -137,7 +137,7 @@ function MessageImage({
   </>;
   const pending = part.status === 'pending' || retrying;
   return <span className="msg-image-status" data-pending-image={pending ? message.id : undefined} data-conversation={message.conversationId}>
-    <ImageIcon size={16} aria-hidden="true"/><span role="status">{pending ? '正在读取图片…' : error || '图片暂不可用'}</span>
+    {pending ? <Spinner label="正在读取图片…" /> : <><ImageIcon size={16} aria-hidden="true"/><span role="status">{error || '图片暂不可用'}</span></>}
     {!pending && canRetry && <Button variant="ghost" size="sm" onClick={() => void requestRetry()}>重试图片</Button>}
     {!pending && !canRetry && platformUrl && <a href={platformUrl} target="_blank" rel="noreferrer noopener">在飞书查看</a>}
   </span>;

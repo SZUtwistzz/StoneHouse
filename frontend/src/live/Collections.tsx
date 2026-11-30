@@ -242,15 +242,15 @@ export function LiveCollectionPage() {
       onOpen={id => { const item = overviewItems.data?.items.find(i => i.id === id); if (item) open(item); }} />
     {list.error && list.data && <ResourceStatus {...list} />}
     {!list.data ? <ResourceStatus {...list} /> : <>
-      <div className="collection-actions collection-topics" role="group" aria-label="主题">
-        <button className={'filter-chip' + (!categories.length ? ' active-soft' : '')} aria-pressed={!categories.length}
-          onClick={() => { const next = new URLSearchParams(params); next.delete('topic'); next.delete('selected'); setParams(next, { replace: true }); }}>全部</button>
+      <ChipGroup label="主题" className="collection-topics">
+        <Chip selected={!categories.length}
+          onClick={() => { const next = new URLSearchParams(params); next.delete('topic'); next.delete('selected'); setParams(next, { replace: true }); }}>全部</Chip>
         <TopicPicker categories={list.data.facets.categories} selected={categories} toggle={name => {
           const next = new URLSearchParams(params);
           if (categories.includes(name)) next.delete('topic', name); else next.append('topic', name);
           next.delete('selected'); setParams(next, { replace: true });
         }} />
-      </div>
+      </ChipGroup>
       <details className="collection-filter-panel"><summary>形式与来源{format || platform ? " · 已筛选" : ""}</summary><div className="collection-actions collection-filters">
         <label>内容形式 <select className="select" value={format} onChange={e => update('format', e.target.value)}>
           <option value="">全部形式</option>{list.data.facets.formats.map(f => <option key={f.format} value={f.format}>{f.label}（{f.count}）</option>)}
@@ -285,12 +285,12 @@ export function LiveCollectionPage() {
           {editableCategories.length > 0 && (
             <div className="collection-preview-topics" role="group" aria-label="快捷分类">
               <span className="collection-preview-topics-label">主题分类</span>
-              <TopicPicker
+              <div className="ui-chips"><TopicPicker
                 categories={editableCategories}
                 selected={selected.categories.filter(c => c !== '未分类')}
                 labelFor={name => '调整主题 ' + name}
                 toggle={name => { if (!quickTopicMutation.busy) toggleSelectedCategory(selected, name); }}
-              />
+              /></div>
               {quickTopicMutation.error && <p role="alert" className="collection-preview-error">{quickTopicMutation.error}</p>}
             </div>
           )}

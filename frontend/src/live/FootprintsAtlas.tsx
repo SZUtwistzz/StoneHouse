@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Download, EyeOff, MapPin, Pencil, Plane, Plus, Sparkles, TrainFront } from 'lucide-react';
 import { useResource, write, type Get } from './api';
 import { ErrorText, Field, Result, useCreate, useSubmit } from './LifeUI';
-import { Badge, Button, DatePicker, EmptyState, ListGroup, ListRow, Presence, Section, Sheet } from '../components/ui';
+import { Badge, Button, DatePicker, EmptyState, ListGroup, ListRow, Presence, Section, Sheet, Spinner } from '../components/ui';
 import { AtlasGlobe } from '../components/footprints/AtlasGlobe';
 import { TripMap } from '../components/footprints/FootprintMapHost';
 import { StepHeatmap } from '../components/footprints/StepHeatmap';
@@ -141,7 +141,7 @@ function TripStage({ trip, onBack }: { trip: TripSummary; onBack: () => void }) 
     <div className="fp-trip-stage">
       {d && d.days.some(x => x.segments.length)
         ? <TripMap days={d.days} bbox={d.bbox} focus={focus} label={`${d.title}的路线，共 ${d.days.length} 天`} />
-        : <div className="fp-map fp-map--trip fp-map--empty"><EmptyState icon={MapPin} title={d ? '这段旅程没有位置记录' : '正在读取…'} description={d ? '补录或只有订票信息的旅程只显示在地球上。' : undefined} /></div>}
+        : <div className="fp-map fp-map--trip fp-map--empty">{d ? <EmptyState icon={MapPin} title="这段旅程没有位置记录" description="补录或只有订票信息的旅程只显示在地球上。" /> : <Spinner size="lg" label="正在读取…" />}</div>}
       <Button size="sm" icon={ArrowLeft} className="fp-trip-back" onClick={onBack}>回到地球</Button>
     </div>
     <Sheet title={trip.title} onClose={onBack} placement="side">

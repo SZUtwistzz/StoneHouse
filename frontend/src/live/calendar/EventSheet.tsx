@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Plus, Repeat } from 'lucide-react';
 import { ApiError, read, write, type Get } from '../api';
-import { Button, Checkbox, Chip, ChipGroup, DatePicker, Select, Sheet, TimePicker } from '../../components/ui';
+import { Button, Checkbox, Chip, ChipGroup, DatePicker, Select, Sheet, Skeleton, TimePicker } from '../../components/ui';
 import { COLOR_NAMES, COLOR_ORDER, hhmm, overlapsWith, shiftDate, toMin, toneClass, weekdayOf, type CalendarData, type CalendarItem, type ColorKey } from './model';
 import type { Slot } from './TimeGrid';
 
@@ -179,7 +179,7 @@ export function EventSheet({ target, data, onClose, onDeleted, onError }: {
     <Button onClick={onClose}>取消</Button>
     <Button variant="primary" type="submit" form="cal-event-form" busy={busy}>保存</Button>
   </>}>
-    {!form ? <p className="cal-muted" role="status">{error || '正在读取…'}</p> : <form id="cal-event-form" className="cal-form" onSubmit={submit}>
+    {!form ? (error ? <p className="cal-form-error" role="alert">{error}</p> : <Skeleton lines={4} variant="text" />) : <form id="cal-event-form" className="cal-form" onSubmit={submit}>
       <input className="cal-title-input" aria-label="标题" placeholder="安排什么？" value={form.title} maxLength={120} data-autofocus
         onChange={e => set('title', e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && composing(e)) e.preventDefault(); }} />
 
