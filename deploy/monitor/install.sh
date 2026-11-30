@@ -8,7 +8,7 @@ gz=(ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes stone-house-gz)
 sg=(ssh -T -i "$HOME/.ssh/stone-house-sg" -o BatchMode=yes -o StrictHostKeyChecking=yes ubuntu@43.156.91.27)
 stage=$(mktemp -d "${TMPDIR:-/tmp}/stonehouse-monitor.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
-files=(package.json package-lock.json main.mjs monitor.mjs transport.mjs drill.mjs compose.yaml)
+files=(package.json package-lock.json main.mjs monitor.mjs assistant-relay.mjs transport.mjs drill.mjs compose.yaml)
 cp "${files[@]}" "$stage/"
 (cd "$stage" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund) >&2
 release=$(shasum -a 256 "${files[@]}" | shasum -a 256 | cut -d' ' -f1)

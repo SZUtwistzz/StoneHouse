@@ -23,7 +23,9 @@ export function LiveSettingsPage() {
   const session = useResource<Get<'/v1/auth/session'>>('/v1/auth/session');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const notifications = ownerId && window.location.origin === pushOrigin;
+  const notificationLab = window.location.protocol === 'https:' &&
+    document.head.querySelector('meta[name="stonehouse-assistant-lab"]')?.getAttribute('content') === '1';
+  const notifications = ownerId && (window.location.origin === pushOrigin || notificationLab);
   async function save(action: () => Promise<unknown>) {
     if (busy) return;
     setBusy(true); setError('');
@@ -71,7 +73,10 @@ export function LiveSettingsPage() {
           </div>
         </Section>
 
-        {notifications && <section id="notifications" className="ui-section settings-notifications"><OutageNotifications key={ownerId} ownerId={ownerId} /></section>}
+        {notifications && <section id="notifications" className="ui-section settings-notifications">
+          {!notificationLab && <OutageNotifications key={ownerId} ownerId={ownerId} />}
+          <OutageNotifications key={ownerId + '-assistant'} ownerId={ownerId} topic="assistant" lab={notificationLab} />
+        </section>}
 
         <Section id="account" title="账户">
           <div className="settings-rows">

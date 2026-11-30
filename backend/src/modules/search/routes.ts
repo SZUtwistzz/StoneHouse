@@ -47,6 +47,11 @@ export function registerSearchResolver(type: SearchEntityType, r: HitResolver): 
   resolvers.set(type, r);
 }
 
+export function resolveSearchHit(ctx:AppContext,ownerId:string,type:SearchEntityType,id:string):SearchHit|null {
+  try { return resolvers.get(type)?.(ctx,ownerId,id) ?? null; }
+  catch { return null; } // A stale index entry can outlive the owning record.
+}
+
 registerSearchResolver('assignment', (ctx, ownerId, id) => {
   const row = findListedAssignment(ctx, ownerId, id);
   if (!row) return null;
@@ -88,14 +93,7 @@ export function registerSearchRoutes(app: FastifyInstance, ctx: AppContext): voi
       const raw = ctx.search.query(req.ownerId, q, types.length ? types : null, limit * 3);
       const groups = new Map<SearchEntityType, SearchHit[]>();
       for (const h of raw) {
-        const resolve = resolvers.get(h.entityType);
-        if (!resolve) continue;
-        let hit: SearchHit | null = null;
-        try {
-          hit = resolve(ctx, req.ownerId, h.entityId);
-        } catch {
-          hit = null; // stale index row for a deleted entity
-        }
+        const hit=resolveSearchHit(ctx,req.ownerId,h.entityType,h.entityId);
         if (!hit) continue;
         const arr = groups.get(h.entityType) ?? [];
         if (arr.length < limit) arr.push(hit);

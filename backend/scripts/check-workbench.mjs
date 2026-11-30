@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { SourceTextModule } from 'node:vm';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createLocalWorkbench } from './local-workbench.ts';
+import { PersonalAgentRuntime } from '../src/modules/personal-agent/runtime.ts';
 
 const requireFrontend = createRequire(new URL('../../frontend/package.json', import.meta.url));
 const { JSDOM, VirtualConsole } = requireFrontend('jsdom');
@@ -167,7 +168,7 @@ try {
   // Check the shipped router selects the API-backed implementation for each main workspace.
   const routes = [
     ['/search?q=数据库', '全局搜索', '/v1/search'], ['/inbox', '收件箱', '/v1/inbox'],
-    ['/tasks', '待办', '/v1/tasks'], ['/messages', '消息', '/v1/conversations'],
+    ['/housebot', 'HouseBot', '/v1/assistant/housebot'], ['/tasks', '待办', '/v1/tasks'], ['/messages', '消息', '/v1/conversations'],
     ['/email', '多账号邮箱', '/v1/mail'], ['/calendar/week?date=2026-11-19', '日程 · 11 月 16 日—22 日', '/v1/calendar'],
     ['/assignments', '畅课作业', '/v1/campus/assignments'], ['/campus/import', '导入课表', '/v1/campus/term'],
     ['/collection', '收藏库', '/v1/collections'], ['/collection/categories', '管理分类', '/v1/collections/categories'],
@@ -185,6 +186,31 @@ try {
     await until(() => [...desktop.doc.querySelectorAll('main h1')].some(h => h.textContent === title)
       && desktop.reads.slice(offset).includes(endpoint), path + ' → ' + endpoint);
   }
+  // Send through the shipped composer. Only the worker's model driver is synthetic in this check.
+  desktop.go('/housebot');
+  mobile.go('/housebot');
+  const textarea = await until(() => desktop.doc.querySelector('[data-assistant-composer]'), 'HouseBot composer');
+  const view = desktop.doc.defaultView;
+  const setText = Object.getOwnPropertyDescriptor(view.HTMLTextAreaElement.prototype, 'value').set;
+  setText.call(textarea, '委托你整理本周公开阅读材料');
+  textarea.dispatchEvent(new view.Event('input', { bubbles: true }));
+  (await until(() => desktop.doc.querySelector('button.ai-send:not(:disabled)'), 'enabled send button')).click();
+  await until(() => desktop.doc.querySelector('.ai-home-chat a[href*="/tasks/"]'), 'original delegated task link');
+  const board = async page => (await (await page.request('/v1/assistant/housebot')).json());
+  const original = (await board(mobile)).tasks.find(task => task.title.includes('公开阅读材料'));
+  assert.ok(original, 'the phone sees the same assignment immediately');
+  const worker = new PersonalAgentRuntime(service.ctx, {
+    review: async (_owner, input) => ({ nextReviewAt: input.now + 3600000, actions: [] }),
+    execute: async () => ({ kind: 'deliver', body: '本周公开阅读材料已整理。', citations: [], runIds: [] }),
+  });
+  await worker.tick();
+  const receive = await until(() => desktop.doc.querySelector('button[aria-label="查看 1 份成品"]'), 'desktop delivery');
+  await until(() => mobile.doc.querySelector('button[aria-label="查看 1 份成品"]'), 'cross-client delivery');
+  receive.click();
+  await until(() => desktop.doc.querySelector('aside[aria-label="原待办"] .ai-markdown')?.textContent.includes('本周公开阅读材料已整理'), 'original task body beside conversation');
+  await until(() => !mobile.doc.querySelector('button[aria-label="查看 1 份成品"]'), 'cross-client receipt');
+  assert.equal((await board(mobile)).deliveries.length, 0);
+  assert.equal((await board(mobile)).tasks.find(task => task.taskId === original.taskId)?.state, 'done');
   desktop.go('/settings');
   const appearance = await until(() => desktop.doc.querySelector('select option[value=dark]')?.parentElement, 'appearance setting');
   appearance.value = 'dark';
@@ -203,7 +229,7 @@ try {
   const restartSettings = await service.app.inject({ method: 'GET', url: '/v1/settings', headers: { cookie } });
   assert.equal(restartSettings.statusCode, 200);
   assert.equal(restartSettings.json().appearance, 'dark');
-  process.stdout.write('PASS · 生产前端入口、独立会话、SSE 改期与偏好同步、退出登录、SQLite 重启保留数据\n');
+  process.stdout.write('PASS · 生产前端入口、独立会话、SSE 改期与偏好同步、HouseBot 交办及跨端接过原待办、退出登录、SQLite 重启保留数据\n');
 } finally {
   clients.forEach(c => c.close());
   await preview?.close();

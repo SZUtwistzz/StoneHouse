@@ -34,6 +34,10 @@
       "reason": "设置 › AI 助手：模型、费用与权限说明属于 L-设 层；L0–L3 只作为小字编号出现（计划 §5.5）"
     },
     {
+      "path": "src/live/PersonalAssistantSettings.tsx",
+      "reason": "后台助手设置展示私有入口的项目文件夹授权、运行状态与授权码使用说明"
+    },
+    {
       "path": "src/live/CalendsConnection.tsx",
       "reason": "连接管理里的「订阅日历」连接（L-设 层）：地址、令牌与同步方式只在这里出现"
     }

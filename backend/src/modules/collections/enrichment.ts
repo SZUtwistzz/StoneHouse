@@ -1,3 +1,4 @@
+import { generateMetered } from '../ai/model-budget.js';
 import { z } from 'zod';
 import type { AppContext } from '../../context.js';
 import { ModelUnavailableError } from '../../connectors/ai/model.js';
@@ -234,8 +235,8 @@ function recordEnrichRun(
 ): void {
   const id = newId('ai');
   ctx.db.run(
-    `INSERT INTO ai_runs (id, owner_id, task, status, error_code, model, latency_ms, input_tokens, output_tokens, subject_type, subject_id, result, created_at)
-     VALUES (?, ?, 'collection_enrich', ?, ?, ?, ?, ?, ?, 'collection_enrich', ?, ?, ?)`,
+    `INSERT INTO ai_runs (id, owner_id, task, status, error_code, model, latency_ms, input_tokens, output_tokens, subject_type, subject_id, result, metered, created_at)
+     VALUES (?, ?, 'collection_enrich', ?, ?, ?, ?, ?, ?, 'collection_enrich', ?, ?, 1, ?)`,
     [
       id,
       ownerId,
@@ -285,7 +286,7 @@ export async function runCollectionEnrichment(ctx: AppContext, itemId: string): 
     ].join('\n\n');
 
     try {
-      const res = await resolved.client.generate(
+      const res = await generateMetered(ctx, row.owner_id, resolved.client, resolved.modelName!,
         {
           task: 'collection_enrich',
           system: ENRICH_SYSTEM,
@@ -293,7 +294,7 @@ export async function runCollectionEnrichment(ctx: AppContext, itemId: string): 
           schema: EnrichRawSchema,
           maxTokens: 400,
         },
-        { timeoutMs: Math.min(ctx.config.ai.timeoutMs, 15_000) },
+        Math.min(ctx.config.ai.timeoutMs, 15_000),
       );
       const allowedSet = new Set(available);
       pickedCategories = [...new Set(res.output.categories.map((c) => c.trim()).filter((c) => allowedSet.has(c)))].slice(0, 3);

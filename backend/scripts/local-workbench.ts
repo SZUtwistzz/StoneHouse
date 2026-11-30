@@ -7,7 +7,10 @@ import { StaticContentFetcher } from '../src/connectors/web/fetcher.js';
 import { DEMO_NOW, seedDemo1119 } from '../src/scenarios/demo-1119.js';
 
 async function openWorkbench(databasePath: string) {
-  const config = loadConfig({ NODE_ENV: 'development', LOG_LEVEL: 'warn' }, {
+  const config = loadConfig({
+    NODE_ENV: 'development', LOG_LEVEL: 'warn', AI_PROVIDER: process.env.AI_PROVIDER, AI_MODEL: process.env.AI_MODEL,
+    DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY, DEEPSEEK_BASE_URL: process.env.DEEPSEEK_BASE_URL,
+  }, {
     databasePath, devAutoLogin: false, demoClockMs: DEMO_NOW,
   });
   const fetcher = new StaticContentFetcher({

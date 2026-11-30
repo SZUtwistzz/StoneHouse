@@ -1,9 +1,8 @@
 import type { AppContext } from '../../context.js';
 import { DeepSeekModelClient, type ModelClient } from '../../connectors/ai/model.js';
-import { DEFAULT_DEEPSEEK_BASE_URL, DEFAULT_DEEPSEEK_MODEL, estimateModelCostUsd } from '../../connectors/ai/pricing.js';
-import { bjParts } from '../../platform/time.js';
-
-const USD_TO_CNY = 7.2;
+import { DEFAULT_DEEPSEEK_BASE_URL, DEFAULT_DEEPSEEK_MODEL } from '../../connectors/ai/pricing.js';
+import { ownerBudgetHasRoom } from './model-budget.js';
+export { estimateOwnerMonthlySpentCents } from './model-budget.js';
 
 export interface AiPrefsRow {
   owner_id: string;
@@ -50,67 +49,30 @@ function maskApiKey(key: string): string {
   return `${trimmed.slice(0, 4)}••••${trimmed.slice(-4)}`;
 }
 
-function bjMonthBounds(month: string): [number, number] {
-  const [y, m] = month.split('-').map(Number) as [number, number];
-  const nextY = m === 12 ? y + 1 : y;
-  const nextM = m === 12 ? 1 : m + 1;
-  const start = Date.parse(`${y}-${String(m).padStart(2, '0')}-01T00:00:00+08:00`);
-  const end = Date.parse(`${nextY}-${String(nextM).padStart(2, '0')}-01T00:00:00+08:00`);
-  return [start, end];
-}
-
-export function estimateOwnerMonthlySpentCents(ctx: AppContext, ownerId: string): number {
-  const month = bjParts(ctx.clock.now()).date.slice(0, 7);
-  const [start, end] = bjMonthBounds(month);
-  const rows = ctx.db.all<{ model: string | null; input_tokens: number | null; output_tokens: number | null; created_at: number }>(
-    `SELECT model, input_tokens, output_tokens, created_at FROM ai_runs
-      WHERE owner_id = ? AND created_at >= ? AND created_at < ? AND model IS NOT NULL AND (input_tokens IS NOT NULL OR output_tokens IS NOT NULL)`,
-    [ownerId, start, end],
-  );
-  let usd = 0;
-  for (const r of rows) {
-    const cost = estimateModelCostUsd(r.model ?? '', r.input_tokens ?? 0, r.output_tokens ?? 0, r.created_at);
-    if (cost != null) usd += cost;
+export function resolveDeepSeekConnection(ctx: AppContext, row: AiPrefsRow) {
+  let apiKey = ctx.config.ai.deepseekApiKey?.trim();
+  let source:'owner'|'env' = 'env';
+  if (row.api_key_enc && ctx.secrets.available) {
+    try {
+      const ownerKey=ctx.secrets.open(row.api_key_enc).trim();
+      if (ownerKey) { apiKey=ownerKey; source='owner'; }
+    } catch {
+      ctx.log.warn({ownerId:row.owner_id},'failed to decrypt owner deepseek api key');
+    }
   }
-  return Math.round(usd * USD_TO_CNY * 100);
+  if (!apiKey) return null;
+  const model=row.model?.trim() || DEFAULT_DEEPSEEK_MODEL;
+  const baseUrl=row.base_url?.trim() || ctx.config.ai.deepseekBaseUrl || DEFAULT_DEEPSEEK_BASE_URL;
+  return {apiKey,model,baseUrl,source};
 }
 
 export function resolveAiEngine(ctx: AppContext, row: AiPrefsRow): ResolvedEngine {
-  if (row.api_key_enc && ctx.secrets.available) {
-    try {
-      const apiKey = ctx.secrets.open(row.api_key_enc);
-      if (apiKey.trim()) {
-        const model = row.model?.trim() || DEFAULT_DEEPSEEK_MODEL;
-        const baseUrl = row.base_url?.trim() || DEFAULT_DEEPSEEK_BASE_URL;
-        const client = new DeepSeekModelClient({ apiKey, model, baseUrl, fetch: ctx.deepseekFetch });
-        return {
-          engine: 'deepseek',
-          engineLabel: `DeepSeek V4.1 Flash (${model})`,
-          modelName: model,
-          client,
-          apiKeySource: 'owner',
-          apiKeyPreview: maskApiKey(apiKey),
-        };
-      }
-    } catch {
-      ctx.log.warn({ ownerId: row.owner_id }, 'failed to decrypt owner deepseek api key');
-    }
-  }
-
-  if (ctx.config.ai.deepseekApiKey?.trim()) {
-    const apiKey = ctx.config.ai.deepseekApiKey.trim();
-    const model = row.model?.trim() || DEFAULT_DEEPSEEK_MODEL;
-    const baseUrl = row.base_url?.trim() || ctx.config.ai.deepseekBaseUrl || DEFAULT_DEEPSEEK_BASE_URL;
-    const client = new DeepSeekModelClient({ apiKey, model, baseUrl, fetch: ctx.deepseekFetch });
-    return {
-      engine: 'deepseek',
-      engineLabel: `DeepSeek V4.1 Flash (${model})`,
-      modelName: model,
-      client,
-      apiKeySource: 'env',
-      apiKeyPreview: maskApiKey(apiKey),
-    };
-  }
+  const connection=resolveDeepSeekConnection(ctx,row);
+  if (connection) return {
+    engine:'deepseek',engineLabel:`DeepSeek V4.1 Flash (${connection.model})`,modelName:connection.model,
+    client:new DeepSeekModelClient({...connection,fetch:ctx.deepseekFetch}),apiKeySource:connection.source,
+    apiKeyPreview:maskApiKey(connection.apiKey),
+  };
 
   if (ctx.ai.available) {
     const engine = ctx.ai.name === 'deepseek' ? 'deepseek' : ctx.ai.name === 'anthropic' ? 'anthropic' : 'scripted';
@@ -144,7 +106,7 @@ export function resolveOwnerModelClient(ctx: AppContext, ownerId: string): {
   if (row.enabled !== 1) return { enabled: false, overBudget: false, client: null, modelName: null };
   const resolved = resolveAiEngine(ctx, row);
   if (!resolved.client) return { enabled: true, overBudget: false, client: null, modelName: null };
-  const overBudget = row.monthly_budget_cents > 0 && estimateOwnerMonthlySpentCents(ctx, ownerId) >= row.monthly_budget_cents;
+  const overBudget = !ownerBudgetHasRoom(ctx, ownerId, row.monthly_budget_cents);
   return {
     enabled: true,
     overBudget,

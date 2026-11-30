@@ -314,7 +314,10 @@ export function ingestInbound(
     [m.sentAt, unread, unread && !!m.mentionsMe, unread, now, conv.id],
   );
   ctx.search.upsert(ownerId, 'message', id, `${conv.title} · ${m.authorName}`, m.text);
-  ctx.events.record(ownerId, 'message.received', 'message', id, { conversationId: conv.id });
+  ctx.events.record(ownerId, 'message.received', 'message', id, {
+    conversationId: conv.id, connectionId, direction: 'in', chatType: conv.chat_type,
+    sentAt: m.sentAt, newIncoming: !m.historyBackfill,
+  });
   return { messageId: id, created: true };
 }
 

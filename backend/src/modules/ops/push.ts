@@ -7,6 +7,8 @@ import { WORKBENCH_DOMAIN } from '../../config.js';
 import type { AppContext } from '../../context.js';
 import { sha256 } from '../../platform/crypto.js';
 import { AppError, Errors } from '../../platform/errors.js';
+import { registerAssistantRelay } from './assistant-push.js';
+export { assistantPushMigration } from './assistant-push.js';
 
 const key = z.string().regex(/^[A-Za-z0-9_-]{87}$/).refine(s => {
   try {
@@ -44,13 +46,18 @@ export const pushMigration = { id: 'ops_push_registrations_v1', sql: `
   INSERT INTO ops_push_version VALUES(1,0);
 ` };
 
-export function registerPushRoutes(app: FastifyInstance, ctx: AppContext, getConfig: () => PushConfig | null): void {
+export function registerPushRoutes(app: FastifyInstance, ctx: AppContext, getConfig: () => PushConfig | null, labHost?: string): void {
   const r = app.withTypeProvider<ZodTypeProvider>();
   const db = ctx.db;
   const root = '/v1/ops/push';
-  const domainConfig = (req: FastifyRequest) => req.headers.host === WORKBENCH_DOMAIN && ctx.config.domainTotp ? getConfig() : null;
+  const ownerDomain = (req: FastifyRequest) =>
+    (req.headers.host === WORKBENCH_DOMAIN && !!ctx.config.domainTotp) ||
+    (ctx.config.env === 'test' && !!ctx.config.ownerTotp && !ctx.config.devAutoLogin && !ctx.config.devRoutesEnabled &&
+      !!labHost && req.headers.host === labHost);
+  const domainConfig = (req: FastifyRequest) => ownerDomain(req) ? getConfig() : null;
   const machineAuth = async (req: FastifyRequest) => {
-    const config = req.headers.host === 'localhost:5175' && getConfig();
+    if (req.headers.host !== 'localhost:5175') throw Errors.notFound('私有通知入口');
+    const config = getConfig();
     const token = req.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
     if (!config || !token || !timingSafeEqual(Buffer.from(config.tokenHash), Buffer.from(sha256(token)))) throw Errors.unauthenticated();
   };
@@ -62,43 +69,83 @@ export function registerPushRoutes(app: FastifyInstance, ctx: AppContext, getCon
       return { enabled: !!config, publicKey: config?.publicKey ?? null };
     },
   });
-  r.put(root+'/subscription', {
-    schema: { tags:['ops'], body:subscription, response:{ 200:z.object({ registered:z.literal(true) }) } },
+  type Registration = { id: string; sealed: string | null; owner_id: string };
+  const table = { outage: 'ops_push_devices', assistant: 'ops_assistant_devices' } as const;
+  const registration = (topic: keyof typeof table, hash: string) => db.get<Registration>(
+    `SELECT id,sealed,owner_id FROM ${table[topic]} WHERE endpoint_hash=?`, [hash]);
+  function requireOwnerDomain(req: FastifyRequest) {
+    if (!ownerDomain(req)) {
+      throw new AppError(403,'PUSH_DOMAIN_REQUIRED','请在已登录的公网工作台管理本机通知。');
+    }
+  }
+  // The endpoint stays in a POST body. Do not put it into a URL or a request log.
+  r.post(root+'/assistant-subscription', {
+    config: { idempotency: false },
+    schema: { tags:['ops'], body:z.object({ endpoint }), response:{ 200:z.object({
+      outage:z.boolean(), assistant:z.boolean(), outageRevision:z.uuid().nullable(), assistantRevision:z.uuid().nullable(),
+      lastAcceptedAt:z.number().nullable(), lastOpenedAt:z.number().nullable(),
+    }) } },
     handler: async req => {
-      if (!domainConfig(req)) throw new AppError(503,'PUSH_DISABLED','请先配置域名入口和广州告警节点。');
+      requireOwnerDomain(req);
       const hash = sha256(req.body.endpoint);
-      db.tx(() => {
-        const existing = db.get<{ owner_id:string; sealed:string|null }>('SELECT owner_id,sealed FROM ops_push_devices WHERE endpoint_hash=?', [hash]);
-        if (existing && existing.owner_id !== req.ownerId) throw new AppError(409,'PUSH_CONFLICT','此订阅已登记。');
-        if (existing && !existing.sealed) throw new AppError(410,'PUSH_SUBSCRIPTION_EXPIRED','设备订阅已失效，请重新开启推送。');
-        const encoded = JSON.stringify(req.body);
-        if (existing?.sealed && ctx.secrets.open(existing.sealed) === encoded) return;
-        if (!existing && db.get<{n:number}>('SELECT COUNT(*) AS n FROM ops_push_devices WHERE sealed IS NOT NULL')!.n >= 32)
-          throw new AppError(409,'PUSH_DEVICE_LIMIT','已达到 32 台设备上限。');
-        db.run(`INSERT INTO ops_push_devices(endpoint_hash,owner_id,id,sealed) VALUES(?,?,?,?)
-          ON CONFLICT(endpoint_hash) DO UPDATE SET id=excluded.id,sealed=excluded.sealed`,
-          [hash,req.ownerId,randomUUID(),ctx.secrets.seal(encoded)]);
-        changed();
-      });
-      return { registered:true as const };
+      const outage = registration('outage', hash);
+      const assistant = registration('assistant', hash);
+      if ((outage && outage.owner_id !== req.ownerId) || (assistant && assistant.owner_id !== req.ownerId)) throw new AppError(403,'PUSH_CONFLICT','此订阅属于其他账户。');
+      const receipts = assistant && db.get<{accepted:number|null;opened:number|null}>(
+        'SELECT MAX(accepted_at) AS accepted,MAX(opened_at) AS opened FROM ops_assistant_deliveries WHERE device_id=?',[assistant.id]);
+      return { outage: !!outage?.sealed, assistant: !!assistant?.sealed, outageRevision: outage?.id ?? null,
+        assistantRevision: assistant?.id ?? null, lastAcceptedAt: receipts?.accepted ?? null, lastOpenedAt: receipts?.opened ?? null };
     },
   });
-  r.delete(root+'/subscription', {
-    schema: { tags:['ops'], body:z.object({ endpoint }), response:{ 200:z.object({ registered:z.literal(false) }) } },
-    handler: async req => {
-      if (req.headers.host !== WORKBENCH_DOMAIN || !ctx.config.domainTotp) {
-        throw new AppError(403,'PUSH_DOMAIN_REQUIRED','请在已登录的公网工作台管理本机通知。');
-      }
-      db.tx(() => {
-        // Keep only an opaque tombstone so an older in-flight confirmation cannot undo an opt-out.
-        if (db.run(`INSERT INTO ops_push_devices(endpoint_hash,owner_id,id,sealed) VALUES(?,?,?,NULL)
-          ON CONFLICT(endpoint_hash) DO UPDATE SET sealed=NULL
-          WHERE owner_id=excluded.owner_id AND sealed IS NOT NULL`,
-          [sha256(req.body.endpoint),req.ownerId,randomUUID()]).changes) changed();
-      });
-      return { registered:false as const };
-    },
-  });
+  for (const topic of ['outage','assistant'] as const) {
+    const path = root + (topic === 'outage' ? '/subscription' : '/assistant-subscription');
+    const peer = topic === 'outage' ? 'assistant' : 'outage';
+    r.put(path, {
+      schema: { tags:['ops'], body:subscription.extend({ reactivate:z.uuid().optional() }), response:{ 200:z.object({ registered:z.literal(true) }) } },
+      handler: async req => {
+        if (!domainConfig(req)) throw new AppError(503,'PUSH_DISABLED','请先配置域名入口和广州通知节点。');
+        const hash = sha256(req.body.endpoint);
+        db.tx(() => {
+          const existing = registration(topic, hash);
+          const other = registration(peer, hash);
+          if ((existing && existing.owner_id !== req.ownerId) || (other && other.owner_id !== req.ownerId))
+            throw new AppError(409,'PUSH_CONFLICT','此订阅已登记。');
+          // A topic can reuse a still-active sibling subscription only on a fresh, explicit
+          // tap carrying the tombstone revision. Stale/background confirmations cannot opt back in.
+          if (existing && !existing.sealed && !(other?.sealed && req.body.reactivate === existing.id))
+            throw new AppError(410,'PUSH_SUBSCRIPTION_EXPIRED','设备订阅已失效，请重新开启推送。');
+          const encoded = JSON.stringify({ endpoint:req.body.endpoint, keys:req.body.keys });
+          if (existing?.sealed && ctx.secrets.open(existing.sealed) === encoded) return;
+          if (!existing?.sealed && !other?.sealed && db.get<{n:number}>(`SELECT COUNT(*) AS n FROM (
+              SELECT endpoint_hash FROM ops_push_devices WHERE sealed IS NOT NULL UNION
+              SELECT endpoint_hash FROM ops_assistant_devices WHERE sealed IS NOT NULL)`)!.n >= 32)
+            throw new AppError(409,'PUSH_DEVICE_LIMIT','已达到 32 台设备上限。');
+          db.run(`INSERT INTO ${table[topic]}(endpoint_hash,owner_id,id,sealed) VALUES(?,?,?,?)
+            ON CONFLICT(endpoint_hash) DO UPDATE SET id=excluded.id,sealed=excluded.sealed`,
+            [hash,req.ownerId,randomUUID(),ctx.secrets.seal(encoded)]);
+          if (topic === 'outage') changed();
+        });
+        return { registered:true as const };
+      },
+    });
+    r.delete(path, {
+      schema: { tags:['ops'], body:z.object({ endpoint }), response:{ 200:z.object({ registered:z.literal(false),keepSubscription:z.literal(true).optional() }) } },
+      handler: async req => {
+        requireOwnerDomain(req);
+        const hash = sha256(req.body.endpoint);
+        return db.tx(() => {
+          // Keep an opaque tombstone so an older confirmation cannot undo an opt-out.
+          const modified = db.run(`INSERT INTO ${table[topic]}(endpoint_hash,owner_id,id,sealed) VALUES(?,?,?,NULL)
+            ON CONFLICT(endpoint_hash) DO UPDATE SET sealed=NULL,id=excluded.id
+            WHERE owner_id=excluded.owner_id AND sealed IS NOT NULL`, [hash,req.ownerId,randomUUID()]);
+          if (modified.changes && topic === 'outage') changed();
+          const other = registration(peer, hash);
+          return { registered:false as const, ...(other?.sealed && other.owner_id === req.ownerId ? { keepSubscription:true as const } : {}) };
+        });
+      },
+    });
+  }
+  registerAssistantRelay(app, ctx, machineAuth, requireOwnerDomain);
   const machine = { public:true, idempotency:false as const };
   r.get(root+'/devices', {
     config:machine, onRequest:machineAuth, schema:{ hide:true,

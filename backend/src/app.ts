@@ -36,6 +36,7 @@ import { AppError } from './platform/errors.js';
 import { ChatStorageUnavailableError, Db, migrate } from './platform/db/db.js';
 import { migrations } from './platform/db/migrations/index.js';
 import { EventLog } from './platform/events.js';
+import { cloudChatDatabase } from './platform/feishu-cloud.js';
 import { genRequestId, installAuth, installErrorHandling, installIdempotency, purgeExpiredIdempotencyKeys } from './platform/http.js';
 import { JobQueue } from './platform/jobs.js';
 import { SearchIndex } from './platform/search.js';
@@ -50,7 +51,12 @@ import { registerSystemRoutes } from './modules/system/routes.js';
 import { registerTodayRoutes } from './modules/today/routes.js';
 import { registerMessagingRoutes } from './modules/messaging/routes.js';
 import { registerMessagingJobs } from './modules/messaging/service.js';
+import { installMaterialsIngress, materialsMigration, materialsPrivacyMigration, materialsMetadataMigration, registerMaterialsRoutes } from './modules/personal-agent/materials.js';
+import { assistantConversationMigration } from './modules/ai/conversations.js';
+import { assistantClarificationMigration, housebotMigration, personalAgentMigration } from './modules/personal-agent/schema.js';
+import { registerPersonalAgentRoutes } from './modules/personal-agent/routes.js';
 import { registerTaskRoutes } from './modules/tasks/routes.js';
+import { taskModelPrivacyMigration } from './modules/tasks/model-privacy.js';
 import { registerInboxRoutes } from './modules/inbox/routes.js';
 import { registerMailRoutes } from './modules/mail/routes.js';
 import { registerMailAccountRoutes } from './modules/mail/accounts.js';
@@ -85,7 +91,8 @@ import { sweepEdges } from './modules/bridge/service.js';
 import { setupQqUnreadStore } from './modules/messaging/qq-unread.js';
 import { edgeMigration, setupEdgeChatStore } from './modules/bridge/store.js';
 
-import { registerPushRoutes, pushMigration, type PushConfig } from './modules/ops/push.js';
+import { modelBudgetMigration } from './modules/ai/model-budget.js';
+import { registerPushRoutes, pushMigration, assistantPushMigration, type PushConfig } from './modules/ops/push.js';
 
 export interface BuiltApp {
   app: FastifyInstance;
@@ -112,6 +119,10 @@ const REDACT = [
 ];
 
 export interface AppDeps {
+  /** Secondary process: never switch the main database journal or start source maintenance. */
+  assistantWorker?: boolean;
+  /** Private HTTPS origin for a temporary synthetic iPhone acceptance fixture. */
+  assistantLabOrigin?: string;
   pushConfig?: () => PushConfig | null;
   allowScenarioReset?: boolean;
   changke?: ChangkeConfig;
@@ -133,6 +144,17 @@ export interface AppDeps {
 
 export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<BuiltApp> {
   const personalMail = !!deps.mail;
+  let labHost: string | undefined;
+  if (deps.assistantLabOrigin !== undefined) {
+    const url = new URL(deps.assistantLabOrigin);
+    if (url.protocol !== 'https:' || url.origin !== deps.assistantLabOrigin || url.hostname === WORKBENCH_DOMAIN ||
+        config.env !== 'test' || !config.cookieSecure || !/^[A-Z2-7]{32}$/.test(config.ownerTotp ?? '') ||
+        config.devAutoLogin || config.devRoutesEnabled || !config.credentialsKey || config.domainTotp ||
+        personalMail || deps.chatDatabasePath || PUBLIC_WORKBENCH) {
+      throw new Error('真机验收需要独立 HTTPS 入口、合成数据、密码和手机验证器。');
+    }
+    labHost = url.host;
+  }
   if (Object.keys(deps.savedSources ?? {}).length && config.env !== 'test' && (
     !personalMail || config.env !== 'production' || !config.credentialsKey || config.devAutoLogin ||
     config.devRoutesEnabled || config.demoClockMs !== null || PUBLIC_WORKBENCH
@@ -164,6 +186,23 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
     bodyLimit: 2 * 1024 * 1024,
     trustProxy: config.env === 'production', // behind the TLS reverse proxy on the VPS
   });
+  if (labHost) {
+    app.addHook('onRequest', async (req, reply) => {
+      reply.header('referrer-policy', 'no-referrer').header('x-content-type-options', 'nosniff');
+      const path = req.url.split('?')[0];
+      const internal = req.headers.host === 'localhost:5175' && req.method === 'POST' &&
+        ['/v1/ops/push/assistant-claim', '/v1/ops/push/assistant-receipt'].includes(path!);
+      if (internal) return;
+      const site = req.headers['sec-fetch-site'];
+      if (req.headers.host !== labHost ||
+          (req.headers.origin && req.headers.origin !== deps.assistantLabOrigin) ||
+          (site && site !== 'same-origin' && site !== 'none') ||
+          (req.routeOptions.config?.public && !['/v1/auth/login', '/v1/health'].includes(path!))) {
+        throw new AppError(404, 'ROUTE_NOT_FOUND', '找不到该入口。');
+      }
+    });
+  }
+  installMaterialsIngress(app, config);
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
   if (personalMail) {
@@ -201,11 +240,18 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
     });
   }
 
-  const db = new Db(config.databasePath);
+  const cloud = process.env.STONE_HOUSE_CLOUD === '1';
+  // A worker verifies the read-only bind for SQLite recovery, while its business queries use only main.
+  const chatJournalsVisible = deps.chatDatabasePath || (cloud && deps.assistantWorker &&
+    cloudChatDatabase(process.env.STONE_HOUSE_CHAT_ATTESTATION, undefined, 'read-only'));
+  const db = new Db(config.databasePath, {
+    preserveJournal: !!deps.assistantWorker || !!deps.chatDatabasePath || cloud,
+    unseenChatRecovery: cloud && !chatJournalsVisible ? {} : undefined,
+  });
   migrate(db, [...migrations, mailAuthorizationMigration, feishuAccountMigration, {
     id: 'owner_second_factor',
     sql: 'ALTER TABLE owners ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT -1; ALTER TABLE sessions ADD COLUMN second_factor_verified INTEGER NOT NULL DEFAULT 0;',
-  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration, proxyQualityMigration, feishuOauthCallbackMigration, footprintsMigration, bookingMailMigration, footprintsV3Migration]);
+  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration, proxyQualityMigration, feishuOauthCallbackMigration, footprintsMigration, bookingMailMigration, footprintsV3Migration, modelBudgetMigration, personalAgentMigration, assistantClarificationMigration, taskModelPrivacyMigration, materialsMigration, materialsPrivacyMigration, materialsMetadataMigration, assistantPushMigration, housebotMigration, assistantConversationMigration]);
 
   if (deps.chatDatabasePath) {
     try {
@@ -219,7 +265,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
     setupFeishuChatStore(db);
     setupFeishuAccountStore(db);
     setupEdgeChatStore(db);
-  } else {
+  } else if (!deps.assistantWorker) {
     setupQqUnreadStore(db);
   }
   const adapters = new AdapterRegistry();
@@ -310,7 +356,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   installIdempotency(app, db);
 
   registerSystemRoutes(app, ctx);
-  registerPushRoutes(app, ctx, deps.pushConfig ?? (() => null));
+  registerPushRoutes(app, ctx, deps.pushConfig ?? (() => null), labHost);
   registerAuthRoutes(app, ctx, cookieName);
   registerSyncer('email', syncMailConnection);
   registerSyncer('life', (c, ownerId, connectionId, trigger) => syncCalendsConnection(c, ownerId, connectionId, trigger));
@@ -330,6 +376,8 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   registerMessagingRoutes(app, ctx);
   registerMessagingJobs(ctx);
   registerTaskRoutes(app, ctx);
+  registerPersonalAgentRoutes(app, ctx);
+  registerMaterialsRoutes(app, ctx);
   registerInboxRoutes(app, ctx);
   registerMailRoutes(app, ctx);
   registerMailAccountRoutes(app, ctx);

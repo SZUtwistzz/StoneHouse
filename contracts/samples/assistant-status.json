@@ -1,0 +1,19 @@
+{
+  "note": "模拟工作台的助手状态与下次回顾，无外部模型调用。",
+  "request": {
+    "method": "GET",
+    "url": "/v1/assistant/status"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "enabled": true,
+      "nextReviewAt": 1795066800000,
+      "lastReviewAt": null,
+      "lastWorkerAt": null,
+      "preferences": [],
+      "suggestions": [],
+      "state": "unconfigured"
+    }
+  }
+}

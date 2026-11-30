@@ -4,6 +4,7 @@ import { lookup } from 'node:dns';
 import { BlockList } from 'node:net';
 import webpush from 'web-push';
 import { validSubscription } from './monitor.mjs';
+import { deliveryIdPattern, taskIdPattern } from './assistant-relay.mjs';
 
 const origin = 'https://stonehousedesk.cn';
 const tunnel = 'http://127.0.0.1:5175/v1/ops/push/';
@@ -57,6 +58,34 @@ function jsonSuccess(response) {
 export function createPorts(identity,request=boundedRequest) {
   const jwt = new Map();
   const machineHeaders = { host:'localhost:5175', authorization:'Bearer '+identity.token };
+  const machinePost = (path,body,maxBytes) => request(tunnel+path,{ method:'POST',
+    headers:{ ...machineHeaders,'content-type':'application/json' },body:JSON.stringify(body),maxBytes });
+  async function sendPush(sub,payload,topic) {
+    if (!validSubscription(sub)) throw new Error('invalid push destination');
+    const audience = new URL(sub.endpoint).origin;
+    let auth = jwt.get(audience);
+    if (!auth || auth.renew <= Date.now()) {
+      const headers = webpush.getVapidHeaders(audience,origin,identity.publicKey,identity.privateKey,'aes128gcm');
+      auth = { headers,renew:Date.now()+3600000 };
+      jwt.set(audience,auth);
+    }
+    const { headers,body } = webpush.generateRequestDetails(sub,JSON.stringify(payload),{
+      TTL:3600,urgency:'high',topic,headers:auth.headers,
+    });
+    const sentAt = Date.now();
+    const response = await request(sub.endpoint,{ method:'POST',headers,body,maxBytes:4096 });
+    const receivedAt = Date.now();
+    const raw = response.headers['retry-after'];
+    const wait = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw)*1000 : Date.parse(raw)-Date.now();
+    return {
+      status:response.status,
+      retryMs:Number.isFinite(wait) ? Math.max(0,Math.min(wait,86400000)) : 0,
+      sentAt,
+      receivedAt,
+      serverDate:typeof response.headers?.date === 'string' ? response.headers.date : null,
+      apnsId:typeof response.headers?.['apns-id'] === 'string' ? response.headers['apns-id'] : null,
+    };
+  }
   return {
     async probe() {
       try { return jsonSuccess(await request(origin+'/v1/health',{ maxBytes:4096 }))?.ok === true; }
@@ -73,30 +102,19 @@ export function createPorts(identity,request=boundedRequest) {
       if (jsonSuccess(response)?.ok !== true) throw new Error('missing expiry acknowledgement');
     },
     async push(sub,type,topic) {
-      if (!validSubscription(sub) || !['outage','recovery'].includes(type)) throw new Error('invalid push destination or event');
-      const audience = new URL(sub.endpoint).origin;
-      let auth = jwt.get(audience);
-      if (!auth || auth.renew <= Date.now()) {
-        const headers = webpush.getVapidHeaders(audience,origin,identity.publicKey,identity.privateKey,'aes128gcm');
-        auth = { headers,renew:Date.now()+3600000 };
-        jwt.set(audience,auth);
-      }
-      const { headers,body } = webpush.generateRequestDetails(sub,JSON.stringify({ type }),{
-        TTL:3600,urgency:'high',topic,headers:auth.headers,
-      });
-      const sentAt = Date.now();
-      const response = await request(sub.endpoint,{ method:'POST',headers,body,maxBytes:4096 });
-      const receivedAt = Date.now();
-      const raw = response.headers['retry-after'];
-      const wait = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw)*1000 : Date.parse(raw)-Date.now();
-      return {
-        status:response.status,
-        retryMs:Number.isFinite(wait) ? Math.max(0,Math.min(wait,86400000)) : 0,
-        sentAt,
-        receivedAt,
-        serverDate:typeof response.headers?.date === 'string' ? response.headers.date : null,
-        apnsId:typeof response.headers?.['apns-id'] === 'string' ? response.headers['apns-id'] : null,
-      };
+      if (!['outage','recovery'].includes(type)) throw new Error('invalid outage event');
+      return sendPush(sub,{ type },topic);
+    },
+    async assistantClaim(challenge) {
+      return jsonSuccess(await machinePost('assistant-claim',{ challenge },100000));
+    },
+    async assistantReceipt(receipt) {
+      if (jsonSuccess(await machinePost('assistant-receipt',receipt,4096))?.ok !== true)
+        throw new Error('missing assistant receipt acknowledgement');
+    },
+    async assistantPush({ subscription, taskId, id, message }) {
+      if (!deliveryIdPattern.test(id) || !taskIdPattern.test(taskId)) throw new Error('invalid assistant notification');
+      return sendPush(subscription,{ type:'assistant', id, taskId, message },id);
     },
   };
 }

@@ -53,6 +53,8 @@ export function registerDevRoutes(app: FastifyInstance, ctx: AppContext): void {
       response: { 200: z.object({ now: z.string(), pinned: z.boolean() }) },
     },
     handler: async (req) => {
+      ctx.db.run('INSERT INTO personal_agent_demo_clock(singleton,pinned_at) VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET pinned_at=excluded.pinned_at',
+        [req.body.at ? Date.parse(req.body.at) : null]);
       if (req.body.at) ctx.clock.pin(Date.parse(req.body.at));
       else ctx.clock.unpin();
       return { now: toBjIso(ctx.clock.now()), pinned: ctx.clock.fixed };

@@ -22,6 +22,7 @@ export type ResourceDomain =
   | 'settings'
   | 'connections'
   | 'ai'
+  | 'assistant'
   | 'chrome'
   | 'search'
   | 'other';
@@ -80,6 +81,7 @@ export function domainsForPath(path: string): ResourceDomain[] {
   if (pathname.startsWith('/v1/settings')) return ['settings'];
   if (pathname === '/v1/bridge/edges') return ['connections'];
   if (pathname.startsWith('/v1/connections')) return ['connections', 'campus', 'mail', 'messaging', 'collections', 'portfolio', 'ledger'];
+  if (pathname.startsWith('/v1/assistant/')) return ['assistant'];
   if (pathname.startsWith('/v1/ai/')) return ['ai', 'settings'];
   if (pathname.startsWith('/v1/search')) return ['search'];
   return ['other'];
@@ -182,11 +184,11 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
 }
 
 export const read = <T,>(path: string) => request<T>(path, { method: 'GET' });
-export async function write<T = unknown>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, options: { key?: string; version?: number; refresh?: boolean } = {}) {
+export async function write<T = unknown>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, options: { key?: string; version?: number; refresh?: boolean; referrerPolicy?: ReferrerPolicy } = {}) {
   const headers: Record<string, string> = { 'Idempotency-Key': options.key ?? actionKey() };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (options.version !== undefined) headers['If-Match'] = '"' + options.version + '"';
-  const result = await request<T>(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const result = await request<T>(path, { method, headers, referrerPolicy: options.referrerPolicy, body: body === undefined ? undefined : JSON.stringify(body) });
   if (options.refresh !== false) invalidate();
   return result;
 }

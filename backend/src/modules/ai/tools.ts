@@ -1,3 +1,4 @@
+import { taskModelAccess } from '../tasks/model-privacy.js';
 import { expireInboxSources, inboxAtTime } from '../inbox/query.js';
 import { aiCollectionById, aiCollectionRows } from './collection-privacy.js';
 import { cityById } from '../footprints/gazetteer.js';
@@ -140,7 +141,7 @@ export function checkHardBlockedIntent(message: string): HardBlockResult | null 
       tier: 'L3',
       code: 'L3_PRIVATE_CONTENT_BLOCKED',
       reason: '真实私聊与个人邮件正文默认受隐私边界保护（L3），不会自动发送给外部 AI 模型。',
-      guidance: '你可以直接前往消息或邮箱页查看原文，或把需要处理的一小段文字粘贴给我。',
+      guidance: '请在消息或邮箱页查看原文，也可以另写一段适合交给助手的要求。',
       links: [
         { label: '查看消息', href: '/messaging' },
         { label: '查看邮箱', href: '/mail' },
@@ -161,11 +162,12 @@ export interface ReadToolOutput {
   citations: Citation[];
 }
 
-export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, rawArgs: Record<string, unknown>): ReadToolOutput {
+export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, rawArgs: Record<string, unknown>, forModel = false): ReadToolOutput {
+  const visibleTasks = () => listTasks(ctx, ownerId).filter(t => !forModel || taskModelAccess(ctx, ownerId, t.id) === 'public');
   switch (toolName) {
     case 'get_today_overview': {
       const schedule = buildTodaySchedule(ctx, ownerId);
-      const tasks = listTasks(ctx, ownerId).filter((t) => !t.completed);
+      const tasks = visibleTasks().filter(t => !t.completed);
       const todayOrOverdue = tasks.filter((t) => t.due.bucket === 'overdue' || t.due.bucket === 'today');
       expireInboxSources(ctx, ownerId);
       const inboxCount = ctx.db.get<{ c: number }>(`SELECT COUNT(*) AS c FROM ${inboxAtTime} WHERE owner_id = ? AND effective_status = 'pending'`, [ctx.clock.now(), ownerId])?.c ?? 0;
@@ -200,7 +202,7 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
     case 'list_tasks': {
       const completed = typeof rawArgs.completed === 'string' ? rawArgs.completed : 'open';
       const query = typeof rawArgs.query === 'string' ? rawArgs.query.trim().toLowerCase() : '';
-      let items = listTasks(ctx, ownerId);
+      let items = visibleTasks();
       if (completed === 'open') items = items.filter((t) => !t.completed);
       else if (completed === 'done') items = items.filter((t) => t.completed);
       if (query) items = items.filter((t) => t.title.toLowerCase().includes(query) || t.notes.toLowerCase().includes(query));

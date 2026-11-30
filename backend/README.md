@@ -6,7 +6,7 @@ Single-owner, multi-device Fastify 5 + Zod 4 + SQLite/FTS5 backend for Stone Hou
 
 For the full workbench browser workflow, run `npm --prefix frontend run dev` from the repository root (default `http://127.0.0.1:5173`). Vite mounts Fastify at `/v1` with cookie login, SSE, background jobs, and a persistent simulation database at `backend/data/integration/workbench.db` (demo clock starts at `2026-11-19 13:40` Beijing time). Restart Vite after editing backend code. [Workbench bootstrap](scripts/local-workbench.ts) · [Vite integration](scripts/vite-workbench.mjs)
 
-The commands below run inside `backend/`. Production Docker images use Node 24; local development supports Node ≥ 22.13.
+The commands below run inside `backend/`. Production Docker images use Node 24; local development supports Node ≥ 22.19.
 
 ```bash
 npm ci

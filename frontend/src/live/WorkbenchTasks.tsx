@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight, Check, CheckSquare, ChevronRight, Plus, Square, Trash2 } from 'lucide-react';
 import { ApiError, type Get, useResource, write } from './api';
 import { Filter, LoadNotice, PageTitle, type Task, useListLocation, useReturnTo, useWorkbenchAction } from './WorkbenchShared';
 import { toBeijingParts } from '../utils/dateTime';
-import { DateTimePicker, EmptyState, type PickerPreset } from '../components/ui';
+import { Badge, DateTimePicker, EmptyState, type PickerPreset } from '../components/ui';
 import { addDays, nextWeekday } from '../utils/dateLabel';
 import { useServerNow } from './clock';
+import { AssistantTask, DelegateForm } from './AssistantTasks';
 import './WorkbenchTasks.extracted.css';
 
 const groups = [['today', '今天'], ['upcoming', '即将到期'], ['someday', '未设截止'], ['completed', '已完成']] as const;
@@ -32,7 +33,8 @@ export function LiveTasks() {
       <PageTitle icon={CheckSquare} title="待办" />
       <div className="filter-bar">{groups.map(([key, label]) =>
         <Filter key={key} active={tab === key} onClick={() => list.filter(key)}>{label}</Filter>)}</div>
-    </div><button className="btn btn-primary" onClick={() => list.open('/tasks/new')}><Plus size={16} />新建待办</button></div>
+    </div><div className="wb-actions"><button className="btn" onClick={() => list.open('/tasks/new?assistant=1')}>交给助手</button>
+      <button className="btn btn-primary" onClick={() => list.open('/tasks/new')}><Plus size={16} />新建待办</button></div></div>
     <LoadNotice {...tasks} loading={!tasks.data && tasks.loading} />
     {action.error && <div className="wb-error" role="alert">{action.error}</div>}
     {tasks.data && items.length === 0 && <EmptyState title="这里是空的" description="当前分组暂无待办。" />}
@@ -49,6 +51,7 @@ export function LiveTasks() {
         <h2>{selected.title}</h2><p className="wb-meta">{selected.due.fullLabel ?? '未设截止'} · {selected.reminderLabel}</p>
         {selected.source && <button className="btn" onClick={() => list.open(selected.source!.href, selected.id)}>{selected.source.label} <ArrowUpRight size={15} /></button>}
         {selected.notes && <div className="card-subtle wb-body">{selected.notes}</div>}
+        <AssistantTask key={selected.id} task={selected} preview />
         <div className="wb-actions"><button className="btn btn-primary" onClick={() => list.open(selected.href, selected.id)}>编辑待办</button>
           <button className="btn" disabled={blocked} onClick={() => toggle(selected)}>{selected.completed ? '撤销完成' : '标记已完成'}</button></div>
       </section> : <p className="wb-meta">所选待办不在当前分组，请选择一条待办。</p>}</div>}
@@ -57,12 +60,21 @@ export function LiveTasks() {
 
 export function LiveTaskEditor() {
   const { taskId } = useParams();
-  const task = useResource<Task>(taskId ? '/v1/tasks/' + encodeURIComponent(taskId) : null);
+  const [search] = useSearchParams();
+  const delegate = !taskId && search.get('assistant') === '1';
+  const received = search.get('assistantDelivery') ?? undefined;
+  const [visit, setVisit] = useState({ taskId, received });
+  if (visit.taskId !== taskId || (received && visit.received !== received)) setVisit({ taskId, received });
+  // Keep this visit's identity after clearing the receipt from the URL so a phone acknowledgement
+  // cannot remount the editor or erase a draft the owner has already started.
+  const receiptView = visit.taskId === taskId ? received ?? visit.received : received;
+  const task = useResource<Task>(taskId ? '/v1/tasks/' + encodeURIComponent(taskId) : null, { viewKey: receiptView });
   const back = useReturnTo('/tasks');
   return <div className="wb-form">
     <button className="link-muted" onClick={back}><ArrowLeft size={15} />返回上页</button>
     {taskId && <LoadNotice {...task} loading={!task.data && task.loading} />}
-    {(!taskId || task.data?.id === taskId) && <TaskForm key={taskId ?? 'new'} existing={taskId ? task.data : null} unavailable={Boolean(taskId && task.error)} />}
+    {delegate && <><div className="page-header"><h1 className="page-title">委托助手</h1></div><DelegateForm onCancel={back} /></>}
+    {!delegate && (!taskId || task.data?.id === taskId) && <TaskForm key={taskId ?? 'new'} receiptView={receiptView} existing={taskId ? task.data : null} unavailable={Boolean(taskId && task.error)} />}
   </div>;
 }
 
@@ -83,7 +95,7 @@ const DUE_PRESETS: PickerPreset[] = [
   { label: '下周一 09:00', value: ({ today }) => `${nextWeekday(today, 1)}T09:00` },
 ];
 
-function TaskForm({ existing, unavailable }: { existing: Task | null; unavailable: boolean }) {
+function TaskForm({ existing, unavailable, receiptView }: { existing: Task | null; unavailable: boolean; receiptView?: string }) {
   const navigate = useNavigate();
   const now = useServerNow();
   const back = useReturnTo('/tasks');
@@ -150,9 +162,11 @@ function TaskForm({ existing, unavailable }: { existing: Task | null; unavailabl
   if (base && !reminders.has(initial.reminder)) reminders.set(initial.reminder, base.reminderLabel);
 
   return <>
-    <div className="page-header"><h1 className="page-title">{existing ? '编辑待办' : '新建待办'}</h1>
+    <div className="page-header"><div className="wb-actions"><h1 className="page-title">{existing ? '编辑待办' : '新建待办'}</h1>
+      {existing?.completed && <Badge tone="ok">已完成</Badge>}</div>
       {base && !confirmDelete && <button className="btn" disabled={blocked} onClick={() => setConfirmDelete(true)}><Trash2 size={14} />删除</button>}
     </div>
+    {base && <AssistantTask key={base.id} task={base} receiptView={receiptView} />}
     {confirmDelete && <div className="card-subtle"><p>删除「{base?.title}」？</p><div className="wb-actions">
       <button className="btn" disabled={action.busy} onClick={() => setConfirmDelete(false)}>保留待办</button>
       <button className="btn" disabled={blocked} onClick={remove}>确认删除</button>

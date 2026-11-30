@@ -24,8 +24,8 @@ const shanghaiFormatter = new Intl.DateTimeFormat('en-GB', {
  * Parses any valid ISO-8601 timestamp (including Z UTC or +08:00 offset)
  * and converts it deterministically to Asia/Shanghai (Beijing Time) parts.
  */
-export function toBeijingParts(iso: string | null | undefined): BeijingDateParts | null {
-  if (!iso) return null;
+export function toBeijingParts(iso: string | number | null | undefined): BeijingDateParts | null {
+  if (iso === null || iso === undefined || iso === '') return null;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
 
@@ -54,6 +54,11 @@ export function toBeijingParts(iso: string | null | undefined): BeijingDateParts
     minutesOfDay: hour * 60 + minute,
     displayFull: `${month} 月 ${day} 日 ${hhmm}`,
   };
+}
+
+/** Month, day and clock time for a server timestamp, displayed in the workbench time zone. */
+export function beijingDateTimeLabel(value: string | number) {
+  return toBeijingParts(value)?.displayFull ?? '';
 }
 
 /**

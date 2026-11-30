@@ -7,12 +7,43 @@ const chatTables = ['conversations', 'messages', 'drafts', 'send_attempts'] as c
 
 export interface JournalGuard { path: string; cleanCold(): void; check(): void; close(): void }
 
-export function openJournalGuard(path: string, testExtension?: string): JournalGuard | undefined {
-  const fixture = process.env.NODE_ENV === 'test' && process.env.STONE_HOUSE_CLOUD !== '1';
-  if (fixture && !testExtension) return undefined;
-  if ((!fixture && testExtension) || (!fixture && process.platform !== 'linux') || path === ':memory:') {
+const testRuntime = () => process.env.NODE_ENV === 'test' && process.env.STONE_HOUSE_CLOUD !== '1';
+
+function openJournalControl(testExtension?: string): DatabaseSync {
+  if (testExtension ? !testRuntime() : process.platform !== 'linux') {
     throw new Error('私有聊天库需要受保护的磁盘日志');
   }
+  const extension = testExtension ?? '/usr/local/lib/stonehouse/stonehousejournal.so';
+  if (!testExtension) {
+    const library = lstatSync(extension, { throwIfNoEntry: false });
+    if (!library?.isFile() || library.uid !== 0 || (library.mode & 0o022) !== 0) throw new Error('私有聊天日志保护未就绪');
+  }
+  // Only this separate control connection permits loading the bundled extension.
+  // HTTP, migrations, views and triggers execute on the separate application connection.
+  const control = new DatabaseSync(':memory:', { allowExtension: true });
+  try {
+    try { control.loadExtension(extension); } finally { control.enableLoadExtension(false); }
+    return control;
+  } catch (error) {
+    control.close();
+    throw new Error('磁盘日志保护未就绪', { cause: error });
+  }
+}
+
+/** Install before opening the persistent database. SQLite may recover it during the very first read. */
+export function retainUnseenSuperJournals(path: string, testExtension?: string): void {
+  const canonical = join(realpathSync(dirname(resolve(path))), basename(path));
+  const control = openJournalControl(testExtension);
+  try {
+    control.prepare('SELECT stonehouse_guard_unseen_chat(?)').get(canonical + '-mj');
+  } finally {
+    control.close(); // The SQLite extension pins its Unix VFS hook for this process.
+  }
+}
+
+export function openJournalGuard(path: string, testExtension?: string): JournalGuard | undefined {
+  if (testRuntime() && !testExtension) return undefined;
+  if (path === ':memory:') throw new Error('私有聊天库需要受保护的磁盘日志');
   const absolute = resolve(path);
   const canonical = join(realpathSync(dirname(absolute)), basename(absolute));
   const existing = lstatSync(canonical, { throwIfNoEntry: false });
@@ -22,16 +53,8 @@ export function openJournalGuard(path: string, testExtension?: string): JournalG
   if (['-wal', '-shm'].some(suffix => lstatSync(canonical + suffix, { throwIfNoEntry: false }))) {
     throw new Error('私有聊天卷包含未处理的 WAL 文件');
   }
-  const extension = testExtension ?? '/usr/local/lib/stonehouse/stonehousejournal.so';
-  if (!fixture) {
-    const library = lstatSync(extension, { throwIfNoEntry: false });
-    if (!library?.isFile() || library.uid !== 0 || (library.mode & 0o022) !== 0) throw new Error('私有聊天日志保护未就绪');
-  }
-  // Only this separate control connection permits loading the bundled extension.
-  // HTTP, migrations, views and triggers execute on the separate application connection.
-  const control = new DatabaseSync(':memory:', { allowExtension: true });
+  const control = openJournalControl(testExtension);
   try {
-    try { control.loadExtension(extension); } finally { control.enableLoadExtension(false); }
     control.prepare('SELECT stonehouse_guard_configure(?)').get(canonical + '-journal');
     const clean = control.prepare('SELECT stonehouse_guard_clean_cold()');
     const health = control.prepare('SELECT stonehouse_guard_check()');

@@ -1,0 +1,18 @@
+{
+  "note": "创建一条立即可见的普通待办并委托助手。",
+  "request": {
+    "method": "POST",
+    "url": "/v1/assistant/tasks",
+    "body": {
+      "title": "汇总本周阅读",
+      "instruction": "从公开收藏中整理本周阅读清单并附来源。"
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "taskId": "tsk_01m8p6xd5zct14w3ppbv2yp9ch",
+      "href": "/tasks/tsk_01m8p6xd5zct14w3ppbv2yp9ch/edit"
+    }
+  }
+}

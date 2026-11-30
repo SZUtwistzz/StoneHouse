@@ -1,0 +1,234 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useAssistant } from '../components/assistant';
+import { Badge, Button, DateTimePicker, ListGroup, ListRow, Section } from '../components/ui';
+import { beijingDateTimeLabel } from '../utils/dateTime';
+import { ApiError, type Get, invalidate, useResource, write } from './api';
+import { AssistantMarkdown } from './assistantMarkdown';
+import { AssistantNotificationOpened } from './assistantNotification';
+import { useServerNow } from './clock';
+import { LoadNotice, type Task, useWorkbenchAction } from './WorkbenchShared';
+
+type Assignment = NonNullable<Get<'/v1/assistant/tasks/{id}'>['assignment']>;
+type Action = 'accept' | 'dismiss' | 'pause' | 'resume' | 'retry';
+type Unit = 'day' | 'week' | 'month';
+
+export const assignmentStateLabel = {
+  queued: '待处理', running: '正在处理', waiting: '等待下次处理', done: '已交付', skipped: '已跳过',
+  paused: '已暂停', suggested: '等你决定', dismissed: '已忽略',
+} as const;
+const actionLabel = { accept: '接受长期委托', dismiss: '忽略建议', pause: '暂停委托', resume: '恢复委托', retry: '重新处理' };
+const unitLabel = { day: '天', week: '周', month: '月' };
+const taskPath = (id: string) => '/tasks/' + encodeURIComponent(id) + '/edit';
+
+export function DelegateForm({ existing, onCancel }: { existing?: Task; onCancel?: () => void }) {
+  const { state } = useLocation();
+  const navigate = useNavigate();
+  const action = useWorkbenchAction();
+  const now = useServerNow();
+  const shell = useAssistant();
+  const handedOver = state?.fromAssistant ? shell?.delegationDraft ?? '' : '';
+  const clearHandoff = shell?.setDelegationDraft;
+  useEffect(() => { if (handedOver) clearHandoff?.(''); }, [handedOver,clearHandoff]);
+  const [title, setTitle] = useState(existing?.title ?? handedOver.trim().split('\n')[0]?.slice(0, 80) ?? '');
+  const [instruction, setInstruction] = useState(handedOver.slice(0, 5000));
+  const [unit, setUnit] = useState<Unit | ''>('');
+  const [every, setEvery] = useState('1');
+  const [firstAt, setFirstAt] = useState('');
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !instruction.trim()) return;
+    const body = { title: title.trim(), instruction: instruction.trim(), taskId: existing?.id,
+      cadence: unit ? { unit, every: Number(every) } : undefined,
+      firstAt: firstAt ? Date.parse(firstAt + ':00+08:00') : undefined };
+    void action.run(JSON.stringify(body), key => write<{taskId: string}>('POST', '/v1/assistant/tasks', body, { key }), result => {
+      if (existing) onCancel?.();
+      else navigate(taskPath(result.taskId), { replace: true, state: { returnTo: '/tasks' } });
+    });
+  };
+  return <form className="card" onSubmit={submit} aria-label="委托助手">
+    <fieldset className="wb-tasks-1" disabled={action.busy}>
+      {!existing && <label className="field"><span className="field-label">待办标题</span>
+        <input className="input" required maxLength={200} value={title} onChange={e => setTitle(e.target.value)} /></label>}
+      <label className="field"><span className="field-label">希望助手做什么</span>
+        <textarea className="textarea" required maxLength={5000} rows={3} value={instruction} onChange={e => setInstruction(e.target.value)} /></label>
+      <label className="field"><span className="field-label">重复</span>
+        <select className="select" value={unit} onChange={e => setUnit(e.target.value as Unit | '')}>
+          <option value="">只做一次</option><option value="day">按天</option><option value="week">按周</option><option value="month">按月</option>
+        </select></label>
+      {unit && <label className="field"><span className="field-label">间隔（{unitLabel[unit]}）</span>
+        <input className="input" type="number" min="1" max="365" step="1" required value={every} onChange={e => setEvery(e.target.value)} /></label>}
+      <div className="field"><span className="field-label">{unit ? '首次处理时间' : '开始时间'}</span>
+        <DateTimePicker label={unit ? '首次处理时间' : '开始时间'} value={firstAt} onChange={setFirstAt} clearable now={now} placeholder="立即开始" /></div>
+      <p className="wb-meta">{unit ? '每期会生成一条待办，保留各期成果。' : '成果会写回这条待办。'}</p>
+      {action.error && <p className="wb-error" role="alert">{action.error}</p>}
+      <div className="wb-actions"><Button type="submit" variant="primary" busy={action.busy}>开始委托</Button>
+        {onCancel && <Button onClick={onCancel}>取消委托</Button>}</div>
+    </fieldset>
+  </form>;
+}
+
+function MaterialRun({ id }: { id: string }) {
+  const resource = useResource<Get<'/v1/assistant/runs/{id}'>>('/v1/assistant/runs/' + encodeURIComponent(id));
+  const [rerun, setRerun] = useState<typeof resource.data>(null);
+  const action = useWorkbenchAction();
+  const run = resource.data;
+  if (!run) return <LoadNotice {...resource} />;
+  return <div className="assistant-artifact">
+    {run.artifact
+      ? <a className="btn" href={run.artifact.downloadHref} download={run.artifact.name}>下载 {run.artifact.name}</a>
+      : <p className="wb-meta">{run.name} · 生成失败{run.errorCode && ' · ' + run.errorCode}</p>}
+    <details><summary>查看生成记录</summary>
+      <p className="wb-meta">{run.engine} · {beijingDateTimeLabel(run.createdAt)}</p>
+      {!!run.inputs.length && <ListGroup label="输入文件">{run.inputs.map(file => <ListRow key={file.id} title={file.name} subtitle={'SHA-256 · ' + file.sha256}
+        to={taskPath(file.taskId)} actions={<a className="btn btn-sm" href={file.downloadHref} download={file.name}>下载原件</a>} />)}</ListGroup>}
+      <h4>脚本</h4><pre>{run.script}</pre><h4>参数</h4><pre>{JSON.stringify(run.params, null, 2)}</pre>
+      {run.artifact && <p className="wb-meta">输出 SHA-256 · {run.artifact.sha256}</p>}
+      <Button busy={action.busy} onClick={() => void action.run('rerun:' + id, key => write<Get<'/v1/assistant/runs/{id}'>>('POST',
+        '/v1/assistant/runs/' + encodeURIComponent(id) + '/rerun', undefined, { key, refresh: false }), setRerun)}>用原始输入重新生成</Button>
+      {rerun && <p role="status">{rerun.artifact
+        ? <a href={rerun.artifact.downloadHref} download={rerun.artifact.name}>下载重新生成的 {rerun.artifact.name}</a>
+        : '重新生成失败'}</p>}
+      {action.error && <p className="wb-error" role="alert">{action.error}</p>}
+    </details>
+  </div>;
+}
+
+/** A board preview, background tab, or older revision cannot receive a newer delivery. */
+function useVisibleReceipt(path: string | null, revisionId?: string) {
+  const target = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!path || !target.current) return;
+    let active = true, sending = false;
+    let inView = typeof IntersectionObserver === 'undefined';
+    let timer: number | undefined;
+    let delay = 1500;
+    const mark = async () => {
+      if (!active || sending || !inView || document.visibilityState === 'hidden') return;
+      sending = true;
+      try {
+        const { recorded } = await write<{ recorded: boolean }>('POST', path,
+          revisionId ? { revisionId } : undefined, { refresh: false });
+        active = false;
+        if (recorded) invalidate('assistant');
+      } catch (error) {
+        if (active && !(error instanceof ApiError && error.status >= 400 && error.status < 500)) {
+          window.clearTimeout(timer);
+          timer = window.setTimeout(mark, delay);
+          delay = Math.min(60000, delay * 2);
+        }
+      } finally { sending = false; }
+    };
+    const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([entry]) => {
+      inView = !!entry?.isIntersecting;
+      void mark();
+    });
+    observer?.observe(target.current);
+    void mark();
+    document.addEventListener('visibilitychange', mark);
+    window.addEventListener('online', mark);
+    return () => {
+      active = false;
+      observer?.disconnect();
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', mark);
+      window.removeEventListener('online', mark);
+    };
+  }, [path, revisionId]);
+  return target;
+}
+
+function RevisionHistory({ revisions, base, received }: { revisions: Assignment['revisions']; base: string; received?: number }) {
+  const [selected, setSelected] = useState('');
+  const latest = revisions.reduce((a, b) => a.number > b.number ? a : b);
+  const revision = revisions.find(r => r.id === selected) ?? latest;
+  const receipt = useVisibleReceipt(received !== undefined && revision.number > received ? base + '/received' : null, revision.id);
+  return <div className="assistant-revisions">
+    <div className="wb-actions"><h3>交付成果</h3>
+      {revisions.length > 1 && <select aria-label="成果版本" className="select" value={revision.id === latest.id ? '' : revision.id} onChange={e => setSelected(e.target.value)}>
+        <option value="">最新 · 第 {latest.number} 版</option>
+        {revisions.filter(r => r.id !== latest.id).map(r => <option key={r.id} value={r.id}>第 {r.number} 版</option>)}
+      </select>}</div>
+    <p className="wb-meta">第 {revision.number} 版 · {beijingDateTimeLabel(revision.createdAt)}</p>
+    <div ref={receipt} className="ai-markdown"><AssistantMarkdown text={revision.body} /></div>
+    {revision.citations.length > 0 && <div className="ai-sources"><span>来源</span>{revision.citations.map((citation, index) =>
+      citation.href.startsWith('/') ? <Link className="ai-source-chip" key={index} to={citation.href}>{citation.label}</Link>
+        : <a className="ai-source-chip" key={index} href={citation.href} target="_blank" rel="noreferrer noopener">{citation.label}</a>)}</div>}
+    {revision.runIds.length > 0 && <div><h4>附件</h4>{revision.runIds.map(id => <MaterialRun key={id} id={id} />)}</div>}
+  </div>;
+}
+
+function permittedActions(a: Assignment): Action[] {
+  if ((a.state === 'done' || a.state === 'skipped') && (a.kind === 'once' || a.kind === 'period')) return ['retry'];
+  if (a.state === 'suggested') return ['accept','dismiss'];
+  if (a.state === 'paused') return ['resume'];
+  if (a.state === 'waiting') return a.kind === 'standing' ? ['pause'] : ['retry','pause'];
+  if (a.state === 'queued' || a.state === 'running') return ['pause'];
+  return [];
+}
+
+function Clarification({ base, question, onAnswered }: { base: string; question: string; onAnswered?: () => void }) {
+  const [answer, setAnswer] = useState('');
+  const change = useWorkbenchAction();
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!answer.trim()) return;
+    void change.run(JSON.stringify([question, answer]), key => write('POST', base + '/clarification', { answer: answer.trim() }, { key }),
+      () => { setAnswer(''); onAnswered?.(); });
+  };
+  return <form className="ai-proposal" onSubmit={submit}>
+    <p>{question}</p>
+    <label className="field"><span className="field-label">补充回答</span>
+      <textarea className="textarea" maxLength={2000} required value={answer} disabled={change.busy} onChange={e => setAnswer(e.target.value)} /></label>
+    <Button type="submit" variant="primary" busy={change.busy} disabled={!answer.trim()}>提交补充</Button>
+    {change.error && <p className="wb-error" role="alert">{change.error}</p>}
+  </form>;
+}
+
+export function AssistantTask({ task, preview = false, receiptView, decisionOnly = false, onDecision }: { task: Task; preview?: boolean; receiptView?: string; decisionOnly?: boolean; onDecision?: () => void }) {
+  const base = '/v1/assistant/tasks/' + encodeURIComponent(task.id);
+  const resource = useResource<Get<'/v1/assistant/tasks/{id}'>>(base, { viewKey: receiptView });
+  const [delegating, setDelegating] = useState(false);
+  const action = useWorkbenchAction();
+  const a = resource.data?.assignment;
+  const discovery = useVisibleReceipt(!preview && !decisionOnly && resource.currentSnapshot && a?.id === task.id &&
+    a.origin === 'discovery' && a.discoveryOpened === false ? base + '/discovery-opened' : null);
+  if (!resource.data) return resource.error ? <LoadNotice {...resource} /> : null;
+  if (!a) return preview || decisionOnly ? null : <Section id="assistant-task" title="助手委托">
+    {delegating ? <DelegateForm existing={task} onCancel={() => setDelegating(false)} /> : <Button onClick={() => setDelegating(true)}>交给助手</Button>}
+  </Section>;
+  const question = a.state === 'waiting' ? a.question : null;
+  const label = question ? '等你补充' : assignmentStateLabel[a.state];
+  const choices = question || a.actions?.some(item => item.status === 'pending')
+    ? permittedActions(a).filter(choice => choice !== 'retry') : permittedActions(a);
+  const heading = a.kind === 'suggestion' ? '长期委托建议' : a.kind === 'standing' ? '长期委托' : a.kind === 'period' ? '本期委托' : '助手委托';
+  if (preview) return <Link to={taskPath(task.id)} className="btn">{a.revisions.length ? '查看交付成果' : '查看' + heading} · {label}</Link>;
+  const change = (choice: Action) => void action.run(a.id + ':' + choice, key => write('POST', base + '/action', { action: choice }, { key }), onDecision);
+  const effect = (id: string, choice: 'confirm' | 'cancel' | 'undo') => void action.run(id + ':' + choice, key => write('POST',
+    base + '/effects/' + encodeURIComponent(id), { action: choice }, { key }), onDecision);
+  return <Section id={decisionOnly ? 'housebot-decision' : 'assistant-task'} className="assistant-task" title={a.title} action={<Badge tone={a.state === 'done' ? 'ok' : 'neutral'}>{label}</Badge>}>
+    {resource.error && <LoadNotice {...resource} />}
+    {receiptView && resource.currentSnapshot && a.id === task.id && <AssistantNotificationOpened taskId={task.id} />}
+    <div ref={discovery}><p className="wb-meta">{heading}</p><p className="wb-body">{a.instruction}</p></div>
+    {a.parentId && <Link to={taskPath(a.parentId)}>查看长期委托</Link>}
+    {a.periodAt !== null && <p className="wb-meta">本期 · {beijingDateTimeLabel(a.periodAt)}</p>}
+    {a.cadence && <p className="wb-meta">每 {a.cadence.every} {unitLabel[a.cadence.unit]}{a.nextAt !== null && a.state !== 'paused' && ' · 下次 ' + beijingDateTimeLabel(a.nextAt)}</p>}
+    {a.reason && a.reason !== question && <p>{a.reason}</p>}
+    {question && <Clarification key={question} base={base} question={question} onAnswered={onDecision} />}
+    {!decisionOnly && a.revisions.length > 0 && <RevisionHistory revisions={a.revisions} base={base} received={resource.currentSnapshot ? a.receivedRevisionNumber : undefined} />}
+    {a.actions?.filter(item => !decisionOnly || item.status === 'pending').map(item => <div className="ai-proposal" key={item.id}><h4>{item.summary}</h4>
+      {item.diff.length > 0 && <dl className="ai-diff">{item.diff.map((row,i) => <div key={i}><dt>{row.label}</dt>
+        <dd>{row.before ?? '—'} → {row.after ?? '—'}</dd></div>)}</dl>}
+      {item.status === 'pending' ? <div className="wb-actions"><Button busy={action.busy} variant={item.tier === 'L2' ? 'danger' : 'primary'}
+        onClick={() => effect(item.id,'confirm')}>{item.tier === 'L2' ? '确认修改' : '确认执行'}</Button>
+        <Button disabled={action.busy} onClick={() => effect(item.id,'cancel')}>取消操作</Button></div>
+        : <div className="wb-actions"><Badge>{{ committed:'已执行', cancelled:'已取消', expired:'已过期', undone:'已撤销' }[item.status]}</Badge>
+          {item.status === 'committed' && item.auditId && <Button disabled={action.busy} onClick={() => effect(item.id,'undo')}>撤销修改</Button>}</div>}
+    </div>)}
+    {!decisionOnly && a.children.length > 0 && <div><h3>各期记录</h3><ListGroup label="各期记录">{a.children.map(child =>
+      <ListRow key={child.id} title={child.title} to={taskPath(child.id)} subtitle={child.periodAt !== null && beijingDateTimeLabel(child.periodAt)} meta={<Badge>{assignmentStateLabel[child.state]}</Badge>} />)}</ListGroup></div>}
+    {choices.length > 0 && <div className="wb-actions">{choices.filter(choice => !decisionOnly || choice === 'accept' || choice === 'dismiss').map(choice =>
+      <Button key={choice} disabled={action.busy} onClick={() => change(choice)}>{choice === 'accept' && a.kind === 'once' ? '让助手接手' : actionLabel[choice]}</Button>)}</div>}
+    {action.error && <p className="wb-error" role="alert">{action.error}</p>}
+  </Section>;
+}

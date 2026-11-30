@@ -20,6 +20,13 @@ function loadAiPanel() {
 
 const LazyAiAssistantPanel = lazy(loadAiPanel);
 
+function MountedChat() {
+  // Keep the initially chosen component type. Swapping a resolved lazy component for its export
+  // later would remount the chat and detach the pending reply from the visible conversation.
+  const [Panel] = useState(() => resolvedAiPanel ?? LazyAiAssistantPanel);
+  return <Suspense fallback={null}><Panel /></Suspense>;
+}
+
 export function Appearance() {
   const { data } = useResource<WorkbenchChrome>('/v1/workbench/chrome');
   useEffect(() => {
@@ -52,26 +59,14 @@ export const LazyAiAssistant: React.FC = () => {
   useEffect(() => {
     if (!activated) shell?.setAvailable(available);
   }, [activated, shell?.setAvailable, available]);
-  useEffect(() => () => {
-    if (!activated) shell?.setAvailable(false);
-  }, [activated, shell?.setAvailable]);
+  useEffect(() => () => shell?.setAvailable(false), [shell?.setAvailable]);
 
   useEffect(() => {
     if (available && !resolvedAiPanel) void loadAiPanel();
   }, [available]);
 
-  useEffect(() => {
-    if (shell?.open && !activated) setActivated(true);
-  }, [shell?.open, activated]);
+  const requested = Boolean(shell?.open || shell?.homeSlot);
+  useEffect(() => { if (requested) setActivated(true); }, [requested]);
 
-  if (!activated && !shell?.open) return null;
-  if (resolvedAiPanel) {
-    const Panel = resolvedAiPanel;
-    return <Panel />;
-  }
-  return (
-    <Suspense fallback={null}>
-      <LazyAiAssistantPanel />
-    </Suspense>
-  );
+  return activated || requested ? <MountedChat /> : null;
 };

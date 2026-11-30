@@ -6,3 +6,16 @@
 
 /* <div> · WorkbenchTasks.tsx:167 */
 .wb-tasks-2 { justify-content: flex-end; }
+
+.assistant-task { margin-block: 12px 24px; display: grid; gap: 12px; overflow-wrap: anywhere; }
+.assistant-task :is(h3,h4,p), .assistant-task .ui-section-head { margin: 0; }
+.assistant-task h3 { font-size: var(--text-h3); }
+.assistant-task .assistant-revisions { border-top: 1px solid var(--border-hairline); padding-top: 14px; }
+.assistant-revisions, .assistant-artifact, .assistant-artifact details[open] { display: grid; min-width: 0; gap: 8px; }
+.assistant-revisions .select, .assistant-artifact > a { width: fit-content; }
+.assistant-artifact pre { max-height: 18rem; overflow: auto; background: var(--bg-subtle); padding: 10px; white-space: pre-wrap; }
+.assistant-artifact summary { cursor: pointer; padding-block: 8px; }
+@media (max-width: 899px) {
+  .assistant-task summary { min-height: 44px; padding-block: 12px; }
+  .assistant-task .btn, .assistant-task a:not(.btn) { min-height: 44px; display: inline-flex; align-items: center; }
+}

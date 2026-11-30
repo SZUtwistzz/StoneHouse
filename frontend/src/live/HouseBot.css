@@ -1,0 +1,98 @@
+.housebot-workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  color: var(--text-primary);
+  background: var(--bg-main);
+}
+.housebot-home {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 24px clamp(20px, 4vw, 64px) 28px;
+}
+.housebot-home > .ui-page-header { margin: 0; flex-shrink: 0; align-items: center; flex-direction: row; justify-content: space-between; }
+.housebot-home .ui-page-actions { flex-wrap: nowrap; align-items: center; gap: 4px; }
+.housebot-room {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 18px;
+  width: min(100%, 650px);
+  margin: 0 auto;
+  padding-block: 22px 32px;
+}
+.housebot-scene { display: flex; justify-content: center; align-items: center; gap: clamp(16px, 3vw, 36px); }
+.housebot-character {
+  display: grid;
+  place-items: end center;
+  flex: 0 0 auto;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+button.housebot-character { cursor: pointer; border-radius: var(--radius-sm); }
+.housebot-figure {
+  display: block;
+  position: relative;
+  height: clamp(126px, 23dvh, 195px);
+  aspect-ratio: 277 / 393;
+}
+.housebot-figure img { pointer-events: none; user-select: none; image-rendering: pixelated; }
+.housebot-sprite { display: block; width: 100%; height: 100%; }
+.housebot-roof, .housebot-eyes, .housebot-accessory { position: absolute; }
+.housebot-roof {
+  inset: 0; width: 100%; height: 100%;
+  clip-path: polygon(3% 34%, 20% 27%, 20% 7%, 25% 6%, 25% 0, 40% 0, 40% 6%, 43% 7%, 43% 15%, 61% 7%, 68% 8%, 74% 14%, 100% 29%, 100% 36%, 95% 37%, 63% 18%, 24% 40%, 5% 39%);
+}
+.roof-moss { filter: hue-rotate(49deg) saturate(.68); }
+.roof-slate { filter: hue-rotate(162deg) saturate(.48); }
+.housebot-eyes { width: 35.74%; height: 10.18%; left: 43.32%; top: 33.84%; }
+.accessory-sprout { width: 15%; left: 70%; top: 6%; }
+.accessory-pin { width: 9.75%; left: 28%; top: 57%; }
+.housebot-figure.is-working { transform-origin: 50% 92%; animation: housebot-work 1.7s steps(4, end) infinite; }
+@keyframes housebot-work { 0%, 75%, 100% { transform: translateY(0) rotate(0); } 25% { transform: translateY(-2px) rotate(-2deg); } 50% { transform: translateY(-2px) rotate(1deg); } }
+button.housebot-character:hover .housebot-figure { translate: 0 -2px; }
+.housebot-news { display: grid; gap: 5px; align-content: center; max-width: min(60%, 320px); border-left: 2px solid var(--accent); padding: 4px 0 4px 14px; }
+.housebot-news-kind, .housebot-news-source { color: var(--text-secondary); font-size: var(--text-micro); }
+.housebot-news-title, .housebot-all-questions { display: inline; text-align: left; color: inherit; background: transparent; border: none; padding: 0; cursor: pointer; }
+.housebot-news-title { display: flex; align-items: center; font: 600 clamp(16px, 1.7vw, 21px)/1.5 var(--font-serif); overflow-wrap: anywhere; }
+.housebot-news-title span, .housebot-news-source { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.housebot-news-title svg { flex-shrink: 0; margin-left: 5px; }
+.housebot-all-questions { justify-self: start; font: inherit; font-size: var(--text-small); color: var(--accent-text); }
+.housebot-deliveries { border-block: 1px solid var(--border); }
+.housebot-deliveries .ui-row { min-width: 0; background: transparent; }
+.housebot-deliveries .ui-row-main { padding-inline: 3px; }
+.housebot-deliveries .ui-row-subtitle { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.housebot-inspector { width: clamp(330px, 36%, 570px); flex-shrink: 0; overflow: auto; padding: 20px clamp(16px, 2vw, 32px); border-left: 1px solid var(--border); background: var(--bg-surface); }
+.housebot-inspector > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--border); font-size: var(--text-small); color: var(--text-secondary); }
+.housebot-inspector-actions, .housebot-accessories { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.housebot-inspector .assistant-task { overflow-wrap: anywhere; }
+.housebot-wardrobe { display: flex; gap: 24px; padding-block: 6px 12px; justify-content: center; align-items: center; }
+.housebot-preview { display: grid; place-items: center; min-width: 92px; }
+.housebot-preview .housebot-figure { height: 144px; }
+.housebot-options { display: grid; gap: 16px; min-width: 0; }
+.housebot-options h3 { font: 600 var(--text-small)/1.4 var(--font-sans); margin: 0 0 6px; }
+.housebot-accessories img { image-rendering: pixelated; object-fit: contain; }
+@media (max-width: 899px) {
+  .housebot-home { padding: 10px 16px 12px; }
+  .housebot-home .ui-page-title { font-size: var(--text-h2); }
+  .housebot-room { gap: 14px; padding-block: 12px 24px; }
+  .housebot-figure { height: clamp(126px, 24dvh, 188px); }
+  .housebot-room:has([data-assistant-composer]:focus) { justify-content: flex-start; gap: 8px; --housebot-chat-max-height: 28dvh; }
+  .housebot-room:has([data-assistant-composer]:focus) .housebot-figure { height: 44px; }
+  .housebot-room:has([data-assistant-composer]:focus) .housebot-scene { justify-content: flex-start; }
+  .housebot-room:has([data-assistant-composer]:focus) .housebot-news { max-width: calc(100% - 60px); }
+  .housebot-room:has([data-assistant-composer]:focus) .housebot-news-source { display: none; }
+  .housebot-inspector { display: none; }
+  .housebot-wardrobe { gap: 12px; flex-wrap: wrap; }
+  .housebot-preview .housebot-figure { height: 110px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .housebot-figure.is-working { animation: none; }
+  button.housebot-character:hover .housebot-figure { translate: none; }
+}

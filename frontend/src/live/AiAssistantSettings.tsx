@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { type Get, useResource, write } from './api';
 import { Badge, Button, ListGroup, ListRow, Section, Skeleton } from '../components/ui';
 import './AiAssistant.css';
+import { PersonalAssistantSettings } from './PersonalAssistantSettings';
 
 /* Settings › AI 助手 (PR-2c). The L-设 layer: model, budget and permissions live here, in plain words. */
 
@@ -95,6 +96,8 @@ export function AiAssistantSettings() {
 
       {prefs.loading && <Skeleton label="正在读取 AI 助手配置…" lines={3} variant="text" />}
       {prefs.error && <p className="ai-settings-error" role="alert">{prefs.error}</p>}
+
+      <PersonalAssistantSettings />
 
       {p && (
         <>

@@ -1,4 +1,4 @@
-export type MobileTab = 'today' | 'inbox' | 'messages' | 'more';
+export type MobileTab = 'today' | 'inbox' | 'housebot' | 'messages' | 'more';
 
 export type MessageChannel = 'wechat' | 'feishu' | 'qq';
 export type EmailAccount = 'Gmail' | 'QQ 邮箱' | '网易邮箱';

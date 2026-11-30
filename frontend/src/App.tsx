@@ -2,6 +2,7 @@ import React, { Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppProvider } from './store/AppStore';
 import { SessionGate } from './live/Session';
+import { AssistantObservation } from './live/AssistantObservation';
 import { useLive } from './live/api';
 import { Appearance, LazyAiAssistant } from './live/WorkbenchChrome';
 import { AppShell } from './components/AppShell';
@@ -32,6 +33,7 @@ import {
   LazyLiveFinancePage,
   LazyLiveFootprintsPage,
   LazyLiveHealthPage,
+  LazyHouseBot,
   LazyLiveInbox,
   LazyLiveJournalEditPage,
   LazyLiveJournalPage,
@@ -62,12 +64,14 @@ const RouteFallback: React.FC = () => (
 
 export const LiveAppRoutes: React.FC = () => (
   <AppShell assistant={<LazyAiAssistant />}>
+    <AssistantObservation />
     <Suspense fallback={<RouteFallback />}>
       <Routes>
         {/* 工作台: 01, 02, 03, 04, 05, 49 */}
         <Route path="/" element={<LiveTodayPage />} />
         <Route path="/today" element={<LiveTodayPage />} />
         <Route path="/inbox" element={<LazyLiveInbox />} />
+        <Route path="/housebot" element={<LazyHouseBot />} />
         <Route path="/search" element={<LazyLiveSearchPage />} />
         <Route path="/tasks" element={<LazyLiveTasks />} />
         <Route path="/tasks/new" element={<LazyLiveTaskEditor />} />

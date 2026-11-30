@@ -9,3 +9,14 @@ services:
         target: /chat
         bind:
           create_host_path: false
+  assistant:
+    environment:
+      STONE_HOUSE_CHAT_ATTESTATION: "${STONE_HOUSE_CHAT_ATTESTATION:?run deploy/check-chat-volume.sh on this host first}"
+    volumes:
+      # SQLite checks the other participant's journal during main-file crash recovery.
+      - type: bind
+        source: /srv/stone-house-chat/data
+        target: /chat
+        read_only: true
+        bind:
+          create_host_path: false
