@@ -273,28 +273,7 @@ button.asg-metric.is-selected {
 .asg-metric--progress {
   min-width: 112px;
 }
-.asg-progress {
-  width: 100%;
-  height: 3px;
-  margin-top: 2px;
-  appearance: none;
-  border: none;
-  border-radius: var(--radius-pill);
-  background: var(--bg-subtle);
-  overflow: hidden;
-}
-.asg-progress::-webkit-progress-bar {
-  background: var(--bg-subtle);
-  border-radius: var(--radius-pill);
-}
-.asg-progress::-webkit-progress-value {
-  background: var(--text-primary);
-  border-radius: var(--radius-pill);
-}
-.asg-progress::-moz-progress-bar {
-  background: var(--text-primary);
-  border-radius: var(--radius-pill);
-}
+.asg-progress { margin-top: 4px; }
 
 .asg-toolbar {
   display: flex;

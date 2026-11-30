@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowUpRight, CheckSquare, Mail, Paperclip, Wifi } from 'luc
 import { type Get, useLocalSimulation, useOwnerId, useResource, write } from './api';
 import { mailFilterLabel, officialMailUrl } from './MailConnections';
 import { Filter, fromSource, LoadNotice, PageTitle, useListLocation, useReturnTo, useWorkbenchAction } from './WorkbenchShared';
-import { Badge, EmptyState, SourceLine } from '../components/ui';
+import { Badge, EmptyState, Skeleton, SourceLine } from '../components/ui';
 
 type MailList = Get<'/v1/mail'>;
 type MailAccounts = MailList['accounts'];
@@ -138,7 +138,7 @@ function MailRecord({ id, open, thread, explicit, preview }: {
     if (body.apiError?.code === 'MAIL_BODY_TOO_LARGE') return <p className="card-subtle" role="alert">这封邮件超过本机正文读取上限，请打开来源邮箱阅读。</p>;
     if (body.error) return <div className="card-subtle" role="alert">暂时无法读取正文。请检查网络与邮箱授权。
       <button className="btn" onClick={body.reload}>重试读取正文</button></div>;
-    if (reading) return <p className="wb-meta" role="status">正在读取正文…</p>;
+    if (reading) return <Skeleton label="正在读取正文…" lines={4} variant="text" />;
     return <div className="card-subtle wb-stack"><p>{shown?.preview || '正文尚未读取。'}</p>
       <div><button className="btn" onClick={() => setRequested(true)}>读取正文</button></div></div>;
   }

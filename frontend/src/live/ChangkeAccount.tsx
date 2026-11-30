@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ApiError, useResource, write, type Get } from './api';
 import { beijingTime } from './CampusShared';
 import { useWorkbenchAction } from './WorkbenchShared';
+import { Skeleton } from '../components/ui';
 
 const path = '/v1/campus/changke';
 const headings = {
@@ -39,7 +40,7 @@ function CourseName({ course }: { course: Course }) {
 function CourseList({ courses }: { courses: ReturnType<typeof useResource<Courses>> }) {
   if (!courses.data) {
     if (courses.error) return <p role="alert">课程名单暂时无法读取。 <button className="btn" onClick={courses.reload}>重读课程名单</button></p>;
-    return <p className="campus-muted" role="status">正在读取课程名单…</p>;
+    return <Skeleton label="正在读取课程名单…" lines={3} />;
   }
   const items = courses.data.items;
   return <>
@@ -233,7 +234,7 @@ export function ChangkeAccount({ source, reloadSources, children }: { source: So
   const result = useResource<Setup>(path);
   const reloadAccount = result.reload;
   const reload = useCallback(() => { reloadAccount(); reloadSources(); }, [reloadAccount, reloadSources]);
-  if (result.loading) return <p className="campus-muted" role="status">正在读取畅课连接…</p>;
+  if (result.loading) return <Skeleton label="正在读取畅课连接…" lines={2} />;
   if (!result.data?.enabled) return <>{children}</>;
   return <Settings snapshot={result.data} source={source} reload={reload} readError={!!result.error} />;
 }

@@ -3,6 +3,7 @@ import { ExternalLink, Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ApiError, type Get, useLocalSimulation, useOwnerId, useResource, write } from './api';
 import { useWorkbenchAction } from './WorkbenchShared';
+import { Skeleton } from '../components/ui';
 
 type Connection = Get<'/v1/connections/{id}'>;
 type Setup = Get<'/v1/mail/setup'>;
@@ -132,7 +133,7 @@ export function MailConnectionForm({ editor, close }: { editor: MailEditor; clos
 
   return <section className="card mail-setup" aria-labelledby="mail-setup-title">
     <h2 id="mail-setup-title" ref={title} tabIndex={-1}>{initial ? '重新授权邮箱' : '添加邮箱'}</h2>
-    {setup.loading && <p role="status">正在读取邮箱配置…</p>}
+    {setup.loading && <Skeleton label="正在读取邮箱配置…" lines={3} variant="text" />}
     {setup.error && <p role="alert">邮箱配置暂时无法读取。 <button className="btn" onClick={setup.reload}>重试读取配置</button></p>}
     {setup.data && !setup.data.enabled && <div><p>{simulation ? '当前是模拟工作台。' : ''}真实邮箱连接需要本机邮箱工作台。</p>
       <p>首次使用请在项目目录创建本机登录账号 <code>npm --prefix backend run mail:setup</code>。</p>

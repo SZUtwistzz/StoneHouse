@@ -45,8 +45,9 @@ Stone House 的界面辨识度来自三件事：**衬线标题与阅读排版**�
 | --- | --- |
 | `Page` · `PageHeader` · `Section` | 页面居中容器、无彩色图标方块的衬线页头、区块分组标题 |
 | `ListRow` · `ListGroup` · `Surface` | 列表一律优先用细线分隔的 `ListRow`；仅独立实体对象（设备、作品、收藏卡）或紧急状态卡使用带边框的 `Surface` |
-| `Button` · `IconButton` · `Badge` · `Segmented` | 标准按钮（手机端自动满足 `44pt` 触控高度）；`IconButton` **必填** `aria-label` 与 Tooltip；状态标签 ≤ 4 字；分段筛选器 |
+| `Button` · `IconButton` · `Badge` · `Segmented` | 标准按钮（手机端自动满足 `44pt` 触控高度）；`IconButton` **必填** `aria-label` 与 Tooltip；`Badge` 状态标签 ≤ 4 字，淡色底加同色系细描边，`ok / warn / danger / info` 默认带前置小圆点（`accent` 与中性不带）；侧栏未读数是等宽数字的小胶囊；分段筛选器 |
 | `EmptyState` · `Skeleton` · `StatTile` | 衬线空态引导（一句说明 + 唯一主动作）；带 `role="status"` 读屏文本的骨架屏（禁止裸写「正在读取…」文字）；等宽数字指标卡 |
+| `Spinner` · `Progress` · `Meter` | 等待与进度的唯一入口。`Spinner` 是 12 辐条墨色菊花（按钮忙碌态内置，独立使用时传 `label` 才成为读屏状态；减弱动态效果时静止为渐变扇形）；`Progress` 表示任务进度（`value={null}` 为循环滑过的墨色光带），`Meter` 表示已知范围内的读数（内存、存储、流量）。二者都是 4px（`size="lg"` 为 6px）圆头细轨道，轨道带极淡内阴影，填充默认墨色，`tone` 给出警示 / 危险 / 灰；数值变化 400ms 缓动。基于 Base UI，禁止再用原生 `<progress>` / `<meter>` 或自写进度条；图表区（`components/viz/`、足迹目标条）不在此列。主界面加载一律用 `Skeleton` 或 `Spinner`，禁止裸写「正在读取…」文字 |
 | `SourceLine` · `Menu` · `Kbd` · `Tooltip` | 来源与时间溯源浮层、侧栏账户菜单、快捷键提示胶囊 |
 | `PeriodPicker` · `Sheet` | 月 / 季 / 年统计周期切换（‹ › 翻页 + 点选网格，不让用户手输日期，未来周期置灰）；页内模态浮层（桌面居中、iPhone 底部弹层，`Esc` 经快捷键注册表以 `sheet` 优先级关闭并归还焦点） |
 | `DatePicker` · `TimePicker` · `DateTimePicker` · `Popover` | 一切日期 / 时间输入的唯一入口，**禁止再用原生 `type="date" / "time" / "datetime-local"`**。触发器只写人话（「明天 周五 09:00」「11 月 28 日 周六」，跨年才带年份）；弹层顶部放**按场景配置**的一键快捷项，下面是周一起始月历与 15 分钟刻度时间列；时间框可直接键入 `1437` / `14:37`；结束时间用 `after` 只列开始之后并标时长，改开始保持时长。`today` / `now` 由调用方取服务端时钟（`live/clock.ts`），值仍是 `YYYY-MM-DD` / `YYYY-MM-DDTHH:mm`，不改契约、不在前端重算截止。桌面为锚定弹层（传送进所在 Sheet，`Esc` 以 `popover` 优先级先于 Sheet 关闭），iPhone 为可下拉关闭的底部抽屉 |

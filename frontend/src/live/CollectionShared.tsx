@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { actionKey, ApiError, type Get } from './api';
+import { Chip, Skeleton } from '../components/ui';
 
 export type Collection = Get<'/v1/collections/{id}'>;
 export type CollectionList = Get<'/v1/collections'>;
@@ -40,7 +41,7 @@ export function SourceLink({ url, children }: { url?: string | null; children: R
 export function ResourceStatus({ error, reload }: { error: string | null; reload: () => void }) {
   return error
     ? <div className="card-subtle" role="alert">{error} <button className="btn btn-sm" onClick={reload}>重新加载</button></div>
-    : <p role="status">正在读取…</p>;
+    : <Skeleton />;
 }
 
 export function useMutation<T = never>() {
@@ -79,8 +80,6 @@ export function useRequestKey() {
 export function TopicPicker({ categories, selected, toggle, labelFor }: {
   categories: Category[]; selected: string[]; toggle: (name: string) => void; labelFor?: (name: string) => string;
 }) {
-  return <div className="filter-bar">{categories.map(({ id, name }) =>
-    <button key={id} type="button" className={'filter-chip' + (selected.includes(name) ? ' active' : '')}
-      aria-label={labelFor ? labelFor(name) : undefined}
-      aria-pressed={selected.includes(name)} onClick={() => toggle(name)}>{name}</button>)}</div>;
+  return <>{categories.map(({ id, name }) => <Chip key={id} selected={selected.includes(name)}
+    aria-label={labelFor ? labelFor(name) : undefined} onClick={() => toggle(name)}>{name}</Chip>)}</>;
 }

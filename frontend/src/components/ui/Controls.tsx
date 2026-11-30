@@ -1,5 +1,6 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
+import { Spinner } from './Feedback';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'soft';
 
@@ -14,7 +15,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   const classes = ['btn', variant === 'secondary' ? '' : `btn-${variant}`, size === 'sm' ? 'btn-sm' : '', busy ? 'is-busy' : '', className]
     .filter(Boolean).join(' ');
   return <button ref={ref} type={type} className={classes} disabled={disabled || busy} aria-busy={busy || undefined} {...rest}>
-    {busy ? <span className="ui-spinner" aria-hidden="true" /> : Icon && <Icon size={size === 'sm' ? 14 : 16} aria-hidden="true" />}
+    {busy ? <Spinner /> : Icon && <Icon size={size === 'sm' ? 14 : 16} aria-hidden="true" />}
     {children}
   </button>;
 });
@@ -36,10 +37,14 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
 
 export type BadgeTone = 'neutral' | 'accent' | 'ok' | 'warn' | 'danger' | 'info';
 
-export function Badge({ tone = 'neutral', children, title, dot = false }: {
+const STATUS_TONES: ReadonlySet<BadgeTone> = new Set(['ok', 'warn', 'danger', 'info']);
+
+/** Status label (≤ 4 字). Status tones lead with a dot unless `dot={false}`; neutral and accent stay plain unless asked. */
+export function Badge({ tone = 'neutral', children, title, dot }: {
   tone?: BadgeTone; children: ReactNode; title?: string; dot?: boolean;
 }) {
-  return <span className={`ui-badge ui-badge--${tone}`} title={title}>{dot && <span className="ui-badge-dot" aria-hidden="true" />}{children}</span>;
+  const showDot = dot ?? STATUS_TONES.has(tone);
+  return <span className={`ui-badge ui-badge--${tone}`} title={title}>{showDot && <span className="ui-badge-dot" aria-hidden="true" />}{children}</span>;
 }
 
 export function Kbd({ children }: { children: ReactNode }) {

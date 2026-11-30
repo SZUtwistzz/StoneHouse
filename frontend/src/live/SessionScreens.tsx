@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { ArrowLeft, Check, Copy, Eye, EyeOff, Lock } from 'lucide-react';
 import { StoneHouseMark } from '../components/StoneHouseMark';
-import { Badge, Button, IconButton } from '../components/ui';
+import { Badge, Button, IconButton, Progress } from '../components/ui';
 import './Session.css';
 
 /* Views only. Session.tsx owns every request, the login body and the event stream. */
@@ -59,7 +59,7 @@ export function ConnectingScreen() {
   return <Frame footer={false}>
     <div className="session-hero session-hero--center">
       <Wordmark />
-      <div className="session-progress" aria-hidden="true"><span /></div>
+      <Progress className="session-progress" value={null} label="正在连接工作台" />
       <p role="status" className="session-muted">正在连接工作台…</p>
     </div>
   </Frame>;
