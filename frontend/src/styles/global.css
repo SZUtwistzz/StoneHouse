@@ -400,7 +400,8 @@
   flex-shrink: 0;
 }
 
-/* Shared Buttons */
+/* Shared Buttons: a raised paper key with a hairline edge; it steps down 1px when pressed.
+   Disabled keys fade to a pale fill with pale text instead of a translucent grey slab. */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -409,28 +410,52 @@
   height: 36px;
   padding: 0 14px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--bg-main);
+  border: 1px solid var(--btn-border);
+  background: var(--btn-bg);
+  box-shadow: var(--btn-shadow);
   color: var(--text-primary);
   font-size: 13.5px;
   font-weight: 500;
-  transition: background 0.14s, border-color 0.14s, opacity 0.14s;
+  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), transform 80ms var(--ease-out);
   white-space: nowrap;
 }
 
 .btn:hover:not(:disabled) {
-  background: var(--bg-subtle);
-  border-color: var(--border-strong);
+  background: var(--bg-hover);
+  border-color: var(--field-border-hover);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: none;
 }
 
 .btn:disabled {
-  opacity: 0.45;
   cursor: not-allowed;
+}
+
+.btn:disabled:not(.is-busy),
+.btn-primary:disabled:not(.is-busy),
+.btn-send:disabled:not(.is-busy) {
+  background: var(--btn-disabled-bg);
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--btn-disabled-fg);
+}
+
+.btn-ghost:disabled:not(.is-busy) {
+  background: transparent;
+}
+
+.btn.is-busy {
+  opacity: 0.85;
 }
 
 .btn-primary {
   background: var(--btn-primary-bg);
   border-color: var(--btn-primary-bg);
+  box-shadow: var(--btn-primary-highlight), var(--btn-shadow);
   color: var(--btn-primary-fg);
 }
 
@@ -442,6 +467,7 @@
 .btn-send {
   background: var(--btn-send-bg);
   border-color: var(--btn-send-bg);
+  box-shadow: var(--btn-primary-highlight), var(--btn-shadow);
   color: var(--btn-send-fg);
 }
 
@@ -454,6 +480,7 @@
   background: var(--status-danger-bg);
   border-color: transparent;
   color: var(--status-danger);
+  box-shadow: none;
 }
 
 .btn-danger:hover:not(:disabled) {
@@ -466,6 +493,7 @@
   background: var(--accent-soft);
   border-color: transparent;
   color: var(--accent-text);
+  box-shadow: none;
 }
 
 .btn-soft:hover:not(:disabled) {
@@ -476,6 +504,7 @@
   background: transparent;
   border-color: transparent;
   color: var(--text-secondary);
+  box-shadow: none;
 }
 
 .btn-ghost:hover:not(:disabled) {
@@ -628,16 +657,17 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Inputs & Forms */
+/* Inputs & Forms: an inset fill one step below the surface, no hard outline; focus lifts the field to the
+   surface colour with an ink edge and a soft ink ring (terracotta stays for send and urgency). */
 .field {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  margin-bottom: 16px;
+  gap: 6px;
+  margin-bottom: 20px;
 }
 
 .field-label {
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 550;
   color: var(--text-primary);
 }
@@ -648,20 +678,40 @@
   width: 100%;
   padding: 9px 12px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--bg-main);
+  border: 1px solid var(--field-border);
+  background: var(--field-bg);
   color: var(--text-primary);
   font-size: 14.5px;
   line-height: 1.45;
-  transition: border-color 0.14s, background 0.14s;
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.input::placeholder,
+.textarea::placeholder {
+  color: var(--text-muted);
+}
+
+.input:hover:not(:focus):not(:disabled),
+.textarea:hover:not(:focus):not(:disabled),
+.select:hover:not(:focus):not(:disabled) {
+  background: var(--field-bg-hover);
+  border-color: var(--field-border-hover);
 }
 
 .input:focus,
 .textarea:focus,
 .select:focus {
   outline: none;
-  border-color: var(--accent);
-  background: #FFFFFF;
+  border-color: var(--field-border-focus);
+  background: var(--field-bg-focus);
+  box-shadow: var(--focus-ring);
+}
+
+.input:disabled,
+.textarea:disabled,
+.select:disabled {
+  color: var(--text-muted);
+  cursor: not-allowed;
 }
 
 .textarea {

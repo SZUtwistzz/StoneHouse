@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, Repeat } from 'lucide-react';
 import { ApiError, read, write, type Get } from '../api';
-import { Button, DatePicker, Sheet, TimePicker } from '../../components/ui';
+import { Button, Checkbox, Chip, ChipGroup, DatePicker, Select, Sheet, TimePicker } from '../../components/ui';
 import { COLOR_NAMES, COLOR_ORDER, hhmm, overlapsWith, shiftDate, toMin, toneClass, weekdayOf, type CalendarData, type CalendarItem, type ColorKey } from './model';
 import type { Slot } from './TimeGrid';
 
@@ -186,15 +186,13 @@ export function EventSheet({ target, data, onClose, onDeleted, onError }: {
       <div className="cal-row" role="group" aria-labelledby="cal-row-cat">
         <span className="cal-row-label" id="cal-row-cat">分类</span>
         <div className="cal-row-body">
-          <div className="cal-chips">
-            {categories.map(c => <button key={c.id} type="button" aria-pressed={form.categoryId === c.id}
-              className={`cal-chip ${toneClass(c.color)}`} onClick={() => set('categoryId', c.id)}>
-              <span className="cal-dot" aria-hidden="true" />{c.name}</button>)}
-            <button type="button" aria-pressed={form.categoryId === null} className="cal-chip cal-tone-none" onClick={() => set('categoryId', null)}>
-              <span className="cal-dot" aria-hidden="true" />其他</button>
-            {!newCat && <button type="button" className="cal-chip cal-chip-add" onClick={() => setNewCat({ name: '', color: COLOR_ORDER[categories.length % 8]! })}>
+          <ChipGroup label="分类">
+            {categories.map(c => <Chip key={c.id} selected={form.categoryId === c.id} tone={toneClass(c.color)}
+              onClick={() => set('categoryId', c.id)}>{c.name}</Chip>)}
+            <Chip selected={form.categoryId === null} tone="cal-tone-none" onClick={() => set('categoryId', null)}>其他</Chip>
+            {!newCat && <button type="button" className="ui-chip ui-chip--dashed" onClick={() => setNewCat({ name: '', color: COLOR_ORDER[categories.length % 8]! })}>
               <Plus size={13} aria-hidden="true" />新分类</button>}
-          </div>
+          </ChipGroup>
           {newCat && <div className="cal-newcat">
             <input className="input" aria-label="分类名称" placeholder="例如 实习" maxLength={12} value={newCat.name} autoFocus
               onChange={e => setNewCat({ ...newCat, name: e.target.value })}
@@ -220,7 +218,7 @@ export function EventSheet({ target, data, onClose, onDeleted, onError }: {
                 <TimePicker ariaLabel="结束时间" value={form.end} after={form.start} onChange={v => set('end', v)} />
               </span>}
           </div>
-          <label className="cal-switch"><input type="checkbox" checked={form.allDay} onChange={e => set('allDay', e.target.checked)} /><span>全天</span></label>
+          <Checkbox checked={form.allDay} onChange={on => set('allDay', on)}>全天</Checkbox>
           {overlaps.length > 0 && <p className="cal-hint">与{overlaps[0]!.title} {overlaps[0]!.timeLabel} 重叠{overlaps.length > 1 ? `等 ${overlaps.length} 项` : ''}</p>}
         </div>
       </div>
@@ -228,9 +226,7 @@ export function EventSheet({ target, data, onClose, onDeleted, onError }: {
       <div className="cal-row">
         <label className="cal-row-label" htmlFor="cal-freq">重复</label>
         <div className="cal-row-body">
-          <select id="cal-freq" className="select cal-freq" value={form.freq} onChange={e => set('freq', e.target.value as Freq)}>
-            {FREQ_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
+          <Select id="cal-freq" className="cal-freq" label="重复" icon={Repeat} value={form.freq} options={FREQ_OPTIONS} onChange={freq => set('freq', freq)} />
           {(form.freq === 'weekly' || form.freq === 'biweekly') && <div className="cal-chips" role="group" aria-label="重复的星期">
             {WEEKDAYS.map((d, i) => {
               const on = form.weekdays.includes(i + 1);
@@ -239,7 +235,7 @@ export function EventSheet({ target, data, onClose, onDeleted, onError }: {
             })}
           </div>}
           {form.freq !== 'none' && <div className="cal-until">
-            <label className="cal-switch"><input type="checkbox" checked={!!form.until} onChange={e => set('until', e.target.checked ? form.date : null)} /><span>设定结束日期</span></label>
+            <Checkbox checked={!!form.until} onChange={on => set('until', on ? form.date : null)}>设定结束日期</Checkbox>
             {form.until && <DatePicker ariaLabel="重复到" className="cal-date" min={form.date} value={form.until} today={data.today}
               onChange={d => { if (d) set('until', d); }} />}
           </div>}

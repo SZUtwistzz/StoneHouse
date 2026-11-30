@@ -1,9 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { useState } from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { Settings } from 'lucide-react';
-import { Button, IconButton, ListRow, Menu, Presence, Segmented, Sheet, Skeleton, SourceLine, relativeTime } from './index';
+import { Button, Checkbox, Chip, ChipGroup, Disclosure, IconButton, ListRow, Menu, Presence, Segmented, Select, Sheet, Skeleton, SourceLine, relativeTime } from './index';
 
 afterEach(cleanup);
 
@@ -82,4 +82,73 @@ it('Sheet inside Presence leaves before unmounting, ignores a second Esc and ret
   expect(closes).toHaveBeenCalledTimes(1);
   expect(document.activeElement).toBe(opener);
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
+
+function SelectHost({ onChange }: { onChange?: (v: string) => void }) {
+  const [value, setValue] = useState('none');
+  return <><label htmlFor="freq">重复</label>
+    <Select id="freq" value={value} options={[{ value: 'none', label: '不重复' }, { value: 'daily', label: '每天' }, { value: 'weekly', label: '每周' }]}
+      onChange={v => { setValue(v); onChange?.(v); }} /></>;
+}
+
+it('Select is a labelled combobox: arrows move the active option, Enter picks it, type-ahead jumps', async () => {
+  const changed = vi.fn();
+  render(<SelectHost onChange={changed} />);
+  const box = screen.getByRole('combobox', { name: '重复' });
+  expect(box).toHaveTextContent('不重复');
+  fireEvent.keyDown(box, { key: 'ArrowDown' });
+  const list = screen.getByRole('listbox');
+  expect(within(list).getByRole('option', { selected: true })).toHaveTextContent('不重复');
+  expect(box).toHaveAttribute('aria-activedescendant', within(list).getAllByRole('option')[0]!.id);
+  fireEvent.keyDown(box, { key: 'ArrowDown' });
+  fireEvent.keyDown(box, { key: 'Enter' });
+  expect(changed).toHaveBeenLastCalledWith('daily');
+  expect(box).toHaveTextContent('每天');
+  await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+  fireEvent.keyDown(box, { key: '每' });
+  expect(box).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: '每周' }));
+  expect(changed).toHaveBeenLastCalledWith('weekly');
+});
+
+it('Select inside a sheet: Esc closes the list first and leaves the sheet open', async () => {
+  const closeSheet = vi.fn();
+  render(<Presence><Sheet title="新建日程" onClose={closeSheet}><SelectHost /></Sheet></Presence>);
+  fireEvent.click(screen.getByRole('combobox', { name: '重复' }));
+  expect(screen.getByRole('listbox')).toBeInTheDocument();
+  fireEvent.keyDown(document, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+  expect(closeSheet).not.toHaveBeenCalled();
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(closeSheet).toHaveBeenCalledTimes(1);
+});
+
+it('Checkbox toggles from its label; Disclosure opens its panel; Chip reports its pressed state', () => {
+  function Host() {
+    const [on, setOn] = useState(false);
+    const [picked, setPicked] = useState<string[]>([]);
+    const toggle = (name: string) => setPicked(p => p.includes(name) ? p.filter(v => v !== name) : [...p, name]);
+    return <>
+      <Checkbox checked={on} onChange={setOn}>全天</Checkbox>
+      <Disclosure summary="高级"><p>连接参数</p></Disclosure>
+      <ChipGroup label="主题分类">{['技术', '理财'].map(n => <Chip key={n} selected={picked.includes(n)} onClick={() => toggle(n)}>{n}</Chip>)}</ChipGroup>
+    </>;
+  }
+  render(<Host />);
+  const box = screen.getByRole('checkbox', { name: '全天' });
+  expect(box).not.toBeChecked();
+  fireEvent.click(screen.getByText('全天'));
+  expect(box).toBeChecked();
+
+  expect(screen.queryByText('连接参数')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '高级' }));
+  expect(screen.getByText('连接参数')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '高级' })).toHaveAttribute('aria-expanded', 'true');
+
+  const group = screen.getByRole('group', { name: '主题分类' });
+  fireEvent.click(within(group).getByRole('button', { name: '技术' }));
+  fireEvent.click(within(group).getByRole('button', { name: '理财' }));
+  fireEvent.click(within(group).getByRole('button', { name: '技术' }));
+  expect(within(group).getByRole('button', { name: '技术' })).toHaveAttribute('aria-pressed', 'false');
+  expect(within(group).getByRole('button', { name: '理财' })).toHaveAttribute('aria-pressed', 'true');
 });

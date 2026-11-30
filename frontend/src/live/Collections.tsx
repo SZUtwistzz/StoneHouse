@@ -7,7 +7,7 @@ import {
   useMutation, useRequestKey, type Category, type Collection, type CollectionList,
 } from './CollectionShared';
 import type { paths } from '../../../contracts/api-types';
-import { EmptyState } from '../components/ui';
+import { Chip, ChipGroup, EmptyState, Select, type SelectOption } from '../components/ui';
 import './Collections.css';
 import { CollectionOverview } from './CollectionOverview';
 
@@ -370,6 +370,10 @@ export function LiveCapturePage() {
   </div>;
 }
 
+const FORMAT_OPTIONS: Array<SelectOption<Collection['format']>> = [
+  { value: 'article', label: '文章' }, { value: 'blog', label: '博客' }, { value: 'video', label: '视频' }, { value: 'link', label: '链接' },
+];
+
 function CaptureForm({
   item,
   topics,
@@ -449,7 +453,7 @@ function CaptureForm({
     setBase(fresh);
     mutation.clearConflict();
   }
-  return <form className="card" onSubmit={save}><fieldset disabled={mutation.busy}>
+  return <form className="ui-form-card" onSubmit={save}><fieldset disabled={mutation.busy}>
     <label className="field"><span className="field-label">原始链接</span>
       <input className="input" type="text" inputMode="url" value={url} maxLength={2000} readOnly={!!base} required
         onChange={e => {
@@ -466,7 +470,7 @@ function CaptureForm({
             }
           }
         }} /></label>
-    {!base && <button className="btn btn-sm" type="button" disabled={!url.trim()} onClick={() => void runPreview(url)}>预览链接</button>}
+    {!base && <div className="ui-field-aside"><button className="btn btn-sm" type="button" disabled={!url.trim()} onClick={() => void runPreview(url)}>预览链接</button></div>}
     {preview && <p className="card-subtle">{preview.sourceName} · {preview.canonicalUrl}
       {preview.existing && <> · 已收藏 <Link to={preview.existing.href} state={location.state} onClick={onDiscardPendingShare}>{preview.existing.title}</Link>
         {preview.existing.categories.length > 0 && <>（{preview.existing.categories.join(' · ')}）</>}</>}</p>}
@@ -479,12 +483,12 @@ function CaptureForm({
           if (clean && readPendingShare()) writePendingShare({ url: clean, title: nextTitle });
         }
       }} /></label>
-    <label className="field"><span className="field-label">内容形式</span><select className="select" value={format}
-      onChange={e => { setFormat(e.target.value as typeof format); setFormatTouched(!!e.target.value); }}>{!base && <option value="">自动识别</option>}
-      <option value="article">文章</option><option value="blog">博客</option><option value="video">视频</option><option value="link">链接</option>
-    </select></label>
-    <div className="field"><span className="field-label">主题分类（可多选）</span><TopicPicker categories={topics} selected={categories}
-      toggle={name => setCategories(prev => prev.includes(name) ? prev.filter(v => v !== name) : [...prev, name])} /></div>
+    <div className="field"><label className="field-label" htmlFor="capture-format">内容形式</label>
+      <Select id="capture-format" label="内容形式" value={format} options={[...(base ? [] : [{ value: '' as const, label: '自动识别' }]), ...FORMAT_OPTIONS]}
+        onChange={next => { setFormat(next); setFormatTouched(!!next); }} /></div>
+    <div className="field"><span className="field-label" id="capture-topics">主题分类（可多选）</span>
+      <ChipGroup label="主题分类">{topics.map(({ id, name }) => <Chip key={id} selected={categories.includes(name)}
+        onClick={() => setCategories(prev => prev.includes(name) ? prev.filter(v => v !== name) : [...prev, name])}>{name}</Chip>)}</ChipGroup></div>
     <label className="field">
       <span className="field-label">{format === 'video' ? '视频描述' : '一句话描述'}</span>
       <textarea
@@ -504,7 +508,7 @@ function CaptureForm({
       {mutation.conflict.personalNote && <p>最新备注 · {mutation.conflict.personalNote}</p>}
       {mutation.conflict.description && <p>{mutation.conflict.description}</p>}
       <button type="button" className="btn" onClick={mergeLatest}>合并更改</button></div>}
-    <div className="collection-actions"><Link className="btn" to={origin} state={location.state} onClick={onDiscardPendingShare}>取消</Link>
+    <div className="ui-form-actions"><Link className="btn" to={origin} state={location.state} onClick={onDiscardPendingShare}>取消</Link>
       <button className="btn btn-primary" disabled={!url.trim() || (!!base && !title.trim()) || !!preview?.existing || !!mutation.conflict}>保存收藏</button></div>
   </fieldset></form>;
 }

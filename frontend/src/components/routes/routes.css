@@ -101,7 +101,7 @@
 .rt-cell.is-down { background: transparent; box-shadow: inset 0 0 0 1.2px var(--text-muted); }
 .rt-cell.is-pinned { outline: 1.2px solid var(--text-primary); outline-offset: 1px; }
 .rt-cell:hover { opacity: 1; }
-.rt-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rt-cell:focus-visible { outline: 2px solid var(--focus-outline); outline-offset: 2px; }
 
 /* ---------- Sheet ---------- */
 .rt-sheet { display: grid; gap: 22px; }
