@@ -55,6 +55,7 @@ const WORK = [
   '完成本次工作，交付可以直接使用的研究结论、草稿、整理结果或可下载产物。有 previous/lastResult 时复用它，与新证据核对后更新。',
   '在 deliver.body 写结果，事实须附本轮查询返回的 citations，脚本产物须附此任务实际成功的 runIds。引用的 href 必须逐字取自回执；写出进展、下一步打算不算交付。',
   'finish_work 的 deliver 会把正文、来源和附件保存到原待办并标记完成。主人说“写入本待办的成果”时直接交付。update_task 的 notes 编辑的是主人的个人备注。',
+  '每次交付填写 changesNextAction。对照上一次成果，截止提前、地点变化或结论改变并影响主人接下来的行动时填 true；只改措辞、排版或错字填 false。第一份成品会自动递给主人。',
   '项目/课程材料经 list_materials 查看文件和以往产物，按需 request_material，再用 run_script 处理不可变快照；本机暂缺、需要主人确认或证据不足时用 wait 并设置 nextCheckAt。',
   '确实需要主人回答时用 wait、needsOwner:true，并把具体问题写入 reason。等待外部数据用 needsOwner:false。',
   '有 periodAt 时评估本期是否仍值得补做；有价值就完成，错过时效或重复则 skip 并说明原因。',
@@ -207,7 +208,7 @@ async function run(
         ...taskFields(mode.input.task),
         title: mode.input.task.title,
         instruction: mode.input.task.instruction,
-        lastResult: priorSources ? (mode.input.task.lastResult?.slice(0, 7500) ?? null) : null,
+        lastResult: priorSources ? (mode.input.task.lastResult?.slice(0, 40000) ?? null) : null,
         previousSources: priorSources ?? [],
       },
     };
@@ -446,6 +447,7 @@ async function run(
               body: '原会话有了新的入站回复，可以打开原记录查看。',
               citations: [{ href: watchHref, label: watchTitle }],
               runIds: [],
+              changesNextAction: d.changesNextAction,
             };
           } else if (d.kind === 'deliver') {
             if (!d.citations.length && !d.runIds.length)

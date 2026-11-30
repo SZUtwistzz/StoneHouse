@@ -33,6 +33,7 @@ import {
   LazyLiveFinancePage,
   LazyLiveFootprintsPage,
   LazyLiveHealthPage,
+  LazyHouseBot,
   LazyLiveInbox,
   LazyLiveJournalEditPage,
   LazyLiveJournalPage,
@@ -70,6 +71,7 @@ export const LiveAppRoutes: React.FC = () => (
         <Route path="/" element={<LiveTodayPage />} />
         <Route path="/today" element={<LiveTodayPage />} />
         <Route path="/inbox" element={<LazyLiveInbox />} />
+        <Route path="/housebot" element={<LazyHouseBot />} />
         <Route path="/search" element={<LazyLiveSearchPage />} />
         <Route path="/tasks" element={<LazyLiveTasks />} />
         <Route path="/tasks/new" element={<LazyLiveTaskEditor />} />

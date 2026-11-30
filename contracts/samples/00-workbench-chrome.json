@@ -10,7 +10,8 @@
       "badges": {
         "pendingInbox": 2,
         "unreadConversations": 3,
-        "pendingAlerts": 2
+        "pendingAlerts": 2,
+        "pendingAssistantDecisions": 0
       },
       "appearance": "light",
       "assistantEnabled": true

@@ -13,7 +13,8 @@ export const State = z.enum(['queued', 'running', 'waiting', 'done', 'skipped', 
 export const Kind = z.enum(['once', 'standing', 'period', 'suggestion']);
 export type State = z.infer<typeof State>;
 export type Kind = z.infer<typeof Kind>;
-export type Origin = 'user' | 'discovery' | 'habit' | 'period';
+export const Origin = z.enum(['user', 'discovery', 'habit', 'period']);
+export type Origin = z.infer<typeof Origin>;
 export const Citation = z.object({
   label: z.string().trim().min(1).max(240),
   href: z
@@ -60,6 +61,7 @@ export const ExecutionDecisionSchema = z.discriminatedUnion('kind', [
     body: z.string().trim().min(1).max(40000),
     citations: z.array(Citation).max(24),
     runIds: z.array(taskId).max(16),
+    changesNextAction: z.boolean().optional().describe('这次修订是否改变主人接下来需要做的事'),
   }),
   z.object({
     kind: z.literal('wait'),
@@ -119,7 +121,17 @@ export const Delegation = z.object({
   cadence: Cadence.optional(),
   firstAt: epoch.optional(),
 });
-export const AssignmentAction = z.enum(['accept', 'dismiss', 'pause', 'resume', 'retry']);
+export const AssignmentAction = z.enum(['accept', 'dismiss', 'pause', 'resume', 'retry', 'prioritize']);
+const boardTask = z.object({ taskId, title, kind: Kind, state: State, origin: Origin, priority: z.int() });
+const boardItem = z.object({ taskId, title, label: z.string() });
+export const HousebotBoard = z.object({
+  tasks: z.array(boardTask),
+  deliveries: z.array(z.object({ taskId, title, revisionId: taskId, number: z.int().positive() })),
+  decisions: z.array(boardItem.extend({ kind: z.enum(['question', 'suggestion', 'effect']) })),
+  spotlight: boardItem.extend({ kind: z.enum(['discovery', 'decision']) }).nullable(),
+});
+export const RevisionReceipt = z.object({ revisionId: taskId });
+export const Opened = z.object({ recorded: z.boolean() });
 export const Revision = z.object({
   id: taskId,
   number: z.number().int(),
@@ -134,6 +146,9 @@ export const AssignmentView = z.object({
   instruction,
   kind: Kind,
   state: State,
+  origin: Origin,
+  receivedRevisionNumber: z.int().nonnegative(),
+  discoveryOpened: z.boolean(),
   parentId: taskId.nullable(),
   periodAt: epoch.nullable(),
   nextAt: epoch.nullable(),

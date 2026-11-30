@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 /**
@@ -9,7 +9,9 @@ import { Link } from 'react-router-dom';
  */
 const INLINE = /(\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\([^)\s]+\))/g;
 
-function inline(text: string, keyBase: string, onNavigate?: (href: string) => void): ReactNode[] {
+type NavigateLink = (href: string, event: MouseEvent<HTMLAnchorElement>) => void;
+
+function inline(text: string, keyBase: string, onNavigate?: NavigateLink): ReactNode[] {
   const out: ReactNode[] = [];
   let last = 0;
   let index = 0;
@@ -22,7 +24,7 @@ function inline(text: string, keyBase: string, onNavigate?: (href: string) => vo
     else if (token.startsWith('`')) out.push(<code key={key}>{token.slice(1, -1)}</code>);
     else {
       const [, label, href] = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token) ?? [];
-      if (href?.startsWith('/') && !href.startsWith('//')) out.push(<Link key={key} to={href} onClick={() => onNavigate?.(href)}>{label}</Link>);
+      if (href?.startsWith('/') && !href.startsWith('//')) out.push(<Link key={key} to={href} onClick={event => onNavigate?.(href, event)}>{label}</Link>);
       else if (href && /^https?:\/\//i.test(href)) out.push(<a key={key} href={href} target="_blank" rel="noreferrer noopener">{label}</a>);
       else out.push(token);
     }
@@ -32,11 +34,11 @@ function inline(text: string, keyBase: string, onNavigate?: (href: string) => vo
   return out;
 }
 
-function withBreaks(lines: string[], keyBase: string, onNavigate?: (href: string) => void) {
+function withBreaks(lines: string[], keyBase: string, onNavigate?: NavigateLink) {
   return lines.flatMap((line, i) => i === 0 ? inline(line, `${keyBase}-${i}`, onNavigate) : [<br key={`${keyBase}-br-${i}`} />, ...inline(line, `${keyBase}-${i}`, onNavigate)]);
 }
 
-export function AssistantMarkdown({ text, onNavigate }: { text: string; onNavigate?: (href: string) => void }) {
+export function AssistantMarkdown({ text, onNavigate }: { text: string; onNavigate?: NavigateLink }) {
   const blocks = text.replace(/\r\n/g, '\n').split(/\n{2,}/);
   const nodes: ReactNode[] = [];
   blocks.forEach((block, b) => {

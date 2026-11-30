@@ -26,6 +26,7 @@ describe('GET /v1/workbench/chrome', () => {
         pendingInbox: inboxRes.json().counts.pending,
         unreadConversations: convRes.json().counts.unread,
         pendingAlerts: eventsRes.json().counts.pending,
+        pendingAssistantDecisions: 0,
       });
       expect(chrome.appearance).toBe('light');
       expect(chrome.assistantEnabled).toBe(true);
@@ -34,7 +35,7 @@ describe('GET /v1/workbench/chrome', () => {
         method: 'PATCH',
         url: '/v1/settings',
         headers: { 'idempotency-key': 'chrome-test-appearance' },
-        payload: { appearance: 'dark' },
+        payload: { appearance: 'dark', housebot: { color: 'moss', expression: 'sleepy', accessories: ['sprout', 'pin'] } },
       });
       expect(patchSettings.statusCode).toBe(200);
 
@@ -48,6 +49,8 @@ describe('GET /v1/workbench/chrome', () => {
 
       const updated = (await built.app.inject({ method: 'GET', url: '/v1/workbench/chrome' })).json();
       expect(updated.appearance).toBe('dark');
+      expect((await built.app.inject({ method: 'GET', url: '/v1/settings' })).json().housebot)
+        .toEqual({ color: 'moss', expression: 'sleepy', accessories: ['sprout', 'pin'] });
       expect(updated.assistantEnabled).toBe(false);
     } finally {
       await built.close();

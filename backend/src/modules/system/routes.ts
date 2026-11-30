@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { countHousebotDecisions } from '../personal-agent/housebot-store.js';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AppContext } from '../../context.js';
@@ -15,6 +16,7 @@ const WorkbenchChromeSchema = z.object({
     pendingInbox: z.number().int(),
     unreadConversations: z.number().int(),
     pendingAlerts: z.number().int(),
+    pendingAssistantDecisions: z.number().int(),
   }),
   appearance: z.enum(['light', 'dark', 'system']),
   assistantEnabled: z.boolean(),
@@ -73,7 +75,7 @@ export function registerSystemRoutes(app: FastifyInstance, ctx: AppContext): voi
         [req.ownerId],
       );
       return {
-        badges: { pendingInbox, unreadConversations, pendingAlerts },
+        badges: { pendingInbox, unreadConversations, pendingAlerts, pendingAssistantDecisions: countHousebotDecisions(ctx, req.ownerId) },
         appearance,
         assistantEnabled: aiRow ? aiRow.enabled === 1 : true,
       };

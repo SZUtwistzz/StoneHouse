@@ -1,0 +1,25 @@
+{
+  "note": "当前所有者的委托、待接成品、决定与首要发现。",
+  "request": {
+    "method": "GET",
+    "url": "/v1/assistant/housebot"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "tasks": [
+        {
+          "taskId": "tsk_01m8p6xd5zct14w3ppbv2yp9ch",
+          "title": "汇总本周阅读",
+          "kind": "once",
+          "state": "queued",
+          "origin": "user",
+          "priority": 50
+        }
+      ],
+      "deliveries": [],
+      "decisions": [],
+      "spotlight": null
+    }
+  }
+}

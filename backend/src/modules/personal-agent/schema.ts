@@ -53,3 +53,12 @@ export const assistantClarificationMigration: Migration = {
     ALTER TABLE personal_agent_tasks ADD COLUMN question TEXT;
     ALTER TABLE personal_agent_tasks ADD COLUMN clarification TEXT;`,
 };
+
+export const housebotMigration: Migration = {
+  id: 'personal_agent_housebot_v1',
+  sql: `ALTER TABLE personal_agent_tasks ADD COLUMN received_revision_number INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE personal_agent_tasks ADD COLUMN discovery_opened_at INTEGER;
+    ALTER TABLE personal_agent_tasks ADD COLUMN owner_priority_seq INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE personal_agent_tasks ADD COLUMN revision_instruction TEXT;
+    ALTER TABLE personal_agent_revisions ADD COLUMN changes_next_action INTEGER NOT NULL DEFAULT 0 CHECK(changes_next_action IN (0,1));`,
+};

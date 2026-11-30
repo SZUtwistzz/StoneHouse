@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { LiveContext } from './api';
 import { AiAssistant, AiAssistantSettings } from './AiAssistant';
@@ -291,7 +291,7 @@ it('keeps the conversation for this tab only and clears it when the session ends
   expect(await screen.findByText('¥142.00')).toBeTruthy();
 
   // Signing out (or an expired session) clears it.
-  window.dispatchEvent(new Event('stonehouse-session-expired'));
+  act(() => window.dispatchEvent(new Event('stonehouse-session-expired')));
   expect(Object.keys(sessionStorage).some((key) => key.startsWith('stonehouse.ui.assistant.chat.'))).toBe(false);
 });
 

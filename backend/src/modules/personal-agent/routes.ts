@@ -4,7 +4,17 @@ import { z } from 'zod';
 import type { AppContext } from '../../context.js';
 import { errorResponses } from '../../platform/http.js';
 import { IdParams } from '../shared.js';
-import { AssignmentAction, AssignmentView, Delegation, Status, taskId } from './protocol.js';
+import {
+  AssignmentAction,
+  AssignmentView,
+  Delegation,
+  HousebotBoard,
+  Opened,
+  RevisionReceipt,
+  Status,
+  taskId,
+} from './protocol.js';
+import { housebotBoard, openDiscovery, receiveRevision } from './housebot-store.js';
 import {
   assignmentDetail,
   changeAssignment,
@@ -56,6 +66,14 @@ async function status(ctx: AppContext, ownerId: string): Promise<z.infer<typeof 
 export function registerPersonalAgentRoutes(app: FastifyInstance, ctx: AppContext): void {
   const r = app.withTypeProvider<ZodTypeProvider>(),
     tags = ['assistant'];
+  r.get('/v1/assistant/housebot', {
+    schema: {
+      tags,
+      summary: '本人的委托、待接成品、待拍板问题与主动发现',
+      response: { 200: HousebotBoard, ...errorResponses },
+    },
+    handler: async (req) => housebotBoard(ctx, req.ownerId),
+  });
   r.get('/v1/assistant/status', {
     schema: { tags, summary: '全天候助手的运行状态、长期偏好与建议', response: { 200: Status, ...errorResponses } },
     handler: async (req) => status(ctx, req.ownerId),
@@ -127,6 +145,27 @@ export function registerPersonalAgentRoutes(app: FastifyInstance, ctx: AppContex
       response: { 200: z.object({ assignment: AssignmentView.nullable() }), ...errorResponses },
     },
     handler: async (req) => ({ assignment: assignmentDetail(ctx, req.ownerId, req.params.id) }),
+  });
+  r.post('/v1/assistant/tasks/:id/received', {
+    config: { idempotency: false },
+    schema: {
+      tags,
+      summary: '在原待办中接过实际打开的成果版本',
+      params: IdParams,
+      body: RevisionReceipt,
+      response: { 200: Opened, ...errorResponses },
+    },
+    handler: async (req) => ({ recorded: receiveRevision(ctx, req.ownerId, req.params.id, req.body.revisionId) }),
+  });
+  r.post('/v1/assistant/tasks/:id/discovery-opened', {
+    config: { idempotency: false },
+    schema: {
+      tags,
+      summary: '登记本人已打开这项主动发现的原待办',
+      params: IdParams,
+      response: { 200: Opened, ...errorResponses },
+    },
+    handler: async (req) => ({ recorded: openDiscovery(ctx, req.ownerId, req.params.id) }),
   });
   r.post('/v1/assistant/tasks/:id/clarification', {
     schema: {

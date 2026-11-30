@@ -8,6 +8,11 @@
     "status": 200,
     "body": {
       "appearance": "light",
+      "housebot": {
+        "color": "clay",
+        "expression": "smile",
+        "accessories": []
+      },
       "readerFontSize": 17,
       "shortcutPlatform": "auto",
       "notifications": {

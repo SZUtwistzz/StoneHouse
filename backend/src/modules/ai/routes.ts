@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { AppContext } from '../../context.js';
 import { errorResponses } from '../../platform/http.js';
 import { DraftSchema } from '../messaging/service.js';
+import { deleteAssistantConversation, getAssistantConversation, listAssistantConversations, retainedAssistantTurn } from './conversations.js';
 import {
   ArticleSummarySchema,
   ReplySuggestionSchema,
@@ -19,6 +20,10 @@ import {
 } from './service.js';
 import {
   ActionAuditSchema,
+  AssistantConversationDeleted,
+  AssistantConversationDetail,
+  AssistantConversationList,
+  AssistantConversationParams,
   AssistantPrefsPatchSchema,
   AssistantPrefsSchema,
   AssistantTurnInputSchema,
@@ -29,7 +34,6 @@ import {
   getAssistantPrefs,
   listAudit,
   protectAssistantReplay,
-  runAssistantTurn,
   saveAssistantPrefs,
   undoAction,
 } from './assistant.js';
@@ -128,7 +132,24 @@ export function registerAiRoutes(app: FastifyInstance, ctx: AppContext): void {
       body: AssistantTurnInputSchema,
       response: { 200: AssistantTurnResponseSchema, ...errorResponses },
     },
-    handler: async (req) => runAssistantTurn(ctx, req.ownerId, req.body),
+    handler: async (req) => retainedAssistantTurn(ctx, req.ownerId, req.body, req.idem!.key),
+  });
+
+  r.get('/v1/ai/assistant/conversations', {
+    schema: { tags: ['ai'], summary: '列出本人保留的 HouseBot 对话', response: { 200: AssistantConversationList, ...errorResponses } },
+    handler: async req => listAssistantConversations(ctx, req.ownerId),
+  });
+
+  r.get('/v1/ai/assistant/conversations/:id', {
+    schema: { tags: ['ai'], summary: '打开 HouseBot 对话及原问答、引用与操作', params: AssistantConversationParams,
+      response: { 200: AssistantConversationDetail, ...errorResponses } },
+    handler: async req => getAssistantConversation(ctx, req.ownerId, req.params.id),
+  });
+
+  r.delete('/v1/ai/assistant/conversations/:id', {
+    schema: { tags: ['ai'], summary: '删除本人选定的 HouseBot 对话', params: AssistantConversationParams,
+      response: { 200: AssistantConversationDeleted, ...errorResponses } },
+    handler: async req => deleteAssistantConversation(ctx, req.ownerId, req.params.id),
   });
 
   r.post('/v1/ai/assistant/proposals/:id/commit', {

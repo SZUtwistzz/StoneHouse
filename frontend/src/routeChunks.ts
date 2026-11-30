@@ -2,6 +2,7 @@ import { lazy } from 'react';
 
 const loadInbox = () => import('./live/WorkbenchInbox');
 const loadTasks = () => import('./live/WorkbenchTasks');
+const loadHouseBot = () => import('./live/HouseBot');
 const loadMessaging = () => import('./live/Messaging');
 const loadMail = () => import('./live/WorkbenchMail');
 const loadCampus = () => import('./live/Campus');
@@ -15,6 +16,7 @@ const loadSettingsPages = () => import('./pages/SettingsPages');
 export const LazyLiveInbox = lazy(() => loadInbox().then(m => ({ default: m.LiveInbox })));
 export const LazyLiveTasks = lazy(() => loadTasks().then(m => ({ default: m.LiveTasks })));
 export const LazyLiveTaskEditor = lazy(() => loadTasks().then(m => ({ default: m.LiveTaskEditor })));
+export const LazyHouseBot = lazy(() => loadHouseBot().then(m => ({ default: m.HouseBot })));
 
 export const LazyLiveMessages = lazy(() => loadMessaging().then(m => ({ default: m.LiveMessages })));
 export const LazyLiveConnections = lazy(() => loadMessaging().then(m => ({ default: m.LiveConnections })));
@@ -63,6 +65,7 @@ export const LazyShortcutsPage = lazy(() => loadSettingsPages().then(m => ({ def
 export const LazyOnboardingPage = lazy(() => loadSettingsPages().then(m => ({ default: m.OnboardingPage })));
 
 const PREFETCHERS: Record<string, () => Promise<unknown>> = {
+  housebot: loadHouseBot,
   inbox: loadInbox,
   messages: loadMessaging,
   email: loadMail,

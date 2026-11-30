@@ -31,7 +31,7 @@ export function sourceActivity(ctx: AppContext, ownerId: string, taskId: string)
       t.source->>'conversationId' AS conversation_id,t.source->>'messageId' AS message_id,t.source->>'mailId' AS mail_id,a.instruction,d.seq,d.created_at
     FROM personal_agent_tasks a JOIN tasks t ON t.id=a.task_id AND t.owner_id=a.owner_id
     JOIN domain_events d ON d.owner_id=a.owner_id AND d.entity_id=a.task_id AND d.entity_type='task' AND d.type='assistant.delegated'
-    WHERE a.owner_id=? AND a.task_id=? AND a.origin='user' AND t.source->>'type' IN ('message','email')
+    WHERE a.owner_id=? AND a.task_id=? AND a.origin='user' AND a.revision_instruction IS NULL AND t.source->>'type' IN ('message','email')
     ORDER BY d.seq DESC LIMIT 1`,
     [ownerId, taskId],
   );

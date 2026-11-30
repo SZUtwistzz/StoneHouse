@@ -331,6 +331,14 @@
   overflow: hidden;
 }
 
+.housebot-nav-mark { object-fit: contain; image-rendering: pixelated; vertical-align: middle; }
+.housebot-tab-mark { position: relative; display: grid; place-items: center; height: 21px; }
+.housebot-tab-count {
+  position: absolute; top: -5px; left: calc(100% - 4px); color: var(--btn-send-fg, white);
+  background: var(--accent-text); font: 600 10px/14px var(--font-sans); min-width: 14px;
+  padding-inline: 3px; border-radius: var(--radius-pill); text-align: center;
+}
+
 /* Shared Page Header */
 .page-header {
   display: flex;
@@ -991,6 +999,7 @@
     border-top: 1px solid var(--border);
     flex-shrink: 0;
   }
+  .mobile-tabbar.has-housebot { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 
   .mobile-tab-btn {
     display: flex;

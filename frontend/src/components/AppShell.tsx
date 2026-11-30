@@ -43,6 +43,7 @@ import type { MobileTab } from '../types/models';
 import { SearchModal } from './SearchModal';
 import { PageIndexDrawer } from './PageIndexDrawer';
 import { StoneHouseMark } from './StoneHouseMark';
+import { HouseBotMark } from './HouseBotMark';
 import { SHORTCUT_PRIORITY, useShortcut } from './shortcuts';
 import { AssistantHeaderButton, AssistantProvider, AssistantTopbarButton } from './assistant';
 import { IconButton, Kbd, Menu } from './ui';
@@ -72,6 +73,9 @@ function resolveRouteMeta(pathname: string): RouteMeta {
   }
   if (pathname === '/inbox') {
     return { crumb: ['工作台', '收件箱'], desktopNav: 'inbox', isTopLevelMobile: true, defaultMobileTab: 'inbox' };
+  }
+  if (pathname === '/housebot') {
+    return { crumb: ['工作台', 'HouseBot'], desktopNav: 'housebot', isTopLevelMobile: true, defaultMobileTab: 'housebot', noPad: true };
   }
   if (pathname.startsWith('/search')) {
     return { crumb: ['工作台', '搜索'], desktopNav: 'search', mobileTitle: '搜索', defaultMobileTab: 'today', backTo: '/today' };
@@ -335,6 +339,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
   const pendingAlertCount = live ? remoteChrome.data?.badges?.pendingAlerts ?? 0 : events.filter((e) => e.status === 'pending').length;
   const unreadThreadsCount = live ? remoteChrome.data?.badges?.unreadConversations ?? 0 : conversations.filter((c) => c.unreadCount > 0).length;
   const pendingInboxCount = live ? remoteChrome.data?.badges?.pendingInbox : inbox.filter((i) => i.status === 'pending').length;
+  const pendingDecisions = remoteChrome.data?.badges?.pendingAssistantDecisions ?? 0;
   // The message list and live conversation each own their mobile header.
   const hideOuterMobileHeader = location.pathname === '/messages' ||
     (live && location.pathname.startsWith('/messages/') && location.pathname !== '/messages/alerts');
@@ -390,7 +395,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
     ? 'messages'
     : location.pathname.startsWith('/inbox')
     ? 'inbox'
-    : mobileOriginTab || meta.defaultMobileTab;
+    : location.state?.returnTo === '/housebot' ? 'housebot' : mobileOriginTab || meta.defaultMobileTab;
 
   const navGroups: Array<{ title?: string; items: Array<{ key: string; label: string; icon: React.ComponentType<{ size?: number; strokeWidth?: number }>; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void; badge?: React.ReactNode; badgeTitle?: string }> }> = [
     { items: [
@@ -398,6 +403,8 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
       { key: 'today', label: '今天', icon: Sun, onClick: () => navigate('/today') },
       { key: 'calendar', label: '日程', icon: CalendarDays, onClick: () => navigate('/calendar') },
       { key: 'inbox', label: '收件箱', icon: Inbox, onClick: () => navigate('/inbox'), badge: pendingInboxCount ?? '…', badgeTitle: `当前待分拣 ${pendingInboxCount ?? '…'} 条` },
+      ...(live ? [{ key: 'housebot', label: 'HouseBot', icon: HouseBotMark, onClick: () => navigate('/housebot'),
+        badge: pendingDecisions || undefined, badgeTitle: `${pendingDecisions} 件等你决定` }] : []),
       { key: 'messages', label: '消息', icon: MessageCircle, onClick: () => navigate('/messages'), badge: unreadThreadsCount > 0 ? unreadThreadsCount : undefined, badgeTitle: `未读会话 ${unreadThreadsCount} 个` },
       { key: 'email', label: '邮箱', icon: Mail, onClick: () => navigate('/email') },
       { key: 'tasks', label: '待办', icon: CheckSquare, onClick: () => navigate('/tasks') },
@@ -655,8 +662,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
           {children}
         </main>
 
-        {/* Mobile Bottom Tab Bar (4 tabs: 今天 / 收件箱 / 消息 / 更多) */}
-        <nav className="mobile-tabbar" aria-label="底部导航">
+        <nav className={`mobile-tabbar${live ? ' has-housebot' : ''}`} aria-label="底部导航">
           <button
             type="button"
             className={`mobile-tab-btn ${activeMobileTab === 'today' ? 'active' : ''}`}
@@ -673,6 +679,14 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
             <Inbox size={21} strokeWidth={1.7} />
             <span>收件箱</span>
           </button>
+          {live && <button type="button" className={`mobile-tab-btn ${activeMobileTab === 'housebot' ? 'active' : ''}`}
+            aria-current={activeMobileTab === 'housebot' ? 'page' : undefined}
+            aria-label={pendingDecisions ? `HouseBot，${pendingDecisions} 件等你决定` : 'HouseBot'}
+            onClick={() => goMobileTab('housebot','/housebot')}>
+            <span className="housebot-tab-mark"><HouseBotMark size={25} />
+              {pendingDecisions > 0 && <span className="housebot-tab-count" aria-hidden="true">{pendingDecisions > 99 ? '99+' : pendingDecisions}</span>}
+            </span><span>HouseBot</span>
+          </button>}
           <button
             type="button"
             className={`mobile-tab-btn ${activeMobileTab === 'messages' ? 'active' : ''}`}

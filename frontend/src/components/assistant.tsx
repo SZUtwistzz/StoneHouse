@@ -2,6 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Sparkles } from 'lucide-react';
 import { SHORTCUT_PRIORITY, useShortcut } from './shortcuts';
 import { Kbd } from './ui';
+import { purgeAssistantConversations } from '../live/assistantChatState';
+
+// Sign-out can happen before the chat UI finishes lazy loading.
+if (typeof window !== 'undefined') window.addEventListener('stonehouse-session-expired', purgeAssistantConversations);
 
 /**
  * Shell-level state for the AI assistant (plan §5.3–5.4). The shell owns the entry points and the
@@ -17,6 +21,16 @@ const PANEL_DEFAULT = 400;
 const SIDEBAR = 248;
 const MESSAGES_MIN_MAIN = 720;
 
+type HouseBotChatProps = {
+  focusTaskId?: string | null;
+  focusTitle?: string | null;
+  onOpenTask?: (taskId: string) => void;
+};
+
+interface ChatSlot extends HouseBotChatProps {
+  node: HTMLDivElement;
+}
+
 interface AssistantState {
   available: boolean;
   setAvailable: (available: boolean) => void;
@@ -29,6 +43,10 @@ interface AssistantState {
   ask: (text: string, contextLabel?: string) => void;
   pending: { id: number; text: string; contextLabel?: string } | null;
   takePending: (id: number) => void;
+  homeSlot: ChatSlot | null;
+  setHomeSlot: (slot: ChatSlot | null) => void;
+  sending: boolean;
+  setSending: (sending: boolean) => void;
   delegationDraft: string;
   setDelegationDraft: (text: string) => void;
   mode: AssistantMode;
@@ -39,6 +57,23 @@ interface AssistantState {
 
 const Ctx = createContext<AssistantState | null>(null);
 export const useAssistant = () => useContext(Ctx);
+
+/** The shell-owned chat moves here on the HouseBot page, retaining its draft and outstanding requests. */
+export function HouseBotChatSlot({ focusTaskId, focusTitle, onOpenTask }: HouseBotChatProps) {
+  const setHomeSlot = useAssistant()?.setHomeSlot;
+  const openTask = useRef(onOpenTask);
+  openTask.current = onOpenTask;
+  const hasTaskOpener = Boolean(onOpenTask);
+  const register = useCallback((node: HTMLDivElement | null) => {
+    if (!node || !setHomeSlot) return;
+    setHomeSlot({
+      node, focusTaskId, focusTitle,
+      onOpenTask: hasTaskOpener ? id => openTask.current?.(id) : undefined,
+    });
+    return () => setHomeSlot(null);
+  }, [setHomeSlot, focusTaskId, focusTitle, hasTaskOpener]);
+  return <div className="ai-home-slot" ref={register} />;
+}
 
 /** The visible entry button (topbar on desktop, header icon on phones). */
 function visibleTrigger() {
@@ -68,6 +103,8 @@ function useViewportWidth() {
 
 export function AssistantProvider({ children, pathname, pageLabel }: { children: ReactNode; pathname: string; pageLabel: string }) {
   const [available, setAvailable] = useState(false);
+  const [homeSlot, setHomeSlot] = useState<ChatSlot | null>(null);
+  const [sending, setSending] = useState(false);
   const [open, setOpenState] = useState(() => readFlag(ASSISTANT_OPEN_KEY));
   const [width, setWidthState] = useState(() => Math.min(PANEL_MAX, Math.max(PANEL_MIN, readNumber(ASSISTANT_WIDTH_KEY, PANEL_DEFAULT))));
   const [delegationDraft, setDelegationDraft] = useState('');
@@ -94,16 +131,21 @@ export function AssistantProvider({ children, pathname, pageLabel }: { children:
     });
   }, [setOpen]);
   const toggle = useCallback((from?: HTMLElement | null) => {
+    if (homeSlot) {
+      homeSlot.node.querySelector<HTMLTextAreaElement>('[data-assistant-composer]')?.focus();
+      return;
+    }
     if (open) { close(); return; }
     trigger.current = from ?? (document.activeElement as HTMLElement | null);
     setOpen(true);
-  }, [open, close, setOpen]);
+  }, [open, close, setOpen, homeSlot]);
   const ask = useCallback((text: string, contextLabel?: string) => {
     if (!text.trim()) return;
     trigger.current = visibleTrigger();
     setPending({ id: Date.now(), text: text.trim(), contextLabel });
-    setOpen(true);
-  }, [setOpen]);
+    if (homeSlot) homeSlot.node.querySelector<HTMLTextAreaElement>('[data-assistant-composer]')?.focus();
+    else setOpen(true);
+  }, [setOpen, homeSlot]);
   const takePending = useCallback((id: number) => setPending(p => (p?.id === id ? null : p)), []);
   const setWidth = useCallback((next: number) => {
     const clamped = Math.round(Math.min(PANEL_MAX, Math.max(PANEL_MIN, next)));
@@ -114,13 +156,14 @@ export function AssistantProvider({ children, pathname, pageLabel }: { children:
   useShortcut({ key: 'j', mod: true, priority: SHORTCUT_PRIORITY.base }, () => { toggle(); }, available);
   // In overlay and sheet modes Esc closes from anywhere; when docked the panel handles Esc itself.
   useShortcut({ key: 'Escape', priority: SHORTCUT_PRIORITY.aiOverlay }, () => {
-    if (!open || mode === 'docked') return false;
+    if (!open || homeSlot || mode === 'docked') return false;
     close();
   }, available);
 
   const value = useMemo<AssistantState>(() => ({
-    available, setAvailable, open: available && open, setOpen, toggle, close, ask, pending, takePending, delegationDraft, setDelegationDraft, mode, width, setWidth, pageLabel,
-  }), [available, open, setOpen, toggle, close, ask, pending, takePending, delegationDraft, mode, width, setWidth, pageLabel]);
+    available, setAvailable, open: available && open && !homeSlot, setOpen, toggle, close, ask, pending, takePending,
+    homeSlot, setHomeSlot, sending, setSending, delegationDraft, setDelegationDraft, mode, width, setWidth, pageLabel,
+  }), [available, open, setOpen, toggle, close, ask, pending, takePending, homeSlot, sending, delegationDraft, mode, width, setWidth, pageLabel]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
@@ -129,7 +172,7 @@ export function AssistantTopbarButton({ shortcut }: { shortcut: string }) {
   const assistant = useAssistant();
   if (!assistant?.available) return null;
   return <button type="button" className={`topbar-assistant${assistant.open ? ' is-active' : ''}`} data-assistant-trigger
-    aria-label="打开 Stone House AI 助手" aria-expanded={assistant.open} aria-controls="stonehouse-assistant"
+    aria-label="打开 Stone House AI 助手" aria-expanded={!!assistant.homeSlot || assistant.open} aria-controls="stonehouse-assistant"
     onClick={e => assistant.toggle(e.currentTarget)}>
     <Sparkles size={15} strokeWidth={1.8} aria-hidden="true" />
     <span>问助手</span>
@@ -142,7 +185,7 @@ export function AssistantHeaderButton() {
   const assistant = useAssistant();
   if (!assistant?.available) return null;
   return <button type="button" className="mobile-header-btn" data-assistant-trigger aria-label="打开 Stone House AI 助手"
-    aria-expanded={assistant.open} aria-controls="stonehouse-assistant" onClick={e => assistant.toggle(e.currentTarget)}>
+    aria-expanded={!!assistant.homeSlot || assistant.open} aria-controls="stonehouse-assistant" onClick={e => assistant.toggle(e.currentTarget)}>
     <Sparkles size={20} strokeWidth={1.7} aria-hidden="true" />
   </button>;
 }

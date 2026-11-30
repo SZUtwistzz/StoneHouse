@@ -25,6 +25,11 @@ export function setSetting(ctx: AppContext, ownerId: string, key: string, value:
 /** Personal preferences shared across devices (page 45). Device-only things (window size …) stay on the client. */
 export const PreferencesSchema = z.object({
   appearance: z.enum(['light', 'dark', 'system']).default('light'),
+  housebot: z.object({
+    color: z.enum(['clay', 'moss', 'slate']),
+    expression: z.enum(['smile', 'sleepy', 'happy']),
+    accessories: z.array(z.enum(['sprout', 'pin'])).max(2),
+  }).default({ color: 'clay', expression: 'smile', accessories: [] }),
   readerFontSize: z.number().int().min(14).max(26).default(17),
   shortcutPlatform: z.enum(['auto', 'mac', 'win']).default('auto'),
   notifications: z
@@ -58,6 +63,7 @@ export function registerSettingsRoutes(app: FastifyInstance, ctx: AppContext): v
       summary: '修改偏好（只传要改的字段；notifications 等对象整体替换）',
       body: z.object({
         appearance: PreferencesSchema.shape.appearance.unwrap().optional(),
+        housebot: PreferencesSchema.shape.housebot.unwrap().optional(),
         readerFontSize: PreferencesSchema.shape.readerFontSize.unwrap().optional(),
         shortcutPlatform: PreferencesSchema.shape.shortcutPlatform.unwrap().optional(),
         notifications: PreferencesSchema.shape.notifications.unwrap().optional(),

@@ -170,6 +170,8 @@ function applyReview(ctx: AppContext, ownerId: string, lease: ReviewLease, resul
       }
       if (
         !assigned ||
+        assigned.dispatch_after_seq > lease.through ||
+        assigned.owner_priority_seq > lease.through ||
         (assigned.kind !== 'once' && assigned.kind !== 'period') ||
         ['paused', 'dismissed', 'suggested'].includes(assigned.state)
       )
@@ -178,7 +180,8 @@ function applyReview(ctx: AppContext, ownerId: string, lease: ReviewLease, resul
       if (assigned.state === 'waiting' && assigned.next_at === null) continue;
       if (assigned.state === 'running' && (!action.taskId || !lease.input.events.length)) continue;
       ctx.db.run(
-        `UPDATE personal_agent_tasks SET priority=?,next_at=?,state='queued',reason=?,retry_at=0,lease_id=NULL,lease_until=NULL WHERE task_id=?`,
+        `UPDATE personal_agent_tasks SET priority=CASE WHEN owner_priority_seq>0 THEN priority ELSE ? END,
+          next_at=?,state='queued',reason=?,retry_at=0,lease_id=NULL,lease_until=NULL WHERE task_id=?`,
         [action.priority, now, action.instruction, assigned.task_id],
       );
     }
@@ -205,7 +208,7 @@ function claimTask(ctx: AppContext, ownerId: string, wall: number, slots: number
       AND (kind!='once' OR anchor_at IS NULL OR anchor_at<=?)
       AND dispatch_after_seq<=(SELECT event_seq FROM personal_agent_owners WHERE owner_id=personal_agent_tasks.owner_id)
       AND ((state IN ('queued','waiting') AND next_at<=?) OR (state='running' AND lease_until<=?))
-      ORDER BY priority DESC, next_at, rowid LIMIT 1) RETURNING *`,
+      ORDER BY owner_priority_seq DESC, priority DESC, next_at, rowid LIMIT 1) RETURNING *`,
       [id, wall + leaseMs, ownerId, wall, now, now, wall],
     );
     if (task)
@@ -265,9 +268,12 @@ function finishTask(ctx: AppContext, lease: TaskLease, output: ExecutionDecision
         ? now
         : boundedNext(now, output.kind === 'wait' ? output.nextCheckAt : now + 60 * minute);
     }
+    const finished = state === 'done' || state === 'skipped';
     ctx.db.run(
-      `UPDATE personal_agent_tasks SET state=?,next_at=?,reason=?,question=?,lease_id=NULL,lease_until=NULL,retry_at=0,failures=0 WHERE task_id=? AND lease_id=?`,
-      [state, nextAt, reason, question, a.task_id, lease.id],
+      `UPDATE personal_agent_tasks SET state=?,next_at=?,reason=?,question=?,lease_id=NULL,lease_until=NULL,retry_at=0,failures=0,
+        owner_priority_seq=CASE WHEN ? THEN 0 ELSE owner_priority_seq END,
+        revision_instruction=CASE WHEN ? THEN NULL ELSE revision_instruction END WHERE task_id=? AND lease_id=?`,
+      [state, nextAt, reason, question, finished, finished, a.task_id, lease.id],
     );
     notifyChange(ctx, a.owner_id, a.task_id);
   });

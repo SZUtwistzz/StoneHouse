@@ -405,7 +405,7 @@ function detectIsMac(): boolean {
 function loadOriginTab(): MobileTab {
   try {
     const v = window.sessionStorage.getItem(ORIGIN_TAB_KEY);
-    if (v === 'today' || v === 'inbox' || v === 'messages' || v === 'more') return v;
+    if (v === 'today' || v === 'inbox' || v === 'housebot' || v === 'messages' || v === 'more') return v;
   } catch {
     // ignore
   }

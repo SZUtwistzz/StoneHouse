@@ -250,6 +250,8 @@ const delegation = await sample('assistant-delegate', '创建一条立即可见�
 });
 await sample('assistant-task', '委托、状态、关联期次与成品版本都归于原待办。', 'GET', '/v1/assistant/tasks/' + delegation.body.taskId);
 
+await sample('assistant-housebot', '当前所有者的委托、待接成品、决定与首要发现。', 'GET', '/v1/assistant/housebot');
+
 await built.close();
 
 execFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'node_modules', '.bin', 'openapi-typescript'), [join(root, 'openapi.json'), '-o', join(root, 'api-types.ts')], { stdio: 'inherit' });

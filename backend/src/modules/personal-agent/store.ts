@@ -8,12 +8,12 @@ import { newId } from '../../platform/ids.js';
 import { bjParts } from '../../platform/time.js';
 import { createTask, getTaskRow, patchTask } from '../tasks/service.js';
 import type { z } from 'zod';
+import { Delegation } from './protocol.js';
 import type {
   AssignmentContext,
   AssignmentAction,
   AssignmentView,
   Cadence,
-  Delegation,
   ExecutionDecision,
   Kind,
   Origin,
@@ -31,8 +31,13 @@ export interface Assignment {
   reason: string;
   question: string | null;
   clarification: string | null;
+  revision_instruction: string | null;
   private_input: number;
   priority: number;
+  owner_priority_seq: number;
+  dispatch_after_seq: number;
+  received_revision_number: number;
+  discovery_opened_at: number | null;
   parent_id: string | null;
   period_at: number | null;
   cadence: string | null;
@@ -82,7 +87,13 @@ export function assignmentContext(ctx: AppContext, row: Assignment): AssignmentC
     'SELECT body,citations FROM personal_agent_revisions WHERE task_id=? ORDER BY number DESC LIMIT 1',
     [row.task_id],
   );
-  const instruction = row.clarification ? row.instruction + '\n主人补充：' + row.clarification : row.instruction;
+  const instruction = [
+    row.instruction,
+    row.clarification && '主人补充：' + row.clarification,
+    row.revision_instruction && '主人要求修订原成果：' + row.revision_instruction,
+  ]
+    .filter(Boolean)
+    .join('\n');
   return {
     id: t.id,
     title: t.title,
@@ -96,7 +107,8 @@ export function assignmentContext(ctx: AppContext, row: Assignment): AssignmentC
         ? row.logical_key.replace(/^(?:discovery|habit):/, '')
         : undefined,
     priorSources: last ? (JSON.parse(last.citations) as { href: string }[]).map((c) => c.href) : [],
-    lastResult: last?.body.slice(0, 2000) ?? null,
+    // An explicit edit can target the final paragraph. Keep ordinary background reviews bounded.
+    lastResult: last?.body.slice(0, row.revision_instruction ? 40000 : 2000) ?? null,
   };
 }
 export function listSuggestions(ctx: AppContext, ownerId: string) {
@@ -238,6 +250,9 @@ export function assignmentDetail(ctx: AppContext, ownerId: string, id: string): 
     instruction: a.instruction,
     kind: a.kind,
     state: a.state,
+    origin: a.origin,
+    receivedRevisionNumber: a.received_revision_number,
+    discoveryOpened: a.discovery_opened_at !== null,
     parentId: a.parent_id,
     periodAt: a.period_at,
     nextAt: a.next_at,
@@ -272,6 +287,7 @@ export function changeAssignment(
   id: string,
   action: z.infer<typeof AssignmentAction>,
 ): void {
+  if (action === 'prioritize') return prioritizeAssignment(ctx, ownerId, id);
   ctx.db.tx(() => {
     const a = findAssignment(ctx, ownerId, id);
     if (!a) throw Errors.notFound('助手委托');
@@ -311,6 +327,73 @@ export function changeAssignment(
     notifyChange(ctx, ownerId, id);
   });
 }
+
+function concreteAssignment(ctx: AppContext, ownerId: string, id: string): Assignment {
+  const a = findAssignment(ctx, ownerId, id);
+  if (!a) throw Errors.notFound('助手委托');
+  if ((a.kind !== 'once' && a.kind !== 'period') || a.state === 'suggested' || a.state === 'dismissed') {
+    throw Errors.conflict('ASSIGNMENT_STATE', '请选择已经交办的单次或具体某一期委托。');
+  }
+  return a;
+}
+
+function waitingForOwner(a: Assignment): boolean {
+  return a.question !== null || (a.state === 'waiting' && a.next_at === null);
+}
+
+export function prioritizeAssignment(ctx: AppContext, ownerId: string, id: string): void {
+  ctx.db.tx(() => {
+    const a = concreteAssignment(ctx, ownerId, id);
+    if (a.state === 'done' || a.state === 'skipped') {
+      throw Errors.conflict('ASSIGNMENT_STATE', '这次委托已结束，可以提出修订要求。');
+    }
+    // Preserve an active execution, an explicit start time and owner decisions still due.
+    const queue = (a.state === 'queued' || a.state === 'waiting') && !waitingForOwner(a);
+    notifyChange(ctx, ownerId, id);
+    ctx.db.run(
+      `UPDATE personal_agent_tasks SET priority=100,owner_priority_seq=?,state=?,next_at=?,retry_at=CASE WHEN ? THEN 0 ELSE retry_at END
+       WHERE owner_id=? AND task_id=?`,
+      [
+        ctx.events.latestSeq(ownerId),
+        queue ? 'queued' : a.state,
+        queue ? Math.max(ctx.clock.now(), a.anchor_at ?? 0) : a.next_at,
+        queue,
+        ownerId,
+        id,
+      ],
+    );
+  });
+}
+
+export function amendAssignment(ctx: AppContext, ownerId: string, id: string, instruction: string): void {
+  ctx.db.tx(() => {
+    const a = concreteAssignment(ctx, ownerId, id);
+    const parsed = Delegation.shape.instruction.safeParse(instruction);
+    if (!parsed.success) throw Errors.validation('请输入 1 至 5000 字的修订要求。');
+    const text = parsed.data;
+    if (a.revision_instruction === text || a.revision_instruction?.endsWith('\n' + text)) return;
+    const revision = [a.revision_instruction, text].filter(Boolean).join('\n');
+    const blocked =
+      a.private_input || !canComparePrivateCommunications(ctx, ownerId) || protectedInput(ctx, ownerId, text);
+    const hold = a.state === 'paused' || waitingForOwner(a);
+    notifyChange(ctx, ownerId, id);
+    ctx.db.run(
+      `UPDATE personal_agent_tasks SET revision_instruction=?,private_input=?,state=?,next_at=?,reason=?,dispatch_after_seq=?,
+        lease_id=NULL,lease_until=NULL,retry_at=0,failures=0 WHERE owner_id=? AND task_id=?`,
+      [
+        revision,
+        !!blocked,
+        hold ? a.state : 'queued',
+        hold ? a.next_at : Math.max(ctx.clock.now(), a.anchor_at ?? 0),
+        hold ? a.reason : '主人已提出修订要求。',
+        ctx.events.latestSeq(ownerId),
+        ownerId,
+        id,
+      ],
+    );
+  });
+}
+
 export function enqueueNotice(ctx: AppContext, ownerId: string, task: string, key: string, message: string): void {
   const id = createHash('sha256')
     .update(JSON.stringify([ownerId, key]))
@@ -335,7 +418,8 @@ export function publish(ctx: AppContext, a: Assignment, output: Extract<Executio
   if (prev?.digest !== hash) {
     const revision = newId('rev');
     ctx.db.run(
-      `INSERT INTO personal_agent_revisions(id,task_id,number,body,citations,run_ids,digest,created_at) VALUES(?,?,?,?,?,?,?,?)`,
+      `INSERT INTO personal_agent_revisions(id,task_id,number,body,citations,run_ids,digest,created_at,changes_next_action)
+       VALUES(?,?,?,?,?,?,?,?,?)`,
       [
         revision,
         id,
@@ -345,15 +429,17 @@ export function publish(ctx: AppContext, a: Assignment, output: Extract<Executio
         JSON.stringify(output.runIds),
         hash,
         ctx.clock.now(),
+        output.changesNextAction === true,
       ],
     );
-    enqueueNotice(
-      ctx,
-      a.owner_id,
-      id,
-      'revision:' + revision,
-      prev ? '原待办的成果已修订。' : '助手已把成果放回你的待办。',
-    );
+    if (!prev || output.changesNextAction === true)
+      enqueueNotice(
+        ctx,
+        a.owner_id,
+        id,
+        'revision:' + revision,
+        prev ? '原待办的成果已修订。' : '助手已把成果放回你的待办。',
+      );
   }
   const t = getTaskRow(ctx, a.owner_id, id);
   if (!t.completed) patchTask(ctx, a.owner_id, id, { completed: true }, t.version, 'personal_agent');
