@@ -1,11 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { categoryOfTypeName, categoryOfTypecode, cellOf, lookupPlace, pickPlace, wgsToGcj } from '../src/modules/footprints/geocode.js';
-import { haversine } from '../src/modules/footprints/geo.js';
+import { haversine, offset } from '../src/modules/footprints/geo.js';
 import { fetchAmap, upstreamFor } from '../src/modules/footprints/amap.js';
-import { makeApp } from './helpers.js';
+import { makeApp, type TestApp } from './helpers.js';
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -31,6 +31,104 @@ describe('今天的时间线', () => {
     } finally {
       await t.close();
     }
+  });
+});
+
+describe('停留期间的短步行轨迹', () => {
+  const time = Date.parse('2026-11-19T11:00:00+08:00');
+  const origin = { lat: 22.54, lng: 114.06 };
+  let t: TestApp;
+  let owner: string;
+
+  function seed(samples: [seconds: number, eastM: number, activity: 'walk' | 'still', accuracyM?: number, northM?: number][], base = origin) {
+    for (const [seconds, eastM, activity, accuracyM = 10, northM = 0] of samples) {
+      const point = offset(base.lat, base.lng, eastM, northM);
+      t.ctx.db.run(
+        "INSERT INTO footprint_points (owner_id, ts, lat, lng, accuracy_m, source, activity) VALUES (?, ?, ?, ?, ?, 'overland', ?)",
+        [owner, time + seconds * 1000, point.lat, point.lng, accuracyM, activity],
+      );
+    }
+  }
+
+  beforeEach(async () => {
+    t = await makeApp();
+    owner = t.ctx.db.get<{ id: string }>('SELECT id FROM owners LIMIT 1')!.id;
+    t.ctx.db.run('DELETE FROM footprint_points WHERE owner_id = ? AND ts >= ?', [owner, Date.parse('2026-11-19T00:00:00+08:00')]);
+  });
+  afterEach(async () => t.close());
+
+  it('keeps a small out-and-back walk on the map inside a single stay', async () => {
+    seed([[0, 0, 'still'], [600, 0, 'still'], [605, 0, 'walk'], [612, 15, 'walk'], [618, 30, 'walk'],
+      [624, 18, 'walk'], [630, 0, 'walk'], [645, 0, 'still']]);
+    const { status, body: day } = await t.get('/v1/life/footprints/day');
+    expect(status).toBe(200);
+    expect(day.stays).toHaveLength(1);
+    expect(day.moves).toEqual([]);
+    expect(day.track.segments).toHaveLength(1);
+    const [walk] = day.track.segments;
+    expect(walk.mode).toBe('walk');
+    expect(walk.points.map(([minute]: [number, number, number]) => minute)).toEqual([670.1, 670.2, 670.3, 670.4, 670.5]);
+    expect(walk.points[0].slice(1)).toEqual(walk.points.at(-1).slice(1));
+    expect(day.track.bbox[2]).toBeGreaterThan(day.track.bbox[0]);
+  });
+
+  it('does not draw stationary drift or a walk whose displacement is below its GPS uncertainty', async () => {
+    seed([[0, 0, 'still'], [600, 22, 'still'], [605, 0, 'walk', 30], [612, 12, 'walk', 30],
+      [618, 22, 'walk', 30], [645, 17, 'still']]);
+    const { body: day } = await t.get('/v1/life/footprints/day');
+    expect(day.stays).toHaveLength(1);
+    expect(day.track.segments).toEqual([]);
+  });
+
+  it.each([21, 60])('finds a measured span between later walking fixes, with first-fix accuracy %i m', async (accuracy) => {
+    seed([[0, 0, 'still'], [600, 0, 'still'], [605, 0, 'walk', accuracy], [612, -19.5, 'walk', 21],
+      [618, 19.5, 'walk', 21], [630, 0, 'still']]);
+    const { body: day } = await t.get('/v1/life/footprints/day');
+    expect(day.track.segments).toHaveLength(1);
+  });
+
+  it('keeps the short walking lines apart at a hidden sample and a long sampling gap', async () => {
+    const home = offset(origin.lat, origin.lng, -200, 0);
+    expect((await t.send('POST', '/v1/life/footprints/places', { name: '测试隐私区', center: [home.lng, home.lat], kind: 'home' })).status).toBe(201);
+    seed([[0, 20, 'still'], [600, 22, 'still'], [605, 22, 'walk'], [612, 33, 'walk'], [618, 49, 'walk'],
+      [624, -12, 'walk'], [630, 45, 'walk'], [636, 32, 'walk'], [642, 18, 'walk'],
+      [2142, 20, 'walk'], [2148, 32, 'walk'], [2154, 49, 'walk'], [2165, 50, 'still']]);
+    const { body: day } = await t.get('/v1/life/footprints/day');
+    expect(day.stays).toHaveLength(1);
+    expect(day.track.segments.map((segment: { points: unknown[] }) => segment.points.length)).toEqual([3, 3, 3]);
+    for (const segment of day.track.segments) {
+      for (const [, lng, lat] of segment.points) expect(haversine(lat, lng, home.lat, home.lng)).toBeGreaterThan(200);
+    }
+  });
+
+  it('cuts a walking chord that crosses a private area between two visible samples', async () => {
+    expect((await t.send('POST', '/v1/life/footprints/places', { name: '测试隐私区', center: [origin.lng, origin.lat], kind: 'home' })).status).toBe(201);
+    seed([[0, 0, 'still', 10, 204], [600, 0, 'still', 10, 204], [605, -62, 'walk', 10, 193],
+      [612, -60, 'walk', 10, 192], [618, 62, 'walk', 10, 192], [630, 0, 'still', 10, 204]]);
+    const { body: day } = await t.get('/v1/life/footprints/day');
+    expect(day.stays).toHaveLength(1);
+    expect(day.track.segments).toEqual([]);
+  });
+
+  it('cuts a chord near a privacy zone centered across the date line', async () => {
+    expect((await t.send('POST', '/v1/life/footprints/places', { name: '测试隐私区', center: [-179.9999, 0], kind: 'home' })).status).toBe(201);
+    seed([[0, 0, 'still'], [600, 0, 'still'], [605, 0, 'walk', 10, -62], [612, 0, 'walk', 10, -60],
+      [618, 0, 'walk', 10, 60], [630, 0, 'still']], { lat: 0, lng: 179.9983733 });
+    const { body: day } = await t.get('/v1/life/footprints/day');
+    expect(day.stays).toHaveLength(1);
+    expect(day.track.segments).toEqual([]);
+  });
+
+  it('keeps the bend around a private area in trip rendering', async () => {
+    expect((await t.send('POST', '/v1/life/footprints/places', { name: '测试隐私区', center: [origin.lng, origin.lat], kind: 'home' })).status).toBe(201);
+    seed([[0, 0, 'still', 10, 204], [600, 0, 'still', 10, 204], [605, -62, 'walk', 10, 193],
+      [612, 0, 'walk', 10, 204], [618, 62, 'walk', 10, 193], [630, 0, 'still', 10, 204]]);
+    const trip = await t.send('POST', '/v1/life/footprints/trips', { cityId: 'shenzhen', startDate: '2026-11-19', endDate: '2026-11-19' });
+    expect(trip.status).toBe(201);
+    const detail = await t.get('/v1/life/footprints/trips/' + trip.body.id);
+    expect(detail.status).toBe(200);
+    expect(detail.body.days[0].segments).toHaveLength(1);
+    expect(detail.body.days[0].segments[0].points).toHaveLength(3);
   });
 });
 

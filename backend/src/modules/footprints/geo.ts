@@ -16,7 +16,7 @@ function local(aLat: number, aLng: number, bLat: number, bLng: number): [number,
   return [rad(bLng - aLng) * R * Math.cos(rad(aLat)), rad(bLat - aLat) * R];
 }
 
-function segmentDistance(p: { lat: number; lng: number }, a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+export function segmentDistance(p: { lat: number; lng: number }, a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const [bx, by] = local(a.lat, a.lng, b.lat, b.lng);
   const [px, py] = local(a.lat, a.lng, p.lat, p.lng);
   const len = bx * bx + by * by;

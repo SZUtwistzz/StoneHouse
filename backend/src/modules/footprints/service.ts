@@ -7,10 +7,10 @@ const invalid = (message: string) => new AppError(400, 'VALIDATION_FAILED', mess
 import { WEEKDAY_LABEL, addDays, bjMidnight, bjParts, daysBetween, toBjIso } from '../../platform/time.js';
 import { agoLabel } from '../shared.js';
 import { findCurrentTerm, meetsInWeek, teachingWeek } from '../campus/courses.js';
-import { bbox, haversine, hash32, round5, simplify } from './geo.js';
+import { bbox, haversine, hash32, round5, segmentDistance, simplify } from './geo.js';
 import { PROVINCES, cityById, countryName, provinceName } from './gazetteer.js';
 import { placesOf, zoneAt, zonesOf, type PlaceRow, type Zone } from './privacy.js';
-import { detectStays, segmentTrack, trackLength, usable, type Mode, type PointRow, type Segment } from './stays.js';
+import { detectStays, segmentStayWalks, segmentTrack, trackLength, usable, type Mode, type PointRow, type Segment, type Stay, type TrackPoint } from './stays.js';
 import { CATEGORY_LABEL, cachedPlace, categoryOfKind, requestGeocode, type Category } from './geocode.js';
 import { GOAL_STEPS, PROVINCES_TOTAL, conversions, fullDateLabel, healthDays, kmLabel, milestones, stepsLabel, visited } from './stats.js';
 import { VISIT_MS, cityPresence, legsOf, listTrips, type LegRow, type TripRow } from './trips.js';
@@ -35,9 +35,29 @@ const SegmentSchema = z.object({
 });
 const HaloSchema = z.object({ center: LngLat, radiusM: z.number(), label: z.string() });
 
+function dayTracks(points: PointRow[], stays: Stay[], zones: Zone[]) {
+  const hidden = (p: TrackPoint) => !!zoneAt(zones, p.lat, p.lng);
+  const crossesHiddenArea = (a: TrackPoint, b: TrackPoint) => {
+    if (Math.abs(a.lng - b.lng) > 180) return true;
+    const start = { lat: round5(a.lat), lng: round5(a.lng) };
+    const end = { lat: round5(b.lat), lng: round5(b.lng) };
+    return zones.some(({ place, radiusM }) => {
+      // Pick the copy of the private center closest to the edge at the date line.
+      const lng = place.lng + 360 * Math.round((start.lng - place.lng) / 360);
+      return segmentDistance({ lat: place.lat, lng }, start, end) <= radiusM;
+    });
+  };
+  const travel = segmentTrack(points, stays, hidden);
+  const shortWalks = segmentStayWalks(points, stays, hidden, crossesHiddenArea);
+  const drawn = shortWalks.length
+    ? [...travel, ...shortWalks].sort((a, b) => a.points[0]!.ts - b.points[0]!.ts)
+    : travel;
+  return { travel, drawn };
+}
+
 function segmentView(segments: Segment[], midnight: number, tolerance = 0) {
   return segments.map((s) => {
-    const keep = tolerance ? simplify(s.points, tolerance) : s.points.map((_, i) => i);
+    const keep = tolerance && !s.preservePoints ? simplify(s.points, tolerance) : s.points.map((_, i) => i);
     return { mode: s.mode, points: keep.map((i) => s.points[i]!).map((p) => [Math.round(((p.ts - midnight) / 60_000) * 10) / 10, round5(p.lng), round5(p.lat)] as [number, number, number]) };
   });
 }
@@ -235,9 +255,9 @@ export function dayView(ctx: AppContext, ownerId: string, date: string): z.infer
   const places = placesOf(ctx, ownerId);
   const zones = zonesOf(places);
   const { stays, views } = stayViews(ctx, ownerId, date, points, places, zones, pois(ctx));
-  const segments = segmentTrack(points, stays, (p) => !!zoneAt(zones, p.lat, p.lng));
+  const { travel, drawn: segments } = dayTracks(points, stays, zones);
   const visible = segments.flatMap((s) => s.points);
-  const moves = movesOf(segments, stays, midnight);
+  const moves = movesOf(travel, stays, midnight);
 
   const h = healthDays(ctx, ownerId, date, date).get(date);
   const hourRows = ctx.db.all<{ hour: number; source: string; steps: number }>('SELECT hour, source, steps FROM health_hourly WHERE owner_id = ? AND day = ?', [ownerId, date]);
@@ -391,7 +411,7 @@ export function tripDetail(ctx: AppContext, ownerId: string, id: string): z.infe
     const midnight = bjMidnight(date);
     const points = usable(pointsBetween(ctx, ownerId, midnight, midnight + DAY_MS));
     const { stays, views } = stayViews(ctx, ownerId, date, points, places, zones, allPois);
-    const segments = segmentTrack(points, stays, (p) => !!zoneAt(zones, p.lat, p.lng));
+    const { drawn: segments } = dayTracks(points, stays, zones);
     all.push(...segments.flatMap((s) => s.points));
     const h = health.get(date);
     return {
