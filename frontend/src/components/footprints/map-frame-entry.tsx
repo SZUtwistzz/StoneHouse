@@ -15,7 +15,7 @@ const pending = new Set<string>();
 function render() {
   if (!config || !scene) return;
   if (scene.kind === 'day') {
-    root.render(<DayMap day={scene.day} config={config} focus={typeof focus === 'number' ? null : focus} label="当天路线"
+    root.render(<DayMap day={scene.day} config={config} focus={typeof focus === 'number' ? null : focus} label="足迹地图"
       onPickStay={id => port?.postMessage({ type: 'pick', id } satisfies FromMap)} />);
   } else {
     root.render(<TripMap days={scene.days} bbox={scene.bbox} config={config} focus={typeof focus === 'number' ? focus : null} label="旅程路线" />);

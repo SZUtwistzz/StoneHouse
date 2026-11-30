@@ -363,6 +363,13 @@ describe('生活、资产与告警的本地接口联调', () => {
     expect(list.filter(item => item.place === '虚构阅览室')).toHaveLength(1);
   });
 
+  it('足迹当天没有位置记录时，仍打开深圳地图', async () => {
+    server.ctx.db.run('DELETE FROM footprint_points WHERE ts >= ?', [Date.parse('2026-11-19T00:00:00+08:00')]);
+    open('/footprints');
+    expect(await screen.findByText('这一天没有位置记录')).toBeVisible();
+    expect(screen.getByTitle('深圳地图')).toHaveAttribute('src', '/footprint-map.html');
+  });
+
   it('足迹今天：三个数字与竖向时间线，点地点或行程会选中，宿舍附近不画路线', async () => {
     open('/footprints');
     expect(await screen.findByText('6,240')).toBeVisible();
