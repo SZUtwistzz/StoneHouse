@@ -1,0 +1,7 @@
+{
+  "sealedAt": "2026-12-01T11:42:11Z",
+  "sha256": "64330f5fb5769f37ce00eec7b0bd3ae911b712a6fd296212a01fe835c3264414",
+  "baselineCommit": "fbe707055058c0aa8bdfa9c55b0a58a6714d770d",
+  "sealCommit": "9c9ebc369fdc0332e90dd531b4605fbbcbc930bb",
+  "newTitlesAbsentFromBaseline": 12
+}
