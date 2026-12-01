@@ -16,6 +16,7 @@ import {
 } from './protocol.js';
 import { housebotBoard, openDiscovery, receiveRevision } from './housebot-store.js';
 import {
+  amendAssignment,
   assignmentDetail,
   changeAssignment,
   clarifyAssignment,
@@ -146,6 +147,32 @@ export function registerPersonalAgentRoutes(app: FastifyInstance, ctx: AppContex
     },
     handler: async (req) => ({ assignment: assignmentDetail(ctx, req.ownerId, req.params.id) }),
   });
+  r.post('/v1/assistant/tasks/:id/amend', {
+    schema: {
+      tags,
+      params: IdParams,
+      summary: '在原委托修订本版交付要求',
+      body: z
+        .object({
+          instruction: Delegation.shape.instruction,
+          requirements: Delegation.shape.requirements,
+          expectedVersion: z.int().positive(),
+        })
+        .strict(),
+      response: { 200: result, ...errorResponses },
+    },
+    handler: async (req) => {
+      amendAssignment(
+        ctx,
+        req.ownerId,
+        req.params.id,
+        req.body.instruction,
+        req.body.requirements,
+        req.body.expectedVersion,
+      );
+      return pointer(req.params.id);
+    },
+  });
   r.post('/v1/assistant/tasks/:id/received', {
     config: { idempotency: false },
     schema: {
@@ -171,11 +198,11 @@ export function registerPersonalAgentRoutes(app: FastifyInstance, ctx: AppContex
     schema: {
       tags,
       params: IdParams,
-      body: z.object({ answer: z.string().trim().min(1).max(2000) }),
+      body: z.object({ answer: z.string().trim().min(1).max(2000), questionId: taskId.optional() }),
       response: { 200: result, ...errorResponses },
     },
     handler: async (req) => {
-      clarifyAssignment(ctx, req.ownerId, req.params.id, req.body.answer);
+      clarifyAssignment(ctx, req.ownerId, req.params.id, req.body.answer, req.body.questionId, true);
       return pointer(req.params.id);
     },
   });

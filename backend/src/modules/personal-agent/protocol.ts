@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { ProgressLease } from './task-progress.js';
 
+import { DeliveryRequirements } from './delivery-contract.js';
+
 export const reviewEventLimit = 48;
 
 export const Cadence = z.object({ unit: z.enum(['day', 'week', 'month']), every: z.number().int().min(1).max(365) });
@@ -57,6 +59,11 @@ export const ReviewDecisionSchema = z.object({
     )
     .max(24),
 });
+export const Draft = z.object({
+  body: z.string().trim().min(1).max(40000),
+  citations: z.array(Citation).max(24),
+  runIds: z.array(taskId).max(16),
+});
 export const ExecutionDecisionSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('deliver'),
@@ -70,6 +77,8 @@ export const ExecutionDecisionSchema = z.discriminatedUnion('kind', [
     reason: z.string().trim().min(1).max(600),
     nextCheckAt: epoch,
     needsOwner: z.boolean().optional(),
+    decisionKey: z.string().max(32).optional(),
+    draft: Draft.optional(),
   }),
   z.object({
     kind: z.literal('action'),
@@ -123,6 +132,7 @@ export const Delegation = z.object({
   instruction,
   taskId: taskId.optional(),
   cadence: Cadence.optional(),
+  requirements: DeliveryRequirements.optional(),
   firstAt: epoch.optional(),
 });
 export const AssignmentAction = z.enum(['accept', 'dismiss', 'pause', 'resume', 'retry', 'prioritize']);
@@ -158,6 +168,9 @@ export const AssignmentView = z.object({
   nextAt: epoch.nullable(),
   reason: z.string(),
   question: z.string().nullable(),
+  deliveryVersion: z.int().positive().optional(),
+  questionId: taskId.nullable().optional(),
+  draft: Draft.nullable().optional(),
   cadence: Cadence.nullable(),
   children: z.array(z.object({ id: taskId, title, state: State, periodAt: epoch.nullable() })),
   actions: z.array(

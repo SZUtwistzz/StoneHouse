@@ -1,5 +1,15 @@
 import { createHash } from 'node:crypto';
 import type { AppContext } from '../../context.js';
+import {
+  amendContract,
+  answerQuestion,
+  freezeContract,
+  inferRequirements,
+  openQuestion,
+  readContract,
+  readableDraft,
+} from './delivery-contract.js';
+import type { Requirements } from './delivery-requirements.js';
 import { taskEffects } from './effects.js';
 import { reviewTaskText } from '../tasks/model-privacy.js';
 import { canComparePrivateCommunications, protectedInput } from './pi-guard.js';
@@ -90,6 +100,8 @@ export function assignmentContext(ctx: AppContext, row: Assignment): AssignmentC
     'SELECT body,citations FROM personal_agent_revisions WHERE task_id=? ORDER BY number DESC LIMIT 1',
     [row.task_id],
   );
+  const retained = readContract(ctx, row.owner_id, row.task_id).draft;
+  const draft = retained && readableDraft(ctx, row.owner_id, retained) ? retained : null;
   const instruction = [
     row.instruction,
     row.clarification && '主人补充：' + row.clarification,
@@ -109,9 +121,13 @@ export function assignmentContext(ctx: AppContext, row: Assignment): AssignmentC
       row.origin === 'discovery' || row.origin === 'habit'
         ? row.logical_key.replace(/^(?:discovery|habit):/, '')
         : undefined,
-    priorSources: last ? (JSON.parse(last.citations) as { href: string }[]).map((c) => c.href) : [],
+    priorSources: draft
+      ? draft.citations.map((c) => c.href)
+      : last
+        ? (JSON.parse(last.citations) as { href: string }[]).map((c) => c.href)
+        : [],
     // An explicit edit can target the final paragraph. Keep ordinary background reviews bounded.
-    lastResult: last?.body.slice(0, row.revision_instruction ? 40000 : 2000) ?? null,
+    lastResult: (draft?.body ?? last?.body)?.slice(0, row.revision_instruction || draft ? 40000 : 2000) ?? null,
   };
 }
 export function listSuggestions(ctx: AppContext, ownerId: string) {
@@ -186,6 +202,14 @@ export function ensureAssignment(
         next,
       ],
     );
+    freezeContract(
+      ctx,
+      id,
+      body.requirements ??
+        (options.parentId
+          ? readContract(ctx, ownerId, options.parentId).requirements
+          : inferRequirements(body.instruction)),
+    );
     if (options.kind === 'suggestion')
       enqueueNotice(ctx, ownerId, id, 'suggestion:' + id, '有一项长期委托建议，等你决定。');
     if (options.needsConsent) enqueueNotice(ctx, ownerId, id, 'adopt:' + id, '待办里有一项操作等你确认。');
@@ -211,7 +235,12 @@ export function delegate(ctx: AppContext, ownerId: string, body: z.infer<typeof 
     if (body.taskId) reviewTaskText(ctx, ownerId, id);
     const privateInput =
       !canComparePrivateCommunications(ctx, ownerId) ||
-      [task.title, task.notes, body.instruction].some((value) => value && protectedInput(ctx, ownerId, value));
+      [
+        task.title,
+        task.notes,
+        body.instruction,
+        ...(body.requirements ? [JSON.stringify(body.requirements)] : []),
+      ].some((value) => value && protectedInput(ctx, ownerId, value));
     ctx.events.record(ownerId, 'assistant.delegated', 'task', id);
     ctx.db.run('UPDATE personal_agent_tasks SET dispatch_after_seq=?,private_input=? WHERE task_id=?', [
       ctx.events.latestSeq(ownerId),
@@ -247,9 +276,14 @@ export function assignmentDetail(ctx: AppContext, ownerId: string, id: string): 
       runIds: JSON.parse(r.run_ids),
       createdAt: r.created_at,
     }));
+  const contract = readContract(ctx, ownerId, id);
+  const pending = openQuestion(ctx, id, contract.version);
   return {
     id,
     title: t.title,
+    deliveryVersion: contract.version,
+    draft: contract.draft && readableDraft(ctx, ownerId, contract.draft) ? contract.draft : null,
+    questionId: pending?.id ?? null,
     instruction: a.instruction,
     kind: a.kind,
     state: a.state,
@@ -267,11 +301,19 @@ export function assignmentDetail(ctx: AppContext, ownerId: string, id: string): 
     revisions,
   };
 }
-export function clarifyAssignment(ctx: AppContext, ownerId: string, id: string, answer: string): void {
+export function clarifyAssignment(
+  ctx: AppContext,
+  ownerId: string,
+  id: string,
+  answer: string,
+  questionId?: string,
+  viaHttp = false,
+): void {
   ctx.db.tx(() => {
     const a = findAssignment(ctx, ownerId, id);
     if (!a) throw Errors.notFound('助手委托');
     if (a.state !== 'waiting' || !a.question) throw Errors.conflict('CLARIFICATION_STATE', '请刷新待办查看当前问题。');
+    answerQuestion(ctx, ownerId, id, answer, questionId, viaHttp);
     const clarification = [a.clarification, [a.question, answer].join('\n')].filter(Boolean).join('\n').slice(-6000);
     const blocked =
       a.private_input || !canComparePrivateCommunications(ctx, ownerId) || protectedInput(ctx, ownerId, answer);
@@ -368,24 +410,41 @@ export function prioritizeAssignment(ctx: AppContext, ownerId: string, id: strin
   });
 }
 
-export function amendAssignment(ctx: AppContext, ownerId: string, id: string, instruction: string): void {
+export function amendAssignment(
+  ctx: AppContext,
+  ownerId: string,
+  id: string,
+  instruction: string,
+  requirements?: Requirements,
+  expectedVersion?: number,
+): void {
   ctx.db.tx(() => {
     const a = concreteAssignment(ctx, ownerId, id);
     const parsed = Delegation.shape.instruction.safeParse(instruction);
     if (!parsed.success) throw Errors.validation('请输入 1 至 5000 字的修订要求。');
     const text = parsed.data;
-    if (a.revision_instruction === text || a.revision_instruction?.endsWith('\n' + text)) return;
+    const previous = readContract(ctx, ownerId, id);
+    if (expectedVersion !== undefined && expectedVersion !== previous.version)
+      throw Errors.conflict('DELIVERY_VERSION_CHANGED', '委托已经修订，请查看当前版本。');
+    if (!requirements && (a.revision_instruction === text || a.revision_instruction?.endsWith('\n' + text))) return;
+    const priorQuestion = openQuestion(ctx, id, previous.version);
+    const pending = amendContract(ctx, ownerId, id, text, requirements);
+    const question = priorQuestion ? (pending ?? null) : a.question;
     const revision = [a.revision_instruction, text].filter(Boolean).join('\n');
     const blocked =
-      a.private_input || !canComparePrivateCommunications(ctx, ownerId) || protectedInput(ctx, ownerId, text);
-    const hold = a.state === 'paused' || waitingForOwner(a);
+      a.private_input ||
+      !canComparePrivateCommunications(ctx, ownerId) ||
+      protectedInput(ctx, ownerId, text) ||
+      (requirements && protectedInput(ctx, ownerId, JSON.stringify(requirements)));
+    const hold = a.state === 'paused' || (priorQuestion ? !!question : waitingForOwner(a));
     notifyChange(ctx, ownerId, id);
     ctx.db.run(
-      `UPDATE personal_agent_tasks SET revision_instruction=?,private_input=?,state=?,next_at=?,reason=?,dispatch_after_seq=?,
+      `UPDATE personal_agent_tasks SET revision_instruction=?,private_input=?,question=?,state=?,next_at=?,reason=?,dispatch_after_seq=?,
         lease_id=NULL,lease_until=NULL,retry_at=0,failures=0 WHERE owner_id=? AND task_id=?`,
       [
         revision,
         !!blocked,
+        question,
         hold ? a.state : 'queued',
         hold ? a.next_at : Math.max(ctx.clock.now(), a.anchor_at ?? 0),
         hold ? a.reason : '主人已提出修订要求。',
@@ -411,6 +470,7 @@ export function enqueueNotice(ctx: AppContext, ownerId: string, task: string, ke
 }
 export function publish(ctx: AppContext, a: Assignment, output: Extract<ExecutionDecision, { kind: 'deliver' }>): void {
   const id = a.task_id;
+  ctx.db.run('UPDATE personal_agent_delivery_contracts SET draft=NULL WHERE task_id=?', [id]);
   const hash = createHash('sha256')
     .update(JSON.stringify([output.body, output.citations, output.runIds]))
     .digest('hex');

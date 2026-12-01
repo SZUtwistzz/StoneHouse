@@ -27,7 +27,7 @@ function openWorkbench(phone = false, showSignals = false) {
     }
     if (path === '/v1/workbench/chrome') return Response.json({ badges: { pendingAssistantDecisions: 0 } });
     if (path === '/v1/assistant/housebot') return Response.json({ tasks: assigned, decisions: showSignals && !answer ? [question] : [], spotlight: showSignals ? alert : null,
-      deliveries: assigned.filter(t => !received.has(t.taskId)).map(t => ({ ...t, revisionId: 'rev_' + t.taskId, number: 1 })) });
+      deliveries: assigned.filter(t => !(showSignals && t.taskId==='tsk_lab') && !received.has(t.taskId)).map(t => ({ ...t, revisionId: 'rev_' + t.taskId, number: 1 })) });
     const incoming = /^\/v1\/(assistant\/)?tasks\/(tsk_lab|tsk_bill)(\/received)?$/.exec(path);
     if (incoming) {
       const id = incoming[2] as keyof typeof names, title = names[id];
@@ -37,8 +37,10 @@ function openWorkbench(phone = false, showSignals = false) {
       }
       if (incoming[1]) return Response.json({ assignment: { id, title, kind: 'once', origin: 'user', state: showSignals && id === 'tsk_lab' && !answer ? 'waiting' : 'done',
         instruction: '整理示例课程材料', reason: '', cadence: null, nextAt: null, periodAt: null, question: showSignals && id === 'tsk_lab' && !answer ? question.label : null, children: [], actions: [],
+        questionId: showSignals && id==='tsk_lab' && !answer ? 'q_lab' : null,
+        draft: showSignals && id==='tsk_lab' ? {body:'课程资料草稿。',citations:[],runIds:[]} : null,
         receivedRevisionNumber: received.has(id) ? 1 : 0, discoveryOpened: false,
-        revisions: [{ id: 'rev_' + id, number: 1, body: '原待办正文 · ' + title, createdAt: 1800000000000, citations: [], runIds: [] }] } });
+        revisions: showSignals && id==='tsk_lab' ? [] : [{ id: 'rev_' + id, number: 1, body: '原待办正文 · ' + title, createdAt: 1800000000000, citations: [], runIds: [] }] } });
       return Response.json({ id, title, notes: '', completed: true, due: { at: null, label: null, bucket: 'someday' }, reminderOffsetMinutes: null, source: null, version: 1 });
     }
     return Response.json({ items: [], counts: {}, enabled: true });
@@ -89,6 +91,8 @@ it('keeps the most urgent real discovery visible and preserves the chat draft wh
   expect(await screen.findByRole('button', { name: '14:00 的课改到 N205' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '1 件等你拍板' }));
   fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /周报用哪一份材料/ }));
+  expect(await screen.findByRole('region',{name:'待确认草稿'})).toHaveTextContent('课程资料草稿。');
+  expect(screen.getByRole('button',{name:'查看 1 份成品'})).toBeInTheDocument();
   fireEvent.change(await screen.findByRole('textbox', { name: '补充回答' }), { target: { value: '用实验记录' } });
   fireEvent.click(screen.getByRole('button', { name: '提交补充' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

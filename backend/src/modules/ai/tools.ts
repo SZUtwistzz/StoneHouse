@@ -612,6 +612,14 @@ function normalizeCategory(type: 'expense' | 'income', requested: unknown, title
   return classify({ type, source: 'manual', title }).category;
 }
 
+// Delegated work is completed by publishing its verified result. Check again when a pending
+// proposal is committed because the owner may have delegated its target after the preview.
+function guardDelegatedCompletion(ctx: AppContext, ownerId: string, taskId: string, completed: unknown): void {
+  if (completed === true && ctx.db.get('SELECT 1 FROM personal_agent_tasks WHERE owner_id=? AND task_id=?', [ownerId, taskId])) {
+    throw Errors.conflict('DELIVERY_REQUIRED', '请在原委托交齐成品后完成。');
+  }
+}
+
 export function dryRunWriteTool(ctx: AppContext, ownerId: string, toolName: string, rawArgs: Record<string, unknown>): DryRunResult {
   const meta = WRITE_TOOL_META[toolName];
   if (!meta) throw new AppError(400, 'UNKNOWN_TOOL', `不支持的写入工具：${toolName}`);
@@ -670,6 +678,7 @@ export function dryRunWriteTool(ctx: AppContext, ownerId: string, toolName: stri
         diff.push({ label: '备注', before: row.notes || '无', after: String(patch.notes) || '无' });
       }
       if (typeof rawArgs.completed === 'boolean' && rawArgs.completed !== view.completed) {
+        guardDelegatedCompletion(ctx, ownerId, row.id, rawArgs.completed);
         patch.completed = rawArgs.completed;
         diff.push({ label: '状态', before: view.completed ? '已完成' : '未完成', after: rawArgs.completed ? '已完成' : '未完成' });
       }
@@ -1085,7 +1094,9 @@ export function commitWriteTool(
       const taskId = String(payload.taskId);
       const beforeRow = getTaskRow(ctx, ownerId, taskId);
       const expected = baseVersions[taskId] ?? null;
-      const updated = patchTask(ctx, ownerId, taskId, payload.patch as Record<string, unknown>, expected);
+      const patch = payload.patch as Record<string, unknown>;
+      guardDelegatedCompletion(ctx, ownerId, taskId, patch.completed);
+      const updated = patchTask(ctx, ownerId, taskId, patch, expected);
       return {
         summary: `已更新待办「${updated.title}」`,
         entityType: 'task',

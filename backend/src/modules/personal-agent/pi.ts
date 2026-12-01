@@ -5,6 +5,8 @@ import type { AppContext } from '../../context.js';
 import { ModelUnavailableError } from '../../connectors/ai/model.js';
 import { taskModelAccess } from '../tasks/model-privacy.js';
 import { checkHardBlockedIntent, describeWriteTools, WRITE_TOOL_META } from '../ai/tools.js';
+import { artifactProblem, bodyLinks, deliveryStatus } from './delivery-contract.js';
+import { ScriptToolSpec, scriptArgumentsHint } from './materials-schema.js';
 import { inspectTaskMaterial } from './materials-preview.js';
 import { listAuthorizedFiles, listTaskMaterials, requestTaskMaterial } from './materials-files.js';
 import { executeMaterialScript, rerunMaterialScript } from './materials-runs.js';
@@ -20,6 +22,7 @@ import {
   type ReviewDecision,
   type ReviewInput,
 } from './protocol.js';
+import { findAssignment } from './store.js';
 import { sourceActivity, type SourceActivity } from './pi-source-watch.js';
 import { EvidenceChanged, ProgressFeedback, ProgressSources } from './progress-sources.js';
 import { SaveProgress, TaskProgress } from './task-progress.js';
@@ -57,6 +60,7 @@ const REVIEW = [
 const WORK = [
   '完成本次工作，交付可以直接使用的研究结论、草稿、整理结果或可下载产物。有 previous/lastResult 时复用它，与新证据核对后更新。',
   '在 deliver.body 写结果，事实须附本轮查询返回的 citations，脚本产物须附此任务实际成功的 runIds。引用的 href 必须逐字取自回执；写出进展、下一步打算不算交付。',
+  'requirements 是本版原单的交付条件。要主人拍板时提交 wait、needsOwner=true、对应 decisionKey，有可用内容时附上 draft（body/citations/runIds）。附件名必须含后缀，例如 核对.csv。',
   'finish_work 的 deliver 会把正文、来源和附件保存到原待办并标记完成。主人说“写入本待办的成果”时直接交付。update_task 的 notes 编辑的是主人的个人备注。',
   '每次交付填写 changesNextAction。对照上一次成果，截止提前、地点变化或结论改变并影响主人接下来的行动时填 true；只改措辞、排版或错字填 false。第一份成品会自动递给主人。',
   '项目/课程材料经 list_materials 查看文件和以往产物，按需 request_material，再用 run_script 处理不可变快照；本机暂缺、需要主人确认或证据不足时用 wait 并设置 nextCheckAt。',
@@ -103,6 +107,11 @@ async function run(
       );
     if (!watch) return privateWait(mode.input.now);
   }
+  const contract =
+    mode.kind === 'work' && !watch && findAssignment(ctx, ownerId, mode.input.task.id)
+      ? deliveryStatus(ctx, ownerId, mode.input.task.id)
+      : undefined;
+  if (contract && protectedText(ctx, ownerId, json(contract))) return privateWait(mode.input.now);
   const provider =
     options.model && options.streamFn
       ? { model: options.model, streamFn: options.streamFn }
@@ -283,6 +292,7 @@ async function run(
     input = {
       now: mode.input.now,
       periodAt: mode.input.periodAt,
+      requirements: contract,
       ...(checkpoint ? { progress: checkpoint } : {}),
       reason: showPrevious ? mode.input.reason : '',
       preferences,
@@ -342,6 +352,15 @@ async function run(
       label: name,
       description,
       parameters,
+      ...(name === 'run_script'
+        ? {
+            prepareArguments(raw: unknown) {
+              const parsed = ScriptToolSpec.safeParse(raw);
+              if (!parsed.success) throw new Error(scriptArgumentsHint);
+              return parsed.data;
+            },
+          }
+        : {}),
       async execute(_id, raw) {
         try {
           validateSources();
@@ -357,6 +376,7 @@ async function run(
         } catch (err) {
           if (err instanceof EvidenceChanged || err instanceof SourceChanged) failure = err;
           // Errors from APIs and uploaded files can contain user paths, URLs and credentials.
+          if (name === 'run_script' && err instanceof z.ZodError) return errorReply(scriptArgumentsHint);
           return errorReply(
             err instanceof ToolFeedback || err instanceof ProgressFeedback
               ? err.message
@@ -544,13 +564,8 @@ async function run(
         ),
         tool(
           'run_script',
-          '在隔离的 QuickJS 中执行 JavaScript 函数体，return 字符串生成命名产物。inputs 每项有 id/name/text/base64/sha256，params 是调用参数；也可 return {base64} 生成二进制。可复用快照和旧产物 ID。',
-          z.object({
-            name: z.string().min(1).max(100),
-            script: z.string().min(1).max(48000),
-            params: z.record(z.string(), z.unknown()),
-            inputIds: z.array(z.string().max(100)).max(16),
-          }),
+          '用 QuickJS 生成附件。name 写完整文件名（如 清单.csv），script 返回文字或 {base64}。inputIds 可引用快照或旧产物，inputs 提供 id/name/text/base64/sha256，params 是参数对象。',
+          ScriptToolSpec,
           async (a) => runResult(await executeMaterialScript(ctx, ownerId, taskId, a, mode.input.assertActive)),
         ),
         tool(
@@ -587,19 +602,45 @@ async function run(
               changesNextAction: d.changesNextAction,
             };
           } else if (d.kind === 'deliver') {
+            const missing = (contract || d.runIds.length) && artifactProblem(ctx, ownerId, taskId, d.runIds, true);
+            if (missing) throw new ToolFeedback(missing);
             if (!d.citations.length && !d.runIds.length)
               throw new ToolFeedback('先查证来源，交付须引用本轮实际资料或产物');
             if (d.citations.some((c) => !sources.has(c.href)) || d.runIds.some((id) => !successfulRuns.has(id)))
               throw new ToolFeedback('只可引用已经读取的来源和此任务成功的脚本回执');
-            const urls = [...d.body.matchAll(/\]\(([^)]+)\)|https?:\/\/[^\s<>"）。，)\]]+/g)].map((m) => m[1] || m[0]);
-            if (urls.some((u) => !sources.has(u))) throw new ToolFeedback('正文链接须与本轮实际来源一致');
+            if (bodyLinks(d.body).some((u) => !sources.has(u))) throw new ToolFeedback('正文链接须与本轮实际来源一致');
             decision = { ...d, citations: d.citations.map((c) => ({ href: c.href, label: sources.get(c.href)! })) };
           } else {
+            if (d.kind === 'wait' && d.draft) {
+              if (
+                !d.needsOwner ||
+                watch ||
+                d.draft.citations.some((c) => !sources.has(c.href)) ||
+                bodyLinks(d.draft.body).some((href) => !d.draft!.citations.some((c) => c.href === href)) ||
+                d.draft.runIds.some((id) => !successfulRuns.has(id)) ||
+                ((contract || d.draft.runIds.length) && artifactProblem(ctx, ownerId, taskId, d.draft.runIds, false))
+              )
+                throw new ToolFeedback('草稿须附在待答问题上，只能引用已有来源和本版附件。');
+              d.draft.citations = d.draft.citations.map((c) => ({ href: c.href, label: sources.get(c.href)! }));
+            }
+            if (
+              d.kind === 'wait' &&
+              d.decisionKey &&
+              !contract?.decisions.some((choice) => choice.key === d.decisionKey && !choice.answered)
+            )
+              throw new ToolFeedback('请使用 requirements 中待答决定的 key。');
             if (
               d.kind === 'action' &&
               (!Object.hasOwn(WRITE_TOOL_META, d.tool) || checkHardBlockedIntent(json(d.args)))
             )
               throw new ToolFeedback('该动作不属于已授权工作台工具');
+            if (
+              d.kind === 'action' &&
+              d.tool === 'update_task' &&
+              d.args.completed === true &&
+              (d.args.taskId === taskId || d.args.titleQuery === mode.input.task.title)
+            )
+              throw new ToolFeedback('请用 deliver 交回原委托的正文、实际来源和必需附件。');
             if (
               !clarifiedNotes &&
               d.kind === 'action' &&

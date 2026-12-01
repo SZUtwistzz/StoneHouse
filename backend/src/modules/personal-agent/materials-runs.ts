@@ -6,6 +6,7 @@ import { toBjIso } from '../../platform/time.js';
 import { assignedTask, checksum } from './materials-files.js';
 import { clearedMaterialNames, reviewMaterialNames } from './materials-permission.js';
 import { readMaterialText } from './materials-text.js';
+import { readContract } from './delivery-contract.js';
 import { isolatedMaterialOperation } from './materials-isolate.js';
 import { OUTPUT_BYTES, TOTAL_INPUT_BYTES, ScriptSpec, type MaterialRun } from './materials-schema.js';
 
@@ -130,8 +131,12 @@ async function run(
   // An explicit owner replay has an idempotency key. Automatic tools are bound
   // to the worker lease that actually started this calculation.
   const lease = attempt ? null : assignment.lease_id;
+  const contract = readContract(ctx, owner, task);
   function checkLease() {
     assertActive?.();
+    const current = readContract(ctx, owner, task);
+    if (current.version !== contract.version || current.taskVersion !== contract.taskVersion)
+      throw Errors.conflict('SCRIPT_LEASE_ENDED', '原委托要求已更新，请重新运行');
     if (
       lease &&
       !ctx.db.get(
@@ -153,13 +158,16 @@ async function run(
   const inputs = spec.inputIds.map((id) => inputInfo(ctx, owner, id));
   if (inputs.reduce((sum, item) => sum + item.size, 0) > TOTAL_INPUT_BYTES)
     throw new AppError(422, 'SCRIPT_INPUT_LIMIT', '所选输入超过运行上限');
-  const fingerprint = checksum(
-    JSON.stringify([owner, task, engine, spec.script, spec.name, params, inputs, rerunOf, attempt]),
-  );
+  const contentKey = [owner, task, engine, spec.script, spec.name, params, inputs, rerunOf, attempt];
+  const legacy = checksum(JSON.stringify(contentKey));
+  const fingerprint = checksum(JSON.stringify([...contentKey, contract.version, contract.taskVersion]));
+  // A pre-migration artifact can retain its original idempotent receipt at the version reviewed by the migration.
   const existing = () =>
     ctx.db.get<RunRow>(
-      'SELECT ' + columns + ' FROM agent_material_runs WHERE owner_id=? AND task_id=? AND fingerprint=?',
-      [owner, task, fingerprint],
+      'SELECT ' +
+        columns +
+        ' FROM agent_material_runs WHERE owner_id=? AND task_id=? AND delivery_version=? AND task_version=? AND fingerprint IN (?,?)',
+      [owner, task, contract.version, contract.taskVersion, fingerprint, legacy],
     );
   const cached = existing();
   if (cached) return view(cached);
@@ -201,7 +209,7 @@ async function run(
       reviewMaterialNames(ctx, owner, [spec.name]);
       ctx.db.run(
         `INSERT INTO agent_material_runs(id,owner_id,task_id,fingerprint,name,script,params,inputs,engine,rerun_of,
-        artifact_id,output_sha256,output_size,output_bytes,error_code,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        artifact_id,output_sha256,output_size,output_bytes,error_code,created_at,delivery_version,task_version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         [
           id,
           owner,
@@ -219,6 +227,8 @@ async function run(
           output,
           error,
           ctx.clock.now(),
+          contract.version,
+          contract.taskVersion,
         ],
       );
       for (const ref of new Set(spec.inputIds))

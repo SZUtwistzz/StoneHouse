@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { AppContext } from '../../context.js';
 import { getTaskRow, patchTask } from '../tasks/service.js';
 import { loadAiPrefsRow } from '../ai/model-resolver.js';
@@ -10,6 +10,7 @@ import {
   reviewableEvent,
   sourceTasks,
 } from './dispatch.js';
+import { artifactProblem, deliveryStatus, readableDraft, recordQuestion } from './delivery-contract.js';
 import { reconcileEffects, requestEffect } from './effects.js';
 import {
   ExecutionDecisionSchema,
@@ -309,17 +310,40 @@ function finishTask(ctx: AppContext, lease: TaskLease, output: ExecutionDecision
     )
       return;
     const task = getTaskRow(ctx, a.owner_id, a.task_id);
-    if (task.version === lease.version) guardDecision?.();
+    const citations = output.kind === 'deliver' ? output.citations
+      : output.kind === 'wait' && output.draft ? output.draft.citations : undefined;
+    const stale = task.version !== lease.version || (citations !== undefined &&
+      (current.evidence_seq > lease.eventSeq || hasNewEvidence(ctx, a.owner_id, a.task_id, lease.eventSeq, citations)));
+    if (!stale) guardDecision?.();
+    if ((output.kind === 'deliver' || output.kind === 'skip') && !stale) {
+      const status = deliveryStatus(ctx, a.owner_id, a.task_id);
+      const decision = status.decisions.find((d) => !d.answered);
+      const missing = artifactProblem(ctx, a.owner_id, a.task_id, output.kind === 'deliver' ? output.runIds : [], true);
+      if (decision) {
+        const candidate =
+          output.kind === 'deliver' && !artifactProblem(ctx, a.owner_id, a.task_id, output.runIds, false)
+            ? { body: output.body, citations: output.citations, runIds: output.runIds }
+            : undefined;
+        output = {
+          kind: 'wait',
+          reason: decision.question,
+          decisionKey: decision.key,
+          needsOwner: true,
+          nextCheckAt: now,
+          draft: candidate && readableDraft(ctx, a.owner_id, candidate) ? candidate : undefined,
+        };
+      } else if (missing || (output.kind === 'skip' && status.decisions.length))
+        output = {
+          kind: 'wait',
+          reason: missing ?? '本人决定已记录，请按本版要求交回成果。',
+          nextCheckAt: now + 15 * minute,
+        };
+    }
     let state: Assignment['state'] = 'done',
       nextAt: number | null = null,
       reason = '',
       question: string | null = null;
-    if (
-      task.version !== lease.version ||
-      (output.kind === 'deliver' &&
-        (current.evidence_seq > lease.eventSeq ||
-          hasNewEvidence(ctx, a.owner_id, a.task_id, lease.eventSeq, output.citations)))
-    ) {
+    if (stale) {
       state = 'queued';
       nextAt = now;
       reason = '待办在运行期间发生变化，请根据最新内容继续。';
@@ -338,11 +362,9 @@ function finishTask(ctx: AppContext, lease: TaskLease, output: ExecutionDecision
       if (!task.completed) patchTask(ctx, a.owner_id, a.task_id, { completed: true }, task.version, 'personal_agent');
     } else if (output.kind === 'wait' && output.needsOwner) {
       state = 'waiting';
-      reason = question = output.reason;
-      const digest = createHash('sha256')
-        .update(JSON.stringify([a.task_id, question, a.clarification]))
-        .digest('hex');
-      enqueueNotice(ctx, a.owner_id, a.task_id, 'question:' + digest, '助手需要你补充这条待办的信息。');
+      const pending = recordQuestion(ctx, a.owner_id, a.task_id, output.reason, output.decisionKey, output.draft);
+      reason = question = pending.question;
+      enqueueNotice(ctx, a.owner_id, a.task_id, 'question:' + pending.id, '助手需要你补充这条待办的信息。');
     } else {
       state = 'waiting';
       reason = output.reason;
@@ -534,7 +556,19 @@ export class PersonalAgentRuntime {
             },
             assertActive,
           };
-          const decision = ExecutionDecisionSchema.parse(await this.driver.execute(owner, input, signal));
+          // The owner can resolve ambiguous file counts and formats before any provider call.
+          const clarification = deliveryStatus(ctx, owner, a.task_id).decisions.find(
+            (d) => !d.answered && /^(?:formats|count)\d+$/.test(d.key),
+          );
+          const decision: ExecutionDecision = clarification
+            ? {
+                kind: 'wait',
+                needsOwner: true,
+                decisionKey: clarification.key,
+                reason: clarification.question,
+                nextCheckAt: input.now,
+              }
+            : ExecutionDecisionSchema.parse(await this.driver.execute(owner, input, signal));
           assertActive();
           if (decision.kind === 'deliver' && decision.runIds.length) {
             if (!this.options.validateRuns) throw new Error('material store unavailable');
