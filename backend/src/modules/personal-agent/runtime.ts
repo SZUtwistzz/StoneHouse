@@ -32,7 +32,7 @@ const boundedNext = (now: number, requested: number) =>
 const retryDelay = (failures: number) => Math.min(15 * minute, 5_000 * 2 ** Math.min(8, failures));
 const observationTypes = ['workbench.viewed', 'assistant.delegated'];
 type ReviewLease = { id: string; through: number; input: ReviewInput };
-type TaskLease = { id: string; task: Assignment; version: number; eventSeq: number };
+type TaskLease = { id: string; task: Assignment; version: number; revisionNumber: number; eventSeq: number };
 
 function reviewClaim(ctx: AppContext, ownerId: string, wall: number): ReviewLease | undefined {
   return ctx.db.tx(() => {
@@ -216,18 +216,23 @@ function claimTask(ctx: AppContext, ownerId: string, wall: number, slots: number
         id,
         task,
         version: getTaskRow(ctx, ownerId, task.task_id).version,
+        revisionNumber: ctx.db.get<{ n: number }>(
+          'SELECT COALESCE(MAX(number),0) n FROM personal_agent_revisions WHERE task_id=?',
+          [task.task_id],
+        )!.n,
         eventSeq: ctx.events.latestSeq(ownerId),
       };
   });
 }
 
-function finishTask(ctx: AppContext, lease: TaskLease, output: ExecutionDecision): void {
+function finishTask(ctx: AppContext, lease: TaskLease, output: ExecutionDecision, guardDecision?: () => void): void {
   const a = lease.task,
     now = ctx.clock.now();
   ctx.db.tx(() => {
     if (findAssignment(ctx, a.owner_id, a.task_id)?.lease_id !== lease.id || !ownerState(ctx, a.owner_id).enabled)
       return;
     const task = getTaskRow(ctx, a.owner_id, a.task_id);
+    if (task.version === lease.version) guardDecision?.();
     let state: Assignment['state'] = 'done',
       nextAt: number | null = null,
       reason = '',
@@ -317,11 +322,11 @@ export class PersonalAgentRuntime {
     const key = taskId ? 'task_id' : 'owner_id';
     const heartbeat = setInterval(() => {
       try {
-        const current = ctx.db.run('UPDATE ' + table + ' SET lease_until=? WHERE ' + key + '=? AND lease_id=?', [
-          this.now() + leaseMs,
-          taskId ?? ownerId,
-          id,
-        ]);
+        const wall = this.now();
+        const current = ctx.db.run(
+          'UPDATE ' + table + ' SET lease_until=? WHERE ' + key + '=? AND lease_id=? AND lease_until>?',
+          [wall + leaseMs, taskId ?? ownerId, id, wall],
+        );
         if (!current.changes) controller.abort();
       } catch {
         controller.abort();
@@ -417,12 +422,22 @@ export class PersonalAgentRuntime {
           a = claim.task;
         count++;
         this.launch(owner, claim.id, a.task_id, async (signal, assertActive) => {
+          let guardDecision: (() => void) | undefined;
           const input = {
             now: ctx.clock.now(),
             task: assignmentContext(ctx, a),
             preferences: preferences(ctx, owner),
             periodAt: a.period_at,
             reason: a.reason,
+            guardDecision: (check: () => void) => {
+              guardDecision = check;
+            },
+            progressLease: {
+              id: claim.id,
+              taskVersion: claim.version,
+              revisionNumber: claim.revisionNumber,
+              wallNow: () => this.now(),
+            },
             assertActive,
           };
           const decision = ExecutionDecisionSchema.parse(await this.driver.execute(owner, input, signal));
@@ -431,7 +446,7 @@ export class PersonalAgentRuntime {
             if (!this.options.validateRuns) throw new Error('material store unavailable');
             this.options.validateRuns(ctx, owner, a.task_id, decision.runIds);
           }
-          finishTask(ctx, claim, decision);
+          finishTask(ctx, claim, decision, guardDecision);
         });
       }
     }

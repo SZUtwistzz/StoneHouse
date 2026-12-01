@@ -441,6 +441,7 @@ export function readEvidenceRecord(ctx: AppContext, ownerId: string, href: strin
     title = a.title;
     data = {
       title,
+      sourceVersion: a.source_version,
       course: a.course_name,
       requirements: a.description.slice(0, 6500),
       deadline: summary.deadline,

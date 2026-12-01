@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ProgressLease } from './task-progress.js';
 
 export const reviewEventLimit = 48;
 
@@ -102,6 +103,8 @@ export interface ReviewInput {
   reason: 'events' | 'review';
 }
 export interface ExecutionInput {
+  progressLease?: ProgressLease;
+  guardDecision?: (check: () => void) => void;
   assertActive?: () => void;
   now: number;
   task: AssignmentContext;
