@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Link, MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
-import { AssistantProvider, AssistantTopbarButton, HouseBotChatSlot } from '../components/assistant';
+import { AssistantProvider, AssistantTopbarButton, HouseBotChatSlot, HouseBotHistorySlot } from '../components/assistant';
+import { peekTimetableFile, releaseTimetableFile } from './importHandoff';
 import { clearResourceCache, invalidate, LiveContext } from './api';
 import { LazyAiAssistant } from './WorkbenchChrome';
 
@@ -21,13 +22,15 @@ const detail = (id: string, title: string) => ({
   ],
 });
 
-function workspace(onOpenTask = vi.fn()) {
+function workspace(onOpenTask = vi.fn(), rail = false) {
   function Shell() {
     const { pathname } = useLocation();
     return <AssistantProvider pathname={pathname} pageLabel={pathname === '/housebot' ? 'HouseBot' : '账本'}>
       <Link to="/housebot">HouseBot 首页</Link><Link to="/ledger">账本页</Link>
+      <output aria-label="当前路径">{pathname}</output>
       <AssistantTopbarButton shortcut="⌘J" />
-      {pathname === '/housebot' && <HouseBotChatSlot focusTaskId="task_original" focusTitle="实验成品" onOpenTask={onOpenTask} />}
+      {pathname === '/housebot' && rail && <HouseBotHistorySlot />}
+      {pathname === '/housebot' && <HouseBotChatSlot historyElsewhere={rail} focusTaskId="task_original" focusTitle="实验成品" onOpenTask={onOpenTask} />}
       <LazyAiAssistant />
     </AssistantProvider>;
   }
@@ -199,4 +202,67 @@ it('continues a bill preview on the other chat surface and releases it on panel 
   expect(screen.queryByRole('region', { name: '导入账单' })).toBeNull();
   expect(writes).toEqual(['/v1/ledger/imports']);
   expect(JSON.stringify([sessionStorage, localStorage])).not.toContain(file.name);
+});
+
+it('lists retained conversations in the HouseBot column by Beijing day, switches, starts afresh and deletes inline', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-30T00:10:00+08:00'));
+  const threads = new Map([
+    ['late', { ...detail('late', '昨晚的话题'), updatedAt: '2026-11-29T23:50:00+08:00' }],
+    ['now', { ...detail('now', '刚聊的话题'), updatedAt: '2026-11-30T00:05:00+08:00' }],
+  ]);
+  serve((path, init) => {
+    if (path === base) return json({ items: [...threads.values()].map(({ id, title, updatedAt }) => ({ id, title, updatedAt })) });
+    const id = path.slice(base.length + 1);
+    if (init.method === 'DELETE') { threads.delete(id); return json({ ok: true }); }
+    return threads.has(id) ? json(threads.get(id)) : json({ error: { message: '这段对话已删除' } }, 404);
+  });
+  try {
+    localStorage.setItem(currentKey, 'now');
+    workspace(vi.fn(), true);
+    const list = await screen.findByRole('navigation', { name: '对话历史' });
+    expect(await within(list).findByRole('region', { name: '今天' })).toHaveTextContent('刚聊的话题');
+    expect(within(list).getByRole('region', { name: '昨天' })).toHaveTextContent('昨晚的话题');
+    expect(screen.queryByRole('button', { name: '对话历史' })).toBeNull();
+    fireEvent.click(within(list).getByRole('button', { name: '昨晚的话题' }));
+    await screen.findByText('关于昨晚的话题');
+    expect(within(list).getByRole('button', { name: '昨晚的话题' })).toHaveAttribute('aria-current', 'true');
+    fireEvent.click(screen.getByRole('button', { name: '新对话' }));
+    await waitFor(() => expect(screen.queryByText('关于昨晚的话题')).toBeNull());
+    expect(screen.getByRole('list', { name: '试试问小石' })).toBeInTheDocument();
+    fireEvent.click(within(list).getByRole('button', { name: '删除「刚聊的话题」' }));
+    fireEvent.click(within(list).getByRole('button', { name: '删除对话' }));
+    await waitFor(() => expect(threads.has('now')).toBe(false));
+    await waitFor(() => expect(within(list).queryByText('刚聊的话题')).toBeNull());
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('routes files handed to 小石: bills to the review, timetables to the campus import page, anything else is declined', async () => {
+  const writes: string[] = [];
+  serve((path, init) => {
+    if (init.method === 'POST') writes.push(path);
+    if (path === '/v1/ledger/imports') return json({ id: 'preview_test', status: 'previewed', sourceLabel: '支付宝', totalRows: 1, newCount: 1, duplicateCount: 0,
+      skipped: [], sample: [], expenseLabel: '¥12.00', reconciliation: null });
+    return json({ items: [] });
+  });
+  workspace(vi.fn(), true);
+  await screen.findByRole('region', { name: 'HouseBot 对话' });
+  expect(screen.getByRole('list', { name: '试试问小石' })).toBeInTheDocument();
+  const input = screen.getByLabelText('要导入的文件');
+  fireEvent.change(input, { target: { files: [new File(['%PDF'], '合同.pdf', { type: 'application/pdf' })] } });
+  expect(await screen.findByText('小石还看不懂这类文件，没有保存')).toBeInTheDocument();
+  expect(writes).toEqual([]);
+  fireEvent.change(input, { target: { files: [new File(['BEGIN:VCALENDAR'], '秋季课表.ics', { type: 'text/calendar' })] } });
+  fireEvent.click(await screen.findByRole('button', { name: '去核对课表' }));
+  expect(screen.getByRole('status', { name: '当前路径' })).toHaveTextContent('/campus/import');
+  expect(peekTimetableFile()?.name).toBe('秋季课表.ics');
+  releaseTimetableFile();
+  expect(writes).toEqual([]);
+  fireEvent.click(screen.getByRole('link', { name: 'HouseBot 首页' }));
+  fireEvent.change(await screen.findByLabelText('要导入的文件'), { target: { files: [new File(['账单'], '支付宝.csv', { type: 'text/csv' })] } });
+  await screen.findByText('来源：支付宝 · 识别 1 笔');
+  expect(writes).toEqual(['/v1/ledger/imports']);
+  expect(screen.queryByRole('list', { name: '试试问小石' })).toBeNull();
 });

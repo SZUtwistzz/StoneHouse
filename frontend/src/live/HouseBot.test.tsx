@@ -50,6 +50,7 @@ function openWorkbench(phone = false, showSignals = false) {
 afterEach(() => { cleanup(); clearResourceCache(); vi.unstubAllGlobals(); sessionStorage.clear(); localStorage.clear(); });
 
 it('opens HouseBot inside the existing shell and receives only the original record actually viewed in the desktop pane', async () => {
+  localStorage.setItem('stonehouse.ui.housebot.rail', 'open');
   const received = openWorkbench();
   const sidebar = await screen.findByRole('complementary', { name: '主导航' });
   fireEvent.click(within(sidebar).getByRole('button', { name: 'HouseBot' }));
@@ -62,6 +63,8 @@ it('opens HouseBot inside the existing shell and receives only the original reco
   fireEvent.click(within(sheet).getByRole('button', { name: /本月账单摘要/ }));
   expect(await screen.findByText('原待办正文 · 本月账单摘要')).toBeVisible();
   expect(window.location.pathname).toBe('/housebot');
+  // The conversation list steps aside while the original record is open, and can be brought back.
+  expect(screen.getByRole('button', { name: '展开对话列表' })).toBeInTheDocument();
   await waitFor(() => expect(received).toEqual([['tsk_bill', { revisionId: 'rev_tsk_bill' }]]));
   expect(await screen.findByRole('button', { name: '查看 1 份成品' })).toBeInTheDocument();
 });
@@ -99,13 +102,22 @@ it('saves mixed built-in accessories with the selected roof and resting expressi
   openWorkbench();
   const sidebar = await screen.findByRole('complementary', { name: '主导航' });
   fireEvent.click(within(sidebar).getByRole('button', { name: 'HouseBot' }));
-  fireEvent.click(await screen.findByRole('button', { name: '小屋装扮' }));
+  fireEvent.click(await screen.findByRole('button', { name: '装扮' }));
   const dialog = within(await screen.findByRole('dialog'));
   for (const name of ['青苔','眯眼','小芽发夹','星星徽章']) fireEvent.click(dialog.getByRole('button', { name }));
   fireEvent.click(dialog.getByRole('button', { name: '保存装扮' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  const figure = await screen.findByRole('img', { name: '捧着文件的小屋' });
+  const figure = await screen.findByRole('img', { name: '捧着 2 份成品的小石' });
   await waitFor(() => expect(figure.querySelector('.roof-moss')).toBeTruthy());
   expect(figure.querySelector('.housebot-eyes')).toHaveAttribute('src', '/housebot/eyes-sleepy.webp');
   expect(figure.querySelectorAll('.housebot-accessory')).toHaveLength(2);
+});
+
+it('offers the finished work from 小石 and opens the wardrobe from its nameplate', async () => {
+  openWorkbench();
+  const sidebar = await screen.findByRole('complementary', { name: '主导航' });
+  fireEvent.click(within(sidebar).getByRole('button', { name: 'HouseBot' }));
+  expect(await screen.findByRole('button', { name: '接过小石手里的成品，2 份成品' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '给小石换装扮' }));
+  expect(await screen.findByRole('dialog', { name: '给小石换装扮' })).toBeInTheDocument();
 });

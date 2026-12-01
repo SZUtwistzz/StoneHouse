@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowUp, Check, CornerDownRight, FileUp, History, PanelRightClose, Settings2, SquarePen, X } from 'lucide-react';
+import { AlertCircle, ArrowUp, Check, CornerDownRight, FileUp, History, PanelRightClose, Paperclip, Settings2, SquarePen, X } from 'lucide-react';
 import { actionKey, ApiError, type Get, useLive, useOwnerId, useResource, write } from './api';
 import { PANEL_MAX, PANEL_MIN, useAssistant } from '../components/assistant';
 import { StoneHouseMark } from '../components/StoneHouseMark';
@@ -11,6 +11,9 @@ import { AssistantMarkdown } from './assistantMarkdown';
 import { useBillImport } from './BillImport';
 import { useOwnerProfile } from './ownerProfile';
 import { AssistantConversationHistory } from './AssistantConversationHistory';
+import { HomePrompts, useHomeImport } from './AiAssistantHome';
+import { HouseBotHistoryRail } from './HouseBotHistoryRail';
+import { handOffTimetableFile } from './importHandoff';
 import { conversationPath, loadChat, rememberConversation, replyEntry, saveChat, withDraft,
   type AuditItem, type ChatEntry, type ConversationDetail, type OutgoingTurn, type ProposalItem, type TurnResponse } from './assistantChatState';
 import './AiAssistant.css';
@@ -18,6 +21,9 @@ import './AiAssistant.css';
 type AssistantPrefs = Get<'/v1/ai/assistant/prefs'>;
 
 function quickPromptsForRoute(pathname: string): string[] {
+  if (pathname.startsWith('/housebot')) {
+    return ['总结今天重点与待办', '我交给你的事做到哪了？', '这周花了多少钱？'];
+  }
   if (pathname.startsWith('/subscriptions')) {
     return ['本月订阅总共折合多少钱？', '未来 14 天有哪些订阅要续费？', '把 Cursor 提醒改成提前 5 天'];
   }
@@ -104,12 +110,25 @@ export const AiAssistant: React.FC = () => {
   const quickPrompts = useMemo(() => quickPromptsForRoute(location.pathname), [location.pathname]);
   // Bill import is a deterministic owner action: it works without a model and never enters the conversation.
   const bills = useBillImport({ onViewLedger: view => { navigate(view ? `/ledger?period=${view.period}&anchor=${view.anchor}` : '/ledger'); followLink(); } });
+  // HouseBot home: one 导入文件 entry that hands bills to the review above and carries timetables to the campus import page.
+  const homeImport = useHomeImport({
+    onBills: files => bills.add(files),
+    onTimetable: file => { handOffTimetableFile(file); navigate('/campus/import'); },
+  });
+  const [perchNode, setPerchNode] = useState<HTMLDivElement | null>(null);
   const detail = useResource<ConversationDetail>(available && visible && conversationId ? conversationPath(conversationId) : null, { viewKey: conversationId ?? undefined });
   const changingCard = Object.values(cardBusy).some(Boolean);
   const switchingDisabled = sending || changingCard;
   const loadingThread = !!conversationId && !entries.length && detail.loading;
+  const homeEmpty = !entries.length && !outgoing && !bills.active && !loadingThread;
+  const threadTitle = conversationId && detail.data?.id === conversationId ? detail.data.title ?? null : null;
+  const setHomeChat = shell?.setHomeChat;
 
   useEffect(() => { shell?.setAvailable(available); }, [shell?.setAvailable, available]);
+  // Tell the HouseBot page whether 小石 stands on the stage (empty thread) or sits on the composer.
+  useEffect(() => { setHomeChat?.(home && available ? { empty: homeEmpty, title: threadTitle, perchNode } : null); },
+    [setHomeChat, home, available, homeEmpty, threadTitle, perchNode]);
+  useEffect(() => () => setHomeChat?.(null), [setHomeChat]);
   useEffect(() => () => shell?.setAvailable(false), [shell?.setAvailable]);
 
   useEffect(() => {
@@ -222,7 +241,7 @@ export const AiAssistant: React.FC = () => {
       }
       setEntries(previous => [...previous, { id: 'u-' + request.key, role: 'user', text: request.body.message }, replyEntry('a-' + request.key, res)]);
       setOutgoing(null);
-      setAnnounce('助手已回复');
+      setAnnounce('小石已回复');
     } catch (err) {
       if (!active.current) return;
       if (err instanceof ApiError && err.code === 'CONVERSATION_DELETED') {
@@ -506,7 +525,7 @@ export const AiAssistant: React.FC = () => {
         {sending && (
           <div className={home ? 'sr-only' : 'ai-waiting'} role="status">
             <StoneHouseMark size={20} />
-            <span className="ai-waiting-text">HouseBot 正在回复…</span>
+            <span className="ai-waiting-text">小石正在回复…</span>
           </div>
         )}
       </div>
@@ -520,6 +539,8 @@ export const AiAssistant: React.FC = () => {
         }}>交给助手</Button>
         <Button size="sm" variant="ghost" icon={FileUp} onClick={bills.pick}>导入账单</Button>
       </div>}
+      {home && homeImport.view}
+      {home && homeEmpty && !detail.error && <HomePrompts prompts={quickPrompts.slice(0, 3)} disabled={sending} onPick={prompt => void sendMessage(prompt)} />}
       <form
         className="ai-composer"
         onSubmit={(e) => {
@@ -528,6 +549,7 @@ export const AiAssistant: React.FC = () => {
         }}
       >
         <div className="ai-input">
+          {home && <div className="ai-perch" ref={setPerchNode} />}
           <textarea
             ref={textareaRef}
             rows={1}
@@ -535,9 +557,11 @@ export const AiAssistant: React.FC = () => {
             enterKeyHint="send"
             data-assistant-composer
             aria-label="向助手提问"
-            placeholder={home ? '问 HouseBot，或交代一件事…' : '问点什么，或让我帮你改…'}
+            placeholder={home ? '问小石，或交代一件事…' : '问点什么，或让我帮你改…'}
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onFocus={() => { if (home && shell) shell.homeSignals.current.focused = true; }}
+            onBlur={() => { if (shell) shell.homeSignals.current.focused = false; }}
+            onChange={(e) => { setInput(e.target.value); if (home && shell) shell.homeSignals.current.typingAt = Date.now(); }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                 e.preventDefault();
@@ -547,8 +571,8 @@ export const AiAssistant: React.FC = () => {
           />
           <div className="ai-input-foot">
             {home && <div className="ai-home-tools">
-              <IconButton size="sm" icon={FileUp} label="导入账单" onClick={bills.pick} />
-              {historyActions}
+              <Button size="sm" variant="ghost" icon={Paperclip} onClick={homeImport.pick}>导入文件</Button>
+              {!home.historyElsewhere && historyActions}
             </div>}
             {contextChip ? <span className="ai-context-chip">
               <span>{contextChip}</span>
@@ -564,10 +588,16 @@ export const AiAssistant: React.FC = () => {
       {createPortal(<Presence>{showHistory && <AssistantConversationHistory currentId={conversationId} onClose={() => setShowHistory(false)}
         onOpen={id => { if (id !== conversationId) switchConversation(id); setShowHistory(false); }}
         onDeleted={forgetConversation} />}</Presence>, document.body)}
+      {home && shell.homeRail && createPortal(<HouseBotHistoryRail currentId={conversationId} disabled={switchingDisabled}
+        onOpen={id => { if (id !== conversationId) switchConversation(id); shell.homeRail?.onPicked?.(); }}
+        onNew={() => { newConversation(); shell.homeRail?.onPicked?.(); }}
+        onDeleted={forgetConversation} />, shell.homeRail.node)}
+      {home && homeImport.dropping && <div className="ai-drop" aria-hidden="true"><span>松手交给小石</span></div>}
     </>
   );
 
-  if (home) return createPortal(<section className="ai-home-chat" id="stonehouse-assistant" aria-label="HouseBot 对话">{panel}</section>, home.node);
+  if (home) return createPortal(<section className={'ai-home-chat' + (homeImport.dropping ? ' is-dropping' : '')} id="stonehouse-assistant"
+    aria-label="HouseBot 对话" {...homeImport.dropProps}>{panel}</section>, home.node);
   if (!present) return null;
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (!showHistory && e.key === 'Escape' && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); shell.close(); }

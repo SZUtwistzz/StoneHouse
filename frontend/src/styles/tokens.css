@@ -77,6 +77,8 @@
   /* Elevation */
   --shadow-xs: 0 1px 2px rgba(31, 30, 27, 0.04);
   --shadow-sm: 0 1px 3px rgba(31, 30, 27, 0.06), 0 4px 12px rgba(31, 30, 27, 0.04);
+  /* HouseBot 小石 stage (design-system §1.1 exception 7): ground shadow under the still sprite. */
+  --pebble-shadow: rgba(31, 30, 27, 0.12);
   --shadow-pop: 0 8px 28px rgba(31, 30, 27, 0.12);
 
   /* Motion */
@@ -210,6 +212,7 @@ a {
   --bg-raised: #35312c; --border-hairline: rgba(241, 236, 228, 0.10);
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.24);
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.28), 0 4px 12px rgba(0, 0, 0, 0.18);
+  --pebble-shadow: rgba(0, 0, 0, 0.36);
   --shadow-pop: 0 10px 32px rgba(0, 0, 0, 0.42);
   --btn-primary-bg: #F1ECE4; --btn-primary-fg: #1F1E1B; --btn-primary-hover: #FFFFFF;
   --btn-send-bg: #E08A69; --btn-send-fg: #1F1E1B; --btn-send-hover: #EA9C7E;

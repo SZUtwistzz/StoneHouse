@@ -1,3 +1,4 @@
+/* HouseBot home: conversation list | 小石's stage and the chat | original record. See design-system.md §1.1 exception 7. */
 .housebot-workspace {
   display: flex;
   flex: 1;
@@ -6,40 +7,86 @@
   color: var(--text-primary);
   background: var(--bg-main);
 }
-.housebot-home {
-  flex: 1;
-  min-width: 0;
+
+/* ---------- Conversation list ---------- */
+.housebot-rail {
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
-  padding: 24px clamp(20px, 4vw, 64px) 28px;
+  flex-shrink: 0;
+  width: 248px;
+  min-height: 0;
+  border-right: 1px solid var(--border-hairline);
+  transition: width var(--dur) var(--ease-out);
 }
-.housebot-home > .ui-page-header { margin: 0; flex-shrink: 0; align-items: center; flex-direction: row; justify-content: space-between; }
-.housebot-home .ui-page-actions { flex-wrap: nowrap; align-items: center; gap: 4px; }
-.housebot-room {
-  display: flex;
-  flex: 1 0 auto;
-  flex-direction: column;
-  justify-content: center;
-  gap: 18px;
-  width: min(100%, 650px);
-  margin: 0 auto;
-  padding-block: 22px 32px;
+.housebot-rail.is-collapsed { width: 56px; }
+.housebot-rail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 52px; padding: 0 8px 0 16px; flex-shrink: 0; }
+.housebot-rail-brand { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; white-space: nowrap; }
+.housebot-rail.is-collapsed .housebot-rail-head { justify-content: center; padding: 0; }
+.housebot-rail.is-collapsed .housebot-rail-brand { display: none; }
+.housebot-history-slot { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.hb-rail { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.hb-rail-new.btn { justify-content: flex-start; margin: 2px 10px 10px; }
+.housebot-rail.is-collapsed .hb-rail-new.btn { justify-content: center; width: 36px; height: 36px; margin: 2px auto 10px; padding: 0; }
+.housebot-rail.is-collapsed .hb-rail-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.housebot-rail.is-collapsed .hb-rail-list { display: none; }
+.hb-rail-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 20px; overscroll-behavior: contain; }
+.hb-rail-group + .hb-rail-group { margin-top: 16px; }
+.hb-rail-heading { margin: 0; padding: 4px 8px; font-size: var(--text-micro); font-weight: 500; color: var(--text-muted); }
+.hb-rail-group ul { margin: 0; padding: 0; list-style: none; }
+.hb-rail-item { display: flex; align-items: center; border-radius: var(--radius-sm); transition: background var(--dur-fast) var(--ease-out); }
+.hb-rail-item:hover, .hb-rail-item:focus-within { background: var(--bg-hover); }
+.hb-rail-item.is-current { background: var(--bg-selected); }
+.hb-rail-open {
+  flex: 1; min-width: 0; padding: 7px 8px; border: 0; border-radius: var(--radius-sm); background: none; color: inherit;
+  font: inherit; font-size: var(--text-small); line-height: 1.45; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
 }
-.housebot-scene { display: flex; justify-content: center; align-items: center; gap: clamp(16px, 3vw, 36px); }
-.housebot-character {
-  display: grid;
-  place-items: end center;
-  flex: 0 0 auto;
-  border: 0;
-  padding: 0;
-  background: transparent;
+.hb-rail-open:disabled { cursor: default; color: var(--text-secondary); }
+.hb-rail-item.is-current .hb-rail-open { font-weight: 500; }
+.hb-rail-delete { opacity: 0; }
+.hb-rail-item:hover .hb-rail-delete, .hb-rail-item:focus-within .hb-rail-delete { opacity: 1; }
+.hb-rail-confirm { display: grid; gap: 8px; padding: 8px; font-size: var(--text-small); }
+.hb-rail-confirm p { margin: 0; }
+.hb-rail-confirm-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.hb-rail-empty { margin: 0; padding: 4px 8px; font-size: var(--text-small); color: var(--text-muted); }
+.ui-sheet--start .hb-rail-new.btn { margin: 0 0 10px; }
+.ui-sheet--start .hb-rail-list { padding: 0; }
+@media (hover: none) { .hb-rail-delete { opacity: 1; } }
+
+/* ---------- Home column ---------- */
+.housebot-home { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.housebot-bar { display: flex; flex-shrink: 0; align-items: center; gap: 8px; height: 52px; padding: 0 clamp(12px, 2vw, 24px); }
+.housebot-bar-title { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--text-secondary); font-size: var(--text-small); white-space: nowrap; text-overflow: ellipsis; }
+.housebot-bar-actions { display: flex; flex-shrink: 0; align-items: center; gap: 2px; }
+.housebot-room { display: flex; flex: 1; flex-direction: column; width: min(100% - 32px, 720px); min-height: 0; margin: 0 auto; padding-bottom: 20px; }
+
+/* ---------- Stage: 小石 on its plinth, what it is saying beside it ---------- */
+.housebot-home { --pebble-stage-h: clamp(240px, 44dvh, 400px); }
+.housebot-stage { display: flex; flex: 1; align-items: center; justify-content: center; gap: clamp(16px, 3vw, 48px); min-height: 0; padding-block: 4px 20px; }
+.housebot-stage-figure { position: relative; display: flex; flex: 0 0 auto; flex-direction: column; align-items: center; }
+.pebble-anchor { position: relative; width: calc(var(--pebble-stage-h) * 0.82); height: var(--pebble-stage-h); }
+.pebble-nameplate {
+  position: relative; z-index: 1; margin-top: -10px; padding: 3px 14px; border: 1px solid var(--border); border-radius: var(--radius-pill);
+  background: var(--bg-raised); color: var(--text-primary); font-family: var(--font-serif); font-size: var(--text-small); letter-spacing: 0.12em;
+  cursor: pointer; transition: border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
-button.housebot-character { cursor: pointer; border-radius: var(--radius-sm); }
+.pebble-nameplate:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+.housebot-stage-side { display: grid; flex: 0 1 340px; gap: 12px; min-width: 0; }
+
+/* The still sprite (no canvas, or while the animated figure loads) */
+.pebble-sprite { position: absolute; inset: 0; display: grid; place-items: end center; border: 0; padding: 0; background: none; }
+button.pebble-sprite { cursor: pointer; border-radius: var(--radius-md); }
+.pebble-sprite.is-stage { padding-bottom: 9%; }
+.pebble-sprite.is-stage .housebot-figure { height: 74%; }
+.pebble-sprite.is-stage::after {
+  content: ''; position: absolute; left: 22%; right: 22%; bottom: 7%; height: 5%; z-index: -1;
+  border-radius: 50%; background: var(--pebble-shadow);
+}
+.pebble-sprite.is-perch .housebot-figure { height: 100%; }
+button.pebble-sprite:hover .housebot-figure { translate: 0 -2px; }
 .housebot-figure {
   display: block;
   position: relative;
-  height: clamp(126px, 23dvh, 195px);
+  height: 100%;
   aspect-ratio: 277 / 393;
 }
 .housebot-figure img { pointer-events: none; user-select: none; image-rendering: pixelated; }
@@ -56,43 +103,106 @@ button.housebot-character { cursor: pointer; border-radius: var(--radius-sm); }
 .accessory-pin { width: 9.75%; left: 28%; top: 57%; }
 .housebot-figure.is-working { transform-origin: 50% 92%; animation: housebot-work 1.7s steps(4, end) infinite; }
 @keyframes housebot-work { 0%, 75%, 100% { transform: translateY(0) rotate(0); } 25% { transform: translateY(-2px) rotate(-2deg); } 50% { transform: translateY(-2px) rotate(1deg); } }
-button.housebot-character:hover .housebot-figure { translate: 0 -2px; }
-.housebot-news { display: grid; gap: 5px; align-content: center; max-width: min(60%, 320px); border-left: 2px solid var(--accent); padding: 4px 0 4px 14px; }
-.housebot-news-kind, .housebot-news-source { color: var(--text-secondary); font-size: var(--text-micro); }
-.housebot-news-title, .housebot-all-questions { display: inline; text-align: left; color: inherit; background: transparent; border: none; padding: 0; cursor: pointer; }
-.housebot-news-title { display: flex; align-items: center; font: 600 clamp(16px, 1.7vw, 21px)/1.5 var(--font-serif); overflow-wrap: anywhere; }
-.housebot-news-title span, .housebot-news-source { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.housebot-news-title svg { flex-shrink: 0; margin-left: 5px; }
-.housebot-all-questions { justify-self: start; font: inherit; font-size: var(--text-small); color: var(--accent-text); }
-.housebot-deliveries { border-block: 1px solid var(--border); }
-.housebot-deliveries .ui-row { min-width: 0; background: transparent; }
-.housebot-deliveries .ui-row-main { padding-inline: 3px; }
-.housebot-deliveries .ui-row-subtitle { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+
+/* ---------- What 小石 is saying ---------- */
+.pebble-bubble {
+  position: relative; display: grid; gap: 6px; padding: 14px 16px; border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg); background: var(--bg-raised); box-shadow: var(--shadow-sm);
+}
+.pebble-bubble:not(.is-compact)::before {
+  content: ''; position: absolute; top: 28px; left: -7px; width: 12px; height: 12px; rotate: 45deg;
+  border-bottom: 1px solid var(--border-hairline); border-left: 1px solid var(--border-hairline); background: var(--bg-raised);
+}
+.pebble-bubble-kind { display: flex; flex-wrap: wrap; gap: 4px 10px; color: var(--text-secondary); font-size: var(--text-micro); }
+.pebble-bubble-source { max-width: 100%; overflow: hidden; color: var(--text-muted); white-space: nowrap; text-overflow: ellipsis; }
+.pebble-bubble-main {
+  display: flex; align-items: flex-start; gap: 4px; max-height: 40dvh; overflow-y: auto; padding: 0; border: 0; background: none; color: inherit;
+  font-family: var(--font-serif); font-size: clamp(17px, 1.5vw, 20px); font-weight: 600; line-height: 1.5; text-align: left; overflow-wrap: anywhere; cursor: pointer;
+}
+.pebble-bubble-main svg { flex-shrink: 0; margin-top: 0.35em; color: var(--text-secondary); transition: translate var(--dur-fast) var(--ease-out); }
+.pebble-bubble-main:hover svg { translate: 2px 0; }
+.pebble-bubble-more {
+  justify-self: start; padding: 0; border: 0; background: none; color: var(--text-primary); font: inherit; font-size: var(--text-small);
+  text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; cursor: pointer;
+}
+.pebble-bubble-greeting { margin: 0; font-family: var(--font-serif); font-size: clamp(18px, 1.7vw, 22px); font-weight: 500; line-height: 1.4; }
+.pebble-bubble-next { display: grid; gap: 2px; margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--border-hairline); color: inherit; text-decoration: none; }
+.pebble-bubble-next-title { font-weight: 500; }
+.pebble-bubble-next-meta { color: var(--text-secondary); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.pebble-bubble-next:hover .pebble-bubble-next-title { text-decoration: underline; text-underline-offset: 3px; }
+.pebble-bubble.is-compact { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; padding: 7px 12px; border-radius: var(--radius-md); box-shadow: none; }
+.pebble-bubble.is-compact .pebble-bubble-kind { flex-shrink: 0; }
+.pebble-bubble.is-compact .pebble-bubble-source { display: none; }
+.pebble-bubble.is-compact .pebble-bubble-main { flex: 1; min-width: 0; font-family: var(--font-sans); font-size: var(--text-small); font-weight: 500; line-height: 1.4; }
+.pebble-bubble.is-compact .pebble-bubble-main span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pebble-bubble.is-compact .pebble-bubble-main svg { margin-top: 2px; }
+.pebble-bubble.is-compact .pebble-bubble-more { flex-shrink: 0; }
+
+/* Finished work waiting to be taken */
+.housebot-deliveries {
+  display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 12px; border: 1px solid var(--border-hairline); border-radius: var(--radius-md);
+  background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background var(--dur-fast) var(--ease-out);
+}
+.housebot-deliveries:hover { background: var(--bg-hover); }
+.housebot-deliveries > svg { flex-shrink: 0; color: var(--text-secondary); }
+.housebot-deliveries-text { display: grid; flex: 1; min-width: 0; }
+.housebot-deliveries-text span { overflow: hidden; color: var(--text-secondary); font-size: var(--text-small); white-space: nowrap; text-overflow: ellipsis; }
+.housebot-deliveries.is-compact { flex-shrink: 0; padding: 7px 10px; font-size: var(--text-small); white-space: nowrap; }
+
+/* ---------- Perched: 小石 sits on the composer and the messages take the height ---------- */
+.housebot-perch-news { display: flex; align-items: center; gap: 8px; padding: 2px 0 10px; }
+.housebot-home.is-perched .ai-home-slot,
+.housebot-home.is-perched .ai-home-chat { flex: 1; min-height: 0; }
+.housebot-home.is-perched .ai-home-chat .ai-messages { flex: 1 1 auto; max-height: none; padding-bottom: 80px; }
+.housebot-home.is-stage .ai-home-slot { flex: 0 0 auto; }
+
+/* ---------- Original record ---------- */
 .housebot-inspector { width: clamp(330px, 36%, 570px); flex-shrink: 0; overflow: auto; padding: 20px clamp(16px, 2vw, 32px); border-left: 1px solid var(--border); background: var(--bg-surface); }
 .housebot-inspector > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--border); font-size: var(--text-small); color: var(--text-secondary); }
 .housebot-inspector-actions, .housebot-accessories { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .housebot-inspector .assistant-task { overflow-wrap: anywhere; }
+
+/* ---------- Wardrobe ---------- */
 .housebot-wardrobe { display: flex; gap: 24px; padding-block: 6px 12px; justify-content: center; align-items: center; }
 .housebot-preview { display: grid; place-items: center; min-width: 92px; }
 .housebot-preview .housebot-figure { height: 144px; }
 .housebot-options { display: grid; gap: 16px; min-width: 0; }
 .housebot-options h3 { font: 600 var(--text-small)/1.4 var(--font-sans); margin: 0 0 6px; }
 .housebot-accessories img { image-rendering: pixelated; object-fit: contain; }
+.ui-sheet--side .housebot-wardrobe { flex-direction: column; align-items: stretch; }
+
+/* ---------- Phone ---------- */
 @media (max-width: 899px) {
-  .housebot-home { padding: 10px 16px 12px; }
-  .housebot-home .ui-page-title { font-size: var(--text-h2); }
-  .housebot-room { gap: 14px; padding-block: 12px 24px; }
-  .housebot-figure { height: clamp(126px, 24dvh, 188px); }
-  .housebot-room:has([data-assistant-composer]:focus) { justify-content: flex-start; gap: 8px; --housebot-chat-max-height: 28dvh; }
-  .housebot-room:has([data-assistant-composer]:focus) .housebot-figure { height: 44px; }
-  .housebot-room:has([data-assistant-composer]:focus) .housebot-scene { justify-content: flex-start; }
-  .housebot-room:has([data-assistant-composer]:focus) .housebot-news { max-width: calc(100% - 60px); }
-  .housebot-room:has([data-assistant-composer]:focus) .housebot-news-source { display: none; }
+  .housebot-bar { height: 48px; padding: 0 8px 0 4px; }
+  .housebot-bar-actions .btn { min-height: 44px; }
+  .housebot-room { width: calc(100% - 32px); padding-bottom: 12px; }
+  .housebot-home { --pebble-stage-h: clamp(190px, 32dvh, 270px); }
+  .housebot-stage { flex-direction: column; justify-content: center; gap: 4px; padding-block: 0 12px; }
+  .housebot-stage-side { flex: 0 0 auto; width: 100%; }
+  .pebble-bubble:not(.is-compact)::before { top: -7px; left: calc(50% - 6px); border-bottom: 0; border-top: 1px solid var(--border-hairline); }
+  .housebot-perch-news { padding-bottom: 8px; }
+  .housebot-deliveries { min-height: 44px; }
+  .hb-rail-open { min-height: 44px; }
   .housebot-inspector { display: none; }
   .housebot-wardrobe { gap: 12px; flex-wrap: wrap; }
   .housebot-preview .housebot-figure { height: 110px; }
 }
+@media (max-width: 899px) and (max-height: 700px) {
+  .housebot-home { --pebble-stage-h: clamp(150px, 26dvh, 220px); }
+}
 @media (prefers-reduced-motion: reduce) {
   .housebot-figure.is-working { animation: none; }
-  button.housebot-character:hover .housebot-figure { translate: none; }
+  button.pebble-sprite:hover .housebot-figure, .pebble-nameplate:hover, .pebble-bubble-main:hover svg { translate: none; transform: none; }
+  .housebot-rail { transition: none; }
 }
+
+/* ---------- 小石, animated ---------- */
+.pebble-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
+.pebble-hit {
+  position: absolute; z-index: 1; padding: 0; border: 0; border-radius: var(--radius-md); background: none;
+  cursor: pointer; touch-action: pan-y; -webkit-tap-highlight-color: transparent;
+}
+.pebble-hit.is-stage { inset: 22% 26% 12%; cursor: grab; transform: translateX(var(--pebble-shift, 0)); }
+.pebble-hit.is-stage:active { cursor: grabbing; }
+.pebble-hit.is-perch { inset: 0; min-width: 44px; min-height: 44px; }
+.pebble-hit:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
