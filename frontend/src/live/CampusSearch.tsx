@@ -5,7 +5,8 @@ import { type Get, useResource } from './api';
 import { CampusHeader, CampusPending } from './CampusShared';
 import { useAssistant } from '../components/assistant';
 import { Kbd, Page } from '../components/ui';
-import { modLabel } from '../components/shortcuts';
+import type { RecordRef } from './housebotContext';
+import { SHORTCUT_PRIORITY, useShortcut, modLabel } from '../components/shortcuts';
 import './CampusSearch.extracted.css';
 
 type Result = Get<'/v1/search'>;
@@ -22,7 +23,7 @@ function paramsFor({ q, type, selected }: SearchState) {
 function SearchBody({ state, change, open, compact, ask }: {
   state: SearchState; change: (state: SearchState) => void; open: (href: string) => void; compact?: boolean;
   /** Hand the query to the assistant (only when the assistant is available). */
-  ask?: (query: string) => void;
+  ask?: (query: string, ref?: RecordRef) => void;
 }) {
   const { q, type, selected } = state;
   const ref = useRef<HTMLInputElement>(null);
@@ -33,15 +34,17 @@ function SearchBody({ state, change, open, compact, ask }: {
   const groups = data?.groups.filter(group => type === 'all' || type === group.type) ?? [];
   const hits = groups.flatMap(group => group.items);
   const hit = hits.find(item => item.href === selected) ?? hits[0];
+  const selectedRecord = selected && hit?.href === selected ? { type: hit.type, id: hit.id } : undefined;
+  useShortcut({ key: 'j', mod: true, priority: SHORTCUT_PRIORITY.search }, () => ask?.(query, selectedRecord), !!ask);
   return <div className="campus-stack campus-view">
     <div className="campus-actions"><input className="input" type="search" aria-label="搜索 Stone House" ref={ref}
       placeholder="搜索作业、课程、消息…" maxLength={200} value={q}
       onChange={e => change({ ...state, q: e.target.value, selected: '' })}
       onKeyDown={e => {
-        if (ask && query && e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) { e.preventDefault(); ask(query); }
+        if (ask && query && e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) { e.preventDefault(); ask(query, selectedRecord); }
       }} /></div>
-    {ask && query && <button type="button" className="search-ask" onClick={() => ask(query)}>
-      <Sparkles size={15} aria-hidden="true" /><span className="search-ask-label">问助手：“{query}”</span><Kbd>{modLabel('↵')}</Kbd>
+    {ask && query && <button type="button" className="search-ask" onClick={() => ask(query, selectedRecord)}>
+      <Sparkles size={15} aria-hidden="true" /><span className="search-ask-label">问 HouseBot：“{query}”</span><Kbd>{modLabel('↵')}</Kbd>
     </button>}
     <div className="campus-choices">{(Object.keys(types) as (keyof typeof types)[]).map(key =>
       <button key={key} className={'filter-chip ' + (key === type ? 'active-soft' : '')} aria-pressed={key === type}
@@ -79,13 +82,13 @@ export function LiveSearchPage() {
   return <Page width="wide"><CampusHeader title="全局搜索" icon={Search} /><SearchBody state={state}
     change={s => setParams(paramsFor(s), { replace: true, preventScrollReset: true })}
     open={href => navigate(href, { state: { campusOrigin: true, returnTo: '/search?' + paramsFor({ ...state, selected: href }) } })}
-    ask={assistant?.available ? query => assistant.ask(query) : undefined} /></Page>;
+    ask={assistant?.available ? (query, ref) => assistant.enter(ref, query) : undefined} /></Page>;
 }
 
 export function LiveSearchModal({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   const assistant = useAssistant();
-  const ask = assistant?.available ? (query: string) => { onClose(); assistant.ask(query); } : undefined;
+  const ask = assistant?.available ? (query: string, ref?: RecordRef) => { onClose(); assistant.enter(ref, query); } : undefined;
   const [state, setState] = useState<SearchState>({ q: '', type: 'all', selected: '' });
   function open(href: string) {
     onClose();

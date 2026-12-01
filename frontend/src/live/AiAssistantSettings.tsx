@@ -5,7 +5,7 @@ import { Badge, Button, ListGroup, ListRow, Section, Skeleton } from '../compone
 import './AiAssistant.css';
 import { PersonalAssistantSettings } from './PersonalAssistantSettings';
 
-/* Settings › AI 助手 (PR-2c). The L-设 layer: model, budget and permissions live here, in plain words. */
+/* Settings › HouseBot (PR-2c). The L-设 layer: model, budget and permissions live here, in plain words. */
 
 type AssistantPrefs = Get<'/v1/ai/assistant/prefs'>;
 type AuditList = Get<'/v1/ai/assistant/audit'>;
@@ -90,11 +90,11 @@ export function AiAssistantSettings() {
   }
 
   return (
-    <Section id="ai" className="ai-settings" title="AI 助手"
+    <Section id="ai" className="ai-settings" title="HouseBot"
       action={p && <Badge tone={p.engine === 'local' ? 'neutral' : 'ok'} dot>{p.engineLabel}</Badge>}>
       <p className="ai-settings-lede">用平常的话查询和修改工作台。修改前先给你看预览，发消息这类事只能你本人做。</p>
 
-      {prefs.loading && <Skeleton label="正在读取 AI 助手配置…" lines={3} variant="text" />}
+      {prefs.loading && <Skeleton label="正在读取 HouseBot 配置…" lines={3} variant="text" />}
       {prefs.error && <p className="ai-settings-error" role="alert">{prefs.error}</p>}
 
       <PersonalAssistantSettings />
@@ -106,9 +106,9 @@ export function AiAssistantSettings() {
               type="checkbox"
               checked={p.enabled}
               disabled={busy}
-              onChange={(e) => void savePatch({ enabled: e.target.checked }, e.target.checked ? '已开启 AI 助手。' : '已关闭 AI 助手入口。')}
+              onChange={(e) => void savePatch({ enabled: e.target.checked }, e.target.checked ? '已开启 HouseBot 对话。' : '已关闭 HouseBot 对话。')}
             />
-            <span>启用 AI 助手（顶栏入口与 ⌘J）</span>
+            <span>启用 HouseBot 对话</span>
           </label>
 
           <div className="ai-settings-block">

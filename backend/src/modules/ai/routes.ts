@@ -100,12 +100,12 @@ export function registerAiRoutes(app: FastifyInstance, ctx: AppContext): void {
     handler: async (req) => summarizeArticle(ctx, req.ownerId, req.body.itemId),
   });
 
-  // =================================================================== AI 助手（DeepSeek V4.1 Flash + L0/L1/L2/L3 权限分层）
+  // =================================================================== HouseBot （DeepSeek V4.1 Flash + L0/L1/L2/L3 权限分层）
 
   r.get('/v1/ai/assistant/prefs', {
     schema: {
       tags: ['ai'],
-      summary: '获取 AI 助手配置与模型状态（DeepSeek V4.1 Flash），永不返回明文 API Key',
+      summary: '获取 HouseBot 配置与模型状态（DeepSeek V4.1 Flash），永不返回明文 API Key',
       response: { 200: AssistantPrefsSchema, ...errorResponses },
     },
     handler: async (req) => getAssistantPrefs(ctx, req.ownerId),
@@ -114,7 +114,7 @@ export function registerAiRoutes(app: FastifyInstance, ctx: AppContext): void {
   r.put('/v1/ai/assistant/prefs', {
     schema: {
       tags: ['ai'],
-      summary: '更新 AI 助手设置（加密保存 DeepSeek API Key、模型名、L1 模块自动执行白名单、月度预算）',
+      summary: '更新 HouseBot 设置（加密保存 DeepSeek API Key、模型名、L1 模块自动执行白名单、月度预算）',
       body: AssistantPrefsPatchSchema,
       response: { 200: AssistantPrefsSchema, ...errorResponses },
     },
@@ -128,7 +128,7 @@ export function registerAiRoutes(app: FastifyInstance, ctx: AppContext): void {
     },
     schema: {
       tags: ['ai'],
-      summary: 'AI 助手对话轮次：L0 只读自动查询，L1 默认生成预览卡片（可按模块开启自动执行），L2 强制预览确认，L3 后端硬阻断',
+      summary: 'HouseBot 对话轮次：L0 只读自动查询，L1 默认生成预览卡片（可按模块开启自动执行），L2 强制预览确认，L3 后端硬阻断',
       body: AssistantTurnInputSchema,
       response: { 200: AssistantTurnResponseSchema, ...errorResponses },
     },
@@ -185,7 +185,7 @@ export function registerAiRoutes(app: FastifyInstance, ctx: AppContext): void {
   r.get('/v1/ai/assistant/audit', {
     schema: {
       tags: ['ai'],
-      summary: '查看 AI 助手写操作审计日志（支持一键撤销）',
+      summary: '查看 HouseBot 写操作审计日志（支持一键撤销）',
       querystring: z.object({ limit: z.coerce.number().int().min(1).max(100).default(30) }),
       response: { 200: z.object({ items: z.array(ActionAuditSchema) }), ...errorResponses },
     },

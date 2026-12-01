@@ -2,12 +2,12 @@
 // ledger page and from the assistant panel. Samples are synthetic and redacted (see billFixtures.js).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { makeApp } from '../../../backend/test/helpers';
 import { LiveContext } from '../live/api';
 import { FinancePage, LedgerPage } from '../live/Life';
 import { AiAssistant } from '../live/AiAssistant';
-import { AssistantProvider, AssistantTopbarButton } from '../components/assistant';
+import { AssistantProvider, HouseBotChatSlot } from '../components/assistant';
 import { alipayCsv, csvFile, makeZip, wechatCsv, wechatMismatchCsv, zipFile } from './billFixtures';
 
 let server;
@@ -33,11 +33,11 @@ function openLedger() {
 
 function openWorkbench(path = '/finance') {
   return render(<LiveContext value={{ ownerId: 'owner-local', localSimulation: true }}><MemoryRouter initialEntries={[path]}>
-    <AssistantProvider pathname={path} pageLabel="财务概览">
+    <AssistantProvider>
       <main className="main-content"><Routes>
-        <Route path="/ledger" element={<LedgerPage />} /><Route path="/finance" element={<FinancePage />} />
+        <Route path="/ledger" element={<LedgerPage />} /><Route path="/finance" element={<FinancePage />} /><Route path="/housebot" element={<HouseBotChatSlot />} />
       </Routes></main>
-      <AssistantTopbarButton shortcut="⌘J" />
+      <Link to="/housebot">HouseBot</Link>
       <AiAssistant />
     </AssistantProvider>
   </MemoryRouter></LiveContext>);
@@ -272,14 +272,12 @@ describe('月账单一键导入', () => {
     expect(storageText()).not.toMatch(/alipay-bill|支付宝交易明细|虚构小馆/);
   });
 
-  it('助手面板未配置模型也能导入两份账单，全程不调用对话或模型', async () => {
+  it('HouseBot 未配置模型也能导入两份账单，全程不调用对话或模型', async () => {
     openWorkbench('/finance');
-    fireEvent.click(await screen.findByRole('button', { name: '打开 Stone House AI 助手' }));
-    const panel = within(await screen.findByRole('dialog', { name: 'Stone House AI 助手' }));
-    expect(await panel.findByText(/还没有配置模型密钥|模型暂时不可用/)).toBeVisible();
-
-    fireEvent.click(panel.getByRole('button', { name: '导入账单' }));
-    pick(panel.getByLabelText('账单文件'), csvFile(alipayCsv(), '支付宝交易明细.csv'), csvFile(wechatCsv(), '微信支付账单.csv'));
+    fireEvent.click(await screen.findByRole('link', { name: 'HouseBot' }));
+    const panel = within(await screen.findByRole('region', { name: 'HouseBot 对话' }));
+    fireEvent.click(panel.getByRole('button', { name: '导入文件' }));
+    pick(panel.getByLabelText('要导入的文件'), csvFile(alipayCsv(), '支付宝交易明细.csv'), csvFile(wechatCsv(), '微信支付账单.csv'));
     expect(await panel.findByText('来源：支付宝 · 识别 2 笔')).toBeVisible();
     expect(await panel.findByText('来源：微信支付 · 识别 1 笔')).toBeVisible();
     optIn('微信支付账单.csv');
@@ -295,9 +293,9 @@ describe('月账单一键导入', () => {
     fireEvent.click(panel.getByRole('button', { name: /^查看\d{4} 年/ }));
     expect(await screen.findByRole('heading', { name: '账本', level: 1 })).toBeVisible();
 
-    // Closing the panel clears the import; reopening starts empty.
-    fireEvent.click(await screen.findByRole('button', { name: '打开 Stone House AI 助手' }));
-    const reopened = within(await screen.findByRole('dialog', { name: 'Stone House AI 助手' }));
+    // Leaving HouseBot releases the completed import.
+    fireEvent.click(await screen.findByRole('link', { name: 'HouseBot' }));
+    const reopened = within(await screen.findByRole('region', { name: 'HouseBot 对话' }));
     expect(reopened.queryByRole('region', { name: '导入账单' })).toBeNull();
     expect(requests.filter(r => r.path === '/v1/ai/assistant/turn')).toEqual([]);
   });

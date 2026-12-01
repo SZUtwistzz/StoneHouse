@@ -45,7 +45,7 @@ import { PageIndexDrawer } from './PageIndexDrawer';
 import { StoneHouseMark } from './StoneHouseMark';
 import { HouseBotMark } from './HouseBotMark';
 import { SHORTCUT_PRIORITY, useShortcut } from './shortcuts';
-import { AssistantHeaderButton, AssistantProvider, AssistantTopbarButton } from './assistant';
+import { AssistantProvider } from './assistant';
 import { IconButton, Kbd, Menu } from './ui';
 import { APPEARANCE_KEY } from './theme';
 import { useOwnerProfile } from '../live/ownerProfile';
@@ -460,7 +460,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
 
   // Hide mobile tab bar only inside full-screen thread composer on very small screens? No — in 07-thread-iphone.png the tab bar stays clean at bottom, while composer stays visible above keyboard.
   return (
-    <AssistantProvider pathname={location.pathname} pageLabel={meta.crumb[meta.crumb.length - 1]}>
+    <AssistantProvider>
     <div className="app-shell">
       {/* DESKTOP LEFT SIDEBAR */}
       <aside className={`sidebar${collapsed ? ' is-collapsed' : ''}`} aria-label="主导航">
@@ -598,7 +598,6 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
               <span>搜索</span>
               <Kbd>{isMacDisplay ? '⌘K' : 'Ctrl K'}</Kbd>
             </button>
-            <AssistantTopbarButton shortcut={isMacDisplay ? '⌘J' : 'Ctrl J'} />
           </div>
         </header>
 
@@ -640,7 +639,6 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
                   <span className="mobile-mode-pill">{live ? mode : '演示'}</span>
                 </button>
               )}
-              <AssistantHeaderButton />
               <button
                 type="button"
                 className="mobile-header-btn"
@@ -706,7 +704,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
         </nav>
       </div>
 
-      {/* AI assistant panel slot: docked third column, overlay, or phone sheet */}
+      {/* Keep an outstanding HouseBot turn alive while the owner visits its source. */}
       {assistant}
 
       {/* Global Command Search Modal */}

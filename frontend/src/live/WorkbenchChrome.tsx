@@ -5,26 +5,26 @@ import { applyStoredTheme, rememberAppearance } from '../components/theme';
 
 type WorkbenchChrome = Get<'/v1/workbench/chrome'>;
 
-let resolvedAiPanel: React.ComponentType | null = null;
-let aiPanelPromise: Promise<{ default: React.ComponentType }> | null = null;
+let resolvedChat: React.ComponentType | null = null;
+let chatPromise: Promise<{ default: React.ComponentType }> | null = null;
 
-function loadAiPanel() {
-  if (!aiPanelPromise) {
-    aiPanelPromise = import('./AiAssistant').then(mod => {
-      resolvedAiPanel = mod.AiAssistant;
+function loadChat() {
+  if (!chatPromise) {
+    chatPromise = import('./AiAssistant').then(mod => {
+      resolvedChat = mod.AiAssistant;
       return { default: mod.AiAssistant };
     });
   }
-  return aiPanelPromise;
+  return chatPromise;
 }
 
-const LazyAiAssistantPanel = lazy(loadAiPanel);
+const LazyHouseBotChat = lazy(loadChat);
 
 function MountedChat() {
   // Keep the initially chosen component type. Swapping a resolved lazy component for its export
   // later would remount the chat and detach the pending reply from the visible conversation.
-  const [Panel] = useState(() => resolvedAiPanel ?? LazyAiAssistantPanel);
-  return <Suspense fallback={null}><Panel /></Suspense>;
+  const [Chat] = useState(() => resolvedChat ?? LazyHouseBotChat);
+  return <Suspense fallback={null}><Chat /></Suspense>;
 }
 
 export function Appearance() {
@@ -48,7 +48,7 @@ export function Appearance() {
   return null;
 }
 
-/** Keeps the assistant panel chunk off the initial bundle and warms it after mount so ⌘J opens instantaneously. */
+/** Load the conversation when HouseBot first opens, then keep in-flight turns across navigation. */
 export const LazyAiAssistant: React.FC = () => {
   const live = useLive();
   const shell = useAssistant();
@@ -61,11 +61,7 @@ export const LazyAiAssistant: React.FC = () => {
   }, [activated, shell?.setAvailable, available]);
   useEffect(() => () => shell?.setAvailable(false), [shell?.setAvailable]);
 
-  useEffect(() => {
-    if (available && !resolvedAiPanel) void loadAiPanel();
-  }, [available]);
-
-  const requested = Boolean(shell?.open || shell?.homeSlot);
+  const requested = Boolean(shell?.homeSlot);
   useEffect(() => { if (requested) setActivated(true); }, [requested]);
 
   return activated || requested ? <MountedChat /> : null;

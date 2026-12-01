@@ -1,3 +1,4 @@
+import { AskHouseBot } from '../components/assistant';
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useChatViewport } from './useChatViewport';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -10,7 +11,6 @@ import { actionKey, ApiError, invalidateQqRead, read, useLocalSimulation, useOwn
 import { DraftSession, PrivateDrafts, bufferKey, errorMessage, loadBuffer, type Message, type PendingSend, type SendRequest, type Thread } from './MessagingDraft';
 import { AddMailButton, MailAccountActions, MailCallbackNotice, MailConnectionForm, mailFilterLabel, mailProviderName, supportsMail, type MailEditor } from './MailConnections';
 import { AddFeishuButton, ChatCallbackNotice, FeishuAccountActions, FeishuAccountDetails, FeishuConnectionForm, FeishuReadScope, FeishuReplyScope, officialFeishuConversation, type ChatEditor, type ChatSetup } from './ChatConnections';
-import { AssistantHeaderButton } from '../components/assistant';
 import { Badge, EmptyState, PageHeader, Segmented, Skeleton, SourceLine } from '../components/ui';
 import { CalendsConnection } from './CalendsConnection';
 import { SavedConnections } from './SavedConnections';
@@ -223,7 +223,7 @@ function MessageWorkspace({ owner }: { owner: string }) {
 
   return <div className="msg-workspace" ref={workspace}>
     <header className={`msg-page-head ${threadId ? 'desktop-only' : ''}`}>
-      <div className="msg-title"><h1 className="ui-page-title">消息</h1><div className="msg-title-actions mobile-only"><AssistantHeaderButton /><Link to="/search" className="touch-target-btn" aria-label="搜索"><Search size={20}/></Link></div></div>
+      <div className="msg-title"><h1 className="ui-page-title">消息</h1><div className="msg-title-actions mobile-only"><Link to="/search" className="touch-target-btn" aria-label="搜索"><Search size={20}/></Link></div></div>
       <div className="msg-channel-bar">
         <Segmented
           label="消息渠道"
@@ -558,6 +558,7 @@ function ThreadPane({ owner, thread, explicit, highlight, focusEditor, reload, o
         {platformUrl && <a href={platformUrl} target="_blank" rel="noreferrer noopener" className="btn btn-sm"><ExternalLink size={15}/>打开飞书原会话</a>}
         {(!permission.canSendAsSelf || messages.some(m => m.canReconcile)) && <Link to={connectionHref} className="btn btn-sm"><Wifi size={15}/>查看连接状态</Link>}
       </div>
+      <AskHouseBot record={{ type: 'message', id: c.id }} />
     </header>
     {!permission.canSendAsSelf && <div role="status" className="msg-notice">{permission.reason || '这个会话只能在原应用里回复'}{draft.state.text && ' · 草稿已保留'}</div>}
     {notice && <div className="msg-notice" role="alert">{notice}</div>}

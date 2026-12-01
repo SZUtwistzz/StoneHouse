@@ -4,9 +4,9 @@ import { CONVERSATIONS_PATH, conversationPath, type ConversationList } from './a
 
 export type ConversationSummary = ConversationList['items'][number];
 
-/** The retained-conversation list with its delete confirmation, shared by the history sheet and the HouseBot column. */
+/** The retained-conversation list with its delete confirmation, used by the HouseBot list on both layouts. */
 export function useConversationHistory(onDeleted: (id: string) => void) {
-  const history = useResource<ConversationList>(CONVERSATIONS_PATH, { freshOnly: true });
+  const history = useResource<ConversationList>(CONVERSATIONS_PATH, { freshOnly: true, skipQqRead: true });
   const [confirming, setConfirmingState] = useState<ConversationSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
   const deletingRef = useRef(false);
@@ -35,5 +35,5 @@ export function useConversationHistory(onDeleted: (id: string) => void) {
     setConfirmingState(null);
   }
 
-  return { history, confirming, setConfirming, deleting, deletingRef, failure, remove };
+  return { history, confirming, setConfirming, deleting, failure, remove };
 }

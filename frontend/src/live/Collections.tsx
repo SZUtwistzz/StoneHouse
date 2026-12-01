@@ -1,3 +1,4 @@
+import { AskHouseBot } from '../components/assistant';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { FileText, Link2, Play, Plus, Sparkles, Tag } from 'lucide-react';
@@ -296,7 +297,7 @@ export function LiveCollectionPage() {
           )}
           <div className="collection-actions"><button className="btn btn-primary" onClick={() => open(selected)}>
             {selected.format === 'video' ? '打开视频详情' : selected.extraction.status === 'ok' ? '打开阅读器' : '查看链接详情'}
-          </button><Link className="btn" to={'/collection/' + selected.id + '/edit'} state={state(selected.id)}>编辑收藏</Link>
+          </button><AskHouseBot record={{ type: 'collection', id: selected.id }} /><Link className="btn" to={'/collection/' + selected.id + '/edit'} state={state(selected.id)}>编辑收藏</Link>
             <SourceLink url={selected.url}>查看原文</SourceLink></div>
         </section>
       </div>}

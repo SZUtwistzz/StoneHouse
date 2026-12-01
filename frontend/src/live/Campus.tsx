@@ -1,3 +1,4 @@
+import { AskHouseBot } from '../components/assistant';
 import { BookOpen, GraduationCap, School } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { Badge, Page, SourceLine } from '../components/ui';
@@ -67,6 +68,7 @@ export function LiveAssignmentDetailPage() {
       <span className="campus-badges"><span className="campus-badge-label">畅课</span>
         <Badge tone={assignmentStatusTone(item)} title="畅课状态">{item.displayStatusLabel}</Badge>
         {item.personal.handled && <Badge tone="ok" title="个人状态">个人已处理</Badge>}</span></>}>
+      <AskHouseBot record={{ type: 'assignment', id: item.id }} />
       {fixture && currentTime && <button className="btn" disabled={action.pending} onClick={() => action.run(async () => {
         await write('PATCH', '/v1/dev/mock/changke/assignments/' + encodeURIComponent(item.sourceExternalId),
           { deadlineAt: currentTime.dateKey + (shifted ? 'T23:59' : 'T13:50') + ':00+08:00' });
@@ -106,7 +108,7 @@ export function LiveCourseDetailPage() {
   if (!course || course.id !== courseId) return <Page><CampusBack fallback="/calendar">返回日程</CampusBack><CampusPending {...result} /></Page>;
   return <Page className="campus-view">
     <CampusBack fallback="/calendar">返回日程</CampusBack>
-    <CampusHeader icon={GraduationCap} title={course.name} subtitle={[course.term.name, course.teacher, course.originLabel].filter(Boolean).join(' · ')} />
+    <CampusHeader icon={GraduationCap} title={course.name} subtitle={[course.term.name, course.teacher, course.originLabel].filter(Boolean).join(' · ')}><AskHouseBot record={{ type: 'course', id: course.id }} /></CampusHeader>
     <div className="two-col campus-sections"><section className="campus-panel"><h2>上课安排</h2>
       {course.meetings.map(m => <div key={m.id}><strong>{m.timeLabel} · {m.room}</strong><p className="campus-muted">{m.weeksLabel} · {m.frequencyLabel} {m.sectionLabel}</p></div>)}
       {!course.meetings.length && <p>尚无上课时间。</p>}

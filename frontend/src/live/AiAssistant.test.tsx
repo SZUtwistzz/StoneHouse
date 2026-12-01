@@ -3,26 +3,20 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { LiveContext } from './api';
 import { AiAssistant, AiAssistantSettings } from './AiAssistant';
-import { AssistantProvider, AssistantTopbarButton } from '../components/assistant';
+import { AssistantProvider, HouseBotChatSlot } from '../components/assistant';
 import { OwnerProfile } from './ownerProfile';
 
-/** The assistant as the shell mounts it: provider, topbar entry and panel slot. */
-function Shell({ path = '/ledger' }: { path?: string }) {
-  return (
-    <LiveContext value={{ ownerId: 'own_demo', localSimulation: true }}>
-      <OwnerProfile value={{ displayName: '斯宇' }}>
-        <MemoryRouter initialEntries={[path]}>
-          <Routes>
-            <Route path="*" element={<AssistantProvider pathname={path} pageLabel="账单明细">
-              <main className="main-content"><Link to="/ledger/tx_1">账单详情入口</Link></main>
-              <AssistantTopbarButton shortcut="⌘J" />
-              <AiAssistant />
-            </AssistantProvider>} />
-          </Routes>
-        </MemoryRouter>
-      </OwnerProfile>
-    </LiveContext>
-  );
+function Shell({ path = '/housebot' }: { path?: string }) {
+  return <LiveContext value={{ ownerId: 'own_demo', localSimulation: true }}>
+    <OwnerProfile value={{ displayName: '斯宇' }}>
+      <MemoryRouter initialEntries={[path]}><AssistantProvider>
+        <Link to="/housebot">HouseBot 首页</Link>
+        <Routes><Route path="/housebot" element={<HouseBotChatSlot />} />
+          <Route path="*" element={<main>业务页面</main>} /></Routes>
+        <AiAssistant />
+      </AssistantProvider></MemoryRouter>
+    </OwnerProfile>
+  </LiveContext>;
 }
 
 function serve(handler: (path: string, init: RequestInit, body: unknown) => Response | Promise<Response>) {
@@ -153,23 +147,12 @@ it('opens via ⌘J (not ⌘K), protects IME Enter, renders L1 preview diff, comm
     return json({});
   });
 
-  render(<Shell />);
-
-  await waitFor(() => expect(screen.getByRole('button', { name: '打开 Stone House AI 助手' })).toBeTruthy());
-
-  // ⌘K belongs to search: it must not open the assistant
+  render(<Shell path="/ledger" />);
   fireEvent.keyDown(window, { key: 'k', metaKey: true });
-  expect(screen.queryByRole('dialog', { name: 'Stone House AI 助手' })).toBeNull();
-
-  // Open via ⌘J
+  expect(screen.queryByRole('region', { name: 'HouseBot 对话' })).toBeNull();
   fireEvent.keyDown(window, { key: 'j', metaKey: true });
-  expect(screen.getByRole('dialog', { name: 'Stone House AI 助手' })).toBeTruthy();
-  // Model label comes from prefs.engineLabel (no hard-coded model name); tier jargon is gone.
-  expect(screen.getByText('DeepSeek V4.1 Flash (deepseek-flash)')).toBeTruthy();
-  expect(screen.getByText(/^(早上|下午|晚上)好，斯宇$/)).toBeTruthy();
-  expect(screen.queryByText(/L[0-3]/)).toBeNull();
-
-  const textarea = screen.getByPlaceholderText(/问点什么/);
+  await screen.findByRole('region', { name: 'HouseBot 对话' });
+  const textarea = screen.getByRole('textbox', { name: '向 HouseBot 提问' });
   fireEvent.change(textarea, { target: { value: '记一笔午饭 28 元' } });
 
   // IME composition Enter must NOT submit
@@ -227,7 +210,7 @@ it('allows configuring DeepSeek API Key and L1 auto-execute modules in Settings'
   );
 
   // Heading is just 「AI 助手」; the engine is a badge read from engineLabel. Tiers explained in plain words.
-  expect(await screen.findByRole('heading', { name: 'AI 助手' })).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: 'HouseBot' })).toBeTruthy();
   await waitFor(() => expect(screen.getByText('DeepSeek V4.1 Flash (deepseek-flash)')).toBeTruthy());
   expect(screen.getByText('只能你本人做')).toBeTruthy();
   expect(document.getElementById('ai')).not.toBeNull();
@@ -251,36 +234,30 @@ const citedReply = {
   usage: { inputTokens: 10, outputTokens: 10, latencyMs: 1240 },
 };
 
-it('docks beside the page on wide screens and keeps the panel open when a source is followed', async () => {
+it('follows a citation to its original page and restores the chat when HouseBot is reopened', async () => {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
   serve((path) => path === '/v1/ai/assistant/prefs' ? json(basePrefs) : path === '/v1/ai/assistant/turn' ? json(citedReply) : json({}));
   render(<Shell />);
-  const trigger = await screen.findByRole('button', { name: '打开 Stone House AI 助手' });
-  fireEvent.click(trigger);
-  const panel = screen.getByRole('complementary', { name: 'Stone House AI 助手' });
-  expect(trigger).toHaveAttribute('aria-expanded', 'true');
-  expect(screen.queryByRole('dialog')).toBeNull();
-
-  fireEvent.change(screen.getByPlaceholderText(/问点什么/), { target: { value: '本月花了多少钱？' } });
+  await screen.findByRole('region', { name: 'HouseBot 对话' });
+  fireEvent.change(screen.getByRole('textbox', { name: '向 HouseBot 提问' }), { target: { value: '本月花了多少钱？' } });
   fireEvent.click(screen.getByRole('button', { name: '发送' }));
   expect(await screen.findByText('¥142.00')).toBeTruthy();
   expect(screen.getByText('用时 1.2 秒')).toBeTruthy();
 
   fireEvent.click(screen.getByRole('link', { name: /账单明细/ }));
-  expect(screen.getByRole('complementary', { name: 'Stone House AI 助手' })).toBe(panel);
+  expect(await screen.findByRole('main')).toHaveTextContent('业务页面');
+  expect(screen.queryByRole('region', { name: 'HouseBot 对话' })).toBeNull();
+  fireEvent.keyDown(window, { key: 'j', ctrlKey: true });
+  expect(await screen.findByText('¥142.00')).toBeVisible();
 
-  // Esc inside the docked panel closes it and returns focus to the entry button.
-  fireEvent.keyDown(screen.getByPlaceholderText(/问点什么/), { key: 'Escape' });
-  await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Stone House AI 助手' })).toBeNull());
-  await waitFor(() => expect(document.activeElement).toBe(trigger));
 });
 
 it('keeps the conversation for this tab only and clears it when the session ends', async () => {
   serve((path) => path === '/v1/ai/assistant/prefs' ? json(basePrefs) : path === '/v1/ai/assistant/turn' ? json(citedReply) : json({}));
   const first = render(<Shell />);
-  fireEvent.click((await screen.findAllByRole('button', { name: '打开 Stone House AI 助手' }))[0]);
-  fireEvent.change(screen.getByPlaceholderText(/问点什么/), { target: { value: '本月花了多少钱？' } });
-  fireEvent.keyDown(screen.getByPlaceholderText(/问点什么/), { key: 'Enter' });
+  await screen.findByRole('region', { name: 'HouseBot 对话' });
+  fireEvent.change(screen.getByRole('textbox', { name: '向 HouseBot 提问' }), { target: { value: '本月花了多少钱？' } });
+  fireEvent.keyDown(screen.getByRole('textbox', { name: '向 HouseBot 提问' }), { key: 'Enter' });
   await screen.findByText('¥142.00');
   expect(Object.keys(sessionStorage).some((key) => key.startsWith('stonehouse.ui.assistant.chat.'))).toBe(true);
   expect(Object.keys(localStorage).every((key) => !key.includes('chat'))).toBe(true);
@@ -301,7 +278,7 @@ it('shows a plain-language block when a step must be done by the owner', async (
       blocked: { code: 'SEND_MESSAGE', reason: '对外发送消息', guidance: '请在消息页由你本人发送。' } }) : json({}));
   render(<Shell />);
   fireEvent.keyDown(window, { key: 'j', ctrlKey: true });
-  expect(await screen.findByText('还没有配置模型密钥，现在只能处理常用指令。')).toBeTruthy();
+  await screen.findByRole('region', { name: 'HouseBot 对话' });
   fireEvent.click(screen.getByRole('button', { name: /花了多少钱/ }));
   expect(await screen.findByText('这一步需要你本人来做')).toBeTruthy();
   expect(screen.getByText('请在消息页由你本人发送。')).toBeTruthy();

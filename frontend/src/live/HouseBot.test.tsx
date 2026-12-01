@@ -84,7 +84,7 @@ it('keeps the most urgent real discovery visible and preserves the chat draft wh
   const received = openWorkbench(false, true);
   const sidebar = await screen.findByRole('complementary', { name: '主导航' });
   fireEvent.click(within(sidebar).getByRole('button', { name: 'HouseBot' }));
-  const draft = await screen.findByRole('textbox', { name: '向助手提问' });
+  const draft = await screen.findByRole('textbox', { name: '向 HouseBot 提问' });
   fireEvent.change(draft, { target: { value: '等下还要继续写这句话' } });
   expect(await screen.findByRole('button', { name: '14:00 的课改到 N205' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '1 件等你拍板' }));
@@ -92,7 +92,7 @@ it('keeps the most urgent real discovery visible and preserves the chat draft wh
   fireEvent.change(await screen.findByRole('textbox', { name: '补充回答' }), { target: { value: '用实验记录' } });
   fireEvent.click(screen.getByRole('button', { name: '提交补充' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  expect(screen.getByRole('textbox', { name: '向助手提问' })).toHaveValue('等下还要继续写这句话');
+  expect(screen.getByRole('textbox', { name: '向 HouseBot 提问' })).toHaveValue('等下还要继续写这句话');
   expect(screen.getByRole('button', { name: '14:00 的课改到 N205' })).toBeVisible();
   expect(screen.queryByRole('button', { name: '1 件等你拍板' })).toBeNull();
   expect(received).toEqual([]);
