@@ -11,6 +11,8 @@ import { connectCalends, disconnectCalends, getCalendsStatus, syncCalendsConnect
 import { signedYuanLabel, yuanLabel } from './routes.js';
 
 interface SubRow {
+  override_amount?: number | null;
+  override_date?: string | null;
   id: string;
   owner_id: string;
   name: string;
@@ -31,7 +33,7 @@ interface SubRow {
   version: number;
 }
 
-const DateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const DateStr = z.iso.date();
 
 function addMonths(date: string, months: number): string {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];
@@ -72,6 +74,10 @@ export const SubscriptionSchema = z.object({
   source: z.enum(['manual', 'calends']),
   sourceLabel: z.string(),
   editable: z.boolean(),
+  corrections: z.object({
+    sourceAmountCents: z.number().int(), sourceRenewalDate: DateStr,
+    amountOverridden: z.boolean(), dateOverridden: z.boolean(),
+  }).nullable(),
   originalPriceLabel: z.string().nullable().optional(),
   externalUrl: z.string().nullable().optional(),
   syncedAt: z.string().nullable().optional(),
@@ -80,9 +86,18 @@ export const SubscriptionSchema = z.object({
 });
 export type SubscriptionView = z.infer<typeof SubscriptionSchema>;
 
-type MonthlyPrice = Pick<SubRow, 'active' | 'amount_cents' | 'cycle' | 'monthly_equivalent_cents'>;
+type MonthlyPrice = Pick<SubRow, 'active' | 'amount_cents' | 'cycle' | 'monthly_equivalent_cents' | 'override_amount' | 'cycle_label'>;
 
 function monthlyCents(s: MonthlyPrice): number {
+  if (s.override_amount != null) {
+    if (!s.active) return 0;
+    if (s.cycle_label === '每年' || (!s.cycle_label && s.cycle === 'yearly')) return Math.round(s.override_amount / 12);
+    if (['季度', '每季度', '季付', 'quarterly'].includes(s.cycle_label ?? '')) return Math.round(s.override_amount / 3);
+    if (['半年', '每半年', '半年付', 'semiannual'].includes(s.cycle_label ?? '')) return Math.round(s.override_amount / 6);
+    if (s.cycle_label === '买断') return 0;
+    if (s.cycle_label === '每月' || !s.cycle_label) return s.override_amount;
+    return s.amount_cents > 0 ? Math.round(s.override_amount * (s.monthly_equivalent_cents ?? 0) / s.amount_cents) : 0;
+  }
   if (typeof s.monthly_equivalent_cents === 'number') return s.monthly_equivalent_cents;
   return s.cycle === 'monthly' ? s.amount_cents : Math.round(s.amount_cents / 12);
 }
@@ -98,13 +113,14 @@ function pendingConversion(label: string | null | undefined): boolean {
 
 function renderSubscription(s: SubRow, today: string, monthlyTotal: number, offset: number | null, reminderVersion: number): SubscriptionView {
   const source: 'manual' | 'calends' = s.source === 'calends' ? 'calends' : 'manual';
-  const next = source === 'calends' ? s.next_renewal_date : effectiveRenewal(s, today);
+  const next = s.override_date ?? (source === 'calends' ? s.next_renewal_date : effectiveRenewal(s, today));
   const until = daysBetween(today, next);
   const cycleLabel = s.cycle_label && s.cycle_label.trim() ? s.cycle_label : s.cycle === 'monthly' ? '每月' : '每年';
   const monthlyEquivalentCents = monthlyCents(s);
   const original = source === 'calends' ? s.original_price_label : null;
-  const useOriginalPrice = original && (original.startsWith('免费') || pendingConversion(original));
-  const amountCents = useOriginalPrice ? 0 : s.amount_cents;
+  const useOriginalPrice = s.override_amount == null && original && (original.startsWith('免费') || pendingConversion(original));
+  const sourceAmount = original && (original.startsWith('免费') || pendingConversion(original)) ? 0 : s.amount_cents;
+  const amountCents = s.override_amount ?? sourceAmount;
   const priceLabel = useOriginalPrice ? original : `${yuanLabel(amountCents)} / ${cycleLabel === '每月' ? '月' : cycleLabel === '每年' ? '年' : cycleLabel}`;
   return {
     id: s.id,
@@ -127,7 +143,9 @@ function renderSubscription(s: SubRow, today: string, monthlyTotal: number, offs
     source,
     sourceLabel: source === 'calends' ? 'Calends 同步' : '手工记录',
     editable: source === 'manual',
-    originalPriceLabel: s.original_price_label ?? null,
+    corrections: source === 'calends' ? { sourceAmountCents: sourceAmount, sourceRenewalDate: s.next_renewal_date,
+      amountOverridden: s.override_amount != null, dateOverridden: s.override_date != null } : null,
+    originalPriceLabel: s.override_amount == null ? s.original_price_label ?? null : null,
     externalUrl: s.external_url ?? null,
     syncedAt: s.synced_at ? toBjIso(s.synced_at) : null,
     version: s.version,
@@ -136,12 +154,16 @@ function renderSubscription(s: SubRow, today: string, monthlyTotal: number, offs
 }
 
 export function subscriptionView(ctx: AppContext, s: SubRow, listTotal?: number): SubscriptionView {
+  const overrides = ctx.db.get<{ override_amount: number | null; override_date: string | null }>(
+    'SELECT amount_cents AS override_amount,next_renewal_date AS override_date FROM subscription_overrides WHERE subscription_id=?', [s.id],
+  );
   const monthlyTotal = listTotal ?? activeMonthlyTotal(ctx.db.all<MonthlyPrice>(
-    'SELECT active, amount_cents, cycle, monthly_equivalent_cents FROM subscriptions WHERE owner_id = ? AND active = 1', [s.owner_id],
+    `SELECT s.*, o.amount_cents AS override_amount FROM subscriptions s LEFT JOIN subscription_overrides o ON o.subscription_id=s.id
+     WHERE s.owner_id=? AND s.active=1`, [s.owner_id],
   ));
   const today = bjParts(ctx.clock.now()).date;
   const rem = ctx.db.get<{ offset_days: number | null; version: number }>('SELECT offset_days, version FROM subscription_reminders WHERE subscription_id = ?', [s.id]);
-  return renderSubscription(s, today, monthlyTotal, rem?.offset_days ?? null, rem?.version ?? 0);
+  return renderSubscription({ ...s, ...overrides }, today, monthlyTotal, rem?.offset_days ?? null, rem?.version ?? 0);
 }
 
 function getSub(ctx: AppContext, ownerId: string, id: string): SubRow {
@@ -152,7 +174,8 @@ function getSub(ctx: AppContext, ownerId: string, id: string): SubRow {
 
 export function listSubscriptions(ctx: AppContext, ownerId: string): SubscriptionView[] {
   const rows = ctx.db.all<SubRow & { offset_days: number | null; reminder_version: number | null }>(
-    `SELECT s.*, r.offset_days, r.version AS reminder_version FROM subscriptions s
+    `SELECT s.*, o.amount_cents AS override_amount, o.next_renewal_date AS override_date, r.offset_days, r.version AS reminder_version FROM subscriptions s
+       LEFT JOIN subscription_overrides o ON o.subscription_id=s.id
        LEFT JOIN subscription_reminders r ON r.subscription_id = s.id
       WHERE s.owner_id = ?`, [ownerId],
   );
@@ -160,6 +183,30 @@ export function listSubscriptions(ctx: AppContext, ownerId: string): Subscriptio
   const today = bjParts(ctx.clock.now()).date;
   return rows.map((s) => renderSubscription(s, today, monthlyTotal, s.offset_days, s.reminder_version ?? 0))
     .sort((a, b) => Number(b.active) - Number(a.active) || a.nextRenewalDate.localeCompare(b.nextRenewalDate));
+}
+
+export const SubscriptionCorrection = z.strictObject({
+  amountCents: z.number().int().min(1).max(10_000_000).nullable().optional(),
+  nextRenewalDate: DateStr.nullable().optional(),
+}).refine(v => v.amountCents !== undefined || v.nextRenewalDate !== undefined, '请选择要更正的金额或续费日期');
+
+export function correctSubscription(ctx: AppContext, ownerId: string, id: string, patch: z.infer<typeof SubscriptionCorrection>, version: number) {
+  const sub = getSub(ctx, ownerId, id);
+  if (sub.version !== version) throw Errors.versionConflict(subscriptionView(ctx, sub));
+  if (sub.source === 'calends') {
+    ctx.db.run('INSERT OR IGNORE INTO subscription_overrides(subscription_id) VALUES (?)', [id]);
+    if (patch.amountCents !== undefined)
+      ctx.db.run('UPDATE subscription_overrides SET amount_cents=? WHERE subscription_id=?', [patch.amountCents, id]);
+    if (patch.nextRenewalDate !== undefined)
+      ctx.db.run('UPDATE subscription_overrides SET next_renewal_date=? WHERE subscription_id=?', [patch.nextRenewalDate, id]);
+    ctx.db.run('DELETE FROM subscription_overrides WHERE subscription_id=? AND amount_cents IS NULL AND next_renewal_date IS NULL', [id]);
+  } else {
+    if (patch.amountCents === null || patch.nextRenewalDate === null) throw Errors.validation('手工订阅没有可恢复的来源');
+    ctx.db.run('UPDATE subscriptions SET amount_cents=COALESCE(?,amount_cents), next_renewal_date=COALESCE(?,next_renewal_date) WHERE id=?', [patch.amountCents, patch.nextRenewalDate, id]);
+  }
+  ctx.db.run('UPDATE subscriptions SET version=version+1,updated_at=? WHERE id=?', [ctx.clock.now(), id]);
+  ctx.events.record(ownerId, 'subscription.updated', 'subscription', id);
+  return subscriptionView(ctx, getSub(ctx, ownerId, id));
 }
 
 export function insertSubscription(ctx: AppContext, ownerId: string, s: { name: string; amountCents: number; cycle: 'monthly' | 'yearly'; nextRenewalDate: string; category: string; note: string; active?: boolean; reminderDays: number | null }): string {
@@ -247,7 +294,8 @@ export function subscriptionCharges(ctx: AppContext, ownerId: string, from: stri
       for (; k < 600; k++) {
         const d = addMonths(anchor, k * step);
         if (d > to) break;
-        if (d >= previousFrom) dates.push(d);
+        // Earlier cycles can estimate history. The recorded next charge rules out any intervening future charge.
+        if (d >= previousFrom && (d < today || d >= anchor)) dates.push(d);
       }
     } else if (anchor >= previousFrom && anchor <= to) dates.push(anchor);
     const pendingFx = s.source === 'calends' && pendingConversion(s.originalPriceLabel);

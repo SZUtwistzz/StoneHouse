@@ -52,6 +52,11 @@ import { registerTodayRoutes } from './modules/today/routes.js';
 import { registerMessagingRoutes } from './modules/messaging/routes.js';
 import { registerMessagingJobs } from './modules/messaging/service.js';
 import { installMaterialsIngress, materialsMigration, materialsPrivacyMigration, materialsMetadataMigration, registerMaterialsRoutes } from './modules/personal-agent/materials.js';
+import { housebotConsent } from './platform/db/migrations/housebot-consent.js';
+import { housebotReadGrantsMigration } from './platform/db/migrations/housebot-read-grants.js';
+import { housebotDeliveryMigration } from './platform/db/migrations/housebot-delivery.js';
+import { housebotRuntimeMigration } from './platform/db/migrations/housebot-runtime.js';
+import { cleanSourceDerivatives } from './modules/ai/source-cleanup.js';
 import { assistantConversationMigration } from './modules/ai/conversations.js';
 import { assistantClarificationMigration, housebotMigration, personalAgentMigration } from './modules/personal-agent/schema.js';
 import { registerPersonalAgentRoutes } from './modules/personal-agent/routes.js';
@@ -121,6 +126,7 @@ const REDACT = [
 export interface AppDeps {
   /** Secondary process: never switch the main database journal or start source maintenance. */
   assistantWorker?: boolean;
+  publicSearchFetch?: typeof fetch;
   /** Private HTTPS origin for a temporary synthetic iPhone acceptance fixture. */
   assistantLabOrigin?: string;
   pushConfig?: () => PushConfig | null;
@@ -241,7 +247,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   }
 
   const cloud = process.env.STONE_HOUSE_CLOUD === '1';
-  // A worker verifies the read-only bind for SQLite recovery, while its business queries use only main.
+  // A worker verifies the read-only bind for SQLite recovery, before opening its independent read handle.
   const chatJournalsVisible = deps.chatDatabasePath || (cloud && deps.assistantWorker &&
     cloudChatDatabase(process.env.STONE_HOUSE_CHAT_ATTESTATION, undefined, 'read-only'));
   const db = new Db(config.databasePath, {
@@ -251,9 +257,9 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   migrate(db, [...migrations, mailAuthorizationMigration, feishuAccountMigration, {
     id: 'owner_second_factor',
     sql: 'ALTER TABLE owners ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT -1; ALTER TABLE sessions ADD COLUMN second_factor_verified INTEGER NOT NULL DEFAULT 0;',
-  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration, proxyQualityMigration, feishuOauthCallbackMigration, footprintsMigration, bookingMailMigration, footprintsV3Migration, modelBudgetMigration, personalAgentMigration, assistantClarificationMigration, taskModelPrivacyMigration, materialsMigration, materialsPrivacyMigration, materialsMetadataMigration, assistantPushMigration, housebotMigration, assistantConversationMigration]);
+  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration, proxyQualityMigration, feishuOauthCallbackMigration, footprintsMigration, bookingMailMigration, footprintsV3Migration, modelBudgetMigration, personalAgentMigration, assistantClarificationMigration, taskModelPrivacyMigration, materialsMigration, materialsPrivacyMigration, materialsMetadataMigration, assistantPushMigration, housebotMigration, assistantConversationMigration, housebotRuntimeMigration, housebotReadGrantsMigration, housebotDeliveryMigration, housebotConsent]);
 
-  if (deps.chatDatabasePath) {
+  if (deps.chatDatabasePath && !deps.assistantWorker) {
     try {
       db.attachChatStorage(deps.chatDatabasePath);
     } catch (err) {
@@ -279,6 +285,11 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   const ctx: AppContext = {
     config,
     db,
+    get readonlyChatPath() {
+      if (!deps.assistantWorker) return undefined;
+      return deps.chatDatabasePath || (cloud && cloudChatDatabase(process.env.STONE_HOUSE_CHAT_ATTESTATION, undefined, 'read-only')) || null;
+    },
+    publicSearchFetch: deps.publicSearchFetch,
     clock: new SwitchableClock(config.demoClockMs !== null ? new FixedClock(config.demoClockMs) : new SystemClock()),
     events: new EventLog(db),
     search: new SearchIndex(db),
@@ -347,6 +358,8 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
     },
   });
 
+  const stopSourceCleanup = ctx.events.onCommitted(event => cleanSourceDerivatives(ctx,event));
+  app.addHook('onClose', async () => { stopSourceCleanup(); });
   installErrorHandling(app);
   const cookieName = personalMail ? MAIL_COOKIE : undefined;
   installAuth(app, db, config, cookieName);

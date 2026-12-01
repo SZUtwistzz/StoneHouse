@@ -2,10 +2,12 @@ import type { AppContext } from '../../context.js';
 import { Errors } from '../../platform/errors.js';
 import { assignedTask } from './materials-files.js';
 import { clearedMaterialNames, projectMaterialPreview, protectedMaterialName } from './materials-permission.js';
+import { materialRefs } from './materials-access.js';
 import { retainedMaterial } from './materials-runs.js';
 
 export async function inspectTaskMaterial(ctx: AppContext, owner: string, task: string, id: string) {
   assignedTask(ctx, owner, task);
+  materialRefs(ctx, owner, id, 'snapshot');
   // The originating Web process can check the real chat store. Its decision travels
   // with the immutable snapshot. The independent assistant never opens that volume.
   const row = ctx.db.get<{ id: string; name: string; sha256: string; size: number; preview_allowed: number }>(
@@ -20,5 +22,6 @@ export async function inspectTaskMaterial(ctx: AppContext, owner: string, task: 
   if (!preview_allowed) return metadata;
   const { bytes } = retainedMaterial(ctx, owner, id);
   const preview = await projectMaterialPreview(ctx, owner, row.name, bytes);
+  materialRefs(ctx, owner, id, 'snapshot');
   return preview ? { ...item, ...preview } : metadata;
 }

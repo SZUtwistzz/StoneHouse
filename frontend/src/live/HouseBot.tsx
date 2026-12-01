@@ -1,3 +1,4 @@
+import { BackgroundPreviews } from './BusinessPreview';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowUpRight, ChevronRight, ClipboardList, Files, FolderOpen, History, PanelLeftClose, PanelLeftOpen, Shirt, X } from 'lucide-react';
@@ -109,6 +110,7 @@ export function HouseBot() {
           <Button size="sm" variant="ghost" icon={Shirt} onClick={() => setOverlay({ type: 'wardrobe' })}>装扮</Button>
         </div>
       </header>
+      <BackgroundPreviews />
       <div className="housebot-room"
         onFocusCapture={event => { if ((event.target as HTMLElement).matches('[data-assistant-composer]')) setComposing(true); }}
         onBlurCapture={event => { if ((event.target as HTMLElement).matches('[data-assistant-composer]')) setComposing(false); }}>

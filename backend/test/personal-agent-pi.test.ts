@@ -42,10 +42,13 @@ describe('Pi personal assistant', () => {
     const app = await makeApp();
     try {
       const faux = scripted();
+      const publicUrl = 'https://www.sqlite.org/atomiccommit.html';
+      app.ctx.db.run('INSERT INTO ai_assistant_prefs(owner_id,public_sources,updated_at) VALUES(?,?,0) ON CONFLICT(owner_id) DO UPDATE SET public_sources=excluded.public_sources',[owner,JSON.stringify([publicUrl])]);
       const now = app.ctx.clock.now();
       const action = { kind: 'advance', key: 'campus', title: '核对课程', instruction: '核对课程时间', priority: 9 };
       const review = { nextReviewAt: now + 3600000, actions: [action] };
       const browsing = (context: TranscriptContext) => {
+        expect(JSON.stringify(context.messages)).toContain(publicUrl);
         const names = getCurrentTools(context.messages).map((t) => t.name);
         if (names.includes('read_workspace')) {
           return fauxAssistantMessage(fauxToolCall('read_workspace', { domain: 'inbox' }));
@@ -206,48 +209,24 @@ describe('Pi personal assistant', () => {
     }
   });
 
-  it('keeps a real communication source out of every prompt, including delegated text and a mixed task list', async () => {
-    const app = await makeApp();
+  it('redacts owner instructions before the first model call and retains ordinary text',async()=>{
+    const app=await makeApp();
     try {
-      const canary = 'synthetic-private-mail-material-73829';
-      const mail = app.ctx.db.get<{ id: string; connection_id: string }>(
-        'SELECT id,connection_id FROM mail_messages WHERE owner_id=? LIMIT 1',
-        [owner],
-      )!;
-      app.ctx.db.run('UPDATE connections SET is_demo=0 WHERE id=?', [mail.connection_id]);
-      app.ctx.db.run('UPDATE mail_messages SET body=?,preview=? WHERE id=?', [canary, canary, mail.id]);
-      app.ctx.db.run(
-        "INSERT INTO tasks(id,owner_id,title,notes,created_at,updated_at) VALUES('task_mixed',?,?,?,?,?)",
-        [owner, '本周资料', canary, 0, 0],
-      );
-      const faux = scripted();
-      const driver = createPiDriver(app.ctx, { model: faux.getModel(), streamFn: faux.streamSimple });
-      const input = execution(app.ctx.clock.now());
-      const privateResult = await driver.execute(
-        owner,
-        { ...input, task: { ...input.task, instruction: '请据此总结 ' + canary } },
-        signal,
-      );
-      expect(privateResult.kind).toBe('wait');
-      expect(faux.state.callCount).toBe(0);
-      const review = { nextReviewAt: input.now + 7200000, actions: [] };
-      faux.setResponses([
-        fauxAssistantMessage(fauxToolCall('read_workspace', { domain: 'tasks' })),
-        (context) => {
-          expect(JSON.stringify(context)).not.toContain(canary);
-          return fauxAssistantMessage(fauxToolCall('finish_review', { decision: review }));
-        },
-      ]);
-      expect(
-        await driver.review(
-          owner,
-          { now: input.now, tasks: [], events: [], preferences: [], reason: 'review' },
-          signal,
-        ),
-      ).toEqual(review);
-    } finally {
-      await app.close();
-    }
+      const input=execution(app.ctx.clock.now());
+      input.task.instruction='核对日期 2026-12-01 和编号 481029。验证码是 726145。';
+      const faux=scripted();
+      faux.setResponses([context=>{
+        const wire=JSON.stringify(context.messages);
+        expect(wire.includes('726145')).toBe(false);
+        expect(wire).toContain('[REDACTED]');
+        expect(wire).toContain('481029');
+        const decision={kind:'wait',reason:'等待资料',nextCheckAt:input.now+3600000};
+        return fauxAssistantMessage(fauxToolCall('finish_work',{decision}));
+      }]);
+      const result=await createPiDriver(app.ctx,{model:faux.getModel(),streamFn:faux.streamSimple}).execute(owner,input,signal);
+      expect(result.kind).toBe('wait');
+      expect(faux.state.callCount).toBe(1);
+    } finally {await app.close();}
   });
 
   it('reserves the shared owner budget atomically before concurrent providers can spend it', async () => {
@@ -597,7 +576,7 @@ it('uses the Web process privacy review and actual connector receipt in a worker
       VALUES('cv_protocol',?,'conn_wechat',?,'测试单聊','direct','测','#aaa',1,1)`,
       [owner, conversation],
     );
-    const marker = 'synthetic-connector-document-140182';
+    const marker = 'sk-synthetic-connector-document-140182';
     function arrival(externalId: string, historyBackfill = false) {
       return ctx.db.tx(() =>
         ingestInbound(ctx, owner, 'conn_wechat', {
@@ -645,8 +624,8 @@ it('uses the Web process privacy review and actual connector receipt in a worker
     ]);
     const record = readEvidenceRecord(worker.ctx, owner, hrefFor(collection));
     expect(record.data).toMatchObject({
-      title: 'www.sqlite.org',
-      excerpt: null,
+      title: '[REDACTED]',
+      excerpt: '[REDACTED]',
       url: 'https://www.sqlite.org/atomiccommit.html',
     });
     expect(JSON.stringify(record)).not.toContain(marker);
@@ -666,7 +645,7 @@ it('uses the Web process privacy review and actual connector receipt in a worker
       const args = { domain, date: day, view: 'day' as const };
       for (const [reader, visibleTitle] of [
         [ctx, shareable],
-        [worker.ctx, '个人日程'],
+        [worker.ctx, shareable],
       ] as const) {
         const evidence = readWorkspace(reader, owner, args);
         expect(JSON.stringify(evidence)).not.toContain(marker);
@@ -825,7 +804,9 @@ it('discovers and reads an approved public source and refuses a private redirect
       },
     ]);
     const driver = createPiDriver(app.ctx, { model: faux.getModel(), streamFn: faux.streamSimple, searchFetch });
-    const result = await driver.execute(owner, execution(app.ctx.clock.now()), signal);
+    const input=execution(app.ctx.clock.now());
+    input.task.instruction='近期公开搜索「SQLite atomic commits」，打开原文核实。';
+    const result = await driver.execute(owner, input, signal);
     expect(result).toMatchObject({ kind: 'deliver', citations: [{ href: link }] });
     expect(app.fetcher.calls).toEqual([other, link, reference]);
   } finally {

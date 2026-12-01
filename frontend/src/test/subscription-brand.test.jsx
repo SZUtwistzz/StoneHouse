@@ -79,6 +79,29 @@ describe('订阅品牌图标', () => {
     expect(icon.closest('section')).toHaveAttribute('data-brand', 'claude');
   });
 
+  it('来源订阅可在详情预览更正、取消及恢复跟随', async () => {
+    const { body: { items } } = await server.get('/v1/subscriptions');
+    const id = items.find(s => s.name === 'Claude Pro').id;
+    server.ctx.db.run("UPDATE subscriptions SET source='calends',amount_cents=3000 WHERE id=?", [id]);
+    const value = async () => (await server.get('/v1/subscriptions/' + id)).body.amountCents;
+    open('/subscriptions/' + id);
+    const input = await screen.findByRole('spinbutton', { name: '更正金额（元）' });
+    fireEvent.change(input, { target: { value: '38' } });
+    fireEvent.click(screen.getByRole('button', { name: '预览更正' }));
+    const first = await screen.findByRole('region', { name: '更正「Claude Pro」' });
+    expect(first).toHaveTextContent('¥30.00 → ¥38.00');
+    expect(await value()).toBe(3000);
+    fireEvent.click(within(first).getByRole('button', { name: '取消提案' }));
+    fireEvent.click(await screen.findByRole('button', { name: '预览更正' }));
+    fireEvent.click(await screen.findByRole('button', { name: '确认保存' }));
+    await waitFor(async () => expect(await value()).toBe(3800));
+    fireEvent.click(await screen.findByRole('button', { name: '金额恢复跟随来源' }));
+    const restore = await screen.findByRole('region', { name: '更正「Claude Pro」' });
+    expect(restore).toHaveTextContent('¥38.00 → ¥30.00（跟随来源）');
+    fireEvent.click(within(restore).getByRole('button', { name: '确认保存' }));
+    await waitFor(async () => expect(await value()).toBe(3000));
+  });
+
   it('账本分类图标不受影响', async () => {
     open('/finance');
     await waitFor(() => expect(document.querySelector('.viz-icon')).not.toBeNull());

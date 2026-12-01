@@ -1,3 +1,4 @@
+import { BackgroundPreviews } from './BusinessPreview';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom';
@@ -274,14 +275,15 @@ export const AiAssistant: React.FC = () => {
           return {
             ...ent,
             proposals: (ent.proposals ?? []).map((p) => (p.id === proposal.id ? res.proposal : p)),
-            executedActions: [...(ent.executedActions ?? []), res.action],
+            executedActions: [...(ent.executedActions ?? []).map(act => res.action.entityType === 'undo' && res.action.entityId === act.id
+              ? { ...act, canUndo: false, undoneAt: res.action.createdAt } : act), res.action],
           };
         }),
       );
     } catch (err) {
       const msg =
         err instanceof ApiError && err.status === 412
-          ? '该记录刚刚被其他页面修改过，为避免覆盖已阻止写入。请重新提问生成最新预览。'
+          ? '记录已变化，请重新预览。'
           : err instanceof Error
             ? err.message
             : '执行失败，请重试。';
@@ -291,12 +293,12 @@ export const AiAssistant: React.FC = () => {
     }
   }
 
-  async function handleCancel(entryId: string, proposal: ProposalItem) {
+  async function handleCancel(entryId: string, proposal: ProposalItem, action: 'cancel' | 'preview' = 'cancel') {
     if (cardBusy[proposal.id]) return;
     setCardBusy((b) => ({ ...b, [proposal.id]: true }));
     setCardError((e) => ({ ...e, [proposal.id]: '' }));
     try {
-      const updated = await write<ProposalItem>('POST', `/v1/ai/assistant/proposals/${proposal.id}/cancel`);
+      const updated = await write<ProposalItem>('POST', `/v1/ai/assistant/proposals/${proposal.id}/${action}`);
       setEntries((prev) =>
         prev.map((ent) =>
           ent.id === entryId
@@ -316,11 +318,11 @@ export const AiAssistant: React.FC = () => {
     setCardBusy((b) => ({ ...b, [action.id]: true }));
     setCardError((e) => ({ ...e, [action.id]: '' }));
     try {
-      const updated = await write<AuditItem>('POST', `/v1/ai/assistant/actions/${action.id}/undo`);
+      const updated = await write<ProposalItem>('POST', `/v1/ai/assistant/actions/${action.id}/undo`);
       setEntries((prev) =>
         prev.map((ent) =>
           ent.id === entryId
-            ? { ...ent, executedActions: (ent.executedActions ?? []).map((a) => (a.id === action.id ? updated : a)) }
+            ? { ...ent, proposals: [...(ent.proposals ?? []), updated] }
             : ent,
         ),
       );
@@ -404,6 +406,7 @@ export const AiAssistant: React.FC = () => {
         </div>
       </header>}
 
+      {!home && visible && <BackgroundPreviews />}
       {!home && engineNote && <div className="ai-banner">
         <span>{engineNote}</span>
         <Link to="/settings#ai" onClick={() => { if (!docked) shell.close(); }}>去设置</Link>
@@ -473,6 +476,8 @@ export const AiAssistant: React.FC = () => {
                       </dl>
                     )}
                     {cardError[prop.id] && <p className="ai-card-error" role="alert">{cardError[prop.id]}</p>}
+                    {(prop.status === 'expired' || (prop.status === 'pending' && cardError[prop.id])) &&
+                      <Button size="sm" disabled={!!cardBusy[prop.id]} onClick={() => void handleCancel(entry.id, prop, 'preview')}>重新预览</Button>}
                     {prop.status === 'pending' && (
                       <div className="ai-proposal-actions">
                         <Button variant={destructive ? 'danger' : 'primary'} size="sm" busy={!!cardBusy[prop.id]}

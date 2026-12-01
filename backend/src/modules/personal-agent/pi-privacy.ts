@@ -2,18 +2,33 @@ import { isIP } from 'node:net';
 import type { AppContext } from '../../context.js';
 import { isForbiddenAddress } from '../../connectors/web/fetcher.js';
 import { checkHardBlockedIntent } from '../ai/tools.js';
+import { personalRecord } from '../ai/personal-reads.js';
+import type { Evidence } from './pi-workspace.js';
 import { taskModelAccess } from '../tasks/model-privacy.js';
 import type { AssignmentContext, ReviewInput } from './protocol.js';
-import { credential, privateLink, protectedInput } from './pi-guard.js';
+import { credentialUrl } from '../ai/redact-secrets.js';
+import { credential, privateLink } from './pi-guard.js';
 
 export { protectedText, protectedInput } from './pi-guard.js';
 
-export function privateTask(ctx: AppContext, ownerId: string, task: AssignmentContext): boolean {
-  return (
-    taskModelAccess(ctx, ownerId, task.id) === 'private' ||
-    !!checkHardBlockedIntent(task.title + ' ' + task.instruction) ||
-    [task.title, task.instruction, task.lastResult].some((text) => text && protectedInput(ctx, ownerId, text))
-  );
+// A delegated original is resolved from the server's task pointer. An absent or
+// mismatched original grants no access to a historical task title or instruction.
+export function taskOriginal(ctx: AppContext,ownerId:string,id:string):Evidence|null|undefined {
+  const pointer=ctx.db.get<{href:string;account:string;blocked:number}>(`SELECT t.source->>'href' AS href,
+    t.source->>'connectionId' AS account,a.private_input AS blocked FROM tasks t
+    JOIN personal_agent_tasks a ON a.task_id=t.id AND a.owner_id=t.owner_id
+    WHERE t.owner_id=? AND t.id=? AND t.source->>'type' IN ('email','message')`,[ownerId,id]);
+  if(!pointer) return undefined;
+  if(pointer.blocked) return null;
+  try {
+    const original=personalRecord(ctx,ownerId,pointer.href);
+    return original?.sourceRefs?.[0]?.accountId===pointer.account ? original : null;
+  } catch { return null; }
+}
+
+export function privateTask(ctx: AppContext, ownerId: string, task: AssignmentContext,original=taskOriginal(ctx,ownerId,task.id)): boolean {
+  return !!checkHardBlockedIntent(task.title + ' ' + task.instruction) ||
+    (original===undefined ? taskModelAccess(ctx,ownerId,task.id)==='private' : !original);
 }
 
 export function publicPageUrl(raw: string): string | null {
@@ -22,8 +37,7 @@ export function publicPageUrl(raw: string): string | null {
     const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
     if (
       u.protocol !== 'https:' ||
-      u.username ||
-      u.password ||
+      credentialUrl(u) ||
       (u.port && u.port !== '443') ||
       !host.includes('.') ||
       /(?:^|\.)(?:localhost|local|internal|test|invalid|home|lan|arpa)$/.test(host) ||

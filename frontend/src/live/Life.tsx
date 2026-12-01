@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Activity } from 'lucide-react';
 import { useResource, write, type Get } from './api';
 import { ActionLink, ErrorText, Field, Heading, Result, useSubmit } from './LifeUI';
-import { StatTile } from '../components/ui';
+import { ListGroup, ListRow, StatTile } from '../components/ui';
 
 export { JournalPage, JournalEditPage } from './LifeJournal';
 export { LedgerPage, FinancePage, TransactionDetailPage } from './LifeFinance';
@@ -29,7 +30,31 @@ function HealthForm({ day }: { day: Health['days'][number] }) {
   </form>;
 }
 
+function HealthRecord({ record }: { record:string }) {
+  const [date,source,hour] = record.split('/');
+  const params = new URLSearchParams({date:date??'',source:source??''});
+  if (hour!==undefined) params.set('hour',hour);
+  const path='/v1/life/health/record';
+  const result=useResource<Get<typeof path>>(path+'?'+params);
+  return <div className="records">
+    <Heading title="健康记录" icon={Activity}><ActionLink to="/health">返回健康</ActionLink></Heading>
+    <Result resource={result}>{r=><ListGroup label="健康记录">
+      <ListRow title={r.date+(r.hour===null?'':' '+String(r.hour).padStart(2,'0')+':00')} subtitle={r.sourceLabel} />
+      <ListRow title="步数" meta={r.steps===null?'暂无记录':r.steps.toLocaleString()+' 步'} />
+      {r.activeMinutes!==null && <ListRow title="活动时长" meta={r.activeMinutes+' 分钟'} />}
+      {r.distanceM!==null && <ListRow title="距离" meta={r.distanceM.toLocaleString()+' 米'} />}
+      {r.floors!==null && <ListRow title="爬楼层数" meta={r.floors+' 层'} />}
+    </ListGroup>}</Result>
+  </div>;
+}
+
 export function HealthPage() {
+  const [params]=useSearchParams();
+  const record=params.get('record');
+  return record?<HealthRecord record={record}/>:<HealthOverview/>;
+}
+
+function HealthOverview() {
   const path = '/v1/life/health';
   const result = useResource<Get<typeof path>>(path);
   return <div className="records"><Heading title="健康" icon={Activity} detail={result.data?.range.label}><ActionLink to="/footprints">足迹</ActionLink><ActionLink to="/connections">数据来源</ActionLink></Heading>

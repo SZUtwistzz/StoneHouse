@@ -1,11 +1,20 @@
 import type { AppContext } from '../../context.js';
 import { sha256 } from '../../platform/crypto.js';
-import type { MailRow } from './store.js';
+import { MAIL_WINDOW, type MailRow } from './store.js';
+import { generationFor, mailAccountGeneration } from '../ai/source-access.js';
 
-export const MAIL_WINDOW = 30 * 86_400_000;
+export { MAIL_WINDOW };
 
 // Called inside the sync or retention transaction. Only tasks keep a minimal pointer to the original.
-export function removeMail(ctx: AppContext, m: Pick<MailRow, 'id' | 'source_key' | 'owner_id'>) {
+export function removeMail(ctx: AppContext, m: Pick<MailRow, 'id' | 'source_key' | 'owner_id'>, expired = false) {
+  // Cache expiry is not withdrawal. Retain only opaque keys and the exact
+  // grant generation, so a new authorization cannot revive this derivative.
+  const state = expired ? ctx.db.get<{connection_id:string;external_id:string;membership_rev:number;mail_auth_epoch:number}>(
+    'SELECT m.connection_id,m.external_id,m.membership_rev,c.mail_auth_epoch FROM mail_messages m JOIN connections c ON c.id=m.connection_id WHERE m.owner_id=? AND m.id=?',
+    [m.owner_id,m.id],
+  ) : undefined;
+  const ref = {ownerId:m.owner_id,kind:'email' as const,id:m.id,accountId:state?.connection_id};
+  const generation = state ? generationFor(ctx,ref,state.mail_auth_epoch+':'+state.membership_rev) : undefined;
   // The envelope and text can be discarded immediately. The opaque marker lets a move back
   // into Inbox restore the same local read state without creating another notification.
   const cutoff = ctx.clock.now() - MAIL_WINDOW;
@@ -23,7 +32,11 @@ export function removeMail(ctx: AppContext, m: Pick<MailRow, 'id' | 'source_key'
   } else {
     ctx.db.run('DELETE FROM mail_messages WHERE id = ?', [m.id]);
   }
-  ctx.events.record(m.owner_id, 'mail.removed', 'email', m.id);
+  if (state) ctx.db.run(
+    'INSERT OR REPLACE INTO housebot_expired_mail VALUES(?,?,?,?,?,?)',
+    [m.owner_id,m.id,state.connection_id,sha256(state.external_id),generation,mailAccountGeneration(ctx,m.owner_id,state.connection_id,state.mail_auth_epoch)],
+  );
+  ctx.events.record(m.owner_id, 'mail.removed', 'email', m.id, expired ? { reason:'expired' } : {});
 }
 
 export function expireMail(ctx: AppContext, ownerId?: string) {
@@ -36,6 +49,16 @@ export function expireMail(ctx: AppContext, ownerId?: string) {
   ctx.db.tx(() => {
     const rows = ctx.db.all<Pick<MailRow, 'id' | 'source_key' | 'owner_id'>>(
       'SELECT m.id, m.source_key, m.owner_id ' + from, params);
-    for (const row of rows) removeMail(ctx, row);
+    for (const row of rows) removeMail(ctx, row, true);
   });
+}
+
+export function withdrawExpiredMail(ctx: AppContext, ownerId: string, accountId: string, removed: string[]) {
+  for (const externalId of removed) {
+    const rows = ctx.db.all<{source_id:string}>(
+      'DELETE FROM housebot_expired_mail WHERE owner_id=? AND account_id=? AND provider_id_hash=? RETURNING source_id',
+      [ownerId,accountId,sha256(externalId)],
+    );
+    for (const row of rows) ctx.events.record(ownerId,'mail.removed','email',row.source_id);
+  }
 }

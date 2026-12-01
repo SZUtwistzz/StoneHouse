@@ -1,3 +1,4 @@
+import { BackgroundPreviews } from './BusinessPreview';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAssistant } from '../components/assistant';
@@ -77,7 +78,8 @@ function MaterialRun({ id }: { id: string }) {
   return <div className="assistant-artifact">
     {run.artifact
       ? <a className="btn" href={run.artifact.downloadHref} download={run.artifact.name}>下载 {run.artifact.name}</a>
-      : <p className="wb-meta">{run.name} · 生成失败{run.errorCode && ' · ' + run.errorCode}</p>}
+      : <p className="wb-meta">{run.name} · 生成失败{run.errorCode && ' · ' + run.errorCode}
+        {run.diagnostic && <> · {run.diagnostic.type}{run.diagnostic.line !== null && ' · 第 ' + run.diagnostic.line + ' 行'} · {run.diagnostic.message}</>}</p>}
     <details><summary>查看生成记录</summary>
       <p className="wb-meta">{run.engine} · {beijingDateTimeLabel(run.createdAt)}</p>
       {!!run.inputs.length && <ListGroup label="输入文件">{run.inputs.map(file => <ListRow key={file.id} title={file.name} subtitle={'SHA-256 · ' + file.sha256}
@@ -158,7 +160,29 @@ function RevisionHistory({ revisions, base, received }: { revisions: Assignment[
   </div>;
 }
 
+function CandidateDraft({ draft, base, onDecision }: {draft: NonNullable<Assignment['candidate']>; base: string; onDecision?: () => void}) {
+  const action = useWorkbenchAction();
+  const labels = { pending_review:'等待复核', reviewing:'复核中', pending_repair:'已复核，待返修', repairing:'返修中',
+    unreviewed:'未复核', needs_repair:'已复核，待返修', ready:'待确认保存', published:'已保存', cancelled:'已取消' };
+  const decide = (choice:'confirm'|'cancel') => void action.run(draft.id + ':' + draft.version + ':' + choice,
+    key => write('POST',base+'/candidates/'+encodeURIComponent(draft.id),{action:choice,version:draft.version},{key}),onDecision);
+  return <section className="ai-proposal" aria-label="候选草稿"><h3>草稿</h3><Badge>{labels[draft.status]}</Badge>
+    {draft.previousBody && <details><summary>当前成果</summary><AssistantMarkdown text={draft.previousBody} /></details>}
+    <div className="ai-markdown"><AssistantMarkdown text={draft.body} /></div>
+    {draft.citations.length > 0 && <div className="ai-sources">{draft.citations.map((item,i) => item.href.startsWith('/')
+      ? <Link key={i} to={item.href}>{item.label}</Link> : <a key={i} href={item.href} target="_blank" rel="noreferrer">{item.label}</a>)}</div>}
+    {draft.runIds.map(id => <MaterialRun key={id} id={id} />)}
+    {draft.issues.length > 0 && <><h4>待核对项</h4><ul>{draft.issues.map((issue,i) => <li key={i}>{issue}</li>)}</ul></>}
+    <p>待办状态　{draft.before} → {draft.after}</p>
+    <div className="wb-actions">{draft.status === 'ready' && <Button variant="primary" busy={action.busy} onClick={() => decide('confirm')}>确认保存</Button>}
+      <Button disabled={action.busy} onClick={() => decide('cancel')}>取消保存</Button></div>
+    {action.error && <p role="alert" className="wb-error">{action.error}</p>}
+  </section>;
+}
+
 function permittedActions(a: Assignment): Action[] {
+  if (a.candidate) return [];
+  if (a.needsAttention) return ['retry'];
   if ((a.state === 'done' || a.state === 'skipped') && (a.kind === 'once' || a.kind === 'period')) return ['retry'];
   if (a.state === 'suggested') return ['accept','dismiss'];
   if (a.state === 'paused') return ['resume'];
@@ -195,6 +219,7 @@ export function AssistantTask({ task, preview = false, receiptView, decisionOnly
     a.origin === 'discovery' && a.discoveryOpened === false ? base + '/discovery-opened' : null);
   if (!resource.data) return resource.error ? <LoadNotice {...resource} /> : null;
   if (!a) return preview || decisionOnly ? null : <Section id="assistant-task" title="助手委托">
+    <BackgroundPreviews taskId={task.id} />
     {delegating ? <DelegateForm existing={task} onCancel={() => setDelegating(false)} /> : <Button onClick={() => setDelegating(true)}>交给助手</Button>}
   </Section>;
   const question = a.state === 'waiting' ? a.question : null;
@@ -204,9 +229,10 @@ export function AssistantTask({ task, preview = false, receiptView, decisionOnly
   const heading = a.kind === 'suggestion' ? '长期委托建议' : a.kind === 'standing' ? '长期委托' : a.kind === 'period' ? '本期委托' : '助手委托';
   if (preview) return <Link to={taskPath(task.id)} className="btn">{a.revisions.length ? '查看交付成果' : '查看' + heading} · {label}</Link>;
   const change = (choice: Action) => void action.run(a.id + ':' + choice, key => write('POST', base + '/action', { action: choice }, { key }), onDecision);
-  const effect = (id: string, choice: 'confirm' | 'cancel' | 'undo') => void action.run(id + ':' + choice, key => write('POST',
+  const effect = (id: string, choice: 'confirm' | 'cancel' | 'undo' | 'refresh') => void action.run(id + ':' + choice, key => write('POST',
     base + '/effects/' + encodeURIComponent(id), { action: choice }, { key }), onDecision);
   return <Section id={decisionOnly ? 'housebot-decision' : 'assistant-task'} className="assistant-task" title={a.title} action={<Badge tone={a.state === 'done' ? 'ok' : 'neutral'}>{label}</Badge>}>
+    <BackgroundPreviews taskId={task.id} />
     {resource.error && <LoadNotice {...resource} />}
     {receiptView && resource.currentSnapshot && a.id === task.id && <AssistantNotificationOpened taskId={task.id} />}
     <div ref={discovery}><p className="wb-meta">{heading}</p><p className="wb-body">{a.instruction}</p></div>
@@ -215,10 +241,12 @@ export function AssistantTask({ task, preview = false, receiptView, decisionOnly
     {a.cadence && <p className="wb-meta">每 {a.cadence.every} {unitLabel[a.cadence.unit]}{a.nextAt !== null && a.state !== 'paused' && ' · 下次 ' + beijingDateTimeLabel(a.nextAt)}</p>}
     {a.reason && a.reason !== question && <p>{a.reason}</p>}
     {question && <Clarification key={question} base={base} question={question} onAnswered={onDecision} />}
+    {a.candidate && <CandidateDraft draft={a.candidate} base={base} onDecision={onDecision} />}
     {!decisionOnly && a.revisions.length > 0 && <RevisionHistory revisions={a.revisions} base={base} received={resource.currentSnapshot ? a.receivedRevisionNumber : undefined} />}
     {a.actions?.filter(item => !decisionOnly || item.status === 'pending').map(item => <div className="ai-proposal" key={item.id}><h4>{item.summary}</h4>
       {item.diff.length > 0 && <dl className="ai-diff">{item.diff.map((row,i) => <div key={i}><dt>{row.label}</dt>
         <dd>{row.before ?? '—'} → {row.after ?? '—'}</dd></div>)}</dl>}
+      {(item.status === 'expired' || item.status === 'pending' && action.error) && <Button disabled={action.busy} onClick={() => effect(item.id,'refresh')}>重新预览</Button>}
       {item.status === 'pending' ? <div className="wb-actions"><Button busy={action.busy} variant={item.tier === 'L2' ? 'danger' : 'primary'}
         onClick={() => effect(item.id,'confirm')}>{item.tier === 'L2' ? '确认修改' : '确认执行'}</Button>
         <Button disabled={action.busy} onClick={() => effect(item.id,'cancel')}>取消操作</Button></div>

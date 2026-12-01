@@ -6,7 +6,7 @@ import { newId } from '../../platform/ids.js';
 import { enqueueSync } from '../connections/routes.js';
 import { getConnectionRow, updateConnectionState, type ConnectionRow } from '../connections/repo.js';
 import { indexMail, mailById, saveHeader, type MailRow } from './store.js';
-import { expireMail, MAIL_WINDOW, removeMail } from './retention.js';
+import { expireMail, MAIL_WINDOW, removeMail, withdrawExpiredMail } from './retention.js';
 
 const INTERVAL = 5 * 60_000;
 type SyncState = { cursor: string | null; revision: number };
@@ -62,13 +62,14 @@ export async function syncMailConnection(ctx: AppContext, ownerId: string, conne
       const cutoff = ctx.clock.now() - MAIL_WINDOW;
       const headers = new Map(changes.messages.map(h => [h.externalId, h]));
       const removed = new Set(changes.removed);
+      withdrawExpiredMail(ctx,ownerId,connectionId,changes.removed);
       const rows = ctx.db.all<Pick<MailRow, 'id' | 'owner_id' | 'external_id' | 'source_key' | 'received_at'>>(
         `SELECT id, owner_id, external_id, source_key, received_at FROM mail_messages WHERE connection_id = ? AND body_state <> 'removed'`, [connectionId]);
       let count = 0;
       for (const row of rows) {
         if (removed.has(row.external_id) || (changes.snapshot && !headers.has(row.external_id)) ||
           (headers.get(row.external_id)?.receivedAt ?? row.received_at) < cutoff) {
-          removeMail(ctx, row);
+          removeMail(ctx, row, !removed.has(row.external_id) && (headers.get(row.external_id)?.receivedAt ?? row.received_at) < cutoff);
           count++;
         }
       }

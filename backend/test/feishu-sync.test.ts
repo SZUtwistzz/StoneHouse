@@ -747,6 +747,18 @@ it('isolates a forbidden group while keeping readable direct and group chats syn
     permission: { canRead: true, canSendAsSelf: false },
   });
   expect(t.ctx.db.get("SELECT id FROM main.messages WHERE external_id IN ('om_grp_ok','om_p2p_ok')")).toBeUndefined();
+  const {readWorkspace,readEvidenceRecord}=await import('../src/modules/personal-agent/pi-workspace.js');
+  const {sourceStatus}=await import('../src/modules/ai/source-access.js');
+  const list=readWorkspace(t.ctx,'own_demo',{domain:'conversations',accountId:conn});
+  expect(list.sourceRefs?.map(r=>r.id)).toContain(readableGroup.id);
+  expect(list.sourceRefs?.map(r=>r.id)).not.toContain(forbidden.id);
+  const ref=readWorkspace(t.ctx,'own_demo',{domain:'messages',accountId:conn,conversationId:readableDirect.id}).sourceRefs![0]!;
+  expect(sourceStatus(t.ctx,'own_demo',ref)).toBe('readable');
+  t.ctx.db.run("UPDATE connections SET config=json_set(config,'$.directRead',json('false')) WHERE id=?",[conn]);
+  expect(sourceStatus(t.ctx,'own_demo',ref)).toBe('revoked');
+  expect(()=>readEvidenceRecord(t.ctx,'own_demo','/messages/'+readableDirect.id+'?highlightMessage='+ref.id)).toThrow();
+  expect(readWorkspace(t.ctx,'own_demo',{domain:'messages',accountId:conn,conversationId:readableGroup.id}).sourceRefs?.length).toBeGreaterThan(0);
+
 });
 
 it('keeps repeated overlapping sync cycles idempotent with zero duplicate messages or double-counted unreads', async () => {

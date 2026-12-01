@@ -1,11 +1,12 @@
 import type { StreamFn } from '@earendil-works/pi-agent-core';
-import { getCurrentTools, lazyStream, type Api, type Model } from '@earendil-works/pi-ai';
+import { getCurrentTools, lazyStream, type Api, type Model, type TranscriptContext } from '@earendil-works/pi-ai';
 import type { OpenAICompletionsOptions } from '@earendil-works/pi-ai/api/openai-completions';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy';
 import { ANTHROPIC_MODELS } from '@earendil-works/pi-ai/providers/anthropic.models';
 import { DEEPSEEK_MODELS } from '@earendil-works/pi-ai/providers/deepseek.models';
 import type { AppContext } from '../../context.js';
+import type { RunAudit } from './run-audit.js';
 import { ModelUnavailableError } from '../../connectors/ai/model.js';
 import { lookupAnthropicPricing, lookupDeepSeekPricing } from '../../connectors/ai/pricing.js';
 import { ownerBudgetHasRoom, reserveModelUsage, settleModelUsage } from '../ai/model-budget.js';
@@ -70,12 +71,73 @@ export function piModelReady(ctx: AppContext, ownerId: string): boolean {
   return piModelStatus(ctx, ownerId) === 'ready';
 }
 
+// The Pi context includes the system instructions and full tool declarations. Trim a
+// per-request copy; the agent retains the original receipts and can re-read evidence.
+function fitTranscript(original: TranscriptContext, budget: number) {
+  const context = { ...original, messages: [...original.messages] };
+  const size = () => Buffer.byteLength(JSON.stringify(context)) + 4096;
+  if (size() <= budget) return context;
+  const receipts = context.messages.flatMap((m, i) => (m.role === 'toolResult' ? [i] : []));
+  for (const i of receipts.slice(0, -1)) {
+    const m = context.messages[i]!;
+    if (m.role !== 'toolResult') continue;
+    context.messages[i] = {
+      ...m,
+      content: [{ type: 'text', text: '较早的工具回执已节选，可重新查证。' }],
+      details: undefined,
+    };
+    if (size() <= budget) return context;
+  }
+  for (const [i, m] of context.messages.entries()) {
+    if (m.role !== 'user') continue;
+    const raw =
+      typeof m.content === 'string'
+        ? m.content
+        : m.content.length === 1 && m.content[0]?.type === 'text'
+          ? m.content[0].text
+          : undefined;
+    if (!raw) continue;
+    let body;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      continue;
+    }
+    if (typeof body?.task?.lastResult !== 'string') continue;
+    const chars = [...body.task.lastResult];
+    const update = (keep: number) => {
+      const head = Math.floor(keep / 3),
+        tail = keep - head;
+      body.task.lastResult =
+        chars.slice(0, head).join('') + '\n［原稿中段已节选，可用 read_previous_result 分段查阅］\n' + (tail ? chars.slice(-tail).join('') : '');
+      context.messages[i] = { ...m, content: JSON.stringify(body) };
+    };
+    let low = 0,
+      high = chars.length - 1;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      update(mid);
+      if (size() <= budget) low = mid;
+      else high = mid - 1;
+    }
+    update(low);
+    if (size() <= budget) return context;
+  }
+  throw new ModelUnavailableError('INVALID_OUTPUT', '本轮资料超过模型输入限额');
+}
+
+function object(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+}
+
 export function meteredStream(
   ctx: AppContext,
   ownerId: string,
   task: string,
   provider: PiProvider,
   verify: () => void,
+  audit?: RunAudit,
+  reportFailure?: (error: unknown) => void,
 ): StreamFn {
   let rounds = 0;
   return (model, transcript, options) => {
@@ -85,33 +147,98 @@ export function meteredStream(
     const limit = Math.min(3600, model.maxTokens);
     // Pi 1.x retains the full system prompt and tool JSON schemas in the leading SystemMessage
     // (content/toolsAdded). Include the whole transcript and bounded provider-side framing.
-    const inputBound = Buffer.byteLength(JSON.stringify(transcript)) + 4096;
-    if (inputBound > 80_000 || inputBound + limit > model.contextWindow)
-      throw new ModelUnavailableError('INVALID_OUTPUT', '本轮资料超过模型输入限额');
-    const hold = reserveModelUsage(ctx, ownerId, task, model.id, inputBound, limit);
+    const fitted = fitTranscript(transcript, Math.min(80_000, model.contextWindow - limit));
+    const inputBound = Buffer.byteLength(JSON.stringify(fitted)) + 4096;
+    const hold = reserveModelUsage(ctx, ownerId, task, model.id, inputBound, limit, false, {
+      cacheWriteMultiplier: model.api === 'anthropic-messages' ? 1.25 : 1,
+    });
+    let reportedRead = false,
+      reportedWrite = false,
+      status = 0;
     return lazyStream(
       model,
-      async () =>
-        provider.streamFn(model, transcript, {
+      async () => {
+        audit?.round(inputBound);
+        return provider.streamFn(model, fitted, {
           ...options,
           maxTokens: limit,
-          cacheRetention: 'none',
+          cacheRetention: 'short',
+          onPayload: async (payload, responseModel) => {
+            const actual = (await options?.onPayload?.(payload, responseModel)) ?? payload;
+            try {
+              options?.signal?.throwIfAborted();
+              verify();
+            } catch (error) {
+              settleModelUsage(ctx, hold, model.id, 0, 0);
+              reportFailure?.(error);
+              throw error;
+            }
+            if (Buffer.byteLength(JSON.stringify(actual)) > inputBound) {
+              // Nothing was sent. Keep the reservation and the run receipt consistent
+              // if a provider adapter expands the frames beyond the admission bound.
+              settleModelUsage(ctx, hold, model.id, 0, 0);
+              const error = new ModelUnavailableError('INVALID_OUTPUT', '本轮资料超过模型输入限额');
+              reportFailure?.(error);
+              throw error;
+            }
+            return actual;
+          },
+          onProviderStreamEvent: (data, responseModel) => {
+            const event = object(data);
+            const u = object(event.usage ?? object(event.message).usage);
+            reportedRead ||=
+              typeof (
+                u.cache_read_input_tokens ??
+                u.prompt_cache_hit_tokens ??
+                u.cached_tokens ??
+                object(u.prompt_tokens_details).cached_tokens
+              ) === 'number';
+            reportedWrite ||= typeof u.cache_creation_input_tokens === 'number';
+            return options?.onProviderStreamEvent?.(data, responseModel);
+          },
           maxRetries: 0,
           timeoutMs: ctx.config.ai.timeoutMs,
           onResponse: (response, responseModel) => {
+            status = response.status;
             // With retries disabled this status belongs to the one HTTP request covered by the hold.
             if (response.status === 401 || response.status === 403 || response.status === 429) {
               settleModelUsage(ctx, hold, model.id, 0, 0);
             }
             return options?.onResponse?.(response, responseModel);
           },
-        }),
+        });
+      },
       {
         onResult: (message) => {
           if (!message) return;
           const u = message.usage;
-          if (u.totalTokens > 0)
-            settleModelUsage(ctx, hold, message.model, u.input + u.cacheRead + u.cacheWrite, u.output);
+          const known = u.totalTokens > 0;
+          const rejected = status === 401 || status === 403 || status === 429;
+          const input = known ? u.input + u.cacheRead + u.cacheWrite : rejected ? 0 : null;
+          audit?.usage({
+            input,
+            output: known ? u.output : rejected ? 0 : null,
+            cacheRead: reportedRead || u.cacheRead > 0 ? u.cacheRead : null,
+            cacheWrite: reportedWrite || u.cacheWrite > 0 ? u.cacheWrite : null,
+          });
+          if (known)
+            settleModelUsage(ctx, hold, message.model, input, u.output, {
+              cacheRead: u.cacheRead,
+              cacheWrite: u.cacheWrite,
+            });
+          if (message.stopReason === 'error' || message.stopReason === 'aborted') {
+            const code =
+              status === 401 || status === 403
+                ? 'AUTH'
+                : status === 429
+                  ? 'RATE_LIMITED'
+                  : status === 400 || status === 404 || status === 422
+                    ? 'INVALID_OUTPUT'
+                    : message.stopReason === 'aborted'
+                      ? 'TIMEOUT'
+                      : 'UPSTREAM';
+            reportFailure?.(new ModelUnavailableError(code, '模型本轮未完成'));
+          }
         },
       },
       options?.signal,

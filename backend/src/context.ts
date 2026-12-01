@@ -21,6 +21,9 @@ export interface AppContext {
   config: AppConfig;
   savedSources: SavedSources;
   db: Db;
+  /** A worker opens this attested volume through a separate SQLite read-only connection. */
+  readonlyChatPath?: string | null;
+  publicSearchFetch?: typeof fetch;
   clock: SwitchableClock;
   events: EventLog;
   search: SearchIndex;

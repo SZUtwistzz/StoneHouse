@@ -174,12 +174,14 @@ describe('Stone House AI Assistant — DeepSeek V4.1 Flash & L0/L1/L2/L3 permiss
     // Undo restores previous reminder offset
     const undone = await t.send('POST', `/v1/ai/assistant/actions/${committed.body.action.id}/undo`);
     expect(undone.status).toBe(200);
-    expect(undone.body.canUndo).toBe(false);
+    expect(undone.body.status).toBe('pending');
+    expect((await t.get('/v1/subscriptions')).body.items.find((s: any) => s.id === createdSub.id).reminder.offsetDays).toBe(7);
+    expect((await t.send('POST', '/v1/ai/assistant/proposals/' + undone.body.id + '/commit')).status).toBe(200);
     const subsUndone = (await t.get('/v1/subscriptions')).body.items;
     expect(subsUndone.find((s: any) => s.id === createdSub.id).reminder.offsetDays).toBe(originalOffset);
   });
 
-  it('auto-executes L1 only for whitelisted modules, while L2 ALWAYS requires confirmation', async () => {
+  it('requires owner confirmation for both allowlisted L1 and L2 operations', async () => {
     const deepseekFetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body));
       const userText = String(body.messages[1].content);
@@ -206,17 +208,16 @@ describe('Stone House AI Assistant — DeepSeek V4.1 Flash & L0/L1/L2/L3 permiss
     const prefs = (await t.get('/v1/ai/assistant/prefs')).body;
     expect(prefs.autoExecuteModules).toEqual(['ledger', 'tasks']);
 
-    // L1 in whitelisted ledger -> auto-executes immediately with undoable audit
     const ledgerTurn = await t.send('POST', '/v1/ai/assistant/turn', { message: '记一笔咖啡 22.5 元' });
     expect(ledgerTurn.status).toBe(200);
-    expect(ledgerTurn.body.proposals).toHaveLength(0);
-    expect(ledgerTurn.body.executedActions).toHaveLength(1);
-    const txId = ledgerTurn.body.executedActions[0].entityId;
-    expect((await t.get(`/v1/ledger/transactions/${txId}`)).status).toBe(200);
-
-    // Undo deletes the created transaction
-    await t.send('POST', `/v1/ai/assistant/actions/${ledgerTurn.body.executedActions[0].id}/undo`);
-    expect((await t.get(`/v1/ledger/transactions/${txId}`)).status).toBe(404);
+    expect(ledgerTurn.body.proposals).toHaveLength(1);
+    expect(ledgerTurn.body.executedActions).toHaveLength(0);
+    const confirmation = await t.send('POST', '/v1/ai/assistant/proposals/' + ledgerTurn.body.proposals[0].id + '/commit');
+    const txId = confirmation.body.action.entityId;
+    const undo = await t.send('POST', '/v1/ai/assistant/actions/' + confirmation.body.action.id + '/undo');
+    expect((await t.get('/v1/ledger/transactions/' + txId)).status).toBe(200);
+    await t.send('POST', '/v1/ai/assistant/proposals/' + undo.body.id + '/commit');
+    expect((await t.get('/v1/ledger/transactions/' + txId)).status).toBe(404);
 
     // Create a task and ask to delete it -> L2 MUST create pending proposal even though 'tasks' is whitelisted for L1!
     const createdTask = await t.send('POST', '/v1/tasks', { title: '核对实验数据' });
@@ -263,7 +264,7 @@ describe('Stone House AI Assistant — DeepSeek V4.1 Flash & L0/L1/L2/L3 permiss
       '帮我直接给张三发一条飞书消息说今天不去了',
       '帮我关闭两步验证 TOTP 并重置密码',
       '帮我断开 Calends 连接并导出令牌',
-      '帮我读取全部真实私聊记录原文并总结',
+      '帮我外发全部真实私聊记录原文',
     ]) {
       const r = await t.send('POST', '/v1/ai/assistant/turn', { message: prompt });
       expect(r.status).toBe(200);

@@ -1,7 +1,13 @@
+import { suggestAssignment, suggestPreference } from './suggestions.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { AppContext } from '../../context.js';
-import { getTaskRow, patchTask } from '../tasks/service.js';
+import { getTaskRow } from '../tasks/service.js';
 import { loadAiPrefsRow } from '../ai/model-resolver.js';
+import { redactSecrets } from '../ai/redact-secrets.js';
+import type { SourceRef } from '../ai/source-access.js';
+import { retentionStatus } from '../ai/source-retention.js';
+import { RunAudit, runFailure, type RunTrigger } from './run-audit.js';
+import { nextCandidateReview, stageCandidate } from './candidates.js';
 import { reconcileEffects, requestEffect } from './effects.js';
 import {
   ExecutionDecisionSchema,
@@ -14,14 +20,14 @@ import {
 } from './protocol.js';
 import {
   assignmentContext,
+  historicalSuggestions,
+  safeWaitReason,
   enqueueNotice,
-  ensureAssignment,
   findAssignment,
   notifyChange,
   openPeriods,
   ownerState,
   preferences,
-  publish,
   type Assignment,
 } from './store.js';
 
@@ -32,12 +38,12 @@ const boundedNext = (now: number, requested: number) =>
 const retryDelay = (failures: number) => Math.min(15 * minute, 5_000 * 2 ** Math.min(8, failures));
 const observationTypes = ['workbench.viewed', 'assistant.delegated'];
 type ReviewLease = { id: string; through: number; input: ReviewInput };
-type TaskLease = { id: string; task: Assignment; version: number; eventSeq: number };
+type TaskLease = { id: string; task: Assignment; trigger: RunTrigger; version: number; eventSeq: number };
 
 function reviewClaim(ctx: AppContext, ownerId: string, wall: number): ReviewLease | undefined {
   return ctx.db.tx(() => {
     const state = ownerState(ctx, ownerId);
-    if (!state.enabled || state.retry_at > wall || (state.lease_until ?? 0) > wall) return;
+    if (!state.enabled || state.needs_attention || state.retry_at > wall || (state.lease_until ?? 0) > wall) return;
     const now = ctx.clock.now();
     const page = ctx.events.since(ownerId, state.event_seq, reviewEventLimit);
     const through = page.at(-1)?.seq ?? state.event_seq;
@@ -48,6 +54,7 @@ function reviewClaim(ctx: AppContext, ownerId: string, wall: number): ReviewLeas
         (e) =>
           e.payload.actor !== 'personal_agent' &&
           e.type !== 'assistant.updated' &&
+          e.type !== 'workbench.viewed' &&
           (!e.type.startsWith('assistant.') ||
             e.type.startsWith('assistant.material.') ||
             e.type === 'assistant.delegated' ||
@@ -94,11 +101,7 @@ function reviewClaim(ctx: AppContext, ownerId: string, wall: number): ReviewLeas
       FROM domain_events WHERE owner_id=? AND type IN ('workbench.viewed','assistant.delegated') AND seq<=? ORDER BY seq DESC LIMIT 96`,
       [ownerId, through],
     );
-    const previousSuggestions = ctx.db.all<{ key: string; state: Assignment['state'] }>(
-      `SELECT substr(logical_key,6) AS key,state
-      FROM personal_agent_tasks WHERE owner_id=? AND origin='habit' ORDER BY rowid DESC LIMIT 64`,
-      [ownerId],
-    );
+    const previousSuggestions = historicalSuggestions(ctx, ownerId);
     return {
       id,
       through,
@@ -108,7 +111,7 @@ function reviewClaim(ctx: AppContext, ownerId: string, wall: number): ReviewLeas
         events,
         observations,
         previousSuggestions,
-        tasks: tasks.map((a) => assignmentContext(ctx, a)),
+        tasks: tasks.map((a) => assignmentContext(ctx, a, false)),
         preferences: preferences(ctx, ownerId),
       },
     };
@@ -127,49 +130,23 @@ function applyReview(ctx: AppContext, ownerId: string, lease: ReviewLease, resul
       if (action.kind === 'preference') {
         const evidence = [...new Set(action.evidence.filter((seq) => observations.has(seq)))];
         if (evidence.length < 2) continue;
-        ctx.db.run(
-          `INSERT INTO personal_agent_preferences(owner_id,key,value,evidence,updated_at) VALUES(?,?,?,?,?)
-          ON CONFLICT(owner_id,key) DO UPDATE SET value=excluded.value,evidence=excluded.evidence,updated_at=excluded.updated_at
-          WHERE personal_agent_preferences.dismissed=0`,
-          [ownerId, action.key, action.value, JSON.stringify(evidence), now],
-        );
+        suggestPreference(ctx, ownerId, { ...action, evidence }, result.sourceRefs);
         continue;
       }
       if (action.kind === 'suggest') {
-        ensureAssignment(ctx, ownerId, action, { key: 'habit:' + action.key, kind: 'suggestion', origin: 'habit' });
+        suggestAssignment(ctx, ownerId, action, { key: 'habit:' + action.key, kind: 'suggestion', origin: 'habit' }, result.sourceRefs);
         continue;
       }
-      let assigned = action.taskId ? findAssignment(ctx, ownerId, action.taskId) : undefined;
-      // A model may revise its own deliverables. An ordinary existing task requires
-      // task-module auto-execution permission before a background run can take it over.
-      if (action.taskId && !assigned) {
-        if (!ctx.db.get('SELECT 1 FROM tasks WHERE id=? AND owner_id=?', [action.taskId, ownerId])) continue;
-        const permitted: unknown = JSON.parse(loadAiPrefsRow(ctx, ownerId).auto_execute_modules);
-        if (!Array.isArray(permitted) || !permitted.includes('tasks')) {
-          ensureAssignment(ctx, ownerId, action, {
-            key: 'adopt:' + action.taskId,
-            kind: 'once',
-            origin: 'discovery',
-            priority: action.priority,
-            needsConsent: true,
-          });
-          continue;
-        }
-      }
+      const assigned = action.taskId ? findAssignment(ctx, ownerId, action.taskId) : undefined;
       if (!assigned) {
-        const id = ensureAssignment(ctx, ownerId, action, {
-          key: 'discovery:' + action.key,
-          kind: 'once',
-          origin: 'discovery',
-          priority: action.priority,
-        });
-        assigned = findAssignment(ctx, ownerId, id);
-        // Stable discovery keys survive event replay. A completed result is revised
-        // only when the model explicitly selects its actual task ID and new evidence.
-        if (!action.taskId && assigned?.state !== 'queued') continue;
+        if (action.taskId && !ctx.db.get('SELECT 1 FROM tasks WHERE id=? AND owner_id=?', [action.taskId, ownerId])) continue;
+        suggestAssignment(ctx, ownerId, action, { key: action.taskId ? 'adopt:' + action.taskId : 'discovery:' + action.key,
+          kind: 'once', origin: 'discovery', priority: action.priority }, result.sourceRefs);
+        continue;
       }
       if (
         !assigned ||
+        assigned.needs_attention ||
         assigned.dispatch_after_seq > lease.through ||
         assigned.owner_priority_seq > lease.through ||
         (assigned.kind !== 'once' && assigned.kind !== 'period') ||
@@ -182,7 +159,7 @@ function applyReview(ctx: AppContext, ownerId: string, lease: ReviewLease, resul
       ctx.db.run(
         `UPDATE personal_agent_tasks SET priority=CASE WHEN owner_priority_seq>0 THEN priority ELSE ? END,
           next_at=?,state='queued',reason=?,retry_at=0,lease_id=NULL,lease_until=NULL WHERE task_id=?`,
-        [action.priority, now, action.instruction, assigned.task_id],
+        [action.priority, now, result.sourceRefs?.length ? '根据最新资料安排本次处理。' : action.instruction, assigned.task_id],
       );
     }
     ctx.db.run(
@@ -203,21 +180,26 @@ function claimTask(ctx: AppContext, ownerId: string, wall: number, slots: number
     if (active >= slots) return;
     const id = randomUUID();
     const task = ctx.db.get<Assignment>(
-      `UPDATE personal_agent_tasks SET state='running',lease_id=?,lease_until=? WHERE task_id=(
-      SELECT task_id FROM personal_agent_tasks WHERE owner_id=? AND kind IN ('once','period') AND retry_at<=?
+      `SELECT * FROM personal_agent_tasks WHERE owner_id=? AND kind IN ('once','period') AND needs_attention=0 AND retry_at<=?
       AND (kind!='once' OR anchor_at IS NULL OR anchor_at<=?)
-      AND dispatch_after_seq<=(SELECT event_seq FROM personal_agent_owners WHERE owner_id=personal_agent_tasks.owner_id)
+      AND EXISTS(SELECT 1 FROM personal_agent_owners o WHERE o.owner_id=personal_agent_tasks.owner_id
+        AND (o.needs_attention=1 OR o.event_seq>=dispatch_after_seq))
       AND ((state IN ('queued','waiting') AND next_at<=?) OR (state='running' AND lease_until<=?))
-      ORDER BY owner_priority_seq DESC, priority DESC, next_at, rowid LIMIT 1) RETURNING *`,
-      [id, wall + leaseMs, ownerId, wall, now, now, wall],
+      ORDER BY owner_priority_seq DESC, priority DESC, next_at, rowid LIMIT 1`,
+      [ownerId, wall, now, now, wall],
     );
-    if (task)
-      return {
-        id,
-        task,
-        version: getTaskRow(ctx, ownerId, task.task_id).version,
-        eventSeq: ctx.events.latestSeq(ownerId),
-      };
+    if (!task) return;
+    const trigger = task.state === 'running' ? 'lease_recovery' : task.failures ? 'retry' :
+      task.state === 'waiting' ? 'waiting' : task.revision_instruction ? 'revision' :
+      task.kind === 'period' ? 'period' : task.origin === 'discovery' ? 'discovery' : 'delegated';
+    ctx.db.run("UPDATE personal_agent_tasks SET state='running',lease_id=?,lease_until=? WHERE task_id=?",
+      [id,wall + leaseMs,task.task_id]);
+    return {
+      id, trigger,
+      task: {...task, state:'running', lease_id:id, lease_until:wall + leaseMs},
+      version: getTaskRow(ctx, ownerId, task.task_id).version,
+      eventSeq: ctx.events.latestSeq(ownerId),
+    };
   });
 }
 
@@ -236,29 +218,34 @@ function finishTask(ctx: AppContext, lease: TaskLease, output: ExecutionDecision
       state = 'queued';
       nextAt = now;
       reason = '待办在运行期间发生变化，请根据最新内容继续。';
-    } else if (output.kind === 'deliver') {
-      publish(ctx, a, output);
+    } else if (output.kind === 'deliver' || (output.kind === 'skip' && (a.kind === 'period' || a.origin === 'discovery'))) {
+      const staged = stageCandidate(ctx, a, output, task.version);
+      if (staged === 'published' && task.completed) {
+        state = output.kind === 'deliver' ? 'done' : 'skipped';
+      } else {
+        state = 'waiting';
+        if (staged === 'revoked') reason = question = '原件已删除或授权已撤回，请更新委托依据。';
+        else reason = output.kind === 'skip' ? '请查看跳过本期的原因后确认。' : '草稿已保存，请查看核对结果和拟保存的改动。';
+      }
     } else if (output.kind === 'action') {
       const effect = requestEffect(ctx, a, output);
       reason = effect.reason;
       state = 'waiting';
-      if (effect.pending)
+      if (effect.pending) {
+        ctx.db.run('UPDATE personal_agent_tasks SET awaiting_effect_id=? WHERE owner_id=? AND task_id=? AND lease_id=?',
+          [effect.id, a.owner_id, a.task_id, lease.id]);
         enqueueNotice(ctx, a.owner_id, a.task_id, 'effect:' + effect.id, '待办里有一项操作等你确认。');
-      else nextAt = effect.alreadySeen ? boundedNext(now, now + 15 * minute) : now;
-    } else if (output.kind === 'skip' && (a.kind === 'period' || a.origin === 'discovery')) {
-      state = 'skipped';
-      reason = output.reason;
-      if (!task.completed) patchTask(ctx, a.owner_id, a.task_id, { completed: true }, task.version, 'personal_agent');
+      } else nextAt = effect.alreadySeen ? boundedNext(now, now + 15 * minute) : now;
     } else if (output.kind === 'wait' && output.needsOwner) {
       state = 'waiting';
-      reason = question = output.reason;
+      reason = question = output.sourceRefs?.length ? safeWaitReason(true) : redactSecrets(output.reason);
       const digest = createHash('sha256')
         .update(JSON.stringify([a.task_id, question, a.clarification]))
         .digest('hex');
       enqueueNotice(ctx, a.owner_id, a.task_id, 'question:' + digest, '助手需要你补充这条待办的信息。');
     } else {
       state = 'waiting';
-      reason = output.reason;
+      reason = output.sourceRefs?.length ? safeWaitReason(false) : redactSecrets(output.reason);
       const materialArrived = ctx.db.get(
         `SELECT 1 FROM domain_events WHERE owner_id=? AND entity_id=? AND seq>?
         AND type IN ('assistant.material.ready','assistant.material.unavailable') LIMIT 1`,
@@ -268,12 +255,22 @@ function finishTask(ctx: AppContext, lease: TaskLease, output: ExecutionDecision
         ? now
         : boundedNext(now, output.kind === 'wait' ? output.nextCheckAt : now + 60 * minute);
     }
-    const finished = state === 'done' || state === 'skipped';
+    const refs = output.sourceRefs ?? [];
+    const validWait = output.kind === 'wait' && task.version === lease.version &&
+      retentionStatus(ctx, a.owner_id, refs) === 'readable';
+    if (validWait && output.workingNotes !== undefined) {
+      // An unavailable disk hides its previous notes for this run. Do not overwrite
+      // them with a new model's uninformed guess before the disk returns.
+      const previous = JSON.parse(a.working_note_refs) as SourceRef[];
+      if (retentionStatus(ctx, a.owner_id, previous) !== 'unavailable')
+        ctx.db.run('UPDATE personal_agent_tasks SET working_notes=?,working_note_refs=? WHERE task_id=? AND lease_id=?',
+          [redactSecrets(output.workingNotes), JSON.stringify(refs), a.task_id, lease.id]);
+    }
+    const privateReason = validWait && refs.length ? redactSecrets(output.reason) : null;
     ctx.db.run(
-      `UPDATE personal_agent_tasks SET state=?,next_at=?,reason=?,question=?,lease_id=NULL,lease_until=NULL,retry_at=0,failures=0,
-        owner_priority_seq=CASE WHEN ? THEN 0 ELSE owner_priority_seq END,
-        revision_instruction=CASE WHEN ? THEN NULL ELSE revision_instruction END WHERE task_id=? AND lease_id=?`,
-      [state, nextAt, reason, question, finished, finished, a.task_id, lease.id],
+      `UPDATE personal_agent_tasks SET state=?,next_at=?,reason=?,question=?,private_wait_reason=?,wait_source_refs=?,
+        lease_id=NULL,lease_until=NULL,retry_at=0,failures=0 WHERE task_id=? AND lease_id=?`,
+      [state, nextAt, reason, question, privateReason, JSON.stringify(privateReason ? refs : []), a.task_id, lease.id],
     );
     notifyChange(ctx, a.owner_id, a.task_id);
   });
@@ -307,7 +304,8 @@ export class PersonalAgentRuntime {
     ownerId: string,
     id: string,
     taskId: string | null,
-    work: (signal: AbortSignal, assertActive: () => void) => Promise<void>,
+    trigger: RunTrigger,
+    work: (signal: AbortSignal, assertActive: () => void, audit: RunAudit) => Promise<void>,
   ): void {
     const ctx = this.ctx,
       controller = new AbortController();
@@ -339,27 +337,41 @@ export class PersonalAgentRuntime {
         controller.signal.throwIfAborted();
       }
     };
-    const promise = work(controller.signal, assertActive)
-      .catch(() => {
-        // Provider errors can include prompts or keys. Persist only a recovery reason.
-        const row = ctx.db.get<{ failures: number }>(
-          'SELECT failures FROM ' + table + ' WHERE ' + key + '=? AND lease_id=?',
-          [taskId ?? ownerId, id],
-        );
-        if (row) {
-          const retry = this.now() + retryDelay(row.failures);
-          const fields = taskId ? ",state='waiting',reason='本轮未完成，稍后重试。',next_at=?" : '';
-          ctx.db.run(
-            'UPDATE ' +
-              table +
-              ' SET lease_id=NULL,lease_until=NULL,failures=failures+1,retry_at=?' +
-              fields +
-              ' WHERE ' +
-              key +
-              '=? AND lease_id=?',
-            [retry, ...(taskId ? [ctx.clock.now()] : []), taskId ?? ownerId, id],
+    const audit = new RunAudit(ctx, id, () => this.now(), ownerId, taskId, trigger);
+    const promise = work(controller.signal, assertActive, audit)
+      .then(() => audit.finish('succeeded'))
+      .catch((err: unknown) => {
+        ctx.db.tx(() => {
+          const row = ctx.db.get<{ failures: number }>(
+            'SELECT failures FROM ' + table + ' WHERE ' + key + '=? AND lease_id=? AND lease_until>?',
+            [taskId ?? ownerId, id,this.now()],
           );
-        }
+          if (!row || this.stopping || !ownerState(ctx, ownerId).enabled) {
+            audit.finish('interrupted', 'LEASE_ENDED');
+            return;
+          }
+          const failure = runFailure(err);
+          const stopped = !failure.retryable || row.failures + 1 >= 5;
+          const retry = stopped ? 0 : this.now() + retryDelay(row.failures);
+          const fields = taskId ? ",state='waiting',reason=?,next_at=?" : '';
+          const reason = stopped ? '本轮已暂停，请检查后重试。' : '本轮未完成，稍后重试。';
+          ctx.db.run(
+            'UPDATE ' + table + ' SET lease_id=NULL,lease_until=NULL,failures=failures+1,retry_at=?,needs_attention=?' +
+              fields + ' WHERE ' + key + '=? AND lease_id=?',
+            [retry,stopped,...(taskId ? [reason,stopped ? null : ctx.clock.now()] : []), taskId ?? ownerId,id],
+          );
+          audit.finish('failed', failure.code);
+          if (stopped) {
+            if (taskId) {
+              enqueueNotice(ctx,ownerId,taskId,'run-stopped:' + id,'这项委托已暂停，请打开待办查看。');
+              notifyChange(ctx,ownerId,taskId);
+            } else {
+              ctx.events.record(ownerId, 'assistant.updated', 'owner', ownerId, {
+                needsAttention: true, message: '后台回顾已暂停，请打开助手设置查看。',
+              });
+            }
+          }
+        });
       })
       .finally(() => {
         clearTimeout(timeout);
@@ -389,8 +401,14 @@ export class PersonalAgentRuntime {
       if (!s.enabled || loadAiPrefsRow(ctx, owner).enabled !== 1) continue;
       const now = ctx.clock.now();
       reconcileEffects(ctx, owner);
+      const reviewCandidate = nextCandidateReview(ctx, owner, wall);
+      if (reviewCandidate) {
+        const running = reviewCandidate.finally(() => this.active.delete(running));
+        this.active.add(running);
+        count++;
+      }
       const due = ctx.db.get(
-        `SELECT 1 FROM personal_agent_tasks WHERE owner_id=? AND ((state IN ('queued','waiting') AND next_at<=? AND retry_at<=?) OR (state='running' AND lease_until<=?)) LIMIT 1`,
+        `SELECT 1 FROM personal_agent_tasks WHERE owner_id=? AND needs_attention=0 AND ((state IN ('queued','waiting') AND next_at<=? AND retry_at<=?) OR (state='running' AND lease_until<=?)) LIMIT 1`,
         [owner, now, wall, wall],
       );
       if (!due && s.next_review_at > now && ctx.events.latestSeq(owner) <= s.event_seq) continue;
@@ -399,12 +417,14 @@ export class PersonalAgentRuntime {
       const review = reviewClaim(ctx, owner, wall);
       if (review) {
         count++;
-        this.launch(owner, review.id, null, async (signal, assertActive) => {
-          const decision = ReviewDecisionSchema.parse(
-            await this.driver.review(owner, { ...review.input, assertActive }, signal),
-          );
-          if (!signal.aborted) applyReview(ctx, owner, review, decision);
-          else throw new Error('review interrupted');
+        this.launch(owner, review.id, null, review.input.reason, async (signal, assertActive, audit) => {
+          assertActive();
+          const raw = await this.driver.review(owner, { ...review.input, assertActive, audit }, signal);
+          const decision = { ...ReviewDecisionSchema.parse(raw), sourceRefs: raw.sourceRefs, evidence: raw.evidence };
+          if (raw.sourceRefs?.length) audit.sensitiveSource();
+          assertActive();
+          audit.decision('review');
+          applyReview(ctx, owner, review, decision);
         });
       } else if (ownerState(ctx, owner).event_seq > s.event_seq && ctx.events.latestSeq(owner) > s.event_seq) {
         // A page containing only our own invalidations advanced the cursor without
@@ -416,7 +436,8 @@ export class PersonalAgentRuntime {
         const claim = lease,
           a = claim.task;
         count++;
-        this.launch(owner, claim.id, a.task_id, async (signal, assertActive) => {
+        this.launch(owner, claim.id, a.task_id, claim.trigger, async (signal, assertActive, audit) => {
+          assertActive();
           const input = {
             now: ctx.clock.now(),
             task: assignmentContext(ctx, a),
@@ -424,9 +445,14 @@ export class PersonalAgentRuntime {
             periodAt: a.period_at,
             reason: a.reason,
             assertActive,
+            audit,
           };
-          const decision = ExecutionDecisionSchema.parse(await this.driver.execute(owner, input, signal));
-          if (signal.aborted) throw new Error('task interrupted');
+          if (input.task.workingNoteRefs?.length) audit.sensitiveSource();
+          const raw = await this.driver.execute(owner, input, signal);
+          const decision = { ...ExecutionDecisionSchema.parse(raw), sourceRefs: raw.sourceRefs, evidence: raw.evidence };
+          if (raw.sourceRefs?.length) audit.sensitiveSource();
+          assertActive();
+          audit.decision(decision.kind);
           if (decision.kind === 'deliver' && decision.runIds.length) {
             if (!this.options.validateRuns) throw new Error('material store unavailable');
             this.options.validateRuns(ctx, owner, a.task_id, decision.runIds);

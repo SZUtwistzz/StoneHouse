@@ -26,7 +26,7 @@ const clients = [];
 async function until(test, label) {
   const end = Date.now() + 6000;
   do {
-    const value = test();
+    const value = await test();
     if (value) return value;
     await delay(15);
   } while (Date.now() < end);
@@ -195,8 +195,11 @@ try {
   setText.call(textarea, '委托你整理本周公开阅读材料');
   textarea.dispatchEvent(new view.Event('input', { bubbles: true }));
   (await until(() => desktop.doc.querySelector('button.ai-send:not(:disabled)'), 'enabled send button')).click();
-  await until(() => desktop.doc.querySelector('.ai-home-chat a[href*="/tasks/"]'), 'original delegated task link');
   const board = async page => (await (await page.request('/v1/assistant/housebot')).json());
+  const create = await until(() => desktop.doc.querySelector('.ai-home-chat .ai-proposal button.btn-primary') || desktop.button('确认执行') || desktop.button('确认修改'), 'assignment preview');
+  assert.equal((await board(mobile)).tasks.filter(t => t.title.includes('公开阅读材料')).length,0);
+  create.click();
+  await until(async () => (await board(mobile)).tasks.some(t => t.title.includes('公开阅读材料')), 'confirmed assignment');
   const original = (await board(mobile)).tasks.find(task => task.title.includes('公开阅读材料'));
   assert.ok(original, 'the phone sees the same assignment immediately');
   const worker = new PersonalAgentRuntime(service.ctx, {
@@ -204,6 +207,10 @@ try {
     execute: async () => ({ kind: 'deliver', body: '本周公开阅读材料已整理。', citations: [], runIds: [] }),
   });
   await worker.tick();
+  assert.equal((await board(mobile)).deliveries.length, 0);
+  (await until(() => [...desktop.doc.querySelectorAll('button.pebble-bubble-main')].find(b => b.textContent.includes('草稿')), 'HouseBot draft decision')).click();
+  (await until(() => [...desktop.doc.querySelectorAll('[aria-label="候选草稿"] button')].find(b => b.textContent==='确认保存'), 'draft approval')).click();
+  await until(async () => (await board(mobile)).deliveries.length === 1, 'owner saved draft');
   const receive = await until(() => desktop.doc.querySelector('button[aria-label="查看 1 份成品"]'), 'desktop delivery');
   await until(() => mobile.doc.querySelector('button[aria-label="查看 1 份成品"]'), 'cross-client delivery');
   receive.click();

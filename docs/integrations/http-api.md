@@ -25,7 +25,7 @@
 | Calends 订阅日历 | 经无状态只读 MCP 协议连接新加坡同机环回 `http://127.0.0.1:8787/mcp` 拉取订阅记录，与工作台个人续费提醒解耦。 | [Calends 客户端](../../backend/src/connectors/calends/client.ts) · [Calends 同步](../../backend/src/modules/ledger/calends.ts) |
 | 生活、账单、Homelab | 本人支付宝、微信支付跨商户全账单的通用官方 API 尚未在公开文档中查到，支持本人按月选择官方导出文件及逐份对账。iPhone 和设备向 ingest 路由上报。Alertmanager、Uptime Kuma 各有 Webhook，Tailscale 在采集端取状态。 | [支付官方接口核查](life-and-collections/bills-automation.md) · [上报路由](../../backend/src/modules/ingest/routes.ts) |
 | 工作台故障推送 | 广州经 HTTPS 探测工作台，经私有隧道同步订阅，使用 VAPID 向设备的 Apple Web Push 端点提交加密通知。 | [探测与投递](../../deploy/monitor/monitor.mjs) · [已验状态](../ops/outage-alerts.md) |
-| DeepSeek / Anthropic | 支持 DeepSeek V4.1 Flash（工作台分级 AI 助手默认）与 Anthropic Claude（官方 SDK Messages 适配）。真实邮件与私聊严禁外发模型；个人生产部署默认关闭。 | [模型客户端](../../backend/src/connectors/ai/model.ts) · [AI 助手](../../backend/src/modules/ai/assistant.ts) · [评测](../../backend/scripts/ai-eval.ts) |
+| DeepSeek / Anthropic | 支持 DeepSeek V4.1 Flash（工作台分级 AI 助手默认）与 Anthropic Claude（官方 SDK Messages 适配）。HouseBot 可将本人授权的邮件和聊天资料经凭据脱敏后提交给本人配置的模型。公开网页查证使用本人授权的公开目标。生产模型启用由本人控制。 | [模型客户端](../../backend/src/connectors/ai/model.ts) · [AI 助手](../../backend/src/modules/ai/assistant.ts) · [评测](../../backend/scripts/ai-eval.ts) |
 
 ## 系统与实时事件（2）
 

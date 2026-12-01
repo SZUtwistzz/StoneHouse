@@ -50,6 +50,12 @@ export const RunInput = z.object({
   taskId: MaterialId,
   downloadHref: z.string(),
 });
+export const ScriptDiagnostic = z.object({
+  type: z.enum(['Error', 'TypeError', 'SyntaxError', 'ReferenceError', 'RangeError']),
+  message: z.string(),
+  line: z.int().positive().nullable(),
+});
+export type ScriptDiagnostic = z.infer<typeof ScriptDiagnostic>;
 export const MaterialRun = z.object({
   id: MaterialId,
   taskId: MaterialId,
@@ -63,6 +69,7 @@ export const MaterialRun = z.object({
   createdAt: z.string(),
   rerunOf: MaterialId.nullable(),
   errorCode: z.string().nullable(),
+  diagnostic: ScriptDiagnostic.nullable(),
 });
 export type MaterialRun = z.infer<typeof MaterialRun>;
 

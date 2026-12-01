@@ -1,3 +1,5 @@
+import { personalRecord, readPersonal } from './personal-reads.js';
+import type { SourceRef } from './source-access.js';
 import { taskModelAccess } from '../tasks/model-privacy.js';
 import { expireInboxSources, inboxAtTime } from '../inbox/query.js';
 import { aiCollectionById, aiCollectionRows } from './collection-privacy.js';
@@ -13,7 +15,7 @@ import { buildTodaySchedule } from '../today/today.js';
 import { createTask, deleteTask, getTaskRow, listTasks, patchTask, taskFromSource, toTaskView } from '../tasks/service.js';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, insertTransaction, monthRange, yuanLabel } from '../ledger/routes.js';
 import { classify } from '../ledger/classify.js';
-import { listSubscriptions, subscriptionView } from '../ledger/subscriptions.js';
+import { correctSubscription, SubscriptionCorrection, listSubscriptions, subscriptionView, subscriptionCharges } from '../ledger/subscriptions.js';
 import { insertFootprint } from '../life/routes.js';
 import { ensureDefaultCategories, patchItem, toSummary, type ItemRow } from '../collections/service.js';
 import { deviceView, eventSummary, getEventRow, type DeviceRow, type EventRow } from '../homelab/service.js';
@@ -134,8 +136,8 @@ export function checkHardBlockedIntent(message: string): HardBlockResult | null 
     };
   }
 
-  // 4. Raw private chat / real email body reading or exporting
-  if (/(读取|导出|列出|总结|搜索).{0,10}(真实私聊|私人聊天|真实邮件正文|全部邮件正文|聊天记录原文|私聊记录)/i.test(m)) {
+  // Bulk disclosure to an external recipient remains forbidden. Owner-authorized reads use L0.
+  if (/(导出|外发|上传).{0,10}(真实私聊|私人聊天|真实邮件正文|全部邮件正文|聊天记录原文|私聊记录)/i.test(m)) {
     return {
       blocked: true,
       tier: 'L3',
@@ -159,6 +161,7 @@ export function checkHardBlockedIntent(message: string): HardBlockResult | null 
 export interface ReadToolOutput {
   data: unknown;
   collectionIds?: string[];
+  sourceRefs?: SourceRef[];
   citations: Citation[];
 }
 
@@ -243,11 +246,26 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
           FROM ${inboxAtTime} WHERE owner_id = ? AND (? = 'all' OR effective_status = ?)
           ORDER BY received_at DESC LIMIT 20`, [ctx.clock.now(), ownerId, status, status]);
       const total = rows[0]?.total ?? 0;
-      const safeItems = rows.map((r) => {
-        const ref = parseJson<{ type?: string; connectionId?: string; label?: string; href?: string }>(r.source, {});
+      const sourceRefs:SourceRef[]=[];
+      const safeItems = rows.flatMap((r) => {
+        const ref = parseJson<{ type?: string; connectionId?: string; label?: string; href?: string; mailId?:string; messageId?:string; conversationId?:string }>(r.source, {});
         // Privacy boundary: strip preview text for real (non-demo) email/message sources
         let preview = r.body_preview;
         if (ref.type === 'email' || ref.type === 'message') {
+          if(forModel) {
+            const href=ref.type==='email' && ref.mailId?'/email/'+ref.mailId:
+              ref.conversationId && ref.messageId?'/messages/'+ref.conversationId+'?highlightMessage='+ref.messageId:undefined;
+            if(!href) return [];
+            try {
+              const evidence=personalRecord(ctx,ownerId,href);
+              if(!evidence?.sourceRefs?.length || evidence.sourceRefs[0]?.accountId!==ref.connectionId) return [];
+              sourceRefs.push(...evidence.sourceRefs);
+              // Use the live original, never an independently retained inbox excerpt.
+              const record=evidence.data as {title:string;text?:string;preview?:string};
+              return [{id:r.id,title:record.title,subtitle:'',bodyPreview:(record.text??record.preview??'').slice(0,140),
+                status:r.status,sourceType:ref.type,sourceLabel:'',href,version:r.version}];
+            } catch {return [];}
+          }
           const isDemo = ref.connectionId
             ? !!ctx.db.get('SELECT 1 FROM connections WHERE id = ? AND owner_id = ? AND is_demo = 1', [ref.connectionId, ownerId])
             : false;
@@ -266,7 +284,7 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
         };
       });
       return {
-        data: { total, items: safeItems },
+        data: { total, items: safeItems }, sourceRefs,
         citations: [{ label: '收件箱', href: '/inbox', meta: `${total} 条` }],
       };
     }
@@ -329,16 +347,21 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
     case 'list_subscriptions': {
       const items = listSubscriptions(ctx, ownerId);
       const active = items.filter((s) => s.active);
+      const month = typeof rawArgs.month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(rawArgs.month) ? rawArgs.month : bjParts(ctx.clock.now()).date.slice(0, 7);
+      const [from, end] = monthRange(month);
+      const charges = subscriptionCharges(ctx, ownerId, bjParts(from).date, bjParts(end - 1).date);
       const monthlyTotalCents = active.reduce((n, s) => n + s.monthlyEquivalentCents, 0);
       const upcoming = active.filter((s) => s.daysUntilRenewal <= 14);
       return {
         data: {
           activeCount: active.length,
+          projectedCharges: { month, total: charges.total, upcoming: charges.upcoming, items: charges.items.slice(0, 50) },
           monthlyTotalCents,
           monthlyTotalLabel: `${yuanLabel(monthlyTotalCents)} / 月`,
           upcoming14d: upcoming.map((s) => ({
             id: s.id,
             name: s.name,
+            amountCents: s.amountCents,
             priceLabel: s.priceLabel,
             nextRenewalDate: s.nextRenewalDate,
             daysUntilRenewal: s.daysUntilRenewal,
@@ -351,6 +374,7 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
           items: items.slice(0, 30).map((s) => ({
             id: s.id,
             name: s.name,
+            amountCents: s.amountCents,
             priceLabel: s.priceLabel,
             monthlyEquivalentLabel: `${yuanLabel(s.monthlyEquivalentCents)} / 月`,
             nextRenewalDate: s.nextRenewalDate,
@@ -372,6 +396,7 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
     }
 
     case 'search_collections': {
+      if(forModel) return readPersonal(ctx,ownerId,{domain:'collections',query:typeof rawArgs.query==='string'?rawArgs.query:undefined});
       const query = typeof rawArgs.query === 'string' ? rawArgs.query.trim().toLowerCase() : '';
       const category = typeof rawArgs.category === 'string' ? rawArgs.category.trim() : '';
       const rows = aiCollectionRows(ctx, ownerId);
@@ -448,6 +473,11 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
     }
 
     case 'get_life_recent': {
+      if(forModel) {
+        const domains=['trips','journal','health'] as const;
+        const sources=domains.map(domain=>readPersonal(ctx,ownerId,{domain,limit:8}));
+        return {data:Object.fromEntries(domains.map((d,i)=>[d,sources[i]!.data])),citations:sources.flatMap(s=>s.citations),sourceRefs:sources.flatMap(s=>s.sourceRefs??[])};
+      }
       // Location privacy: coordinates, tracks, stay points and home / dorm
       // places never reach a model. Only place names, city-level trip
       // summaries and step counts are returned (guarded by footprints-privacy.test.ts).
@@ -499,6 +529,7 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
 // ============================================================================
 
 export const READ_TOOL_NAMES = new Set([
+  'read_workspace', 'read_record', 'search_public_web', 'read_public_page',
   'get_today_overview',
   'list_tasks',
   'list_inbox',
@@ -514,6 +545,7 @@ export const WRITE_TOOL_META: Record<string, { tier: 'L1' | 'L2'; module: Assist
   update_task: { tier: 'L1', module: 'tasks' },
   triage_inbox_item: { tier: 'L1', module: 'inbox' },
   create_transaction: { tier: 'L1', module: 'ledger' },
+  correct_subscription: { tier: 'L1', module: 'subscriptions' },
   update_subscription_reminder: { tier: 'L1', module: 'subscriptions' },
   create_footprint: { tier: 'L1', module: 'life' },
   upsert_journal_draft: { tier: 'L1', module: 'life' },
@@ -600,6 +632,11 @@ function normalizeCategory(type: 'expense' | 'income', requested: unknown, title
 }
 
 export function dryRunWriteTool(ctx: AppContext, ownerId: string, toolName: string, rawArgs: Record<string, unknown>): DryRunResult {
+  const dry = prepareWrite(ctx, ownerId, toolName, rawArgs);
+  return { ...dry, payload: { ...dry.payload, _requestedArgs: rawArgs } };
+}
+
+function prepareWrite(ctx: AppContext, ownerId: string, toolName: string, rawArgs: Record<string, unknown>): DryRunResult {
   const meta = WRITE_TOOL_META[toolName];
   if (!meta) throw new AppError(400, 'UNKNOWN_TOOL', `不支持的写入工具：${toolName}`);
 
@@ -619,6 +656,7 @@ export function dryRunWriteTool(ctx: AppContext, ownerId: string, toolName: stri
         { label: '标题', before: null, after: title },
         { label: '截止时间', before: null, after: dueAt ? dateTimeLabel(Date.parse(dueAt)) : '无截止时间' },
       ];
+      diff.push({ label: '提醒', before: null, after: reminderOffsetMinutes === null ? '不提醒' : '提前 ' + reminderOffsetMinutes + ' 分钟' });
       if (notes) diff.push({ label: '备注', before: null, after: notes });
       return {
         tier: 'L1',
@@ -739,6 +777,28 @@ export function dryRunWriteTool(ctx: AppContext, ownerId: string, toolName: stri
       };
     }
 
+    case 'correct_subscription': {
+      const sub = findSubByIdOrName(ctx, ownerId, typeof rawArgs.subscriptionId === 'string' ? rawArgs.subscriptionId : undefined,
+        typeof rawArgs.nameQuery === 'string' ? rawArgs.nameQuery : undefined);
+      const parsed = SubscriptionCorrection.safeParse({ amountCents: rawArgs.amountCents, nextRenewalDate: rawArgs.nextRenewalDate });
+      if (!parsed.success) throw Errors.validation('请输入有效的金额或续费日期');
+      const patch = parsed.data;
+      const source = sub.corrections;
+      if (!source && (patch.amountCents === null || patch.nextRenewalDate === null)) throw Errors.validation('手工订阅没有可恢复的来源');
+      const diff: DiffField[] = [];
+      if (patch.amountCents !== undefined) {
+        if (patch.amountCents === null && !source?.amountOverridden) throw Errors.validation('金额已跟随来源');
+        diff.push({ label: '续费金额', before: yuanLabel(sub.amountCents), after: patch.amountCents === null
+          ? yuanLabel(source!.sourceAmountCents) + '（跟随来源）' : yuanLabel(patch.amountCents) });
+      }
+      if (patch.nextRenewalDate !== undefined) {
+        if (patch.nextRenewalDate === null && !source?.dateOverridden) throw Errors.validation('续费日期已跟随来源');
+        diff.push({ label: '下次续费', before: sub.nextRenewalDate, after: patch.nextRenewalDate ?? source!.sourceRenewalDate + '（跟随来源）' });
+      }
+      return { tier: 'L1', module: 'subscriptions', toolName, summary: '更正「' + sub.name + '」', diff,
+        payload: { subscriptionId: sub.id, patch }, baseVersions: { [sub.id]: sub.version }, itemCount: 1, entityHref: sub.href };
+    }
+
     case 'update_subscription_reminder': {
       const sub = findSubByIdOrName(
         ctx,
@@ -810,7 +870,7 @@ export function dryRunWriteTool(ctx: AppContext, ownerId: string, toolName: stri
         diff: [
           { label: '日期', before: existing ? date : null, after: date },
           { label: '标题', before: existing?.title ?? null, after: nextTitle },
-          { label: '正文预览', before: existing ? existing.body.slice(0, 80) : null, after: nextBody.slice(0, 120) },
+          { label: '正文', before: existing?.body ?? null, after: nextBody },
         ],
         payload: { date, existingId: existing?.id ?? null, title: nextTitle, body: nextBody },
         baseVersions: existing ? { [existing.id]: existing.version } : {},
@@ -956,6 +1016,7 @@ export function dryRunWriteTool(ctx: AppContext, ownerId: string, toolName: stri
       if (nextTitle !== tx.title) diff.push({ label: '项目', before: tx.title, after: nextTitle });
       if (nextAmountCents !== tx.amount_cents || nextType !== tx.type) diff.push({ label: '金额', before: beforeAmt, after: afterAmt });
       if (nextCategory !== tx.category) diff.push({ label: '分类', before: tx.category, after: nextCategory });
+      if (Date.parse(nextOccurredAt) !== tx.occurred_at) diff.push({ label: '交易时间', before: toBjIso(tx.occurred_at), after: nextOccurredAt });
       if (nextNote !== tx.note) diff.push({ label: '备注', before: tx.note || '无', after: nextNote || '无' });
       if (!diff.length) throw new AppError(400, 'NO_CHANGES', '账单字段与原记录一致，无需修改。');
       return {
@@ -1005,7 +1066,7 @@ export function dryRunWriteTool(ctx: AppContext, ownerId: string, toolName: stri
         summary: `批量处理 ${rows.length} 条收件箱通知（${actionLabel}）`,
         diff: [
           { label: '影响数量', before: `${rows.length} 条待分拣`, after: `${rows.length} 条${actionLabel}` },
-          { label: '包含条目', before: rows.slice(0, 3).map((r) => r.title).join('、') + (rows.length > 3 ? ' 等' : ''), after: actionLabel },
+          ...rows.map(r => ({ label: r.title, before: r.status, after: actionLabel })),
         ],
         payload: { action, ids: rows.map((r) => r.id) },
         baseVersions,
@@ -1148,6 +1209,17 @@ export function commitWriteTool(
       });
     }
 
+    case 'correct_subscription': {
+      const id = String(payload.subscriptionId);
+      const old = findSubByIdOrName(ctx, ownerId, id);
+      const patch = SubscriptionCorrection.parse(payload.patch);
+      const before = {
+        amountCents: patch.amountCents === undefined ? undefined : old.corrections && !old.corrections.amountOverridden ? null : old.amountCents,
+        nextRenewalDate: patch.nextRenewalDate === undefined ? undefined : old.corrections && !old.corrections.dateOverridden ? null : old.nextRenewalDate,
+      };
+      const after = correctSubscription(ctx, ownerId, id, patch, baseVersions[id]!);
+      return { entityType: 'subscription', entityId: id, entityHref: after.href, summary: '已更正「' + after.name + '」', before, after };
+    }
     case 'update_subscription_reminder': {
       return ctx.db.tx(() => {
         const subId = String(payload.subscriptionId);
@@ -1226,6 +1298,8 @@ export function commitWriteTool(
             after: { id: j.id, title: payload.title, body: payload.body },
           };
         }
+        if (ctx.db.get("SELECT 1 FROM journal_entries WHERE owner_id=? AND entry_date=? AND status='draft'", [ownerId, String(payload.date)]))
+          throw Errors.versionConflict({ message: '这一天已有新草稿，请重新预览。' });
         const id = newId('jrn');
         ctx.db.run(
           `INSERT INTO journal_entries (id, owner_id, entry_date, title, body, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'draft', ?, ?)`,
@@ -1506,6 +1580,11 @@ export function undoWriteAction(
         ctx.search.upsert(ownerId, 'transaction', row.id, row.title, `${row.category} ${row.note} ${row.account}`);
         break;
       }
+      case 'correct_subscription': {
+        const sub = findSubByIdOrName(ctx, ownerId, entityId);
+        correctSubscription(ctx, ownerId, entityId, SubscriptionCorrection.parse(before), sub.version);
+        break;
+      }
       case 'update_subscription_reminder': {
         if (!before) return;
         if (!before.existed) {
@@ -1579,20 +1658,24 @@ export function undoWriteAction(
 export function describeToolsForPrompt(): string {
   return [
     '可用 L0 只读工具（mode="read_tools"，可一次调用多个来查清事实再回答或提出修改）：',
+    '- read_workspace {domain, query?, accountId?, threadId?, conversationId?, sender?, unread?, date?, from?, to?, limit?, offset?} — email 按发件人、未读或同账号邮件线程，conversations 与 messages 会话及消息流，collections 全部收藏，journal 日记，trips、places、tracks 行程地点轨迹，health、hourly_health 健康，search 跨域全文（下一页传 cursor=nextCursor）。threadId 是同线程一封邮件的本地 ID。每页最多 40 条。',
+    '- read_record {href} — 打开本轮已观察的原记录，读取正文并引用原件。',
+    '- search_public_web {query} — 使用主人本轮指定的完整公开主题。read_public_page {url} 打开主人提供或当前公开结果中的 HTTPS 原文。',
     '- get_today_overview {} — 今日课程、作业截止、待办、待分拣收件箱数、7天内到期订阅、活跃告警',
     '- list_tasks { completed?: "open"|"done"|"all", query?: string } — 查询待办（含 id 与 version）',
     '- list_inbox { status?: "pending"|"snoozed"|"done"|"all" } — 查询收件箱（真实私聊/邮件正文已脱敏）',
     '- get_ledger_summary { month?: "YYYY-MM", category?: string, query?: string } — 某月支出/收入汇总与近期账单',
-    '- list_subscriptions {} — 全部订阅（含 Calends 同步与手工）、月折合总额、续费日、提醒设置',
+    '- list_subscriptions {month?: YYYY-MM} — 全部订阅（含 Calends 同步与手工）、月折合总额、续费日、提醒设置',
     '- search_collections { query?: string, category?: string } — 搜索收藏条目',
     '- get_homelab_status {} — Homelab 设备与活跃告警',
     '- get_life_recent {} — 最近足迹、日记草稿与步数',
     '',
-    '可用 L1 可逆写工具（mode="propose_writes"，后端会自动生成预览卡片与 Diff，或按用户模块授权执行）：',
+    '可用 L1 可逆写工具（mode="propose_writes"，后端会自动生成预览卡片与 Diff，必须等本人确认后执行）：',
     '- create_task { title: string, dueAt?: ISO8601(+08:00), notes?: string, reminderOffsetMinutes?: number|null }',
     '- update_task { taskId?: string, titleQuery?: string, title?: string, dueAt?: ISO8601|null, notes?: string, completed?: boolean }',
     '- triage_inbox_item { inboxItemId?: string, titleQuery?: string, action: "done"|"snooze"|"to_task", snoozeHours?: number, taskTitle?: string }',
     `- create_transaction { type: "expense"|"income", amountYuan: number, title: string, category?: (${EXPENSE_CATEGORIES.join('/')}|${INCOME_CATEGORIES.join('/')}), occurredAt?: ISO8601(+08:00), account?: string, note?: string }`,
+    '- correct_subscription {subscriptionId?: string, nameQuery?: string, amountCents?: 整数分|null, nextRenewalDate?: YYYY-MM-DD|null}。null 表示该项恢复跟随最新来源。',
     '- update_subscription_reminder { subscriptionId?: string, nameQuery?: string, offsetDays: number|null }（注：Calends 订阅本身只读，但续费提醒可独立修改）',
     '- create_footprint { place: string, date?: "YYYY-MM-DD", detail?: string }',
     '- upsert_journal_draft { date?: "YYYY-MM-DD", title?: string, body: string }',

@@ -456,6 +456,9 @@ async function processScope(ctx: AppContext, owner: string, scope: Scope, initia
         page_token=CASE WHEN ?='INVALID_CURSOR' THEN NULL ELSE page_token END WHERE ${where}`,
         [now, due, code, code, ...key],
       );
+      if (code==='PERMISSION_DENIED' && scope.conversation_id)
+        db.run(`INSERT INTO housebot_read_generations VALUES(?,'chat-scope',?,1)
+          ON CONFLICT(owner_id,kind,source_id) DO UPDATE SET generation=generation+1`,[owner,scope.conversation_id]);
       if (code === 'RATE_LIMITED') {
         const appWide = err instanceof FeishuApiError && err.providerCode === 99991400;
         const applyTo = appWide ? '' : ' WHERE connection_id=?';

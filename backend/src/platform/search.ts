@@ -39,7 +39,11 @@ export class SearchIndex {
     return [...system, ...chat].sort((a,b) => a.rank - b.rank).slice(0,limit);
   }
 
-  private queryIndex(table: string, ownerId: string, q: string, types: SearchEntityType[] | null, limit: number): Array<{ entityType: SearchEntityType; entityId: string; rank: number }> {
+  queryMainPage(ownerId: string, q: string, types: SearchEntityType[], limit:number, offset:number) {
+    return this.queryIndex('main.search_index',ownerId,q,types,limit,offset);
+  }
+
+  private queryIndex(table: string, ownerId: string, q: string, types: SearchEntityType[] | null, limit: number,offset = 0): Array<{ entityType: SearchEntityType; entityId: string; rank: number }> {
     const term = q.trim();
     if (!term) return [];
     const typeFilter = types && types.length ? `AND entity_type IN (${types.map(() => '?').join(',')})` : '';
@@ -51,8 +55,8 @@ export class SearchIndex {
         .all<{ entity_type: SearchEntityType; entity_id: string; rank: number }>(
           `SELECT entity_type, entity_id, bm25(search_index, 0, 0, 0, 5.0, 1.0) AS rank
              FROM ${table} WHERE search_index MATCH ? AND owner_id = ? ${typeFilter}
-             ORDER BY rank LIMIT ?`,
-          [phrase, ownerId, ...typeParams, limit],
+             ORDER BY rank,entity_type,entity_id LIMIT ? OFFSET ?`,
+          [phrase, ownerId, ...typeParams, limit,offset],
         )
         .map((r) => ({ entityType: r.entity_type, entityId: r.entity_id, rank: r.rank }));
     }
@@ -61,8 +65,8 @@ export class SearchIndex {
       .all<{ entity_type: SearchEntityType; entity_id: string; in_title: number }>(
         `SELECT entity_type, entity_id, (title LIKE ? ESCAPE '\\') AS in_title
            FROM ${table} WHERE owner_id = ? AND (title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\') ${typeFilter}
-           ORDER BY in_title DESC LIMIT ?`,
-        [like, ownerId, like, like, ...typeParams, limit],
+           ORDER BY in_title DESC,entity_type,entity_id LIMIT ? OFFSET ?`,
+        [like, ownerId, like, like, ...typeParams, limit,offset],
       )
       .map((r) => ({ entityType: r.entity_type, entityId: r.entity_id, rank: r.in_title ? -1 : 0 }));
   }

@@ -14,6 +14,7 @@ import {
   Status,
   taskId,
 } from './protocol.js';
+import { resolveCandidate } from './candidates.js';
 import { housebotBoard, openDiscovery, receiveRevision } from './housebot-store.js';
 import {
   assignmentDetail,
@@ -54,12 +55,12 @@ async function status(ctx: AppContext, ownerId: string): Promise<z.infer<typeof 
   const modelState = piModelStatus(ctx, ownerId);
   return {
     enabled: !!s.enabled,
-    nextReviewAt: s.next_review_at,
+    nextReviewAt: s.needs_attention ? null : s.next_review_at,
     lastReviewAt: s.last_review_at,
     lastWorkerAt: s.last_worker_at,
     preferences: preferences(ctx, ownerId),
     suggestions: listSuggestions(ctx, ownerId),
-    state: !s.enabled ? 'paused' : modelState !== 'ready' ? modelState : s.failures ? 'retrying' : 'ready',
+    state: !s.enabled ? 'paused' : s.needs_attention ? 'needs_attention' : modelState !== 'ready' ? modelState : s.failures ? 'retrying' : 'ready',
   };
 }
 
@@ -84,7 +85,7 @@ export function registerPersonalAgentRoutes(app: FastifyInstance, ctx: AppContex
       ctx.db.tx(() => {
         ownerState(ctx, req.ownerId);
         ctx.db.run(
-          `UPDATE personal_agent_owners SET enabled=?,next_review_at=?,failures=0,retry_at=0,lease_id=NULL,lease_until=NULL WHERE owner_id=?`,
+          `UPDATE personal_agent_owners SET enabled=?,next_review_at=?,failures=0,needs_attention=0,retry_at=0,lease_id=NULL,lease_until=NULL WHERE owner_id=?`,
           [req.body.enabled, ctx.clock.now(), req.ownerId],
         );
         ctx.db.run(
@@ -146,6 +147,11 @@ export function registerPersonalAgentRoutes(app: FastifyInstance, ctx: AppContex
     },
     handler: async (req) => ({ assignment: assignmentDetail(ctx, req.ownerId, req.params.id) }),
   });
+  r.post('/v1/assistant/tasks/:id/candidates/:candidateId', {
+    schema: { tags, summary: '确认或取消当前草稿所示的改动', params: z.object({id:taskId,candidateId:taskId}),
+      body: z.object({action:z.enum(['confirm','cancel']),version:z.int().positive()}), response:{200:z.object({ok:z.boolean()}),...errorResponses} },
+    handler: async req => resolveCandidate(ctx,req.ownerId,req.params.id,req.params.candidateId,req.body.version,req.body.action),
+  });
   r.post('/v1/assistant/tasks/:id/received', {
     config: { idempotency: false },
     schema: {
@@ -195,7 +201,7 @@ export function registerPersonalAgentRoutes(app: FastifyInstance, ctx: AppContex
     schema: {
       tags,
       params: z.object({ id: taskId, effectId: taskId }),
-      body: z.object({ action: z.enum(['confirm', 'cancel', 'undo']) }),
+      body: z.object({ action: z.enum(['confirm', 'cancel', 'undo', 'refresh']) }),
       response: { 200: result, ...errorResponses },
     },
     handler: async (req) => {

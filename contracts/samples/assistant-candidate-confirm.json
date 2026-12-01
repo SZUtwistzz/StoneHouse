@@ -1,0 +1,17 @@
+{
+  "note": "本人看过该版本后保存成品。",
+  "request": {
+    "method": "POST",
+    "url": "/v1/assistant/tasks/tsk_01m8s3z05njbgkymqt484gm5sf/candidates/draft_01m8s3z05z7mw5kcf9tx8mgy1b",
+    "body": {
+      "version": 1,
+      "action": "confirm"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "ok": true
+    }
+  }
+}

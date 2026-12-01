@@ -1,3 +1,5 @@
+import { ScriptedModelClient } from '../src/connectors/ai/model.js';
+import { confirmCandidate } from './housebot-candidate-helpers.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeApp, type TestApp } from './helpers.js';
 import type { AgentDriver, ExecutionDecision, ReviewDecision } from '../src/modules/personal-agent/protocol.js';
@@ -35,6 +37,9 @@ describe('独立助手与原待办', () => {
     const worker = new PersonalAgentRuntime(app.ctx, driver);
     await worker.tick();
     await new PersonalAgentRuntime(app.ctx, driver).tick();
+    expect((await app.get('/v1/tasks/' + first.body.taskId)).body.completed).toBe(false);
+    expect(app.ctx.db.all('SELECT id FROM personal_agent_outbox WHERE task_id=?', [first.body.taskId])).toHaveLength(0);
+    await confirmCandidate(app,first.body.taskId);
     const task = await app.get('/v1/tasks/' + first.body.taskId);
     expect(task.body.completed).toBe(true);
     const detail = await app.get('/v1/assistant/tasks/' + first.body.taskId);
@@ -67,19 +72,28 @@ describe('独立助手与原待办', () => {
     app.ctx.clock.pin(start + hour);
     await worker.tick();
     expect(seen).toEqual([start, start + hour]);
-    const status = (await app.get('/v1/assistant/status')).body;
-    expect(status.suggestions).toHaveLength(1);
-    const id = status.suggestions[0].id;
-    await app.send('POST', '/v1/assistant/tasks/' + id + '/action', { action: 'accept' });
+    const pending = (await app.get('/v1/assistant/suggestions')).body.items;
+    expect(pending).toHaveLength(1);
+    expect(pending[0].status).toBe('expired');
+    expect(app.ctx.db.all('SELECT task_id FROM personal_agent_tasks')).toHaveLength(0);
+    const fresh = await app.send('POST', '/v1/assistant/suggestions/' + pending[0].id + '/preview');
+    const consent = await app.send('POST', '/v1/ai/assistant/proposals/' + fresh.body.id + '/commit');
+    const id = consent.body.action.entityId;
     app.ctx.clock.pin(start + 2 * hour);
     await worker.tick();
+    expect((await app.get('/v1/assistant/tasks/' + id)).body.assignment.children).toHaveLength(0);
+    const period = (await app.get('/v1/assistant/suggestions')).body.items[0];
+    const child = await app.send('POST', '/v1/ai/assistant/proposals/' + period.id + '/commit');
     await worker.tick();
+    await confirmCandidate(app, child.body.action.entityId);
     const result = (await app.get('/v1/assistant/tasks/' + id)).body.assignment;
     expect(result.kind).toBe('standing');
     expect(result.children).toHaveLength(1);
     expect(result.children[0].state).toBe('done');
   });
   it('来源更正修订同一已完成委托，两版保留，助手自己的事件不会自激', async () => {
+    const critic = new ScriptedModelClient().on('housebot_critic', () => ({issues:[]}));
+    app.ctx.ai = critic;
     const { PersonalAgentRuntime } = await import('../src/modules/personal-agent/runtime.js');
     const {
       body: { taskId },
@@ -108,12 +122,15 @@ describe('独立助手与原待办', () => {
     });
     const worker = new PersonalAgentRuntime(app.ctx, { review, execute });
     await worker.tick();
+    await confirmCandidate(app,taskId);
     app.ctx.events.record(owner(), 'ledger.corrected', 'ledger', 'october');
     await worker.tick();
+    await confirmCandidate(app,taskId);
     await worker.tick();
     const detail = (await app.get('/v1/assistant/tasks/' + taskId)).body.assignment;
     expect(detail.revisions.map((r: { body: string }) => r.body)).toEqual(['补入退款后为 100 元。', '十月共 168 元。']);
     expect(n).toBe(2);
+    expect(critic.calls).toHaveLength(2);
   });
 });
 
@@ -161,6 +178,7 @@ describe('跨进程恢复与授权', () => {
       }),
     });
     await worker.tick();
+    await confirmCandidate(app,id);
     app.ctx.clock.pin(start + 1);
     for (let i = 0; i < 42; i++) {
       const other = ensureAssignment(
@@ -195,9 +213,13 @@ describe('跨进程恢复与授权', () => {
     await worker.tick();
     app.ctx.clock.pin(start + hour);
     await worker.tick();
-    expect(app.ctx.db.all('SELECT message FROM personal_agent_outbox')).toEqual([
-      { message: '助手发现了一件值得处理的事。' },
-    ]);
+    expect(app.ctx.db.all('SELECT message FROM personal_agent_outbox')).toEqual([]);
+    expect(app.ctx.db.all('SELECT task_id FROM personal_agent_tasks')).toHaveLength(0);
+    const pending = (await app.get('/v1/assistant/suggestions')).body.items;
+    expect(pending).toHaveLength(1);
+    const fresh = await app.send('POST', '/v1/assistant/suggestions/' + pending[0].id + '/preview');
+    expect((await app.send('POST', '/v1/ai/assistant/proposals/' + fresh.body.id + '/commit')).status).toBe(200);
+    expect(app.ctx.db.all('SELECT message FROM personal_agent_outbox')).toEqual([{ message: '助手发现了一件值得处理的事。' }]);
   });
   it('主人指定开始时间的委托即使被 Pi 提高优先级也会等到到期', async () => {
     const { PersonalAgentRuntime } = await import('../src/modules/personal-agent/runtime.js');
@@ -221,6 +243,7 @@ describe('跨进程恢复与授权', () => {
     expect((await app.get('/v1/tasks/' + id)).body.completed).toBe(false);
     app.ctx.clock.pin(start + hour);
     await worker.tick();
+    await confirmCandidate(app,id);
     expect((await app.get('/v1/tasks/' + id)).body.completed).toBe(true);
   });
   it('仅需主人补充时停止轮询，一次推送，答案恢复原待办', async () => {
@@ -247,6 +270,7 @@ describe('跨进程恢复与授权', () => {
     for (let i = 0; i < 2; i++)
       expect((await app.send('POST', original + '/clarification', { answer: '周三' }, headers)).status).toBe(200);
     await worker.tick();
+    await confirmCandidate(app,id);
     expect((await app.get(original)).body.assignment).toMatchObject({ state: 'done', question: null });
     expect((await app.get('/v1/tasks/' + id)).body.completed).toBe(true);
   });
@@ -271,6 +295,7 @@ describe('跨进程恢复与授权', () => {
     )!;
     commitProposal(app.ctx, owner(), receipt.proposal_id);
     await worker.tick();
+    await confirmCandidate(app,id);
     expect((await app.get('/v1/assistant/tasks/' + id)).body.assignment.state).toBe('done');
   });
   it('上传早于 wait 写入时仍即时交接同一任务', async () => {
@@ -288,6 +313,7 @@ describe('跨进程恢复与授权', () => {
     });
     await worker.tick();
     expect(passes).toBe(2);
+    await confirmCandidate(app,id);
     expect((await app.get('/v1/tasks/' + id)).body.completed).toBe(true);
   });
   it('偏好仅采用当前所有者两次真实操作，遗忘后不会在下轮自动恢复', async () => {
@@ -307,6 +333,10 @@ describe('跨进程恢复与授权', () => {
       }),
     });
     await worker.tick();
+    const prefs = (await app.get('/v1/assistant/suggestions')).body.items;
+    expect(prefs).toHaveLength(1);
+    expect((await app.get('/v1/assistant/status')).body.preferences).toHaveLength(0);
+    expect((await app.send('POST', '/v1/ai/assistant/proposals/' + prefs[0].id + '/commit')).status).toBe(200);
     expect((await app.get('/v1/assistant/status')).body.preferences).toEqual([
       { key: 'brief', value: '先看接下来的截止' },
     ]);
@@ -346,6 +376,10 @@ describe('跨进程恢复与授权', () => {
     await new PersonalAgentRuntime(app.ctx, driver, { wallNow: () => wall }).tick();
     finish();
     await initial;
+    expect(app.ctx.db.get("SELECT COUNT(*) n FROM personal_agent_candidates WHERE task_id=?", [taskId])).toEqual({ n:1 });
+    expect(app.ctx.db.all("SELECT status FROM personal_agent_runs WHERE task_id=? ORDER BY rowid", [taskId]))
+      .toEqual([{ status:'interrupted' }, { status:'succeeded' }]);
+    await confirmCandidate(app,taskId);
     const detail = (await app.get('/v1/assistant/tasks/' + taskId)).body.assignment;
     expect(detail.revisions.map((r: { body: string }) => r.body)).toEqual(['已核对材料，整理出三项准备工作。']);
   });
@@ -373,6 +407,7 @@ describe('跨进程恢复与授权', () => {
     const jobs = worker.tick();
     await ahead;
     await new Promise((r) => setImmediate(r));
+    await confirmCandidate(app,fast);
     expect((await app.get('/v1/tasks/' + fast)).body.completed).toBe(true);
     expect((await app.get('/v1/tasks/' + slow)).body.completed).toBe(false);
     release();
@@ -400,6 +435,16 @@ describe('跨进程恢复与授权', () => {
           : driver.execute(o, input, s),
     });
     await worker.tick();
+    const periods = (await app.get('/v1/assistant/suggestions')).body.items;
+    expect(periods).toHaveLength(2);
+    expect((await app.get('/v1/assistant/tasks/' + parent)).body.assignment.children).toHaveLength(0);
+    const ids: string[] = [];
+    for (const proposal of periods) {
+      const consent = await app.send('POST', '/v1/ai/assistant/proposals/' + proposal.id + '/commit');
+      ids.push(consent.body.action.entityId);
+    }
+    await worker.tick();
+    for (const id of ids) await confirmCandidate(app, id);
     const children = (await app.get('/v1/assistant/tasks/' + parent)).body.assignment.children;
     expect(children.map((c: { state: string }) => c.state)).toEqual(['done', 'skipped']);
     expect((await app.get('/v1/assistant/tasks/' + children[1].id)).body.assignment.reason).toBe('课已结束');
@@ -427,6 +472,7 @@ describe('跨进程恢复与授权', () => {
     ).toBe(200);
     await worker.tick();
     expect((await app.get('/v1/tasks/' + target)).status).toBe(404);
+    await confirmCandidate(app,id);
     expect((await app.get('/v1/tasks/' + id)).body.completed).toBe(true);
   });
 });
@@ -485,11 +531,10 @@ it('L1 未授权时把接手已有待办的建议留在原处，拒绝保留原�
     }),
   });
   await worker.tick();
-  expect((await app.get('/v1/assistant/tasks/' + existing)).body.assignment).toMatchObject({
-    id: existing,
-    kind: 'once',
-    state: 'suggested',
-  });
-  await app.send('POST', '/v1/assistant/tasks/' + existing + '/action', { action: 'dismiss' });
+  expect((await app.get('/v1/assistant/tasks/' + existing)).body.assignment).toBeNull();
+  const pending = (await app.get('/v1/assistant/suggestions')).body.items;
+  expect(pending).toHaveLength(1);
+  expect(pending[0].entityHref).toContain(existing);
+  expect((await app.send('POST', '/v1/ai/assistant/proposals/' + pending[0].id + '/cancel')).status).toBe(200);
   expect((await app.get('/v1/tasks/' + existing)).body.completed).toBe(false);
 });

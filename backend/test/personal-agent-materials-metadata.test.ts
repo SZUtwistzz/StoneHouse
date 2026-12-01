@@ -24,8 +24,8 @@ it('checks folder, file, snapshot and run names on the Web connection before pro
   try {
     const {ctx} = web;
     const owner = 'own_demo';
-    const folderMarker = '下周借来的资料留给组员看';
-    const fileMarker = '借用三天';
+    const folderMarker = 'sk-fixtureFolder381';
+    const fileMarker = 'sk-fixtureFile839';
     const privateName = fileMarker + '.md';
     const visibleFile = '实验指南.txt';
     const visibleFolder = '课程资料';

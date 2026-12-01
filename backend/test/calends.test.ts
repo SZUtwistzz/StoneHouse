@@ -1,3 +1,5 @@
+import { runReadTool } from '../src/modules/ai/tools.js';
+import { readWorkspace } from '../src/modules/personal-agent/pi-workspace.js';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
@@ -65,6 +67,58 @@ async function makeApp(calendsFetch: typeof fetch) {
 }
 
 describe('Calends MCP read-only subscription sync', () => {
+  it('projects approved field-specific corrections across the workbench and restores the latest upstream value', async () => {
+    const source = { id: 'synthetic', name: '合成订阅', kind: 'mine', status: 'active', cycle: 'monthly',
+      price: { amount: 30, currency: 'CNY' }, monthly: { amount: 30, currency: 'CNY' }, next_charge: '2026-11-21' };
+    const remote = { token: 'synthetic-only', items: [source] };
+    const { app, ctx } = await makeApp(makeCalendsFetch(remote));
+    let key = 0;
+    const post = (url: string, payload?: object) => app.inject({ method: 'POST', url, payload, headers: { 'idempotency-key': 'correction-' + ++key } });
+    const get = async (url: string) => (await app.inject({ method: 'GET', url })).json();
+    const commit = (id: string) => post('/v1/ai/assistant/proposals/' + id + '/commit');
+    const balances = () => ctx.db.get('SELECT COUNT(*) AS count, SUM(amount_cents) AS cents FROM transactions');
+    const books = balances();
+    try {
+      expect((await post('/v1/subscriptions/calends/connect', { url: 'http://127.0.0.1:8787', token: remote.token })).statusCode).toBe(200);
+      const id = (await get('/v1/subscriptions')).items.find((s: any) => s.name === source.name).id;
+      const preview = async (patch: object) => (await post('/v1/subscriptions/' + id + '/correction-preview', patch)).json();
+      const assertEverywhere = async (amount: number, date: string) => {
+        const detail = await get('/v1/subscriptions/' + id);
+        const list = await get('/v1/subscriptions');
+        expect(detail).toMatchObject({ amountCents: amount, monthlyEquivalentCents: amount, nextRenewalDate: date });
+        expect(list.items.find((s: any) => s.id === id)).toEqual(detail);
+        const projected = (await get('/v1/subscriptions/charges?from=' + date + '&to=' + date)).items.find((s: any) => s.subscriptionId === id);
+        expect(projected).toMatchObject({ date, amountCents: amount, estimated: false });
+        expect((await get('/v1/today')).renewals.find((s: any) => s.id === id)).toMatchObject({ amountCents: amount, nextRenewalDate: date });
+        const chat = runReadTool(ctx, 'own_demo', 'list_subscriptions', {}).data as { items: any[] };
+        expect(chat.items.find(s => s.id === id)).toMatchObject({ amountCents: amount, nextRenewalDate: date });
+        const pi = readWorkspace(ctx, 'own_demo', { domain: 'subscriptions' }).data as any[];
+        expect(pi.find(s => s.id === id)).toMatchObject({ amountCents: amount, monthlyEquivalentCents: amount, nextRenewal: date });
+        expect(balances()).toEqual(books);
+      };
+      const refused = await preview({ amountCents: 3800 });
+      expect((await post('/v1/ai/assistant/proposals/' + refused.id + '/cancel')).statusCode).toBe(200);
+      expect((await commit(refused.id)).statusCode).toBe(409);
+      const change = await preview({ amountCents: 3800 });
+      expect(change.diff).toEqual([{ label: '续费金额', before: '¥30.00', after: '¥38.00' }]);
+      await assertEverywhere(3000, '2026-11-21');
+      const saved = await commit(change.id);
+      expect(saved.statusCode).toBe(200);
+      expect((await commit(change.id)).json().action.id).toBe(saved.json().action.id);
+      await assertEverywhere(3800, '2026-11-21');
+      const old = await preview({ amountCents: null });
+      source.price.amount = 42;
+      source.monthly.amount = 42;
+      source.next_charge = '2026-11-22';
+      expect((await post('/v1/subscriptions/calends/sync')).statusCode).toBe(200);
+      expect((await commit(old.id)).statusCode).toBe(412);
+      await assertEverywhere(3800, '2026-11-22');
+      const restore = await preview({ amountCents: null });
+      expect(restore.diff[0].after).toContain('42.00');
+      expect((await commit(restore.id)).statusCode).toBe(200);
+      await assertEverywhere(4200, '2026-11-22');
+    } finally { await app.close(); }
+  });
   it('connects, syncs multi-currency/custom-cycle personal subscriptions, preserves reminders & manual items, and feeds /today', async () => {
     const remote: { token: string; items: unknown[]; failStatus?: number } = {
       token: 'sub_test_readonly_secret_123456',

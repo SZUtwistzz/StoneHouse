@@ -18,6 +18,7 @@ import { SESSION_COOKIE } from '../src/platform/http.js';
 import { AUTUMN_ICS, seedDemo1119 } from '../src/scenarios/demo-1119.js';
 import { DEMO_IDS } from '../src/scenarios/ids.js';
 import { ingestInbound } from '../src/modules/messaging/service.js';
+import { PersonalAgentRuntime } from '../src/modules/personal-agent/runtime.js';
 import { exportMailSamples } from './export-mail-samples.js';
 
 const root = process.env.CONTRACTS_OUT_DIR ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'contracts');
@@ -251,6 +252,20 @@ const delegation = await sample('assistant-delegate', '创建一条立即可见�
 await sample('assistant-task', '委托、状态、关联期次与成品版本都归于原待办。', 'GET', '/v1/assistant/tasks/' + delegation.body.taskId);
 
 await sample('assistant-housebot', '当前所有者的委托、待接成品、决定与首要发现。', 'GET', '/v1/assistant/housebot');
+
+// The worker stores a draft first. Fetching the preview and saving it are separate owner requests.
+const runtime = new PersonalAgentRuntime(ctx, {
+  review: async (_, input) => ({nextReviewAt:input.now+86400000,actions:[]}),
+  execute: async () => ({kind:'deliver',body:'本期阅读清单已整理。',citations:[{label:'收藏',href:'/collections'}],runIds:[]}),
+});
+await runtime.tick();
+const preview = await sample('assistant-candidate-preview','查看成品和待办状态的拟议改动。','GET','/v1/assistant/tasks/'+delegation.body.taskId);
+const candidate = preview.body.assignment.candidate;
+if (candidate?.status!=='ready') throw Error('未生成可确认的模拟草稿');
+await sample('assistant-candidate-confirm','本人看过该版本后保存成品。','POST','/v1/assistant/tasks/'+delegation.body.taskId+'/candidates/'+candidate.id,
+  {version:candidate.version,action:'confirm'});
+await sample('assistant-public-sources','为本人的公开查证指定可访问的网页。','PUT','/v1/ai/assistant/prefs',
+  {publicSources:['https://example.org/updates']});
 
 await built.close();
 

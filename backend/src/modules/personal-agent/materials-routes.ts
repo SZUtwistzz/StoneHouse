@@ -1,3 +1,4 @@
+import { materialRefs } from './materials-access.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -207,11 +208,13 @@ export function registerMaterialsRoutes(app: FastifyInstance, ctx: AppContext): 
     handler: async (req) => {
       const run = materialRun(ctx, req.ownerId, req.params.id);
       // Opening an older manifest on the Web side also screens its original captions.
-      ctx.db.tx(() => reviewMaterialNames(ctx, req.ownerId, [run.name, ...run.inputs.map((input) => input.name)]));
+      if (!materialRefs(ctx, req.ownerId, run.id, 'material').length)
+        ctx.db.tx(() => reviewMaterialNames(ctx, req.ownerId, [run.name, ...run.inputs.map((input) => input.name)]));
       return run;
     },
   });
   r.post('/v1/assistant/runs/:id/rerun', {
+    config: { replayResource: (owner, id) => materialRun(ctx, owner, id) },
     schema: { ...grantSchema, params: IdParams, response: { 200: MaterialRun, ...errorResponses } },
     handler: async (req) => {
       const prior = materialRun(ctx, req.ownerId, req.params.id);
