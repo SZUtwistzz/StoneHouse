@@ -1,3 +1,4 @@
+import { AskHouseBot } from '../components/assistant';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { FileUp, Receipt, X } from 'lucide-react';
 import { Link, useLocation, useMatch, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -348,7 +349,7 @@ export function TransactionDetailPage() {
   const { search } = useLocation();
   const tx = useResource<Tx>(ledger + '/' + encodeURIComponent(txId ?? ''));
   return <div className="records narrow"><Result resource={tx}>{v => <><Heading title={v.title} icon={Receipt} detail={v.typeLabel}>
-    <ActionLink to={'/ledger' + search}>返回账本</ActionLink><ActionLink primary to={v.href + '/edit' + search}>编辑</ActionLink></Heading>
+    <AskHouseBot record={{ type: 'transaction', id: v.id }} /><ActionLink to={'/ledger' + search}>返回账本</ActionLink><ActionLink primary to={v.href + '/edit' + search}>编辑</ActionLink></Heading>
     <section className="records-detail"><strong className="records-value">{v.amountYuanLabel}</strong>
       <dl className="records-facts"><div><dt>分类</dt><dd>{v.category}</dd></div><div><dt>时间</dt><dd className="tabular">{v.timeLabel}</dd></div>
         <div><dt>账户</dt><dd>{v.account || '未填写'}</dd></div><div><dt>来源</dt><dd>{v.sourceLabel}</dd></div>

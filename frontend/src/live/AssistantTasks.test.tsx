@@ -140,12 +140,11 @@ it('creates a recurring assignment from the ordinary Tasks entry and goes direct
 
 it('hands the AI composer draft to the ordinary delegation form without storing its contents in navigation history', async () => {
   setup({path:'/tasks'});
-  const trigger = await screen.findAllByRole('button',{name:'打开 Stone House AI 助手'});
-  fireEvent.click(trigger[0]!);
+  fireEvent.click((await screen.findAllByRole('button',{name:/^HouseBot/}))[0]!);
   const draft = '按周整理实验资料并生成目录';
-  fireEvent.change(await screen.findByRole('textbox',{name:'向助手提问'}),{target:{value:draft}});
-  const panel = screen.getByRole('dialog',{name:'Stone House AI 助手'});
-  const delegate = Array.from(panel.querySelectorAll('button')).find(b=>b.textContent==='交给助手');
+  fireEvent.change(await screen.findByRole('textbox',{name:'向 HouseBot 提问'}),{target:{value:draft}});
+  const panel = screen.getByRole('region',{name:'HouseBot 对话'});
+  const delegate = Array.from(panel.querySelectorAll('button')).find(b=>b.textContent==='设为委托');
   expect(delegate).toBeTruthy();
   fireEvent.click(delegate!);
   expect(await screen.findByLabelText('希望助手做什么')).toHaveValue(draft);

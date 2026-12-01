@@ -28,7 +28,6 @@ import {
   Star,
 } from 'lucide-react';
 import { useAppStore } from '../store/AppStore';
-import { useAssistant } from '../components/assistant';
 import { Kbd, ListGroup, ListRow, Page, PageHeader, Section, Segmented } from '../components/ui';
 
 /* =========================================================
@@ -45,7 +44,6 @@ export const MorePage: React.FC = () => {
   };
 
   const live = useLive();
-  const assistant = useAssistant();
   const pendingAsg = assignments.filter((a) => a.platformStatus === 'pending').length;
   const pendingEvents = events.filter((e) => e.status === 'pending').length;
   const todayHealth = health.find((h) => h.id === 'h-thu') ?? health[0];
@@ -99,17 +97,6 @@ export const MorePage: React.FC = () => {
   return (
     <Page width="default" className="more-page">
       <PageHeader title="更多" />
-      {assistant?.available && (
-        <button type="button" className="more-assistant" data-assistant-trigger aria-expanded={assistant.open}
-          onClick={(e) => assistant.toggle(e.currentTarget)}>
-          <Sparkles size={18} aria-hidden="true" />
-          <span className="more-assistant-text">
-            <span className="more-assistant-title">问助手</span>
-            <span className="more-assistant-desc">查课程、作业、账本和待办，改动前先给你看预览</span>
-          </span>
-          <ChevronRight size={17} aria-hidden="true" />
-        </button>
-      )}
       {sections.map((sec) => (
         <Section key={sec.title} title={sec.title} className="more-section">
           <ListGroup>
@@ -368,7 +355,7 @@ export const ShortcutsPage: React.FC = () => {
   const rows = [
     { group: '全局搜索', action: '打开搜索', key: searchKey },
     { group: '全局搜索', action: '关闭面板并恢复焦点', key: 'Esc' },
-    { group: 'AI 助手', action: '打开或收起助手', key: assistantKey },
+    { group: 'HouseBot', action: '打开 HouseBot 或聚焦输入框', key: assistantKey },
     { group: '侧栏', action: '收起或展开侧栏', key: sidebarKey },
     { group: '会话回复', action: '发送当前草稿', key: 'Enter' },
     { group: '会话回复', action: '输入换行', key: 'Shift + Enter' },

@@ -197,9 +197,9 @@
 
 ---
 
-### `Scenario 07` · 工作台停靠式 AI 助手调优（L0–L3 Governance & `ai:eval`）
+### `Scenario 07` · HouseBot 对话调优（L0–L3 Governance & `ai:eval`）
 
-* **适用时机**：给 `⌘J` 右侧 AI 助手增加新的内部查询/写入工具、优化回答引用准确度、调整提示词或更新模型价格表。
+* **适用时机**：为 HouseBot 增加新的内部查询/写入工具、优化回答引用准确度、调整提示词或更新模型价格表。
 * **必绑上下文**：`stonehouse-integrations-safety` · `@backend/src/modules/ai/tools.ts` · `@backend/test/chat-privacy.test.ts`
 
 #### 标准调用案例（给 AI 助手增加订阅续费查询工具）
@@ -207,7 +207,7 @@
 请加载 stonehouse-integrations-safety 与 stonehouse-contracts-backend 技能，阅读 @backend/src/modules/ai/assistant.ts 与 @backend/src/modules/ai/tools.ts。
 
 需求：
-为停靠式 AI 助手新增一个 L0 只读查询工具，用于回答「未来 30 天有哪些订阅要续费、大概多少钱」：
+为 HouseBot 新增一个 L0 只读查询工具，用于回答「未来 30 天有哪些订阅要续费、大概多少钱」：
 1. 金额与日期一律读取服务端业务库（Calends 只读源 + 个人订阅表），严禁让大模型心算金额汇总，回答必须附带可跳转 /subscriptions 的 citations；
 2. 严守 L3 红线与隐私保护：不得触碰任何真实邮件正文或私有聊天库（确保 chat-privacy.test.ts 100% 通过）；
 3. 在脱敏评测集中新增 1 条对应测试样例，运行 npm --prefix backend run ai:eval（仅跑本地脚本评测，不要加 --yes 调真实付费 API）验证全部通过。

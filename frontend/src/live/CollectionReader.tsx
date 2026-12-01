@@ -1,3 +1,4 @@
+import { AskHouseBot } from '../components/assistant';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useResource, write } from './api';
@@ -190,7 +191,7 @@ export function LiveCollectionDetailPage() {
         item.readMinutes ? item.readMinutes + ' 分钟阅读' : null, item.savedLabel].filter(Boolean).join(' · ')}</p>
       <p>{item.categories.map(name => <span className="pill" key={name}>{name}</span>)}</p>
       <div className="collection-actions"><SourceLink url={item.url}>{item.format === 'video' ? '在原平台观看' : '查看原文'}</SourceLink>
-        <Link className="btn" to={'/collection/' + item.id + '/edit'} state={state}>编辑收藏</Link></div>
+        <AskHouseBot record={{ type: 'collection', id: item.id }} /><Link className="btn" to={'/collection/' + item.id + '/edit'} state={state}>编辑收藏</Link></div>
       {item.format === 'video' ? <section><h2>视频描述</h2><p>{item.displayDescription || item.descriptionHint}</p>
         {item.summary && item.summary !== item.displayDescription && <p className="collection-preview-excerpt">{item.summary}</p>}</section> :
       item.extraction.status === 'ok' ? <>

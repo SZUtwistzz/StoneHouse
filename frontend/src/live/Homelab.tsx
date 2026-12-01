@@ -1,3 +1,4 @@
+import { AskHouseBot } from '../components/assistant';
 import { useLayoutEffect, useRef } from 'react';
 import { Bell, Cable, MessageCircle, Network } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -126,7 +127,7 @@ export function DeviceDetailPage() {
     return <>
       <Heading title={d.name} detail={<span className="hl-detail-sub"><Status good={d.status === 'online'} label={d.statusLabel} />
         {(p.connection === 'direct' || p.connection === 'relay') && <span>{p.linkLabel}</span>}{d.lastUpdatedLabel && <span>{d.lastUpdatedLabel}</span>}</span>}>
-        <ActionLink to="/devices">设备概览</ActionLink></Heading>
+        <AskHouseBot record={{ type: 'device', id: d.id }} /><ActionLink to="/devices">设备概览</ActionLink></Heading>
       <div className="hl-identity"><DeviceGlyph kind={d.kind} ghost={p.ghost} /><span>{p.identity}</span></div>
       {p.ghost ? <EmptyState title="这台设备还没接入" description="在这台设备上装好采集程序并完成配对后，这里会显示它的在线状态、网络链路和用量。" /> : <>
         <Section title="用量" action={d.lastSeenAt ? <Segmented size="sm" label="时间范围" options={[...RANGE_OPTIONS]} value={range} onChange={choose} /> : undefined}>
@@ -311,7 +312,7 @@ function EventRecord({ id, full }: { id: string; full?: boolean }) {
     ].filter(Boolean);
     return <div className="records-stack">{full ? <Heading title={e.title} icon={Bell} detail={<>{state}{e.service && <span>{e.service}</span>}</>}><ActionLink to={back}>返回{back.startsWith('/messages') ? '线上告警' : back.startsWith('/events') ? '事件与告警' : '来源页'}</ActionLink></Heading>
       : <header className="records-row"><h2>{e.title}</h2>{state}</header>}
-      <p>{e.summary}</p><div className="records-meta">{metaParts.join(' · ')}</div>
+      <AskHouseBot record={{ type: 'event', id: e.id }} /><p>{e.summary}</p><div className="records-meta">{metaParts.join(' · ')}</div>
       {e.trend ? <Trend title={e.trend.title} unit={e.trend.unit} upper={e.trend.yMax} points={e.trend.points} /> : <p className="records-meta">此事件暂无趋势采样</p>}
       <section><h3>事件时间线</h3><ol className="records-timeline">{e.timeline.map((t,i) => <li key={t.at + i}><strong>{t.label}</strong>{t.detail && <div className="records-meta">{t.detail}</div>}</li>)}</ol></section>
       <div className="records-actions">

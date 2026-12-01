@@ -153,3 +153,26 @@ it('交付前刚到的原单材料先核对，随后重新排的任务只发布�
   expect(attempts).toBe(2);
   expect(app.ctx.db.all('SELECT body FROM personal_agent_revisions')).toEqual([{ body: '复核后的数据' }]);
 });
+
+it('同一张待办中，材料改变后只把新证据生成的草稿交给主人决定', async () => {
+  const taskId = delegate(app.ctx, owner, {
+    title: '核对场地',
+    instruction: '核实本周可用场地后由我选择。',
+    requirements: { artifacts: [], decisions: ['请选择要预留的场地。'] },
+  });
+  let attempts = 0;
+  const worker = new PersonalAgentRuntime(app.ctx, {
+    review: async () => ({ nextReviewAt: later(), actions: [] }),
+    execute: async () => {
+      attempts++;
+      if (attempts === 1) app.ctx.events.record(owner, 'assistant.material.changed', 'task', taskId);
+      return { ...result, body: attempts === 1 ? '旧草稿' : '新草稿' };
+    },
+  });
+  await worker.tick();
+  const { assignment } = (await app.get('/v1/assistant/tasks/' + taskId)).body;
+  expect(attempts).toBe(2);
+  expect(assignment).toMatchObject({ state: 'waiting', draft: { body: '新草稿' }, revisions: [] });
+  expect(app.ctx.db.all('SELECT question FROM personal_agent_delivery_questions WHERE task_id=?', [taskId]))
+    .toEqual([{ question: '请选择要预留的场地。' }]);
+});

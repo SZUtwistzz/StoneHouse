@@ -1,4 +1,5 @@
 import { runPiChat } from './pi-chat.js';
+import { readableSources, storedSources } from './record-context.js';
 import { mentionsPrivateCollection } from './collection-privacy.js';
 import { protectedAssistantText } from './assistant-privacy.js';
 import { canComparePrivateCommunications } from '../personal-agent/pi-guard.js';
@@ -114,11 +115,18 @@ export const AssistantPrefsPatchSchema = z.object({
 });
 
 const ConversationId = z.string().min(1).max(100);
+const RecordRefSchema = z.strictObject({
+  type: z.enum(['task', 'assignment', 'course', 'collection', 'portfolio', 'transaction', 'subscription', 'event', 'device', 'journal', 'email', 'message']),
+  id: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/),
+});
+export type RecordRef = z.infer<typeof RecordRefSchema>;
+
 export const AssistantTurnInputSchema = z.strictObject({
   message: z.string().trim().min(1).max(2000),
   route: z.string().max(120).optional(),
   conversationId: ConversationId.nullish(),
   focusTaskId: z.string().min(1).max(100).optional(),
+  contextRef: RecordRefSchema.optional(),
   history: z
     .array(
       z.strictObject({
@@ -679,7 +687,7 @@ function runLocalFallback(
     return {
       reply: [
         `今天是 **${d.dateLabel}**，工作台概览：未完成待办 ${d.totalOpenTasks} 条、待分拣收件箱 ${d.pendingInboxCount} 条、7 天内到期订阅 ${d.upcomingSubscriptions7d.length} 个、活跃告警 ${d.firingHomelabEvents.length} 条。`,
-        '当前处于「本地快捷模式」（支持快速查询、记一笔、新建/完成/删除待办、改订阅提醒、记足迹）。前往「设置 → AI 助手」填入 **DeepSeek V4.1 Flash** API Key 后即可开启完整多轮自然语言理解与跨模块规划。',
+        '当前处于「本地快捷模式」（支持快速查询、记一笔、新建/完成/删除待办、改订阅提醒、记足迹）。前往「设置 → HouseBot」填入 **DeepSeek V4.1 Flash** API Key 后即可开启完整多轮自然语言理解与跨模块规划。',
       ].join('\n\n'),
       engine: 'local',
       model: null,
@@ -731,6 +739,12 @@ function privateInputTurn(): AssistantTurnResponse {
   return { ...localReply(reason + '\n\n' + guidance), tierUsed: 'L3', blocked: { code: 'ASSISTANT_PRIVATE_INPUT', reason, guidance } };
 }
 
+export function unavailableRecordTurn(): AssistantTurnResponse {
+  const reason = '这条记录目前无法用于对话。';
+  const guidance = '可以取消引用，再描述想了解的问题。';
+  return { ...localReply(reason), blocked: { code: 'RECORD_CONTEXT_UNAVAILABLE', reason, guidance } };
+}
+
 function privateResponse(ctx: AppContext, ownerId: string, turn: AssistantTurnResponse) {
   const fields = [
     turn.reply,
@@ -768,7 +782,10 @@ export function protectAssistantReplay(ctx: AppContext, ownerId: string, key: st
   if (!row) return;
   const old = AssistantTurnResponseSchema.safeParse(parseJson(row.response_body, null));
   if (!old.success || old.data.blocked) return;
-  const protectedTurn = privateResponse(ctx, ownerId, old.data);
+  const provenance = ctx.db.get<{ context_sources: string | null }>(
+    'SELECT context_sources FROM assistant_conversation_turns WHERE owner_id=? AND request_key=?', [ownerId, key]);
+  const protectedTurn = readableSources(ctx, ownerId, storedSources(provenance?.context_sources))
+    ? privateResponse(ctx, ownerId, old.data) : { ...unavailableRecordTurn(), conversationId: old.data.conversationId };
   if (protectedTurn) {
     ctx.db.run('UPDATE idempotency_keys SET response_body=? WHERE owner_id=? AND key=? AND response_body=?',
       [JSON.stringify(protectedTurn), ownerId, key, row.response_body]);
@@ -777,7 +794,7 @@ export function protectAssistantReplay(ctx: AppContext, ownerId: string, key: st
 
 function modelUnavailable(code: ModelErrorCode): AssistantTurnResponse {
   const messages: Partial<Record<ModelErrorCode, string>> = {
-    AUTH: '模型鉴权失败，请在「设置 → AI 助手」核对连接。',
+    AUTH: '模型鉴权失败，请在「设置 → HouseBot」核对连接。',
     MONTHLY_BUDGET_EXCEEDED: '本月剩余预算不足以覆盖这次请求，可在 AI 设置中调整。',
     NOT_CONFIGURED: '请先在 AI 设置中配置模型连接。',
     UNPRICED_MODEL: '当前模型无法计费，请在 AI 设置中选择受支持的模型。',
@@ -787,7 +804,7 @@ function modelUnavailable(code: ModelErrorCode): AssistantTurnResponse {
   };
   const reply = messages[code] ?? '模型服务暂时不可用，请稍后再试。';
   return {
-    ...localReply(reply, [{ label: 'AI 助手设置', href: '/settings' }]),
+    ...localReply(reply, [{ label: 'HouseBot 设置', href: '/settings' }]),
     blocked: code === 'MONTHLY_BUDGET_EXCEEDED' ? { code, reason: reply, guidance: '可在设置中调整 AI 月度预算。' } : null,
   };
 }
@@ -809,7 +826,7 @@ export async function runAssistantTurn(
   const { complete } = scope;
   const prefsRow = loadPrefsRow(ctx, ownerId);
   if (prefsRow.enabled !== 1) {
-    throw new AppError(403, 'ASSISTANT_DISABLED', 'AI 助手当前已关闭，可在「设置 → AI 助手」中重新开启。');
+    throw new AppError(403, 'ASSISTANT_DISABLED', 'HouseBot 对话已关闭，可在「设置 → HouseBot」中重新开启。');
   }
 
   const focus = input.focusTaskId ? focusedAssignment(ctx, ownerId, input.focusTaskId) : undefined;
@@ -832,6 +849,7 @@ export async function runAssistantTurn(
     }));
   }
 
+  if (input.contextRef && !scope.page) return complete(unavailableRecordTurn);
   if (mentionsPrivateCollection(ctx, ownerId, input.message)) return complete(() => privateCollectionTurn('local'));
   if (!canComparePrivateCommunications(ctx, ownerId) || protectedAssistantText(ctx, ownerId, input.message)) {
     return complete(privateInputTurn);
@@ -846,7 +864,7 @@ export async function runAssistantTurn(
 
   const recalling = /(?:之前|上次|先前|上回|以前|还记得|聊过|讨论过|提过|问过|谈过)/.test(input.message);
   const memories = recalling ? scope.related(input.message) : [];
-  const route = input.route?.match(/^\/(today|tasks|inbox|messages|email|campus|calendar|collection|portfolio|journal|footprints|health|ledger|finance|subscriptions|devices|events|settings|housebot)(?:\/|$)/)?.[1];
+  const route = input.route?.match(/^\/(today|tasks|inbox|messages|email|campus|courses|assignments|calendar|collection|portfolio|journal|footprints|health|ledger|finance|subscriptions|devices|events|settings|housebot)(?:\/|$)/)?.[1];
   const pi = await runPiChat(ctx, ownerId, {
     message: input.message,
     references: { route: route ? '/' + route : undefined, history: input.history, related: memories, focus, page: scope.page },
@@ -863,6 +881,10 @@ export async function runAssistantTurn(
       }));
     }
     if (recalling && memories.length) return complete(() => localReply('之前聊到过。\n\n' + memories.map(t => (t.role === 'user' ? '你' : '助手') + '：' + t.text).join('\n\n')));
+    if (scope.page && !requestsWorkbenchWrite(input.message)) {
+      const title = String(scope.page.title || '当前记录');
+      return complete(() => localReply('已打开「' + title + '」。当前没有可用模型，暂时无法解答这个问题。'));
+    }
     return complete(() => runLocalFallback(ctx, ownerId, input.message, parseAutoExecuteModules(prefsRow.auto_execute_modules)));
   }
 
@@ -870,7 +892,7 @@ export async function runAssistantTurn(
 
   return complete(() => {
     const current = loadPrefsRow(ctx, ownerId);
-    if (!current.enabled) throw new AppError(403, 'ASSISTANT_DISABLED', 'AI 助手已关闭。');
+    if (!current.enabled) throw new AppError(403, 'ASSISTANT_DISABLED', 'HouseBot 对话已关闭。');
     const blocked = pi.privacy();
     const decision = pi.decision;
     const error = blocked ?? (decision.kind === 'unavailable' ? decision.code : null);

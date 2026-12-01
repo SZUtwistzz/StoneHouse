@@ -82,6 +82,9 @@ export function domainsForPath(path: string): ResourceDomain[] {
   if (pathname === '/v1/bridge/edges') return ['connections'];
   if (pathname.startsWith('/v1/connections')) return ['connections', 'campus', 'mail', 'messaging', 'collections', 'portfolio', 'ledger'];
   if (pathname.startsWith('/v1/assistant/')) return ['assistant'];
+  if (pathname.startsWith('/v1/ai/assistant/conversations')) return [
+    'ai', 'settings', 'assistant', 'tasks', 'campus', 'collections', 'portfolio', 'ledger', 'homelab_events', 'homelab', 'life', 'connections', 'mail', 'messaging',
+  ];
   if (pathname.startsWith('/v1/ai/')) return ['ai', 'settings'];
   if (pathname.startsWith('/v1/search')) return ['search'];
   return ['other'];

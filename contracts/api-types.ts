@@ -61007,7 +61007,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 获取 AI 助手配置与模型状态（DeepSeek V4.1 Flash），永不返回明文 API Key */
+        /** 获取 HouseBot 配置与模型状态（DeepSeek V4.1 Flash），永不返回明文 API Key */
         get: {
             parameters: {
                 query?: never;
@@ -61254,7 +61254,7 @@ export interface paths {
                 };
             };
         };
-        /** 更新 AI 助手设置（加密保存 DeepSeek API Key、模型名、L1 模块自动执行白名单、月度预算） */
+        /** 更新 HouseBot 设置（加密保存 DeepSeek API Key、模型名、L1 模块自动执行白名单、月度预算） */
         put: {
             parameters: {
                 query?: never;
@@ -61530,7 +61530,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** AI 助手对话轮次：L0 只读自动查询，L1 默认生成预览卡片（可按模块开启自动执行），L2 强制预览确认，L3 后端硬阻断 */
+        /** HouseBot 对话轮次：L0 只读自动查询，L1 默认生成预览卡片（可按模块开启自动执行），L2 强制预览确认，L3 后端硬阻断 */
         post: {
             parameters: {
                 query?: never;
@@ -61545,6 +61545,11 @@ export interface paths {
                         route?: string;
                         conversationId?: string | null;
                         focusTaskId?: string;
+                        contextRef?: {
+                            /** @enum {string} */
+                            type: "task" | "assignment" | "course" | "collection" | "portfolio" | "transaction" | "subscription" | "event" | "device" | "journal" | "email" | "message";
+                            id: string;
+                        };
                         /** @default [] */
                         history?: {
                             /** @enum {string} */
@@ -63447,7 +63452,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 查看 AI 助手写操作审计日志（支持一键撤销） */
+        /** 查看 HouseBot 写操作审计日志（支持一键撤销） */
         get: {
             parameters: {
                 query?: {

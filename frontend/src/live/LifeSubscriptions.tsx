@@ -1,3 +1,4 @@
+import { AskHouseBot } from '../components/assistant';
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Link2 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -299,7 +300,7 @@ export function RenewalPage() {
   return <Result resource={result}>{s => {
     const slot = v.slot(s.name), brand = v.brand(s.name);
     const share = s.monthlyShare;
-    return <div className="records records-viz narrow"><Heading title={s.name}><ActionLink to="/subscriptions">返回订阅</ActionLink></Heading>
+    return <div className="records records-viz narrow"><Heading title={s.name}><AskHouseBot record={{ type: 'subscription', id: s.id }} /><ActionLink to="/subscriptions">返回订阅</ActionLink></Heading>
       <div className="viz-stack">
         <section className="viz-card viz-subdetail" data-c={slot} data-brand={brand ?? undefined}>
           <div className="viz-subcard-head"><SubIcon name={s.name} slot={slot} brand={brand} size="xl" />

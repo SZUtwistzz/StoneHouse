@@ -1,3 +1,4 @@
+import { AskHouseBot } from '../components/assistant';
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen } from 'lucide-react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -140,6 +141,7 @@ function Editor({ entry, storageKey }: { entry: Entry; storageKey: string }) {
     }
   }
   return <div className="records narrow"><Heading title="日记编辑" icon={BookOpen} detail={entry.dateLabel + ' · ' + entry.weekdayLabel}>
+    <AskHouseBot record={{ type: 'journal', id: entry.id }} />
     <ActionLink to="/journal">返回日记</ActionLink><span role="status" className="pill">{hint}</span>
     <button className="btn btn-primary" onClick={finish} disabled={finishing || !!conflict || composing}>完成</button>
   </Heading><ErrorText text={error} />

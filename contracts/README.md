@@ -65,14 +65,15 @@
 
 ---
 
-## 4. AI 能力契约（停靠式分级助手 + P6 内联建议）
+## 4. AI 能力契约（HouseBot 与 P6 内联建议）
 
-### 4.1 停靠式工作台 AI 助手（`⌘J`，`/v1/ai/assistant/*`）
+### 4.1 HouseBot 对话（`⌘J`，`/v1/ai/assistant/*`）
 
 | 操作 | 路由 | 权限与安全语义 |
 | --- | --- | --- |
 | 偏好、密钥与预算 | `GET / PUT /v1/ai/assistant/prefs` | 加密存储个人 API Key（永不明文回显），配置模型、L1 模块白名单与月度预算 |
 | 单轮推理与工具调用 | `POST /v1/ai/assistant/turn` | **L0** 8 个只读工具自动查询并附 `citations`；**L1/L2** 生成差异预览提案；**L3**（真实外部发信、密钥/OAuth 篡改）代码级硬阻断 |
+| 业务详情引用 | 同一轮次可传 `contextRef: { type, id }` | 客户端只提交记录类型与本地编号。服务端核验所有者、来源可见性并选择可用字段。每轮调用、历史检索和回执重放都会重新检查相关记录。 |
 | 提案提交与取消 | `POST /v1/ai/assistant/proposals/:id/commit｜cancel` | 提交校验目标记录快照版本（冲突返回 `412`），成功后落盘审计日志 |
 | 审计与一键撤销 | `GET /v1/ai/assistant/audit` · `POST /v1/ai/assistant/actions/:id/undo` | 恢复 `before_json` 快照或移除新建记录 |
 

@@ -33,7 +33,7 @@ function OriginalAssignment({ id, decisionOnly, onDecision }: { id: string; deci
   return <AssistantTask task={original.data} decisionOnly={decisionOnly} onDecision={onDecision} />;
 }
 
-/** A live workbench route. The shell supplies the same conversation used by 问助手; 小石 is HouseBot's character. */
+/** The workbench's single chat route. 小石 is HouseBot's character. */
 export function HouseBot() {
   const board = useResource<Get<'/v1/assistant/housebot'>>('/v1/assistant/housebot');
   const prefs = useResource<Get<'/v1/settings'>>('/v1/settings');
@@ -133,7 +133,7 @@ export function HouseBot() {
           </button>}
         </div>}
         {board.error && <LoadNotice {...board} />}
-        <HouseBotChatSlot historyElsewhere focusTaskId={showInspector ? selectedId : null} focusTitle={showInspector ? selectedTitle : null} onOpenTask={openTask} />
+        <HouseBotChatSlot focusTaskId={showInspector ? selectedId : null} focusTitle={showInspector ? selectedTitle : null} onOpenTask={openTask} />
       </div>
       <Pebble host={host} mode={perched ? 'perch' : 'stage'} look={look} deliveries={waiting} working={sending || running}
         sending={sending} running={running} hour={clock.hour} dateKey={clock.dateKey} ready={!!board.data} signals={assistant?.homeSignals}

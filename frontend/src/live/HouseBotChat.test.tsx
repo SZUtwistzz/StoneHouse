@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Link, MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
-import { AssistantProvider, AssistantTopbarButton, HouseBotChatSlot, HouseBotHistorySlot } from '../components/assistant';
+import { AssistantProvider, HouseBotChatSlot, HouseBotHistorySlot } from '../components/assistant';
 import { peekTimetableFile, releaseTimetableFile } from './importHandoff';
 import { clearResourceCache, invalidate, LiveContext } from './api';
 import { LazyAiAssistant } from './WorkbenchChrome';
@@ -22,15 +22,14 @@ const detail = (id: string, title: string) => ({
   ],
 });
 
-function workspace(onOpenTask = vi.fn(), rail = false) {
+function workspace(onOpenTask = vi.fn(), withTask = false) {
   function Shell() {
     const { pathname } = useLocation();
-    return <AssistantProvider pathname={pathname} pageLabel={pathname === '/housebot' ? 'HouseBot' : '账本'}>
+    return <AssistantProvider>
       <Link to="/housebot">HouseBot 首页</Link><Link to="/ledger">账本页</Link>
       <output aria-label="当前路径">{pathname}</output>
-      <AssistantTopbarButton shortcut="⌘J" />
-      {pathname === '/housebot' && rail && <HouseBotHistorySlot />}
-      {pathname === '/housebot' && <HouseBotChatSlot historyElsewhere={rail} focusTaskId="task_original" focusTitle="实验成品" onOpenTask={onOpenTask} />}
+      {pathname === '/housebot' && <HouseBotHistorySlot />}
+      {pathname === '/housebot' && <HouseBotChatSlot focusTaskId={withTask ? 'task_original' : null} focusTitle="实验成品" onOpenTask={onOpenTask} />}
       <LazyAiAssistant />
     </AssistantProvider>;
   }
@@ -47,9 +46,8 @@ function serve(handler: (path: string, init: RequestInit) => Response | Promise<
   }));
 }
 
-const composer = () => screen.getByRole('textbox', { name: '向助手提问' });
-const openHistory = () => fireEvent.click(screen.getByRole('button', { name: '对话历史' }));
-const dialog = () => screen.getByRole('dialog', { name: '对话历史' });
+const composer = () => screen.getByRole('textbox', { name: '向 HouseBot 提问' });
+const rail = () => screen.getByRole('navigation', { name: '对话历史' });
 
 afterEach(() => {
   cleanup();
@@ -59,7 +57,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('mounts the real chat directly on home and carries its pending reply, next draft and context between home and the panel', async () => {
+it('keeps an outstanding reply and its next draft on the sole HouseBot route while visiting another page', async () => {
   const requests: Array<{ message: string; conversationId?: string; focusTaskId?: string }> = [];
   let finishFirst!: () => void;
   const firstReply = new Promise<void>(resolve => { finishFirst = resolve; });
@@ -73,23 +71,23 @@ it('mounts the real chat directly on home and carries its pending reply, next dr
     return json({});
   });
   const openTask = vi.fn();
-  workspace(openTask);
+  workspace(openTask, true);
   expect(await screen.findByRole('region', { name: 'HouseBot 对话' })).toBeTruthy();
   expect(screen.queryByRole('list', { name: '可以这样问' })).toBeNull();
   expect(screen.queryByRole('button', { name: '关闭 AI 助手' })).toBeNull();
   expect(screen.getByText('当前待办 · 实验成品')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '打开 Stone House AI 助手' }));
+  fireEvent.keyDown(window, { key: 'j', metaKey: true });
   expect(document.activeElement).toBe(composer());
   fireEvent.change(composer(), { target: { value: '调整实验的第二段' } });
   fireEvent.keyDown(composer(), { key: 'Enter', isComposing: true, keyCode: 229 });
   expect(requests).toHaveLength(0);
   fireEvent.keyDown(composer(), { key: 'Enter' });
   await waitFor(() => expect(requests).toHaveLength(1));
-  expect(requests[0]).toMatchObject({ route: '/housebot', focusTaskId: 'task_original', message: '调整实验的第二段' });
+  expect(requests[0]).toMatchObject({ contextRef: { type: 'task', id: 'task_original' }, message: '调整实验的第二段' });
   fireEvent.change(composer(), { target: { value: '继续检查结尾' } });
   fireEvent.click(screen.getByRole('link', { name: '账本页' }));
-  fireEvent.click(screen.getByRole('button', { name: '打开 Stone House AI 助手' }));
-  await screen.findByRole('button', { name: '关闭 AI 助手' });
+  fireEvent.keyDown(window, { key: 'j', metaKey: true });
+  await screen.findByRole('region', { name: 'HouseBot 对话' });
   expect(composer()).toHaveValue('继续检查结尾');
   expect(screen.queryByText('上次的回复还没有收到。')).toBeNull();
   await act(async () => finishFirst());
@@ -97,11 +95,11 @@ it('mounts the real chat directly on home and carries its pending reply, next dr
   expect(composer()).toHaveValue('继续检查结尾');
   fireEvent.click(screen.getByRole('button', { name: '发送' }));
   await waitFor(() => expect(requests).toHaveLength(2));
-  expect(requests[1]).toMatchObject({ route: '/ledger', conversationId: 'conversation_1', message: '继续检查结尾' });
+  expect(requests[1]).toEqual({ contextRef: { type: 'task', id: 'task_original' }, conversationId: 'conversation_1', message: '继续检查结尾' });
   expect(requests[1]).not.toHaveProperty('focusTaskId');
   fireEvent.click(screen.getByRole('link', { name: 'HouseBot 首页' }));
   await screen.findByRole('region', { name: 'HouseBot 对话' });
-  expect(screen.getAllByRole('textbox', { name: '向助手提问' })).toHaveLength(1);
+  expect(screen.getAllByRole('textbox', { name: '向 HouseBot 提问' })).toHaveLength(1);
   fireEvent.click(screen.getAllByRole('link', { name: /原待办/ })[0]);
   expect(openTask).toHaveBeenCalledWith('task_original');
   expect(screen.getByRole('region', { name: 'HouseBot 对话' })).toBeTruthy();
@@ -124,16 +122,14 @@ it('reopens retained conversations across devices, restores each draft in this t
   const first = workspace();
   await screen.findByText('关于这台设备的话题');
   fireEvent.change(composer(), { target: { value: '半句草稿' } });
-  openHistory();
-  fireEvent.click(await within(dialog()).findByRole('button', { name: '另一台设备的话题' }));
+  fireEvent.click(await within(rail()).findByRole('button', { name: '另一台设备的话题' }));
   await screen.findByText('关于另一台设备的话题');
   expect(reads).toContain('other');
   expect(screen.getByRole('link', { name: /原待办/ })).toHaveAttribute('href', '/tasks/task_original/edit');
   expect(composer()).toHaveValue('');
   expect(localStorage.getItem(currentKey)).toBe('other');
   expect(JSON.stringify(localStorage)).not.toMatch(/半句草稿|话题/);
-  openHistory();
-  fireEvent.click(await within(dialog()).findByRole('button', { name: '这台设备的话题' }));
+  fireEvent.click(await within(rail()).findByRole('button', { name: '这台设备的话题' }));
   await screen.findByText('关于这台设备的话题');
   expect(composer()).toHaveValue('半句草稿');
   // A fresh tab on the same device has only the opaque preference and reloads the server transcript.
@@ -141,9 +137,8 @@ it('reopens retained conversations across devices, restores each draft in this t
   workspace();
   await screen.findByText('关于这台设备的话题');
   expect(composer()).toHaveValue('');
-  openHistory();
-  fireEvent.click(await within(dialog()).findByRole('button', { name: '删除「这台设备的话题」' }));
-  fireEvent.click(within(dialog()).getByRole('button', { name: '删除对话' }));
+  fireEvent.click(await within(rail()).findByRole('button', { name: '删除「这台设备的话题」' }));
+  fireEvent.click(within(rail()).getByRole('button', { name: '删除对话' }));
   await waitFor(() => expect(threads.has('mine')).toBe(false));
   await waitFor(() => expect(localStorage.getItem(currentKey)).toBeNull());
   expect(threads.has('other')).toBe(true);
@@ -180,7 +175,7 @@ it('reconciles an interrupted turn with the same key and clears a conversation d
   expect(localStorage.getItem(currentKey)).toBeNull();
 });
 
-it('continues a bill preview on the other chat surface and releases it on panel close', async () => {
+it('releases a bill preview after leaving HouseBot and never puts file details in chat storage', async () => {
   const writes: string[] = [];
   serve((path, init) => {
     if (init.method === 'POST') writes.push(path);
@@ -193,10 +188,7 @@ it('continues a bill preview on the other chat surface and releases it on panel 
   fireEvent.change(screen.getByLabelText('账单文件'), { target: { files: [file] } });
   await screen.findByText('来源：支付宝 · 识别 1 笔');
   fireEvent.click(screen.getByRole('link', { name: '账本页' }));
-  fireEvent.click(screen.getByRole('button', { name: '打开 Stone House AI 助手' }));
-  await screen.findByText('来源：支付宝 · 识别 1 笔');
-  fireEvent.click(screen.getByRole('button', { name: '关闭 AI 助手' }));
-  await waitFor(() => expect(screen.queryByRole('button', { name: '关闭 AI 助手' })).toBeNull());
+  expect(screen.queryByRole('region', { name: 'HouseBot 对话' })).toBeNull();
   fireEvent.click(screen.getByRole('link', { name: 'HouseBot 首页' }));
   await screen.findByRole('region', { name: 'HouseBot 对话' });
   expect(screen.queryByRole('region', { name: '导入账单' })).toBeNull();
@@ -219,7 +211,7 @@ it('lists retained conversations in the HouseBot column by Beijing day, switches
   });
   try {
     localStorage.setItem(currentKey, 'now');
-    workspace(vi.fn(), true);
+    workspace();
     const list = await screen.findByRole('navigation', { name: '对话历史' });
     expect(await within(list).findByRole('region', { name: '今天' })).toHaveTextContent('刚聊的话题');
     expect(within(list).getByRole('region', { name: '昨天' })).toHaveTextContent('昨晚的话题');
@@ -247,7 +239,7 @@ it('routes files handed to 小石: bills to the review, timetables to the campus
       skipped: [], sample: [], expenseLabel: '¥12.00', reconciliation: null });
     return json({ items: [] });
   });
-  workspace(vi.fn(), true);
+  workspace();
   await screen.findByRole('region', { name: 'HouseBot 对话' });
   expect(screen.getByRole('list', { name: '试试问小石' })).toBeInTheDocument();
   const input = screen.getByLabelText('要导入的文件');

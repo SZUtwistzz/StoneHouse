@@ -1,3 +1,5 @@
+import { AskHouseBot } from '../components/assistant';
+import { refForRoute } from './housebotContext';
 import { ArrowUpRight, BookOpen, CheckSquare, Clock, Inbox, Mail, MessageCircle, Paperclip } from 'lucide-react';
 import { type Get, useResource, write } from './api';
 import { EmptyState } from '../components/ui';
@@ -41,6 +43,7 @@ export function LiveInbox() {
 
 function InboxDetail({ item, open, disabled, action }: { item: InboxData['items'][number]; open: (href: string) => void; disabled: boolean; action: ReturnType<typeof useWorkbenchAction> }) {
   const blocked = disabled || action.busy;
+  const original = refForRoute(item.source.href);
   const update = (kind: 'snooze' | 'resume' | 'done') => {
     // Ending a snooze at this already-received instant puts it back in the pending group.
     const path = kind === 'resume' ? 'snooze' : kind;
@@ -55,6 +58,7 @@ function InboxDetail({ item, open, disabled, action }: { item: InboxData['items'
     <p className="wb-body">{item.bodyPreview}</p>
     {item.attachmentLabel && <button className="btn" onClick={() => open(item.source.href)}><Paperclip size={15} />{item.attachmentLabel}</button>}
     <div className="wb-actions">
+      {original && <AskHouseBot record={original} />}
       <button className="btn" onClick={() => open(item.source.href)}>查看原文 <ArrowUpRight size={15} /></button>
       {item.taskId && item.status === 'done'
         ? <button className="btn" onClick={() => open('/tasks/' + encodeURIComponent(item.taskId!) + '/edit')}>打开已关联待办</button>

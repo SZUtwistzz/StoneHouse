@@ -50,7 +50,7 @@ test/                     Vitest SQLite & boundary integration suites
 - One `clientMessageId` $\Rightarrow$ one message row; a send with an unknown outcome (`pending_confirmation`) is never re-sent before lookup proves non-delivery.
 - Task de-duplication resolves on the server-verified original (`source_key`), never on client-supplied keys.
 - Owner actions require an authenticated session. Device uploads use scoped `shi_` tokens; domestic edges authenticate with `she_` tokens; private ingest, bridge, and saved-account management routes return `404` on the public domain. [Session & idempotency](src/platform/http.ts) · [Ingest routes](src/modules/ingest/routes.ts) · [Bridge routes](src/modules/bridge/routes.ts)
-- Docked AI Assistant enforces L0–L3 governance in code (L3 external sends, credentials, and OAuth tampering are hard-blocked; L1/L2 writes use optimistic locks and undoable audit logs). Real chat and mail bodies are never sent to external models. [AI assistant](src/modules/ai/assistant.ts) · [AI suggestions](src/modules/ai/service.ts)
+- HouseBot enforces L0–L3 governance in code (L3 external sends, credentials, and OAuth tampering are hard-blocked; L1/L2 writes use optimistic locks and undoable audit logs). Real chat and mail bodies are never sent to external models. [AI assistant](src/modules/ai/assistant.ts) · [AI suggestions](src/modules/ai/service.ts)
 
 ## Connect an external source
 

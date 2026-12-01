@@ -1,3 +1,4 @@
+import { AskHouseBot } from '../components/assistant';
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowDown, ArrowUp, ArrowUpRight, Globe, Plus } from 'lucide-react';
@@ -267,7 +268,7 @@ export function LiveProjectDetailPage() {
         <p>{item.summary}</p>
         {([['解决了什么问题', item.problem], ['我具体做了什么', item.contribution], ['有什么结果', item.outcome]] as const).map(([label, text]) =>
           text && <section key={label}><h2>{label}</h2><p>{text}</p></section>)}
-        <div className="collection-actions"><SourceLink url={item.link}>打开作品链接</SourceLink>
+        <div className="collection-actions">{!preview && <AskHouseBot record={{ type: 'portfolio', id: item.id }} />}<SourceLink url={item.link}>打开作品链接</SourceLink>
           {item.media.map((m, index) => <SourceLink key={index} url={m.url}>{m.caption || '查看附件'}</SourceLink>)}
           {!preview && <><button className="btn" onClick={() => setEditingId(item.id)}>编辑作品</button>
           <button className="btn" disabled={change.busy} onClick={() => {

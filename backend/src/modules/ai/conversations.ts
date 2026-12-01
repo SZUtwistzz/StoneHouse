@@ -9,9 +9,11 @@ import { toBjIso } from '../../platform/time.js';
 import { canComparePrivateCommunications } from '../personal-agent/pi-guard.js';
 import { protectedAssistantText } from './assistant-privacy.js';
 import { checkHardBlockedIntent } from './tools.js';
+import { resolveRecordContext, readableSources, unchangedSources, storedSources, type ContextSource } from './record-context.js';
 import { conversationFocus } from './assignment-commands.js';
 import {
   AssistantTurnInputSchema,
+  unavailableRecordTurn,
   refreshAssistantResponse,
   runAssistantTurn,
   type AssistantTurnResponse,
@@ -37,7 +39,8 @@ export const assistantConversationMigration: Migration = {
 type Input = z.infer<typeof AssistantTurnInputSchema>;
 type History = Input['history'];
 type Row = { id: string; title: string; updated_at: number };
-type Turn = History[number] & { id: string; response_json: string | null };
+type Provenance = { context_sources: string | null };
+type Turn = History[number] & Provenance & { id: string; response_json: string | null };
 const undisclosed = '这条消息含有受保护的信息。';
 const genericTitle = 'HouseBot 对话';
 
@@ -48,9 +51,10 @@ function header(ctx: AppContext, ownerId: string, id: string) {
 }
 
 function summary(ctx: AppContext, ownerId: string, row: Row) {
+  const first = ctx.db.get<Provenance>('SELECT context_sources FROM assistant_conversation_turns WHERE owner_id=? AND conversation_id=? ORDER BY rowid LIMIT 1', [ownerId, row.id]);
   return {
     id: row.id,
-    title: protectedAssistantText(ctx, ownerId, row.title) ? genericTitle : row.title,
+    title: !readableSources(ctx, ownerId, storedSources(first?.context_sources)) || protectedAssistantText(ctx, ownerId, row.title) ? genericTitle : row.title,
     updatedAt: toBjIso(row.updated_at),
   };
 }
@@ -66,12 +70,15 @@ export function listAssistantConversations(ctx: AppContext, ownerId: string) {
 export function getAssistantConversation(ctx: AppContext, ownerId: string, id: string) {
   const row = header(ctx, ownerId, id);
   const turns = ctx.db.all<Turn>(
-    'SELECT id,role,text,response_json FROM assistant_conversation_turns WHERE owner_id=? AND conversation_id=? ORDER BY rowid',
+    'SELECT id,role,text,response_json,context_sources FROM assistant_conversation_turns WHERE owner_id=? AND conversation_id=? ORDER BY rowid',
     [ownerId, id],
   );
   return {
     ...summary(ctx, ownerId, row),
     turns: turns.map(turn => {
+      if (!readableSources(ctx, ownerId, storedSources(turn.context_sources))) {
+        return { id: turn.id, role: turn.role, text: undisclosed };
+      }
       if (turn.response_json) {
         const response = refreshAssistantResponse(ctx, ownerId, JSON.parse(turn.response_json));
         return { id: turn.id, role: turn.role, text: response.reply, response };
@@ -122,7 +129,7 @@ function topicWords(text: string) {
 
 // The current owner's own words constrain lookup. A model or quoted historical instruction cannot
 // select an unrelated conversation by id or ask for the whole archive.
-function relatedExchanges(ctx: AppContext, ownerId: string, current: string, message: string, query: string, sources: Set<string>): History {
+function relatedExchanges(ctx: AppContext, ownerId: string, current: string, message: string, query: string, sources: Set<string>, allowSources: (row: Provenance) => boolean): History {
   if (!canComparePrivateCommunications(ctx, ownerId)) return [];
   const terms = topicWords(query).filter(term => message.toLowerCase().includes(term));
   if (!terms.length) return [];
@@ -135,13 +142,13 @@ function relatedExchanges(ctx: AppContext, ownerId: string, current: string, mes
   const result: History = [];
   const seen = new Set<number>();
   for (const hit of hits) {
-    const pair = ctx.db.all<History[number] & { seq: number }>(
-      `SELECT rowid AS seq,role,text FROM assistant_conversation_turns WHERE owner_id=? AND conversation_id=?
+    const pair = ctx.db.all<History[number] & Provenance & { seq: number }>(
+      `SELECT rowid AS seq,role,text,context_sources FROM assistant_conversation_turns WHERE owner_id=? AND conversation_id=?
         AND ordinary=1 AND rowid BETWEEN ? AND ? ORDER BY rowid`,
       [ownerId, hit.conversation_id, hit.seq - Number(hit.role === 'assistant'), hit.seq + Number(hit.role === 'user')],
     );
     // Recheck the whole exchange after changes to real sources and authorizations.
-    if (pair.some(turn => protectedAssistantText(ctx, ownerId, turn.text) || checkHardBlockedIntent(turn.text))) continue;
+    if (pair.some(turn => !allowSources(turn) || protectedAssistantText(ctx, ownerId, turn.text) || checkHardBlockedIntent(turn.text))) continue;
     for (const turn of pair) if (!seen.has(turn.seq) && (hit.role === 'user' || turn.seq === hit.seq)) {
       seen.add(turn.seq);
       sources.add(hit.conversation_id);
@@ -181,29 +188,45 @@ export function createConversationTurnRunner(ctx: AppContext) {
 async function retainedAssistantTurn(ctx: AppContext, ownerId: string, input: Input, requestKey: string) {
   const digest = sha256(JSON.stringify(input));
   const savedReply = () => {
-    const receipt = ctx.db.get<{ request_digest: string; response_json: string }>(
-      'SELECT request_digest,response_json FROM assistant_conversation_turns WHERE owner_id=? AND request_key=?', [ownerId, requestKey],
+    const receipt = ctx.db.get<Provenance & { request_digest: string; response_json: string }>(
+      'SELECT request_digest,response_json,context_sources FROM assistant_conversation_turns WHERE owner_id=? AND request_key=?', [ownerId, requestKey],
     );
     if (!receipt) return;
     if (receipt.request_digest !== digest) throw Errors.idempotencyMismatch();
-    return refreshAssistantResponse(ctx, ownerId, JSON.parse(receipt.response_json));
+    const original: AssistantTurnResponse = JSON.parse(receipt.response_json);
+    return readableSources(ctx, ownerId, storedSources(receipt.context_sources))
+      ? refreshAssistantResponse(ctx, ownerId, original) : { ...unavailableRecordTurn(), conversationId: original.conversationId };
   };
   const replay = savedReply();
   if (replay) return replay;
   const id = input.conversationId ?? newId('ach');
   // An existing server conversation is authoritative. Old clients can bring their session-only
   // transcript on the first turn, but cannot inject it into another or impersonate a stored turn.
+  const usedSources = new Map<string, ContextSource>();
+  const rememberSource = (source: ContextSource) => usedSources.set([source.type, source.id, source.digest].join('/'), source);
+  const allowSources = (row: Provenance) => {
+    const current: ContextSource[] = [];
+    for (const ref of storedSources(row.context_sources)) {
+      const resolved = resolveRecordContext(ctx, ownerId, ref);
+      if (!resolved) return false;
+      current.push(resolved.source);
+    }
+    current.forEach(rememberSource);
+    return true;
+  };
+  const page = input.contextRef && resolveRecordContext(ctx, ownerId, input.contextRef);
+  if (page) rememberSource(page.source);
   const readHead = () => ctx.db.get<{ id: string }>(
     'SELECT id FROM assistant_conversation_turns WHERE owner_id=? AND conversation_id=? ORDER BY rowid DESC LIMIT 1',
     [ownerId, id],
   )?.id;
   const { head, recent } = input.conversationId ? ctx.db.tx(() => {
     header(ctx, ownerId, id);
-    return { head: readHead(), recent: ctx.db.all<History[number]>(
-      `SELECT role,text FROM assistant_conversation_turns WHERE owner_id=? AND conversation_id=?
+    return { head: readHead(), recent: ctx.db.all<History[number] & Provenance>(
+      `SELECT role,text,context_sources FROM assistant_conversation_turns WHERE owner_id=? AND conversation_id=?
         AND (response_json IS NULL OR response_json->>'blocked' IS NULL) ORDER BY rowid DESC LIMIT 12`, [ownerId, id],
-    ).reverse() };
-  }) : { head: undefined, recent: input.history };
+    ).reverse().filter(allowSources) };
+  }) : { head: undefined, recent: input.contextRef ? [] : input.history };
   const history = safeHistory(ctx, ownerId, recent);
 
   const sources = new Set<string>();
@@ -211,6 +234,9 @@ async function retainedAssistantTurn(ctx: AppContext, ownerId: string, input: In
     if (input.conversationId) {
       header(ctx, ownerId, id);
       if (readHead() !== head) throw Errors.conflict('CONVERSATION_CHANGED', '另一台设备更新了对话，请查看最新回复后重新提问。');
+    }
+    if (!unchangedSources(ctx, ownerId, [...usedSources.values()])) {
+      throw Errors.conflict('RECORD_CONTEXT_CHANGED', '引用的记录已更新或无法使用，请重新提问。');
     }
     for (const source of sources) {
       if (!ctx.db.get('SELECT 1 FROM assistant_conversations WHERE owner_id=? AND id=?', [ownerId, source]))
@@ -224,7 +250,7 @@ async function retainedAssistantTurn(ctx: AppContext, ownerId: string, input: In
       if (raced) return raced;
       assertCurrent(); // Check the persisted head under the same SQLite writer lock as the actions and exchange.
       const response = { ...refreshAssistantResponse(ctx, ownerId, makeReply()), conversationId: id };
-      const safeUserText = canComparePrivateCommunications(ctx, ownerId) && !protectedAssistantText(ctx, ownerId, input.message) && response.tierUsed !== 'L3';
+      const safeUserText = canComparePrivateCommunications(ctx, ownerId) && !protectedAssistantText(ctx, ownerId, input.message) && response.tierUsed !== 'L3' && response.blocked?.code !== 'RECORD_CONTEXT_UNAVAILABLE';
       const userText = safeUserText ? input.message : undisclosed;
       const now = Date.now();
       if (!input.conversationId) {
@@ -236,18 +262,21 @@ async function retainedAssistantTurn(ctx: AppContext, ownerId: string, input: In
         }
       } else ctx.db.run('UPDATE assistant_conversations SET updated_at=? WHERE id=? AND owner_id=?', [now, id, ownerId]);
       const ordinary = safeUserText && response.tierUsed === 'L0' && !response.blocked && !response.proposals.length && !response.executedActions.length;
-      ctx.db.run("INSERT INTO assistant_conversation_turns(id,owner_id,conversation_id,role,text,ordinary) VALUES(?,?,?,'user',?,?)",
-        [newId('att'), ownerId, id, userText, ordinary]);
-      ctx.db.run(`INSERT INTO assistant_conversation_turns(id,owner_id,conversation_id,role,text,response_json,ordinary,request_key,request_digest)
-        VALUES(?,?,?,'assistant',?,?,?,?,?)`, [newId('att'), ownerId, id, response.reply, JSON.stringify(response), ordinary, requestKey, digest]);
+      const provenance = usedSources.size ? JSON.stringify([...usedSources.values()].map(({ type, id }) => ({ type, id }))) : null;
+      ctx.db.run("INSERT INTO assistant_conversation_turns(id,owner_id,conversation_id,role,text,ordinary,context_sources) VALUES(?,?,?,'user',?,?,?)",
+        [newId('att'), ownerId, id, userText, ordinary, provenance]);
+      ctx.db.run(`INSERT INTO assistant_conversation_turns(id,owner_id,conversation_id,role,text,response_json,ordinary,request_key,request_digest,context_sources)
+        VALUES(?,?,?,'assistant',?,?,?,?,?,?)`, [newId('att'), ownerId, id, response.reply, JSON.stringify(response), ordinary, requestKey, digest, provenance]);
       ctx.events.record(ownerId, 'assistant.conversation.updated', 'assistant_conversation', id);
       return response;
     });
   }
-  const focusTaskId = input.focusTaskId ?? (input.conversationId ? conversationFocus(ctx, ownerId, id, input.message) : undefined);
-  return runAssistantTurn(ctx, ownerId, { ...input, focusTaskId, history }, {
+  const focusTaskId = input.contextRef ? (page && input.contextRef.type === 'task' && page.page.assignment ? input.contextRef.id : undefined)
+    : input.focusTaskId ?? (input.conversationId ? conversationFocus(ctx, ownerId, id, input.message) : undefined);
+  return runAssistantTurn(ctx, ownerId, { ...input, route: input.contextRef ? undefined : input.route, focusTaskId, history }, {
     complete,
+    page: page?.page,
     assertCurrent,
-    related: query => relatedExchanges(ctx, ownerId, id, input.message, query, sources),
+    related: query => relatedExchanges(ctx, ownerId, id, input.message, query, sources, allowSources),
   });
 }

@@ -1,3 +1,4 @@
+import { AskHouseBot } from '../components/assistant';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight, CheckSquare, Mail, Paperclip, Wifi } from 'lucide-react';
@@ -155,6 +156,7 @@ function MailRecord({ id, open, thread, explicit, preview }: {
         {record?.taskId
           ? <button className="btn" onClick={() => open('/tasks/' + encodeURIComponent(record.taskId!) + '/edit')}>打开已关联待办</button>
           : <button className="btn" disabled={action.busy || Boolean(mail.error)} onClick={convert}><CheckSquare size={15} />转待办</button>}
+        {record && <AskHouseBot record={{ type: 'email', id: record.id }} />}
         {!thread && <button className="btn btn-primary" onClick={() => open(shown.href)}>打开线程</button>}
         {record?.linkedAssignmentId && <button className="btn" onClick={() => open('/assignments/' + encodeURIComponent(record.linkedAssignmentId!))}>查看关联作业 <ArrowUpRight size={14} /></button>}
       </div>

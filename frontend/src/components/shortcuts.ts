@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 /**
  * One window-level keydown listener for workspace shortcuts.
  *
- * ⌘K / Ctrl+K → search, ⌘J / Ctrl+J → AI panel, ⌘\ / Ctrl+\ → sidebar, Esc → topmost overlay.
+ * ⌘K / Ctrl+K → search, ⌘J / Ctrl+J → HouseBot, ⌘\ / Ctrl+\ → sidebar, Esc → topmost overlay.
  * Handlers run from the highest priority down; the first one that returns anything other
  * than `false` consumes the event. Key events fired while an IME is composing are ignored,
  * so choosing a Chinese candidate with Enter or a modifier never triggers a shortcut.
@@ -75,4 +75,4 @@ export function modLabel(key: string, mac = typeof navigator !== 'undefined' && 
   return mac ? `⌘${key.toUpperCase()}` : `Ctrl ${key.toUpperCase()}`;
 }
 
-export const SHORTCUT_PRIORITY = { search: 30, popover: 27, sheet: 25, aiOverlay: 20, menu: 10, base: 0 } as const;
+export const SHORTCUT_PRIORITY = { search: 30, popover: 27, sheet: 25, menu: 10, detail: 5, base: 0 } as const;

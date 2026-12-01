@@ -55,13 +55,13 @@ Stone House 的界面辨识度来自三件事：**衬线标题与阅读排版**�
 | `Select` · `Checkbox` · `Disclosure` · `Chip` / `ChipGroup` | 表单选择件的唯一入口，**禁止再用原生 `<select>` / `<details>` / `type="checkbox"`**（存量页面逐步迁移）。`Select` 与日期选择器同一外观（同高、同填充、同 chevron），桌面弹出带 ✓ 的锚定列表、iPhone 走底部抽屉，键盘 ↑↓ / Home / End / Enter / 首字母跳转，`Esc` 经快捷键注册表先于 Sheet 关闭；`Checkbox` 为墨色方框加描线勾，整行可点；`Disclosure` 为安静的文字触发器加旋转 chevron，面板高度缓动展开；`Chip` 为可换行切换胶囊，普通胶囊选中为墨色实底并滑入小勾，带色调类（如日程 `cal-tone-*`）的胶囊保留色点、选中填充色调。`Checkbox` 与 `Disclosure` 基于无样式的 Base UI（`@base-ui/react`），外观只用本站令牌 |
 | `motion` · `Presence` | 浮层动效唯一来源（[motion.tsx](../../frontend/src/components/ui/motion.tsx)）：`Sheet` / `Menu` / `PeriodPicker` 共用一套「利落克制」弹簧（约 200ms 到位、无可见回弹，离场为短淡出），iPhone 底部弹层自下滑入；条件渲染的 `Sheet` 须包在 `<Presence>` 里才有离场动画；动画引擎按需异步加载，遵守系统「减弱动态效果」；禁止各页自写 `@keyframes` 进出场 |
 
-### 2.2 三列应用外壳与全局快捷键协议
-- **三列非模态外壳**（[AppShell.tsx](../../frontend/src/components/AppShell.tsx)）：桌面窗口 $\ge 1180\text{px}$ 时采用 `可折叠侧栏 (56px/展开) | 主内容区 | 右侧停靠式 AI 助手面板 (360–560px 可拖拽)`，打开助手并点击引用跳转原记录时**不关闭面板**，支持边看原文边追问；窄窗口与 `/messages` 宽度不足时自动切换为轻遮罩覆盖抽屉，iPhone 端采用 `92dvh` 底部可下滑弹层。
+### 2.2 应用外壳与全局快捷键协议
+- 桌面使用可折叠侧栏与主内容区。HouseBot 在独立页面展示对话和历史，iPhone 可从底栏中央进入，历史在页内抽屉打开。业务详情的「问 HouseBot」携带当前记录，发送前可在输入框移除引用。
 - **唯一全局快捷键注册表**（[shortcuts.ts](../../frontend/src/components/shortcuts.ts)）：
-  - `⌘K`（Windows `Ctrl+K`）：仅打开全局搜索（输入查询词后可一键 `⌘Enter` 转问 AI 助手）；
-  - `⌘J`（Windows `Ctrl+J`）：开关右侧停靠式 AI 助手面板；
+  - `⌘K`（Windows `Ctrl+K`）：仅打开全局搜索（输入查询词后可一键 `⌘Enter` 转问 HouseBot）；
+  - `⌘J`（Windows `Ctrl+J`）：进入 HouseBot，在对话页内聚焦输入框；
   - `⌘\`（Windows `Ctrl+\`）：折叠/展开左侧导航栏；
-  - `Esc`：按栈优先级仅关闭最上层浮层（搜索 > 助手浮层），并将焦点归还触发控件。
+  - `Esc`：按栈优先级仅关闭最上层浮层，并将焦点归还触发控件。
   - **铁律**：严禁在业务组件内私自调用 `window.addEventListener('keydown', ...)`；中文输入法组字期间（`event.isComposing`）一律忽略回车提交与全局快捷键。
 
 ---
@@ -91,6 +91,6 @@ Stone House 的界面辨识度来自三件事：**衬线标题与阅读排版**�
 ## 5. 跨端体验演进待办（原附录 B 留存项）
 
 以下体验优化依赖后续 `/v1` 后端契约扩展，在后端未新增对应字段前保持当前诚实降级实现：
-- **AI 助手流式响应**：当前 `/v1/ai/assistant/turn` 按整轮返回。HouseBot 首页与「问助手」共用对话；普通问答历史按所有者保存在服务端，当前草稿在切换入口时保留。
+- **HouseBot 流式响应**：当前 `/v1/ai/assistant/turn` 按整轮返回。HouseBot 普通问答历史按所有者保存在服务端，从其他业务页返回时可以继续编辑当前草稿。
 - **AI 状态横幅细分原因**：待 `GET /v1/ai/assistant/prefs` 补充 `engineReason`（如 `budget_exhausted | key_invalid | provider_unavailable`）以精确引导用户处理。
 - **消息列表按渠道服务端过滤**：待 `GET /v1/conversations` 增加渠道查询参数后支持微信 / 飞书 / QQ 独立分段筛选。

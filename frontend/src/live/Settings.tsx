@@ -11,7 +11,7 @@ const SECTIONS = [
   { id: 'general', label: '通用' },
   { id: 'appearance', label: '外观' },
   { id: 'connections', label: '连接' },
-  { id: 'ai', label: 'AI 助手' },
+  { id: 'ai', label: 'HouseBot' },
   { id: 'shortcuts', label: '快捷键' },
   { id: 'account', label: '账户' },
 ] as const;

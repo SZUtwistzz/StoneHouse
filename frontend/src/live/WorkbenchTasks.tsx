@@ -1,3 +1,4 @@
+import { AskHouseBot } from '../components/assistant';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight, Check, CheckSquare, ChevronRight, Plus, Square, Trash2 } from 'lucide-react';
@@ -52,7 +53,7 @@ export function LiveTasks() {
         {selected.source && <button className="btn" onClick={() => list.open(selected.source!.href, selected.id)}>{selected.source.label} <ArrowUpRight size={15} /></button>}
         {selected.notes && <div className="card-subtle wb-body">{selected.notes}</div>}
         <AssistantTask key={selected.id} task={selected} preview />
-        <div className="wb-actions"><button className="btn btn-primary" onClick={() => list.open(selected.href, selected.id)}>编辑待办</button>
+        <div className="wb-actions"><AskHouseBot record={{ type: 'task', id: selected.id }} /><button className="btn btn-primary" onClick={() => list.open(selected.href, selected.id)}>编辑待办</button>
           <button className="btn" disabled={blocked} onClick={() => toggle(selected)}>{selected.completed ? '撤销完成' : '标记已完成'}</button></div>
       </section> : <p className="wb-meta">所选待办不在当前分组，请选择一条待办。</p>}</div>}
   </div>;
@@ -163,6 +164,7 @@ function TaskForm({ existing, unavailable, receiptView }: { existing: Task | nul
 
   return <>
     <div className="page-header"><div className="wb-actions"><h1 className="page-title">{existing ? '编辑待办' : '新建待办'}</h1>
+      {existing && <AskHouseBot record={{ type: 'task', id: existing.id }} />}
       {existing?.completed && <Badge tone="ok">已完成</Badge>}</div>
       {base && !confirmDelete && <button className="btn" disabled={blocked} onClick={() => setConfirmDelete(true)}><Trash2 size={14} />删除</button>}
     </div>
