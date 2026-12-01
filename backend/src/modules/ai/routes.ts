@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { AppContext } from '../../context.js';
 import { errorResponses } from '../../platform/http.js';
 import { DraftSchema } from '../messaging/service.js';
-import { deleteAssistantConversation, getAssistantConversation, listAssistantConversations, retainedAssistantTurn } from './conversations.js';
+import { createConversationTurnRunner, deleteAssistantConversation, getAssistantConversation, listAssistantConversations } from './conversations.js';
 import {
   ArticleSummarySchema,
   ReplySuggestionSchema,
@@ -40,6 +40,7 @@ import {
 
 export function registerAiRoutes(app: FastifyInstance, ctx: AppContext): void {
   const r = app.withTypeProvider<ZodTypeProvider>();
+  const chat = createConversationTurnRunner(ctx);
 
   r.get('/v1/ai/status', {
     schema: {
@@ -132,7 +133,9 @@ export function registerAiRoutes(app: FastifyInstance, ctx: AppContext): void {
       body: AssistantTurnInputSchema,
       response: { 200: AssistantTurnResponseSchema, ...errorResponses },
     },
-    handler: async (req) => retainedAssistantTurn(ctx, req.ownerId, req.body, req.idem!.key),
+    handler: async (req, reply) => chat(req.ownerId, req.body, req.idem!.key, (queueMs, serviceMs) => {
+      reply.header('Server-Timing', 'housebot_queue;dur=' + queueMs + ', housebot_service;dur=' + serviceMs);
+    }),
   });
 
   r.get('/v1/ai/assistant/conversations', {

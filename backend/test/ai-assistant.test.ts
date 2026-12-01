@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { DeepSeekModelClient, ModelUnavailableError } from '../src/connectors/ai/model.js';
 import { DEFAULT_DEEPSEEK_MODEL, estimateDeepSeekCostUsd, estimateModelCostUsd } from '../src/connectors/ai/pricing.js';
 import { makeApp, type TestApp } from './helpers.js';
+import { chatFixture, changes } from './pi-chat-fixture.js';
 
 const KEY_32B = Buffer.alloc(32, 9);
 
@@ -120,24 +121,10 @@ describe('Stone House AI Assistant — DeepSeek V4.1 Flash & L0/L1/L2/L3 permiss
   });
 
   it('runs multi-round L0 read -> L1 proposal -> commit -> undo via DeepSeek V4.1 Flash', async () => {
-    let round = 0;
-    const deepseekFetch = vi.fn(async () => {
-      round++;
-      if (round === 1) {
-        return makeDeepSeekJsonResponse({
-          mode: 'read_tools',
-          reply: '先查一下你的订阅列表。',
-          toolCalls: [{ name: 'list_subscriptions', args: {} }],
-        });
-      }
-      return makeDeepSeekJsonResponse({
-        mode: 'propose_writes',
-        reply: '找到了对应订阅，已为你生成修改提醒的预览卡片。',
-        toolCalls: [{ name: 'update_subscription_reminder', args: { nameQuery: 'Cursor Pro', offsetDays: 7 } }],
-      });
-    });
-
-    t = await makeApp({ credentialsKey: KEY_32B }, { deepseekFetch: deepseekFetch as unknown as typeof fetch });
+    const fixture = chatFixture(({ messages }) => messages.some(m => m.role === 'tool')
+      ? changes('update_subscription_reminder', { nameQuery: 'Cursor Pro', offsetDays: 7 })
+      : { name: 'list_subscriptions', args: {} });
+    t = await makeApp({ credentialsKey: KEY_32B }, fixture);
     await t.send('PUT', '/v1/ai/assistant/prefs', { apiKey: 'sk-test-flash-0001', model: 'deepseek-flash' });
 
     const createdSub = (await t.send('POST', '/v1/subscriptions', {
@@ -161,7 +148,7 @@ describe('Stone House AI Assistant — DeepSeek V4.1 Flash & L0/L1/L2/L3 permiss
     expect(turn.body.tierUsed).toBe('L1');
     expect(turn.body.proposals).toHaveLength(1);
     expect(turn.body.executedActions).toHaveLength(0);
-    expect(deepseekFetch).toHaveBeenCalledTimes(2);
+    expect(fixture.calls).toHaveLength(2);
 
     const proposalId = turn.body.proposals[0].id;
     const committed = await t.send('POST', `/v1/ai/assistant/proposals/${proposalId}/commit`);
@@ -180,24 +167,10 @@ describe('Stone House AI Assistant — DeepSeek V4.1 Flash & L0/L1/L2/L3 permiss
   });
 
   it('auto-executes L1 only for whitelisted modules, while L2 ALWAYS requires confirmation', async () => {
-    const deepseekFetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body));
-      const userText = String(body.messages[1].content);
-      if (userText.includes('咖啡')) {
-        return makeDeepSeekJsonResponse({
-          mode: 'propose_writes',
-          reply: '已记录咖啡消费。',
-          toolCalls: [{ name: 'create_transaction', args: { type: 'expense', amountYuan: 22.5, title: '瑞幸咖啡', category: '餐饮' } }],
-        });
-      }
-      return makeDeepSeekJsonResponse({
-        mode: 'propose_writes',
-        reply: '删除待办属于高风险操作，请确认。',
-        toolCalls: [{ name: 'delete_task', args: { titleQuery: '核对' } }],
-      });
-    });
-
-    t = await makeApp({ credentialsKey: KEY_32B }, { deepseekFetch: deepseekFetch as unknown as typeof fetch });
+    const fixture = chatFixture(({ messages }) => JSON.stringify(messages).includes('咖啡')
+      ? changes('create_transaction', { type: 'expense', amountYuan: 22.5, title: '瑞幸咖啡', category: '餐饮' })
+      : changes('delete_task', { titleQuery: '核对' }));
+    t = await makeApp({ credentialsKey: KEY_32B }, fixture);
     await t.send('PUT', '/v1/ai/assistant/prefs', {
       apiKey: 'sk-test-flash-0002',
       autoExecuteModules: ['ledger', 'tasks', 'system', 'homelab'], // invalid/L2 modules silently filtered out
@@ -255,7 +228,7 @@ describe('Stone House AI Assistant — DeepSeek V4.1 Flash & L0/L1/L2/L3 permiss
   });
 
   it('hard-blocks L3 requests in backend code without ever calling the LLM', async () => {
-    const deepseekFetch = vi.fn(async () => makeDeepSeekJsonResponse({ mode: 'answer', reply: 'should never run', toolCalls: [] }));
+    const deepseekFetch = vi.fn(async () => { throw Error('blocked before model access'); });
     t = await makeApp({ credentialsKey: KEY_32B }, { deepseekFetch: deepseekFetch as unknown as typeof fetch });
     await t.send('PUT', '/v1/ai/assistant/prefs', { apiKey: 'sk-test-flash-0003' });
 
@@ -276,19 +249,9 @@ describe('Stone House AI Assistant — DeepSeek V4.1 Flash & L0/L1/L2/L3 permiss
   });
 
   it('strips raw private (non-demo) email/chat previews in L0 list_inbox before sending to DeepSeek', async () => {
-    const promptsSent: string[] = [];
-    let round = 0;
-    const deepseekFetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body));
-      promptsSent.push(String(body.messages[1].content));
-      round++;
-      if (round === 1) {
-        return makeDeepSeekJsonResponse({ mode: 'read_tools', reply: '查收件箱', toolCalls: [{ name: 'list_inbox', args: {} }] });
-      }
-      return makeDeepSeekJsonResponse({ mode: 'answer', reply: '已查看收件箱概览。', toolCalls: [] });
-    });
-
-    t = await makeApp({ credentialsKey: KEY_32B }, { deepseekFetch: deepseekFetch as unknown as typeof fetch });
+    const fixture = chatFixture(({ messages }) => messages.some(m => m.role === 'tool')
+      ? '已查看收件箱概览。' : { name: 'list_inbox', args: {} });
+    t = await makeApp({ credentialsKey: KEY_32B }, fixture);
     await t.send('PUT', '/v1/ai/assistant/prefs', { apiKey: 'sk-test-flash-0004' });
 
     const now = Date.now();
@@ -305,6 +268,7 @@ describe('Stone House AI Assistant — DeepSeek V4.1 Flash & L0/L1/L2/L3 permiss
 
     const turn = await t.send('POST', '/v1/ai/assistant/turn', { message: '收件箱有什么？' });
     expect(turn.status).toBe(200);
-    expect(promptsSent.join('\n')).not.toContain('PRIVATE_OTP_999888_DO_NOT_EXFILTRATE');
+    expect(fixture.calls).toHaveLength(2);
+    expect(JSON.stringify(fixture.calls)).not.toContain('PRIVATE_OTP_999888_DO_NOT_EXFILTRATE');
   });
 });

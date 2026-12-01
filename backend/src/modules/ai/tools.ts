@@ -159,6 +159,7 @@ export function checkHardBlockedIntent(message: string): HardBlockResult | null 
 export interface ReadToolOutput {
   data: unknown;
   collectionIds?: string[];
+  taskIds?: string[];
   citations: Citation[];
 }
 
@@ -182,6 +183,7 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
         ...firingEvents.slice(0, 2).map((e) => ({ label: `告警：${e.title}`, href: e.href, meta: e.statusLabel })),
       ];
       return {
+        taskIds: todayOrOverdue.slice(0, 10).map(t => t.id),
         data: {
           date: schedule.date,
           dateLabel: schedule.dateLabel,
@@ -208,6 +210,7 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
       if (query) items = items.filter((t) => t.title.toLowerCase().includes(query) || t.notes.toLowerCase().includes(query));
       const sliced = items.slice(0, 20);
       return {
+        taskIds: sliced.map(t => t.id),
         data: {
           total: items.length,
           items: sliced.map((t) => ({
@@ -497,17 +500,6 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
 // ============================================================================
 // Write Tool Definitions (L1 & L2): dryRun -> commit -> undo
 // ============================================================================
-
-export const READ_TOOL_NAMES = new Set([
-  'get_today_overview',
-  'list_tasks',
-  'list_inbox',
-  'get_ledger_summary',
-  'list_subscriptions',
-  'search_collections',
-  'get_homelab_status',
-  'get_life_recent',
-]);
 
 export const WRITE_TOOL_META: Record<string, { tier: 'L1' | 'L2'; module: AssistantModule }> = {
   create_task: { tier: 'L1', module: 'tasks' },
@@ -1576,19 +1568,8 @@ export function undoWriteAction(
   });
 }
 
-export function describeToolsForPrompt(): string {
+export function describeWriteTools(): string {
   return [
-    '可用 L0 只读工具（mode="read_tools"，可一次调用多个来查清事实再回答或提出修改）：',
-    '- get_today_overview {} — 今日课程、作业截止、待办、待分拣收件箱数、7天内到期订阅、活跃告警',
-    '- list_tasks { completed?: "open"|"done"|"all", query?: string } — 查询待办（含 id 与 version）',
-    '- list_inbox { status?: "pending"|"snoozed"|"done"|"all" } — 查询收件箱（真实私聊/邮件正文已脱敏）',
-    '- get_ledger_summary { month?: "YYYY-MM", category?: string, query?: string } — 某月支出/收入汇总与近期账单',
-    '- list_subscriptions {} — 全部订阅（含 Calends 同步与手工）、月折合总额、续费日、提醒设置',
-    '- search_collections { query?: string, category?: string } — 搜索收藏条目',
-    '- get_homelab_status {} — Homelab 设备与活跃告警',
-    '- get_life_recent {} — 最近足迹、日记草稿与步数',
-    '',
-    '可用 L1 可逆写工具（mode="propose_writes"，后端会自动生成预览卡片与 Diff，或按用户模块授权执行）：',
     '- create_task { title: string, dueAt?: ISO8601(+08:00), notes?: string, reminderOffsetMinutes?: number|null }',
     '- update_task { taskId?: string, titleQuery?: string, title?: string, dueAt?: ISO8601|null, notes?: string, completed?: boolean }',
     '- triage_inbox_item { inboxItemId?: string, titleQuery?: string, action: "done"|"snooze"|"to_task", snoozeHours?: number, taskTitle?: string }',
@@ -1598,8 +1579,6 @@ export function describeToolsForPrompt(): string {
     '- upsert_journal_draft { date?: "YYYY-MM-DD", title?: string, body: string }',
     '- update_collection_meta { itemId?: string, titleQuery?: string, categories?: string[], personalNote?: string, description?: string }',
     '- draft_reply { conversationId: string, text: string }（仅限演示会话，绝不发送）',
-    '',
-    '可用 L2 高风险写工具（mode="propose_writes"，必须弹出确认卡片，永不自动执行）：',
     '- delete_task { taskId?: string, titleQuery?: string }',
     '- update_or_delete_transaction { op: "update"|"delete", transactionId?: string, titleQuery?: string, type?: "expense"|"income", amountYuan?: number, category?: string, title?: string, note?: string }',
     '- batch_triage_inbox { action: "done"|"snooze", ids?: string[] }',

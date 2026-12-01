@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { AppContext } from '../../context.js';
 import { ModelUnavailableError } from '../../connectors/ai/model.js';
 import { taskModelAccess } from '../tasks/model-privacy.js';
-import { checkHardBlockedIntent, describeToolsForPrompt, WRITE_TOOL_META } from '../ai/tools.js';
+import { checkHardBlockedIntent, describeWriteTools, WRITE_TOOL_META } from '../ai/tools.js';
 import { inspectTaskMaterial } from './materials-preview.js';
 import { listAuthorizedFiles, listTaskMaterials, requestTaskMaterial } from './materials-files.js';
 import { executeMaterialScript, rerunMaterialScript } from './materials-runs.js';
@@ -60,9 +60,7 @@ const WORK = [
   '确实需要主人回答时用 wait、needsOwner:true，并把具体问题写入 reason。等待外部数据用 needsOwner:false。',
   '有 periodAt 时评估本期是否仍值得补做；有价值就完成，错过时效或重复则 skip 并说明原因。',
   '需要工作台内部写入时用 action 的 tool/args/reason；只有执行回执才表示写入成功。L1 可撤销、L2 必须确认，L3 不存在。以下为允许的动作及参数。',
-  ...describeToolsForPrompt()
-    .split('\n')
-    .filter((line) => line.startsWith('- ') && Object.hasOwn(WRITE_TOOL_META, line.slice(2).split(' ')[0]!)),
+  describeWriteTools(),
 ].join('\n');
 
 type Mode = { kind: 'review'; input: ReviewInput } | { kind: 'work'; input: ExecutionInput };
