@@ -36,6 +36,8 @@ export interface Assignment {
   priority: number;
   owner_priority_seq: number;
   dispatch_after_seq: number;
+  execution_generation: number;
+  evidence_seq: number;
   received_revision_number: number;
   discovery_opened_at: number | null;
   parent_id: string | null;
@@ -52,6 +54,7 @@ export interface OwnerState {
   owner_id: string;
   enabled: number;
   event_seq: number;
+  review_deadline: number | null;
   next_review_at: number;
   last_review_at: number | null;
   last_worker_at: number | null;
