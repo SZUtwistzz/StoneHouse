@@ -117,10 +117,14 @@ export async function readPublicPage(
   raw: string,
   allowed: Set<string>,
   signal: AbortSignal,
+  verify?: () => void,
 ): Promise<Evidence> {
   const url = publicPageUrl(raw);
   if (!url || !allowed.has(url)) throw Error('请使用主人提供或公开搜索找到的页面');
-  const allowUrl = (candidate: string) => !!publicPageUrl(candidate) && !protectedText(ctx, ownerId, candidate);
+  const allowUrl = (candidate: string) => {
+    verify?.();
+    return !!publicPageUrl(candidate) && !protectedText(ctx, ownerId, candidate);
+  };
   const page = await ctx.fetcher.fetchPage(url, { signal, allowUrl });
   if (!allowUrl(page.finalUrl)) throw Error('页面不在公开范围');
   if (page.status < 200 || page.status >= 300) throw Error('公开页面暂不可读');

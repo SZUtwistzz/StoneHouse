@@ -1,5 +1,6 @@
 import { Agent, type AgentTool } from '@earendil-works/pi-agent-core';
 import { z } from 'zod';
+import { lazyStream } from '@earendil-works/pi-ai';
 import type { AppContext } from '../../context.js';
 import { ModelUnavailableError } from '../../connectors/ai/model.js';
 import { taskModelAccess } from '../tasks/model-privacy.js';
@@ -20,6 +21,8 @@ import {
   type ReviewInput,
 } from './protocol.js';
 import { sourceActivity, type SourceActivity } from './pi-source-watch.js';
+import { EvidenceChanged, ProgressFeedback, ProgressSources } from './progress-sources.js';
+import { SaveProgress, TaskProgress } from './task-progress.js';
 import { privateTask, projectEvent, protectedText, publicPageUrl } from './pi-privacy.js';
 import { meteredStream, resolvePiProvider, type PiProvider } from './pi-provider.js';
 import {
@@ -90,16 +93,33 @@ async function run(
   signal.throwIfAborted();
   mode.input.assertActive?.();
   const watch = mode.kind === 'work' ? sourceActivity(ctx, ownerId, mode.input.task.id) : null;
-  if (mode.kind === 'work' && !watch && privateTask(ctx, ownerId, mode.input.task)) return privateWait(mode.input.now);
+  const evidence = new ProgressSources(ctx, ownerId);
+  let progress: TaskProgress | undefined;
+  if (mode.kind === 'work' && (watch || privateTask(ctx, ownerId, mode.input.task))) {
+    const lease = mode.input.progressLease;
+    if (lease)
+      await new TaskProgress(ctx, ownerId, mode.input.task.id, lease, evidence, () => false).resume(signal, () =>
+        mode.input.assertActive?.(),
+      );
+    if (!watch) return privateWait(mode.input.now);
+  }
   const provider =
     options.model && options.streamFn
       ? { model: options.model, streamFn: options.streamFn }
-      : resolvePiProvider(ctx, ownerId);
+      : resolvePiProvider(ctx, ownerId, () => {
+          try {
+            validateSources();
+          } catch (err) {
+            failure = err;
+            throw err;
+          }
+        });
   if (!provider) throw new ModelUnavailableError('NOT_CONFIGURED', '个人助理模型尚未配置');
   const preferences = mode.input.preferences
     .filter((p) => !protectedText(ctx, ownerId, p.key + '\n' + p.value))
     .slice(0, 30);
   const task = mode.kind === 'work' ? mode.input.task : null;
+  let outboundTranscript = '';
   const readableTasks = new Set<string>();
   const sources = new Map<string, string>();
   const publicUrls = new Set<string>();
@@ -108,6 +128,7 @@ async function run(
   const portfolio = new Set<string>();
   const previousKeys = new Set<string>();
   const previousLinks = new Set<string>();
+  const priorRecords = new Map<string, string>();
   const successfulRuns = new Set<string>();
   const visibleSnapshots = new Set<string>();
   const evidenceEvents = new Set<number>();
@@ -128,6 +149,37 @@ async function run(
       if (collection && !collectionIsReadable(ctx, ownerId, collection)) return null;
       if (item && !portfolioIsReadable(ctx, ownerId, item)) return null;
       if (taskId && taskModelAccess(ctx, ownerId, taskId) !== 'public') return null;
+      if (/^\/(assignments|courses|tasks|collection\/(?:article|video)|portfolio|ledger)\//.test(href)) {
+        try {
+          const receipt = json(readEvidenceRecord(ctx, ownerId, href));
+          if (priorRecords.has(href) && priorRecords.get(href) !== receipt) return null;
+          priorRecords.set(href, receipt);
+        } catch {
+          return null;
+        }
+      } else if (href.startsWith('/')) {
+        const calendar = /^\/calendar\/(day|3day|week|month)\?date=(\d{4}-\d{2}-\d{2})(?:&event=[\w-]+)?$/.exec(href);
+        const domain = /^\/(subscriptions|devices|events)\/[\w-]+$/.exec(href)?.[1];
+        if (calendar || domain) {
+          try {
+            const query = WorkspaceQuery.parse(
+              calendar
+                ? { domain: 'calendar', view: calendar[1], date: calendar[2] }
+                : { domain: domain === 'subscriptions' ? 'subscriptions' : 'homelab' },
+            );
+            const out = readWorkspace(ctx, ownerId, query);
+            if (!out.citations.some((c) => c.href === href)) return null;
+            evidence.watchScope('workspace', query, out);
+          } catch {
+            return null;
+          }
+        } else if (
+          !/^\/(?:today|calendar|search|tasks|assignments|inbox|email|messages|collection|portfolio|footprints|journal|health|ledger|finance|subscriptions|homelab|connections|devices|events)$/.test(
+            href,
+          )
+        )
+          return null;
+      }
       if (!href.startsWith('/') && !publicPageUrl(href)) return null;
     }
     // Subsequent tool/model calls also recheck classifications that changed mid-run.
@@ -138,6 +190,14 @@ async function run(
     }
     return links;
   }
+  // An older material delivery used its parent task href as its public UI citation.
+  // The parent task alone gives no authority to replay the material-derived prose.
+  const opaqueDelivery = (t: AssignmentContext) =>
+    !!t.lastResult &&
+    (!t.priorSources?.length ||
+      t.priorSources.some(
+        (href) => href === '/tasks/' + t.id + '/edit' || (!href.startsWith('/') && !evidence.seen.has(href)),
+      ));
   let input: unknown;
   if (mode.kind === 'review') {
     const tasks = mode.input.tasks
@@ -160,7 +220,7 @@ async function run(
             ...taskFields(t),
             title: t.title,
             instruction: t.instruction.slice(0, 420),
-            lastResult: retainedSources(t) ? (t.lastResult?.slice(0, 280) ?? null) : null,
+            lastResult: retainedSources(t) && !opaqueDelivery(t) ? (t.lastResult?.slice(0, 280) ?? null) : null,
             key,
           },
         ];
@@ -192,7 +252,30 @@ async function run(
       sourceKind: watch.kind,
     };
   } else {
+    const workTask = mode.input.task;
+    const lease = mode.input.progressLease;
+    if (lease)
+      progress = new TaskProgress(
+        ctx,
+        ownerId,
+        workTask.id,
+        lease,
+        evidence,
+        () =>
+          taskModelAccess(ctx, ownerId, workTask.id) === 'public' &&
+          !privateTask(ctx, ownerId, workTask) &&
+          retainedSources(workTask) !== null,
+      );
+    const checkpoint = await progress?.resume(signal, () => {
+      signal.throwIfAborted();
+      mode.input.assertActive?.();
+      progress!.assertActive();
+      if (retainedSources(workTask) === null || privateTask(ctx, ownerId, workTask)) throw new EvidenceChanged();
+    });
+    const delegationSource = progress ? evidence.observeDelegation(workTask.id) : undefined;
     const priorSources = retainedSources(mode.input.task);
+    const showPrevious = priorSources !== null && !opaqueDelivery(workTask) && !progress?.refreshed;
+    if (showPrevious && workTask.lastResult) evidence.canBindProse = false;
     for (const href of priorSources ?? []) {
       if (href.startsWith('/')) previousLinks.add(href);
       else publicUrls.add(href);
@@ -200,13 +283,15 @@ async function run(
     input = {
       now: mode.input.now,
       periodAt: mode.input.periodAt,
-      reason: mode.input.reason,
+      ...(checkpoint ? { progress: checkpoint } : {}),
+      reason: showPrevious ? mode.input.reason : '',
       preferences,
       task: {
         ...taskFields(mode.input.task),
+        ...(delegationSource ? { progressSource: delegationSource } : {}),
         title: mode.input.task.title,
         instruction: mode.input.task.instruction,
-        lastResult: priorSources ? (mode.input.task.lastResult?.slice(0, 40000) ?? null) : null,
+        lastResult: showPrevious ? (workTask.lastResult?.slice(0, 40000) ?? null) : null,
         previousSources: priorSources ?? [],
       },
     };
@@ -219,10 +304,21 @@ async function run(
   function validateSources() {
     signal.throwIfAborted();
     mode.input.assertActive?.();
+    if (failure) throw failure;
+    progress?.assertActive();
+    for (const [href, receipt] of priorRecords) {
+      try {
+        if (json(readEvidenceRecord(ctx, ownerId, href)) !== receipt) throw new EvidenceChanged();
+      } catch {
+        throw new EvidenceChanged();
+      }
+    }
+    evidence.assertCurrent();
     if (
       protectedText(ctx, ownerId, prompt) ||
+      protectedText(ctx, ownerId, outboundTranscript) ||
       [...collections].some((id) => !collectionIsReadable(ctx, ownerId, id)) ||
-      [...workspaceTasks].some((id) => taskModelAccess(ctx, ownerId, id) === 'private') ||
+      [...workspaceTasks].some((id) => taskModelAccess(ctx, ownerId, id) !== 'public') ||
       [...portfolio].some((id) => !portfolioIsReadable(ctx, ownerId, id))
     )
       throw new SourceChanged();
@@ -249,6 +345,7 @@ async function run(
       async execute(_id, raw) {
         try {
           validateSources();
+          if (progress) await evidence.recheckPages(signal, validateSources);
           if (decision || (name !== finishName && ++count > 20)) return errorReply('本轮工具额度已用完');
           if (protectedText(ctx, ownerId, json(raw))) return errorReply('工具参数含受保护的信息');
           const result = await fn(schema.parse(raw));
@@ -258,8 +355,13 @@ async function run(
           if (protectedText(ctx, ownerId, text)) return errorReply('该资料只可在工作台内查看');
           return { content: [{ type: 'text', text }], details: null, terminate: result.stop };
         } catch (err) {
+          if (err instanceof EvidenceChanged || err instanceof SourceChanged) failure = err;
           // Errors from APIs and uploaded files can contain user paths, URLs and credentials.
-          return errorReply(err instanceof ToolFeedback ? err.message : '本次工具未取得可用结果，请调整查询或等待');
+          return errorReply(
+            err instanceof ToolFeedback || err instanceof ProgressFeedback
+              ? err.message
+              : '本次工具未取得可用结果，请调整查询或等待',
+          );
         }
       },
     };
@@ -289,7 +391,11 @@ async function run(
             const id = /^\/tasks\/([\w-]+)\/edit$/.exec(c.href)?.[1];
             if (id) readableTasks.add(id);
           }
-        return observed(out);
+        const result = observed(out);
+        const scope = evidence.watchScope('workspace', args, out);
+        if (progress) result.value = { ...(result.value as object), progressSource: scope };
+        if (json(result.value).length <= 17_000) evidence.observeRecord(out, false);
+        return result;
       },
     ),
     tool(
@@ -299,20 +405,32 @@ async function run(
       (a) => {
         if (!sources.has(a.href) && !previousLinks.has(a.href))
           throw new ToolFeedback('请使用本轮查询或原交付记录返回的链接');
-        return observed(readEvidenceRecord(ctx, ownerId, a.href));
+        const out = readEvidenceRecord(ctx, ownerId, a.href);
+        const result = observed(out);
+        if (json(result.value).length <= 17_000) evidence.observeRecord(out, true);
+        return result;
       },
     ),
     tool(
       'search_public_web',
       '仅检索公开主题。配置 Brave 时搜索互联网，默认百科检索；recent 模式默认搜索近期 Hacker News 条目。',
       z.object({ query: z.string().min(1).max(120), recent: z.boolean().optional() }),
-      async (a) => observed(await searchPublicWeb(ctx, ownerId, a.query, !!a.recent, signal, options.searchFetch)),
+      async (a) => {
+        const out = await searchPublicWeb(ctx, ownerId, a.query, !!a.recent, signal, options.searchFetch);
+        evidence.canBindProse = false; // Search snippets have no durable page-read receipt.
+        return observed(out);
+      },
     ),
     tool(
       'read_public_page',
       '读取主人提供、已有交付、公开检索或刚读到的文章引用的 HTTPS 原文。引用链接须打开核实后才可用作新证据。',
       z.object({ url: z.string().min(1).max(2048) }),
-      async (a) => observed(await readPublicPage(ctx, ownerId, a.url, publicUrls, signal)),
+      async (a) => {
+        const out = await readPublicPage(ctx, ownerId, a.url, publicUrls, signal, validateSources);
+        const result = observed(out);
+        evidence.observePage(out);
+        return result;
+      },
     ),
   ];
   if (mode.kind === 'review') {
@@ -335,7 +453,11 @@ async function run(
         'list_authorized_files',
         '查询已授权的课程或项目目录元信息，发现值得推进的工作。',
         z.object({ query: z.string().max(120).optional() }),
-        (a) => ({ value: listAuthorizedFiles(ctx, ownerId, a.query) }),
+        (a) => {
+          const rows = listAuthorizedFiles(ctx, ownerId, a.query);
+          evidence.watchScope('catalog', { query: a.query }, rows);
+          return { value: rows };
+        },
       ),
     );
     tools.push(
@@ -358,6 +480,7 @@ async function run(
     const taskId = mode.input.task.id;
     let clarifiedNotes = false;
     const runResult = (r: MaterialRun): ToolOutput => {
+      evidence.canBindProse = false; // The script receipt is not a preview of its output bytes.
       if (r.status === 'succeeded' && r.artifact && r.taskId === taskId) successfulRuns.add(r.id);
       return {
         value: { id: r.id, name: r.name, status: r.status, artifactId: r.artifact?.id ?? null, errorCode: r.errorCode },
@@ -389,9 +512,10 @@ async function run(
           z.object({ query: z.string().max(120).optional() }),
           (a) => {
             const data = listTaskMaterials(ctx, ownerId, taskId, a.query);
+            const scope = evidence.watchScope('catalog', { task: taskId, query: a.query }, data);
             for (const s of data.snapshots) visibleSnapshots.add(s.id);
             for (const r of data.runs) if (r.taskId === taskId) successfulRuns.add(r.id);
-            return { value: data };
+            return { value: progress ? { ...data, progressSource: scope } : data };
           },
         ),
         tool(
@@ -411,8 +535,10 @@ async function run(
           async (a) => {
             if (!visibleSnapshots.has(a.snapshotId)) throw new ToolFeedback('请先查询材料目录或请求快照');
             const metadata = await inspectTaskMaterial(ctx, ownerId, taskId, a.snapshotId);
-            if (metadata.preview && !protectedText(ctx, ownerId, metadata.preview))
+            if (metadata.preview && !protectedText(ctx, ownerId, metadata.preview)) {
+              evidence.observeMaterial(metadata);
               sources.set('/tasks/' + taskId + '/edit', metadata.name);
+            }
             return { value: { ...metadata, ...(metadata.preview ? { href: '/tasks/' + taskId + '/edit' } : {}) } };
           },
         ),
@@ -432,6 +558,15 @@ async function run(
           '用已有成功运行的不可变输入、代码和参数复现产物。',
           z.object({ runId: z.string().max(100) }),
           async (a) => runResult(await rerunMaterialScript(ctx, ownerId, taskId, a.runId, '', mode.input.assertActive)),
+        ),
+      );
+    if (progress && !watch)
+      tools.push(
+        tool(
+          'save_progress',
+          '覆盖当前任务进度。facts 的 subject/property 是稳定键，source 取实际读取的工作台 href、已读网页 href 或 material:快照ID，field 取实际数据字段（如 deadline.at、preview），可用 quote 逐字摘录。unresolved 和 nextAction 写具体事项并用 sources 引用资料或本轮 progressSource；有重复冲突时保留待核实。',
+          SaveProgress,
+          (args) => ({ value: progress!.save(args) }),
         ),
       );
     tools.push(
@@ -505,7 +640,10 @@ async function run(
           ? REVIEW
           : watch
             ? '先用 check_source_activity。incoming 大于零时提交 deliver，否则 wait，下次复查时间由你决定。'
-            : WORK),
+            : WORK +
+              (progress
+                ? '\n复用 progress 中已核实的字段、待核实项和下一步。需要跨轮继续时先用 save_progress 保存本轮已核实的工作，再调用 finish_work。'
+                : '')),
       tools,
       thinkingLevel: 'off',
     },
@@ -513,9 +651,22 @@ async function run(
       try {
         // Recheck accumulated tool results before every external model call, including records
         // that acquired a private-saved relationship since the preceding turn.
-        const transcript = json(context.messages.filter((m) => m.role !== 'system'));
-        if (protectedText(ctx, ownerId, transcript)) throw new SourceChanged();
-        return stream(model, context, opts);
+        outboundTranscript = json(context.messages.filter((m) => m.role !== 'system'));
+        if (!progress) return stream(model, context, opts);
+        return lazyStream(
+          model,
+          async () => {
+            try {
+              await evidence.recheckPages(signal, validateSources);
+              return await stream(model, context, opts);
+            } catch (err) {
+              failure = err;
+              throw err;
+            }
+          },
+          undefined,
+          opts?.signal,
+        );
       } catch (err) {
         failure = err;
         throw err;
@@ -534,9 +685,10 @@ async function run(
         messages: [
           {
             role: 'system',
-            content: mode.kind === 'review'
-              ? '本轮查证结束。现在调用 finish_review，根据已取得的事实提交优先级和下次复查时间。没有新事项时提交空 actions。'
-              : '本轮查证结束。现在调用 finish_work。仅用已核实来源交付，证据不足时提交 wait 并说明还需要什么。',
+            content:
+              mode.kind === 'review'
+                ? '本轮查证结束。现在调用 finish_review，根据已取得的事实提交优先级和下次复查时间。没有新事项时提交空 actions。'
+                : '本轮查证结束。现在调用 finish_work。仅用已核实来源交付，证据不足时提交 wait 并说明还需要什么。',
             timestamp: mode.input.now,
           },
         ],
@@ -553,11 +705,18 @@ async function run(
     await agent.prompt(prompt);
     signal.throwIfAborted();
     if (failure) throw failure;
+    if (progress) await evidence.recheckPages(signal, validateSources);
     validateSources();
     if (!decision) throw new ModelUnavailableError('INVALID_OUTPUT', '本轮未取得可验证的决定');
+    if (mode.kind === 'work') mode.input.guardDecision?.(validateSources);
     return decision;
   } catch (err) {
-    if (err instanceof SourceChanged && mode.kind === 'work') return privateWait(mode.input.now);
+    if ((err instanceof SourceChanged || err instanceof EvidenceChanged) && mode.kind === 'work') {
+      progress?.invalidate();
+      if (err instanceof EvidenceChanged && !privateTask(ctx, ownerId, mode.input.task))
+        return { kind: 'wait', reason: '来源已更新，下一轮重新核实。', nextCheckAt: mode.input.now + 60_000 };
+      return privateWait(mode.input.now);
+    }
     throw err;
   } finally {
     signal.removeEventListener('abort', abort);
