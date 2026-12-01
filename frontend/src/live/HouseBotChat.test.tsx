@@ -239,21 +239,39 @@ it('lists retained conversations in the HouseBot column by Beijing day, switches
   }
 });
 
-it('routes files handed to 小石: bills to the review, timetables to the campus import page, anything else is declined', async () => {
+it('routes files handed to 小石: bills to the review, timetables to the campus import page, anything else rides with the next message', async () => {
   const writes: string[] = [];
+  const turns: Array<{ message: string; attachmentIds?: string[] }> = [];
   serve((path, init) => {
     if (init.method === 'POST') writes.push(path);
+    if (path === '/v1/ai/assistant/attachments') {
+      const body = JSON.parse(String(init.body));
+      expect(atob(body.data)).toBe('%PDF');
+      return json({ id: 'aat_contract', name: body.name, size: 4, sha256: '0'.repeat(64), kind: 'document', modelReadable: true,
+        conversationId: null, downloadHref: '/v1/ai/assistant/attachments/aat_contract/download', createdAt: '2026-11-30T12:00:00+08:00' }, 201);
+    }
+    if (path === '/v1/ai/assistant/turn') {
+      turns.push(JSON.parse(String(init.body)));
+      return json(response('conversation_files', '合同看过了'));
+    }
     if (path === '/v1/ledger/imports') return json({ id: 'preview_test', status: 'previewed', sourceLabel: '支付宝', totalRows: 1, newCount: 1, duplicateCount: 0,
       skipped: [], sample: [], expenseLabel: '¥12.00', reconciliation: null });
+    if (path === base + '/conversation_files') return json(detail('conversation_files', '看看这份合同'));
     return json({ items: [] });
   });
   workspace(vi.fn(), true);
   await screen.findByRole('region', { name: 'HouseBot 对话' });
   expect(screen.getByRole('list', { name: '试试问小石' })).toBeInTheDocument();
-  const input = screen.getByLabelText('要导入的文件');
+  const input = screen.getByLabelText('要交给小石的文件');
   fireEvent.change(input, { target: { files: [new File(['%PDF'], '合同.pdf', { type: 'application/pdf' })] } });
-  expect(await screen.findByText('小石还看不懂这类文件，没有保存')).toBeInTheDocument();
-  expect(writes).toEqual([]);
+  expect(await screen.findByText('发送时一起交给小石')).toBeInTheDocument();
+  expect(writes).toEqual(['/v1/ai/assistant/attachments']);
+  fireEvent.change(composer(), { target: { value: '看看这份合同' } });
+  fireEvent.click(screen.getByRole('button', { name: '发送' }));
+  await screen.findByText('合同看过了');
+  expect(turns.at(-1)).toMatchObject({ message: '看看这份合同', attachmentIds: ['aat_contract'] });
+  await waitFor(() => expect(screen.queryByText('合同.pdf')).toBeNull());
+  writes.length = 0;
   fireEvent.change(input, { target: { files: [new File(['BEGIN:VCALENDAR'], '秋季课表.ics', { type: 'text/calendar' })] } });
   fireEvent.click(await screen.findByRole('button', { name: '去核对课表' }));
   expect(screen.getByRole('status', { name: '当前路径' })).toHaveTextContent('/campus/import');
@@ -261,7 +279,7 @@ it('routes files handed to 小石: bills to the review, timetables to the campus
   releaseTimetableFile();
   expect(writes).toEqual([]);
   fireEvent.click(screen.getByRole('link', { name: 'HouseBot 首页' }));
-  fireEvent.change(await screen.findByLabelText('要导入的文件'), { target: { files: [new File(['账单'], '支付宝.csv', { type: 'text/csv' })] } });
+  fireEvent.change(await screen.findByLabelText('要交给小石的文件'), { target: { files: [new File(['账单'], '支付宝.csv', { type: 'text/csv' })] } });
   await screen.findByText('来源：支付宝 · 识别 1 笔');
   expect(writes).toEqual(['/v1/ledger/imports']);
   expect(screen.queryByRole('list', { name: '试试问小石' })).toBeNull();
