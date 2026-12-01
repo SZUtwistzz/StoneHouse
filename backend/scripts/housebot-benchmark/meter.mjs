@@ -9,6 +9,8 @@ const knownTools = new Set(['read_workspace','read_record','search_public_web','
 const nameOf = name => knownTools.has(name) ? name : 'other';
 const has = (obj, key) => obj !== null && typeof obj === 'object' && Object.hasOwn(obj, key);
 const clock = () => Math.round(performance.now());
+const fatalProviderCodes = new Set(['NOT_CONFIGURED','AUTH','UNPRICED_MODEL']);
+const failureLimit = 3;
 export function scriptFields(args, allowedName) {
   const name = typeof args?.name === 'string' ? args.name : null;
   const suffix = name?.match(/\.[a-z0-9]+$/i)?.[0];
@@ -17,17 +19,43 @@ export function scriptFields(args, allowedName) {
     paramsFilename: has(args?.params, 'filename'), paramsFileName: has(args?.params, 'fileName')};
 }
 
+// The live SDK uses global fetch. Tests inject the same observer around their in-process transport.
+// Neither request contents, response bodies, nor exception text enter the ledger.
+export function observeProviderFetch(fetch) {
+  return async (input, init) => {
+    const turn = turns.getStore();
+    if (!turn) throw Error('BENCH_FETCH_WITHOUT_RESERVATION');
+    const signal = init?.signal ?? input?.signal;
+    signal?.throwIfAborted();
+    turn.assertDispatch();
+    const call = turn.call;
+    turn.transportState(call,'attempted');
+    let response;
+    try {
+      response = await fetch(input,init);
+    } catch (err) {
+      const cancelled = turn.signal?.aborted || signal?.aborted || err?.name === 'AbortError' || err?.name === 'TimeoutError';
+      turn.transportState(call,cancelled ? 'unknown' : 'fetch_error');
+      throw err;
+    }
+    turn.transportState(call,response.ok ? 'response' : 'http_error');
+    return response;
+  };
+}
+
 // Pi 1.7 emits tool_execution_start with the model's argument object before prepareToolCall
 // validates it. Installing this listener only in the isolated replay process works on both SHAs.
 export function instrumentPi(Agent, allowedName) {
   const prompt = Agent.prototype.prompt;
+  const fetch = globalThis.fetch;
+  globalThis.fetch = observeProviderFetch(fetch);
   Agent.prototype.prompt = async function (...args) {
     const turn = turns.getStore();
     if (!turn) return prompt.apply(this, args);
     const unsubscribe = this.subscribe(event => {
       if (event.type === 'message_end' && event.message.role === 'assistant') {
         turn.verifyModel(event.message.model);
-        turn.endCall(event.message.stopReason === 'error' || event.message.stopReason === 'aborted');
+        turn.endCall(event.message.stopReason);
       } else if (event.type === 'tool_execution_start') {
         const name = nameOf(event.toolName);
         turn.trace('tool_start', {turn: turn.id, call: turn.call, tool: name,
@@ -41,7 +69,7 @@ export function instrumentPi(Agent, allowedName) {
     });
     try { return await prompt.apply(this, args); } finally { unsubscribe(); }
   };
-  return () => { Agent.prototype.prompt = prompt; };
+  return () => { Agent.prototype.prompt = prompt; globalThis.fetch = fetch; };
 }
 
 export function createLedger(path) {
@@ -50,7 +78,7 @@ export function createLedger(path) {
     db.exec(`CREATE TABLE bench_arm_calls(
       seq INTEGER PRIMARY KEY, charge_id TEXT NOT NULL UNIQUE, case_id TEXT NOT NULL, turn INTEGER NOT NULL,
       purpose TEXT NOT NULL, stage TEXT NOT NULL, logical_at INTEGER NOT NULL, started_ms INTEGER NOT NULL,
-      duration_ms INTEGER, provider_error INTEGER NOT NULL DEFAULT 0, model TEXT NOT NULL,
+      duration_ms INTEGER, provider_error INTEGER NOT NULL DEFAULT 0, transport TEXT NOT NULL DEFAULT 'not_sent', model TEXT NOT NULL,
       reserved INTEGER NOT NULL, charged INTEGER, input_tokens INTEGER, output_tokens INTEGER,
       exposure INTEGER NOT NULL)`);
   } finally { db.close(); }
@@ -74,18 +102,18 @@ export function safeModel(id) {
 export function readCalls(path, caseId) {
   const db = new DatabaseSync(path, {readOnly: true});
   try {
+    const hasTransport = db.prepare("SELECT 1 FROM pragma_table_info('bench_arm_calls') WHERE name='transport'").get();
     return db.prepare(`SELECT seq,turn,purpose,stage,logical_at AS logicalAt,started_ms AS startedWallMs,
-      duration_ms AS durationMs,provider_error AS providerError,model,reserved AS reservedMicrocents,
+      duration_ms AS durationMs,provider_error AS providerError,${hasTransport ? 'transport' : 'NULL AS transport'},
+      model,reserved AS reservedMicrocents,
       charged AS chargedMicrocents,exposure AS accountedMicrocents,input_tokens AS inputTokens,
       output_tokens AS outputTokens FROM bench_arm_calls WHERE case_id=? ORDER BY seq`).all(caseId)
       .map(row => ({...row, model: safeModel(row.model)}));
   } finally { db.close(); }
 }
 
-export function providerFailure(code, admittedTransportError) {
-  if (['NOT_CONFIGURED','AUTH','UNPRICED_MODEL'].includes(code)) return true;
-  if (code === 'INVALID_OUTPUT' || code === 'MONTHLY_BUDGET_EXCEEDED') return false;
-  return admittedTransportError;
+export function providerFailure(code, confirmedTransportFailure) {
+  return fatalProviderCodes.has(code) || (code !== 'MONTHLY_BUDGET_EXCEEDED' && confirmedTransportFailure === true);
 }
 
 export function attachMeter(db, {path, caseId, armCents, trace, now}) {
@@ -93,6 +121,8 @@ export function attachMeter(db, {path, caseId, armCents, trace, now}) {
   const cap = armCents * 1e6;
   const inputRate = Math.round(protocol.usdToRmb * 100 * protocol.peakInputUsdPerMillion);
   const outputRate = Math.round(protocol.usdToRmb * 100 * protocol.peakOutputUsdPerMillion);
+  let id = 0, denied = 0, unavailableReason = null, active = 0, failures = 0, uncertain = false;
+  const waiting = new Set();
   db.run('ATTACH DATABASE ? AS bench_budget', [path]);
   // Keep the same budget visible inside the product's owner-level meter in each fresh world.
   const prior = db.get('SELECT coalesce(sum(exposure),0) used FROM bench_arm_calls').used;
@@ -104,14 +134,16 @@ export function attachMeter(db, {path, caseId, armCents, trace, now}) {
   db.raw.function('bench_stage', () => turns.getStore()?.stage ?? 'opening');
   db.raw.function('bench_wall', clock);
   db.raw.function('bench_model', safeModel);
+  db.raw.function('bench_available', () => unavailableReason ? 0 : 1);
   db.raw.function('bench_started', seq => {
     const turn = turns.getStore();
-    if (turn) { turn.call = seq; turn.started = clock(); }
+    if (turn) { turn.call = seq; turn.started = clock(); turn.transport = 'not_sent'; }
     return 0;
   });
   // Both databases use rollback journals. The product reservation and durable, run-wide
   // reservation commit together before any provider call. Outstanding holds survive crashes.
   db.exec(`CREATE TEMP TRIGGER bench_cap BEFORE INSERT ON main.ai_model_charges BEGIN
+    SELECT CASE WHEN bench_available()=0 THEN RAISE(ABORT,'BENCH_WORLD_STOPPED') END;
     SELECT CASE WHEN NEW.model != 'deepseek-flash' THEN RAISE(ABORT,'BENCH_MODEL_CHANGED') END;
     SELECT CASE WHEN NEW.reserved_microcents<=0 OR NEW.reserved_microcents+
       (SELECT coalesce(sum(exposure),0) FROM bench_arm_calls)>${cap} THEN RAISE(ABORT,'BENCH_CAP_DENIED') END;
@@ -130,62 +162,107 @@ export function attachMeter(db, {path, caseId, armCents, trace, now}) {
       WHERE charge_id=NEW.id;
   END;`);
 
-  let id = 0, denied = 0, unavailable = false, failedTurns = 0;
   const refused = [];
+  function createTurn(signal) {
+    return {
+      id:++id, stage:'opening', call:null, started:null, transport:'not_sent', outcome:'local', confirmedReply:false, trace, signal,
+      assertDispatch() {
+        if (unavailableReason) throw Error('BENCH_WORLD_STOPPED');
+        signal?.throwIfAborted();
+        if (this.started === null) throw Error('BENCH_FETCH_WITHOUT_RESERVATION');
+      },
+      transportState(call, state) {
+        const {changes} = db.run('UPDATE bench_arm_calls SET transport=? WHERE seq=?',[state,call]);
+        if (!changes) throw Error('BENCH_FETCH_WITHOUT_RESERVATION');
+        if (this.call === call) this.transport = state;
+      },
+      verifyModel(model) {
+        if (model && model.toLowerCase() !== protocol.model && model.toLowerCase() !== protocol.providerSnapshot.toLowerCase()) {
+          unavailableReason ??= 'provider_model_changed';
+          trace('provider_model_changed',{turn:this.id});
+        }
+      },
+      endCall(stopReason) {
+        // Pi also emits message_end when round nine is rejected before reservation.
+        this.outcome = 'local';
+        if (this.started === null) return;
+        const duration = clock() - this.started;
+        this.started = null;
+        const receipt = db.get('SELECT charged FROM bench_arm_calls WHERE seq=?',[this.call]);
+        if (!receipt) return; // The reservation transaction rolled back.
+        if (this.transport === 'http_error' || this.transport === 'fetch_error') {
+          this.outcome = 'provider';
+        } else if (this.transport === 'unknown' || this.transport === 'attempted' ||
+            (this.transport === 'response' && (stopReason === 'aborted' || signal?.aborted))) {
+          this.transportState(this.call,'unknown');
+          this.outcome = 'unknown';
+        } else if (this.transport === 'response' && (receipt.charged === null || stopReason === 'error')) {
+          this.outcome = 'provider';
+        } else if (this.transport === 'response') {
+          this.confirmedReply = true;
+        }
+        db.run('UPDATE bench_arm_calls SET duration_ms=?,provider_error=? WHERE seq=?',
+          [duration,this.outcome === 'provider',this.call]);
+      },
+    };
+  }
+  function finishTurn(turn, purpose, input, error) {
+    if (turn.started !== null) turn.endCall(null);
+    if (unavailableReason) return;
+    const code = error?.code;
+    if (code === 'MONTHLY_BUDGET_EXCEEDED' || error?.message === 'BENCH_CAP_DENIED') {
+      denied++;
+      refused.push({purpose,task:input.task?.id});
+      trace('reservation_denied',{turn:turn.id,purpose,stage:turn.stage,afterCall:turn.call});
+      return;
+    }
+    if (!providerFailure(code,turn.outcome === 'provider') && turn.outcome !== 'unknown') {
+      // Local-only work cannot establish that the network recovered.
+      if (turn.confirmedReply) { failures = 0; uncertain = false; }
+      if (error) trace('turn_error',{turn:turn.id,purpose,
+        code:['INVALID_OUTPUT','TIMEOUT'].includes(code) ? code : 'turn_failed'});
+      return;
+    }
+    failures++;
+    uncertain ||= turn.outcome === 'unknown';
+    if (fatalProviderCodes.has(code)) unavailableReason = 'provider_unavailable';
+    else if (failures >= failureLimit) unavailableReason = uncertain ? 'transport_unknown' : 'provider_unavailable';
+    trace(unavailableReason ?? (turn.outcome === 'unknown' ? 'transport_unknown' : 'provider_retry'),
+      {turn:turn.id,purpose,consecutive:failures});
+  }
   function wrap(native, purpose) {
-    return (owner, input, signal) => {
-      // SQLite serializes admissions. Native review and task leases can run concurrently.
-      const job = (async () => {
-        if (unavailable) throw Error('PROVIDER_UNAVAILABLE');
-        const turn = {id: ++id, stage: 'opening', call: null, started: null, trace,
-          verifyModel(id) {
-            if (id && id.toLowerCase() !== protocol.model && id.toLowerCase() !== protocol.providerSnapshot.toLowerCase()) {
-              unavailable = true;
-              trace('provider_model_changed', {turn:this.id});
-            }
-          },
-          endCall(error) {
-            if (this.call !== null && this.started !== null) {
-              db.run('UPDATE bench_arm_calls SET duration_ms=?,provider_error=? WHERE seq=?',
-                [clock() - this.started, error, this.call]);
-              this.started = null;
-            }
-          }};
-        const started = clock();
-        trace('turn_start', {turn:turn.id,purpose});
-        return turns.run(turn, async () => {
-          let transportError = false;
-          const end = turn.endCall.bind(turn);
-          turn.endCall = error => { transportError ||= Boolean(error && turn.started !== null); end(error); };
-          try {
-            const result = await native(owner, input, signal);
-            failedTurns = 0;
-            return result;
-          } catch (err) {
-            if (err?.code === 'MONTHLY_BUDGET_EXCEEDED' || err?.message === 'BENCH_CAP_DENIED') {
-              denied++;
-              refused.push({purpose, task: input.task?.id});
-              trace('reservation_denied', {turn: turn.id, purpose, stage: turn.stage, afterCall: turn.call});
-            } else if (providerFailure(err?.code, transportError)) {
-              // An actual provider error with no usable subsequent decision is unscored.
-              failedTurns++;
-              unavailable = ['AUTH','NOT_CONFIGURED','UNPRICED_MODEL'].includes(err?.code) || failedTurns >= 3;
-              trace(unavailable ? 'provider_unavailable' : 'provider_retry', {turn: turn.id, purpose, consecutive:failedTurns});
-            } else {
-              failedTurns = 0;
-              trace('turn_error', {turn: turn.id, purpose,
-                code: ['INVALID_OUTPUT','TIMEOUT'].includes(err?.code) ? err.code : 'turn_failed'});
-            }
-            throw err;
-          } finally { end(false); trace('turn_end',{turn:turn.id,purpose,wallMs:clock()-started}); }
-        });
-      })();
-      return job;
+    return async (owner, input, signal) => {
+      // Bound in-flight turns as well as completed failures so a concurrent review and task
+      // cannot both send a fourth request while the third failing turn is still in flight.
+      while (!unavailableReason && active + failures >= failureLimit)
+        await new Promise(resolve => waiting.add(resolve));
+      if (unavailableReason) throw Error('BENCH_WORLD_STOPPED');
+      signal?.throwIfAborted();
+      active++;
+      const turn = createTurn(signal), started = clock();
+      let failure;
+      try {
+        trace('turn_start',{turn:turn.id,purpose});
+        return await turns.run(turn,native,owner,input,signal);
+      } catch (err) {
+        failure = err;
+        throw err;
+      } finally {
+        try {
+          finishTurn(turn,purpose,input,failure);
+          trace('turn_end',{turn:turn.id,purpose,wallMs:clock()-started});
+        } finally {
+          active--;
+          for (const resume of waiting) resume();
+          waiting.clear();
+        }
+      }
     };
   }
   return {
-    wrap, get denied() { return denied; }, get unavailable() { return unavailable; },
-    affordable: () => !unavailable && db.get('SELECT coalesce(sum(exposure),0) n FROM bench_arm_calls').n < cap,
+    wrap, get denied() { return denied; }, get unavailable() { return unavailableReason !== null; },
+    get unavailableReason() { return unavailableReason; },
+    affordable: () => !unavailableReason && db.get('SELECT coalesce(sum(exposure),0) n FROM bench_arm_calls').n < cap,
     afterTick(nextEvent) {
       const retry = Math.min(nextEvent, now() + protocol.reservationRetryMs);
       for (const {purpose, task} of refused.splice(0)) {

@@ -31,4 +31,8 @@ npm --prefix backend run assistant:benchmark -- report --out "$RUN"
 
 每臂通过原子建目录领取唯一执行权，重复启动和崩溃后重放会被拒绝。中断时可用 `report` 读取已完成案例与尚未结算的预扣。运作受预算限制但完整到达截止的案例记为 `budget_limited`。认证、网络或模型不可用记为 `unavailable`，其评分为 `null`。尚无配对或未启动时，成功数及变化也为 `null`。
 
+新运行给每次预留记录 SDK 是否进入实际传输、是否收到 HTTP 响应。实际传输出错或已收到响应却缺少用量回执，连续影响三轮后停用该世界的模型请求，标记 `provider_unavailable`。传输开始后取消且无法分清原因时记为 `unknown`。连续三轮异常中含此类情况时以 `transport_unknown` 停止。进入传输前取消记为 `not_sent`。Pi 在新预留前耗尽本地轮次仍保留 `INVALID_OUTPUT`。以上情况都保留已有的未结算预扣。
+
+`report` 从每题的截止回执统计覆盖率。模型回报正 token 用量且完成结算的题数见 `withPositiveUsage`，其中可评分的题数见 `scoredWithPositiveUsage`。每版同时列出已出回执但无正用量的 `withoutPositiveUsage`，及其中受预算限制的 `budgetLimitedWithoutPositiveUsage`。配对的 `withCaseReceipts` 要求双方都有截止回执，`withPositiveUsage` 要求双方均有正用量，`observed` 要求双方均有评分。待出回执的案例单列于 `pending`。
+
 每例回执记录截止、通过项、误报完成、明确阻塞、救场、请求阶段、时间、tokens 与费用。Pi 在校验前报告 `run_script` 的字段存在性，追踪保留字段布尔值和校验结果。文件名、脚本、交付正文、真实提示词和工具参数值均不写入输出。
