@@ -3,6 +3,7 @@ import { ScriptedModelClient } from '../src/connectors/ai/model.js';
 import { maintainSavedCollections } from '../src/modules/collections/saved-sync.js';
 import { savedClientFingerprint, type SavedAdapter } from '../src/connectors/saved/types.js';
 import { makeApp, type TestApp } from './helpers.js';
+import { chatConfig, chatFixture, changes } from './pi-chat-fixture.js';
 
 let t: TestApp;
 afterEach(async () => { await t?.close(); });
@@ -17,8 +18,9 @@ const summary = '/v1/ai/article-summaries';
 const assistant = '/v1/ai/assistant/turn';
 const receipt = { 'idempotency-key': 'private-summary-test-key' };
 
-async function start(model: ScriptedModelClient) {
-  t = await makeApp({ credentialsKey: Buffer.alloc(32, 8) }, { model });
+async function start(model: ScriptedModelClient | ReturnType<typeof chatFixture>) {
+  const credentialsKey = Buffer.alloc(32, 8);
+  t = 'deepseekFetch' in model ? await makeApp({ ...chatConfig, credentialsKey }, model) : await makeApp({ credentialsKey }, { model });
   t.ctx.db.run(`INSERT INTO saved_accounts(owner_id,provider,external_id,account_name,credentials_enc,targets_json)
     VALUES (?, 'youtube', 'synthetic-account', 'local fixture', '', ?)`, [owner, JSON.stringify([{ id: listId, name: listName }])]);
   t.ctx.db.run('UPDATE collection_items SET title=? WHERE id=?', [title, privateItem]);
@@ -64,9 +66,7 @@ describe('official saved collections are private to the owner workspace', () => 
   });
 
   it('filters both source markers from tool results, citations, page context and history before model calls', async () => {
-    const model = new ScriptedModelClient().on('assistant_turn', ({ user }) => user.includes('[工具') ?
-      { mode: 'answer', reply: '完成查询', toolCalls: [] } :
-      { mode: 'read_tools', reply: '', toolCalls: [{ name: 'search_collections', args: {} }] });
+    const model = chatFixture(({ messages }) => messages.some(m => m.role === 'tool') ? '完成查询' : { name: 'search_collections', args: {} });
     await start(model);
     claim(privateItem, 'member');
     claim('col_db_index', 'managed');
@@ -85,7 +85,7 @@ describe('official saved collections are private to the owner workspace', () => 
   });
 
   it('treats a short playlist identifier as a reference only when it stands alone', async () => {
-    const model = new ScriptedModelClient().on('assistant_turn', () => ({ mode: 'answer', reply: 'hello', toolCalls: [] }));
+    const model = chatFixture(() => 'hello');
     await start(model);
     t.ctx.db.run('UPDATE saved_accounts SET targets_json=?', [JSON.stringify([{ id: 'LL', name: '喜欢的视频' }])]);
     expect((await t.send('POST', assistant, { message: 'hello' })).body.blocked).toBeNull();
@@ -94,10 +94,9 @@ describe('official saved collections are private to the owner workspace', () => 
   });
 
   it('publishes a synthetic selected playlist to native search while keeping it out of P6, the assistant and portfolio preview', async () => {
-    const model = new ScriptedModelClient().on('assistant_turn', ({ user }) => user.includes('[工具') ?
-      { mode: 'answer', reply: '已查询', toolCalls: [] } :
-      { mode: 'read_tools', reply: '', toolCalls: [{ name: 'search_collections', args: {} }] });
-    await start(model);
+    const model = chatFixture(({ messages }) => messages.some(m => m.role === 'tool') ? '已查询' : { name: 'search_collections', args: {} });
+    const enrichment = new ScriptedModelClient().on('collection_enrich', () => ({ description: '合成目录项', categories: [] }));
+    await start(enrichment);
     const work = await t.send('POST', '/v1/portfolio', { name: 'Owner-published fixture' });
     expect(work.status).toBe(201);
     const importedTitle = 'OFFICIAL_WORKER_TITLE_CANARY';
@@ -121,20 +120,20 @@ describe('official saved collections are private to the owner workspace', () => 
     const hit = (await t.get('/v1/search?types=collection&q=' + importedTitle)).body.groups[0].items[0];
     expect(hit.title).toBe(importedTitle);
     expect((await t.send('POST', summary, { itemId: hit.id })).body.errorCode).toBe('COLLECTION_PRIVATE');
+    expect(enrichment.calls.every(call => call.task === 'collection_enrich')).toBe(true);
+    t.ctx.deepseekFetch = model.deepseekFetch;
+    await t.send('PUT', '/v1/ai/assistant/prefs', { apiKey: 'synthetic-pi-fixture' });
     const turn = await t.send('POST', assistant, { message: '查询收藏列表', route: hit.href });
     const preview = await t.get('/v1/portfolio?view=preview');
     expect(turn.body.citations.length).toBeGreaterThan(0);
     expect(preview.body.items.map((item: { name: string }) => item.name)).toEqual(['Owner-published fixture']);
-    const nonEnrichCalls = model.calls.filter((call) => call.task !== 'collection_enrich');
     for (const marker of [importedTitle, hit.id, listName, listId, url]) {
-      expect(JSON.stringify([nonEnrichCalls, turn.body, preview.body])).not.toContain(marker);
+      expect(JSON.stringify([model.calls, turn.body, preview.body])).not.toContain(marker);
     }
   });
 
   it('rechecks a completed assistant receipt before replay after a membership change', async () => {
-    const model = new ScriptedModelClient().on('assistant_turn', ({ user }) => user.includes('[工具') ?
-      { mode: 'answer', reply: title, toolCalls: [] } :
-      { mode: 'read_tools', reply: '', toolCalls: [{ name: 'search_collections', args: {} }] });
+    const model = chatFixture(({ messages }) => messages.some(m => m.role === 'tool') ? title : { name: 'search_collections', args: {} });
     await start(model);
     const body = { message: '查询收藏列表' };
     const headers = { 'idempotency-key': 'private-query-replay' };
@@ -149,10 +148,10 @@ describe('official saved collections are private to the owner workspace', () => 
   });
 
   it('discards a previously visible collection result when a model reply races an import', async () => {
-    const model = new ScriptedModelClient().on('assistant_turn', ({ user }) => {
-      if (!user.includes('[工具')) return { mode: 'read_tools', reply: '', toolCalls: [{ name: 'search_collections', args: {} }] };
+    const model = chatFixture(({ messages }) => {
+      if (!messages.some(m => m.role === 'tool')) return { name: 'search_collections', args: {} };
       claim(privateItem, 'managed');
-      return { mode: 'answer', reply: title, toolCalls: [] };
+      return title;
     });
     await start(model);
     const turn = await t.send('POST', assistant, { message: '查询收藏列表' });
@@ -162,8 +161,7 @@ describe('official saved collections are private to the owner workspace', () => 
   });
 
   it('keeps undo of an already-confirmed action local when the item is later imported', async () => {
-    const model = new ScriptedModelClient().on('assistant_turn', () => ({ mode: 'propose_writes', reply: '',
-      toolCalls: [{ name: 'update_collection_meta', args: { itemId: privateItem, personalNote: 'fixture edit' } }] }));
+    const model = chatFixture(() => changes('update_collection_meta', { itemId: privateItem, personalNote: 'fixture edit' }));
     await start(model);
     const original = (await t.get('/v1/collections/' + privateItem)).body;
     const before = await t.send('POST', assistant, { message: '更新收藏备注' });
@@ -177,8 +175,7 @@ describe('official saved collections are private to the owner workspace', () => 
 
   it('guards direct item and title lookup, stale proposal commits and manual owner edits', async () => {
     let args: Record<string, string> = { itemId: privateItem };
-    const model = new ScriptedModelClient().on('assistant_turn', () => ({ mode: 'propose_writes', reply: '',
-      toolCalls: [{ name: 'update_collection_meta', args: { ...args, personalNote: 'assistant edit' } }] }));
+    const model = chatFixture(() => changes('update_collection_meta', { ...args, personalNote: 'assistant edit' }));
     await start(model);
     const before = await t.send('POST', assistant, { message: '更新我的收藏备注' });
     const proposal = before.body.proposals[0];

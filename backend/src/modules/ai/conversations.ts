@@ -4,6 +4,7 @@ import type { Migration } from '../../platform/db/db.js';
 import { sha256 } from '../../platform/crypto.js';
 import { Errors } from '../../platform/errors.js';
 import { newId } from '../../platform/ids.js';
+import { RateLimiter } from '../../platform/ratelimit.js';
 import { toBjIso } from '../../platform/time.js';
 import { canComparePrivateCommunications } from '../personal-agent/pi-guard.js';
 import { protectedAssistantText } from './assistant-privacy.js';
@@ -151,7 +152,33 @@ function relatedExchanges(ctx: AppContext, ownerId: string, current: string, mes
   return result;
 }
 
-export async function retainedAssistantTurn(ctx: AppContext, ownerId: string, input: Input, requestKey: string) {
+/** Serialize devices on their shared conversation. Independent conversations can enter Pi immediately. */
+export function createConversationTurnRunner(ctx: AppContext) {
+  const pending = new Map<string, Promise<void>>();
+  const limiter = new RateLimiter(30, 60_000);
+  return async (ownerId: string, input: Input, requestKey: string, timing: (queueMs: number, serviceMs: number) => void) => {
+    const limit = limiter.check(ownerId);
+    if (limit) throw Errors.rateLimited(limit);
+    const key = JSON.stringify([ownerId, input.conversationId ?? null, input.conversationId ? null : requestKey]);
+    const admitted = performance.now();
+    const run = (pending.get(key) ?? Promise.resolve()).then(async () => {
+      const started = performance.now();
+      try {
+        return await retainedAssistantTurn(ctx, ownerId, input, requestKey);
+      } finally {
+        const queueMs = Math.round(started - admitted), serviceMs = Math.round(performance.now() - started);
+        timing(queueMs, serviceMs);
+        ctx.log.info({ queueMs, serviceMs }, 'HouseBot foreground turn');
+      }
+    });
+    const tail = run.then(() => {}, () => {});
+    pending.set(key, tail);
+    try { return await run; }
+    finally { if (pending.get(key) === tail) pending.delete(key); }
+  };
+}
+
+async function retainedAssistantTurn(ctx: AppContext, ownerId: string, input: Input, requestKey: string) {
   const digest = sha256(JSON.stringify(input));
   const savedReply = () => {
     const receipt = ctx.db.get<{ request_digest: string; response_json: string }>(
@@ -164,18 +191,27 @@ export async function retainedAssistantTurn(ctx: AppContext, ownerId: string, in
   const replay = savedReply();
   if (replay) return replay;
   const id = input.conversationId ?? newId('ach');
-  if (input.conversationId) header(ctx, ownerId, id);
   // An existing server conversation is authoritative. Old clients can bring their session-only
   // transcript on the first turn, but cannot inject it into another or impersonate a stored turn.
-  const recent = input.conversationId ? ctx.db.all<History[number]>(
-    `SELECT role,text FROM assistant_conversation_turns WHERE owner_id=? AND conversation_id=?
-      AND (response_json IS NULL OR response_json->>'blocked' IS NULL) ORDER BY rowid DESC LIMIT 12`, [ownerId, id],
-  ).reverse() : input.history;
+  const readHead = () => ctx.db.get<{ id: string }>(
+    'SELECT id FROM assistant_conversation_turns WHERE owner_id=? AND conversation_id=? ORDER BY rowid DESC LIMIT 1',
+    [ownerId, id],
+  )?.id;
+  const { head, recent } = input.conversationId ? ctx.db.tx(() => {
+    header(ctx, ownerId, id);
+    return { head: readHead(), recent: ctx.db.all<History[number]>(
+      `SELECT role,text FROM assistant_conversation_turns WHERE owner_id=? AND conversation_id=?
+        AND (response_json IS NULL OR response_json->>'blocked' IS NULL) ORDER BY rowid DESC LIMIT 12`, [ownerId, id],
+    ).reverse() };
+  }) : { head: undefined, recent: input.history };
   const history = safeHistory(ctx, ownerId, recent);
 
   const sources = new Set<string>();
   function assertCurrent() {
-    if (input.conversationId) header(ctx, ownerId, id);
+    if (input.conversationId) {
+      header(ctx, ownerId, id);
+      if (readHead() !== head) throw Errors.conflict('CONVERSATION_CHANGED', '另一台设备更新了对话，请查看最新回复后重新提问。');
+    }
     for (const source of sources) {
       if (!ctx.db.get('SELECT 1 FROM assistant_conversations WHERE owner_id=? AND id=?', [ownerId, source]))
         throw Errors.conflict('CONVERSATION_HISTORY_CHANGED', '参考的旧对话已删除，请重新提问。');
@@ -184,9 +220,9 @@ export async function retainedAssistantTurn(ctx: AppContext, ownerId: string, in
 
   function complete(makeReply: () => AssistantTurnResponse) {
     return ctx.db.tx(() => {
-      assertCurrent(); // A model call can race deletion of either the open conversation or recalled material.
       const raced = savedReply();
       if (raced) return raced;
+      assertCurrent(); // Check the persisted head under the same SQLite writer lock as the actions and exchange.
       const response = { ...refreshAssistantResponse(ctx, ownerId, makeReply()), conversationId: id };
       const safeUserText = canComparePrivateCommunications(ctx, ownerId) && !protectedAssistantText(ctx, ownerId, input.message) && response.tierUsed !== 'L3';
       const userText = safeUserText ? input.message : undisclosed;

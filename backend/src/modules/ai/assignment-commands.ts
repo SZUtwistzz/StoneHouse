@@ -42,6 +42,7 @@ export function isDiscussion(text: string): boolean {
 export function requestsWorkbenchWrite(message: string) {
   if (isDiscussion(message)) return false;
   const outside = trimClause(unquoted(message));
+  if (/^(?:写|起草|拟)/.test(outside) && !/(?:待办|日记|回复草稿|消息草稿)/.test(outside)) return false;
   if (/^(?:新增|增加|新建|添加|创建|加(?:一|个|条)|新添|记[一笔个下账录]|保存|写[个一下份篇]|起草|拟[一份个]|打卡|提醒我|完成待办|标记|处理(?:这|待办)|归档|分拣|批量|删除|删掉|移除|更新|修改|改[成为]|取消|开启|关闭|设置|调整|转为|转成|清空|撤销|恢复)/.test(outside)) return true;
   if (/^(?:把|将).+(?:改|调|设|标|删|移|转|存|分拣|归档|完成|加入|勾选|记为)/.test(outside)) return true;
   return /(?:花了|消费|支出|收入|买了)\s*[^，。！？]{0,16}?[¥￥]?\d/.test(outside);
@@ -69,6 +70,19 @@ function pauseOrPriority(clause: string): Command | undefined {
 
 const explicitDelegation = /^(?:(?:交办|委托)(?:给)?(?:你|助手|HouseBot)?|(?:交给|交由)(?:你|助手|HouseBot)(?:来)?(?:处理|跟进|做|整理|负责)?(?:吧|一下)?$|(?:在后台|后台帮我|负责(?:帮我)?|接手)(?=.+))|(?:交给|交由|委托给)(?:你|助手|HouseBot)(?:来)?(?:做|办|处理|跟进|整理|负责)?(?:一下)?$/i;
 
+function delegatesWork(clause: string) {
+  const outside = unquoted(trimClause(clause));
+  return explicitDelegation.test(outside) || /^(?:跟进|跟踪|持续关注|持续监测|定期检查).+/.test(outside)
+    || (contextRef.test(outside) && contextualResult.test(outside) && /^(?:把|将|按|根据|照)/.test(outside)
+      && !/(?:回复|消息|邮件).{0,6}草稿/.test(outside));
+}
+
+function continuesOriginal(clause: string) {
+  return /^(?:继续|接着)(?:跟进|推进|处理)(?:下去)?$/.test(clause)
+    || /(?:继续|接着)(?:跟进|推进|处理|完成|整理).{0,8}(?:这项委托|原委托|当前委托|原任务|这个任务)/.test(clause)
+    || /(?:这项委托|原委托|当前委托|原任务|这个任务).{0,8}(?:继续|接着)(?:跟进|推进|处理|完成|整理)/.test(clause);
+}
+
 export function directCommands(message: string, focus: string | undefined): Command[] | undefined {
   if (isDiscussion(message)) return;
   const parts = clauses(message);
@@ -78,12 +92,8 @@ export function directCommands(message: string, focus: string | undefined): Comm
   if (controls.some(Boolean)) return;
   const text = trimClause(message);
   const outside = unquoted(text);
-  if (focus && revisesResult(outside)) return [{ kind: 'amend', text: message }];
-  if (explicitDelegation.test(outside) ||
-      (contextualResult.test(outside) && /^(?:把|将|按|根据|照|整理|写|做|制作|生成|汇总|准备|输出|产出|形成|收集|研究|调查|对比|分析)/.test(outside) && !/(?:回复|消息|邮件).{0,6}草稿/.test(outside)) ||
-      /^(?:跟进|跟踪|持续关注|持续监测|定期检查).+/.test(outside)) {
-    return [{ kind: 'delegate', text: message }];
-  }
+  if (focus && (revisesResult(outside) || continuesOriginal(outside))) return [{ kind: 'amend', text: message }];
+  if (delegatesWork(text)) return [{ kind: 'delegate', text: message }];
 }
 
 const modelKinds = {
@@ -95,7 +105,7 @@ const modelKinds = {
 const modelArgs = z.strictObject({ clause: z.string().min(1).max(2000), target: z.string().trim().min(1).max(200).optional() });
 
 export const modelAssignmentInstructions = [
-  '后台交办、暂停委托、优先安排或修订当前成品时，可用 mode="assignment_commands"。',
+  '只处理本人本轮明确交办的后台工作、暂停或优先安排已有委托、修订当前委托成品。',
   '工具 delegate_assignment / pause_assignment / prioritize_assignment / amend_assignment 的 args 为 {clause, target?}。',
   'clause 必须逐字引用本轮本人直接下达的完整分句，target 逐字引用本句指明的原委托名称；当前成品可省略 target。',
   '一次指令含多项须全部列出。历史、引用、假设、询问不是执行授权。普通新增和修改待办继续使用原提案。',
@@ -120,8 +130,7 @@ export function modelCommands(message: string, focus: string | undefined, calls:
     const requestsWork = /^(?:请|麻烦|帮我|替我|由你|需要你|我想请你|我希望你|我需要你|请安排|劳烦你|把|将|你先)/.test(clause) ||
       /(?:请你|麻烦你|你先|需要你来)/.test(outside);
     const authorized =
-      kind === 'delegate' ? explicitDelegation.test(outside) ||
-        /^(?:请你|让你|需要你|由你|帮我|你来|劳烦你|麻烦你).{0,8}(?:负责|跟进|整理|制作|编写|研究|调研|准备|完成)/.test(unquoted(clause)) :
+      kind === 'delegate' ? delegatesWork(clause) :
       kind === 'amend' ? !!focus && (!target || demonstrative.test(target)) && (requestsWork || revisesResult(outside)) && !requestsWorkbenchWrite(clause) && /(?:补充|修改|修订|改成|改为|改一下|重写|删去|换成|加上|缩短|精简)/.test(outside) :
       kind === 'pause' ? (direct?.kind === kind || requestsWork) && /(?:先放|暂停|暂缓|搁置|缓一缓|缓缓|暂时停|先停)/.test(outside) :
       (direct?.kind === kind || requestsWork) && /(?:优先|加急|先做|先处理|排在前|放在前|提到最前)/.test(outside);
@@ -224,6 +233,8 @@ export function applyAssignmentCommands(ctx: AppContext, ownerId: string, comman
           prioritizeAssignment(ctx, ownerId, task.id);
           replies.push('已优先安排「' + task.title + '」');
         } else {
+          if (continuesOriginal(unquoted(trimClause(command.text))) && findAssignment(ctx, ownerId, task.id)?.state === 'paused')
+            changeAssignment(ctx, ownerId, task.id, 'resume');
           amendAssignment(ctx, ownerId, task.id, command.text);
           replies.push('已将修改要求写回「' + task.title + '」，修订后可以在原待办查看');
         }
