@@ -4,7 +4,7 @@ import type { z } from 'zod';
 import type { AppContext } from '../../context.js';
 import { Errors } from '../../platform/errors.js';
 import type { HousebotBoard } from './protocol.js';
-import { findAssignment, notifyChange } from './store.js';
+import { displayAssignmentState, findAssignment, notifyChange, type Assignment } from './store.js';
 
 export { amendAssignment, prioritizeAssignment } from './store.js';
 
@@ -21,7 +21,7 @@ const assignments = `WITH pending_effects AS (
   JOIN ai_proposals p ON p.id=e.proposal_id AND p.owner_id=a.owner_id
   WHERE a.owner_id=$owner AND p.status='pending' AND p.expires_at>$now
 ), assignments AS (
-  SELECT a.task_id AS taskId,t.title,a.kind,a.state,a.origin,a.priority,a.owner_priority_seq,
+  SELECT a.task_id AS taskId,t.title,a.kind,a.state,a.watch_event_seq,a.lease_id,a.origin,a.priority,a.owner_priority_seq,
     a.rowid AS sequence,a.received_revision_number,a.source_title,a.instruction_source_refs,e.payload_json,
     (a.origin='discovery' AND a.logical_key NOT LIKE 'adopt:%' AND a.discovery_opened_at IS NULL
       AND a.state NOT IN ('suggested','dismissed','skipped','paused')) AS discovery,
@@ -50,7 +50,7 @@ export function countHousebotDecisions(ctx: AppContext, ownerId: string): number
 
 export function housebotBoard(ctx: AppContext, ownerId: string): Board {
   const rows = ctx.db.all<
-    BoardTask & {
+    BoardTask & Pick<Assignment, 'watch_event_seq' | 'lease_id'> & {
       source_title: string | null; instruction_source_refs: string; payload_json: string | null;
       decision: DecisionKind | null;
       label: string | null;
@@ -73,7 +73,8 @@ export function housebotBoard(ctx: AppContext, ownerId: string): Board {
   );
   const board: Board = { tasks: [], deliveries: [], decisions: [], spotlight: null };
   for (const row of rows) {
-    const { taskId, kind, state, origin, priority, decision, discovery, revisionId, number } = row;
+    const { taskId, kind, origin, priority, decision, discovery, revisionId, number } = row;
+    const state = displayAssignmentState(row);
     const title = row.source_title && retentionStatus(ctx, ownerId, JSON.parse(row.instruction_source_refs)) === 'readable' ? row.source_title : row.title;
     const label = decision === 'effect' && !proposalReadable(ctx, ownerId, JSON.parse(row.payload_json ?? '{}')) ? '来源当前不可用' : row.label;
     if (state !== 'suggested' && state !== 'dismissed')

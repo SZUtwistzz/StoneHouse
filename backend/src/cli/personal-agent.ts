@@ -1,6 +1,7 @@
 import { closeSync, constants, fstatSync, futimesSync, openSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { readGoogleClient } from '../platform/mail-local.js';
 import { buildApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { DEMO_NOW } from '../scenarios/demo-1119.js';
@@ -22,6 +23,12 @@ if (cloud) {
   env.DEMO_CLOCK = new Date(DEMO_NOW).toISOString();
 }
 const built = await buildApp(loadConfig(env), { assistantWorker: true });
+if (cloud) {
+  const { ProviderMailGateway } = await import('../connectors/mail/gateway.js');
+  const mailPaths = { directory: '/data', database: '/data/mail.db', google: '/data/google-client.enc' };
+  const provider = new ProviderMailGateway(() => readGoogleClient(mailPaths, built.ctx.secrets));
+  built.ctx.assistantMailReader = { readBody: provider.readBody.bind(provider) };
+}
 const heartbeatName = 'stone-house-assistant-heartbeat';
 const testHeartbeat = join(tmpdir(), heartbeatName);
 const heartbeatPath = cloud

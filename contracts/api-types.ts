@@ -821,6 +821,258 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/assistant/housebot/notification-opened": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 登记 iPhone 从本次通知打开 HouseBot 的时间 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        deliveryId: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            recorded: true;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                412: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/login": {
         parameters: {
             query?: never;
@@ -20358,6 +20610,39 @@ export interface paths {
                             every: number;
                         };
                         firstAt?: number;
+                        watchEvent?: {
+                            /** @enum {string} */
+                            kind: "mail.received";
+                            connectionId: string;
+                            /** Format: email */
+                            sender?: string;
+                            threadId?: string;
+                        } | {
+                            /** @enum {string} */
+                            kind: "message.received";
+                            connectionId: string;
+                            conversationId: string;
+                            sender?: string;
+                        } | {
+                            /** @enum {string} */
+                            kind: "assistant.material.ready";
+                            fileId?: string;
+                        } | {
+                            /** @enum {string} */
+                            kind: "assignment.updated";
+                            assignmentId: string;
+                        } | {
+                            /** @enum {string} */
+                            kind: "timetable.imported";
+                            courseId: string;
+                        } | {
+                            /** @enum {string} */
+                            kind: "homelab.event";
+                            fingerprint: string;
+                        };
+                        timeoutAt?: number;
+                        /** @enum {string} */
+                        timeoutAction?: "draft_followup" | "notify";
                     };
                 };
             };
@@ -20652,6 +20937,7 @@ export interface paths {
                                     /** @enum {string} */
                                     tier: "L1" | "L2";
                                     auditId: string | null;
+                                    copyableDraft?: boolean;
                                     diff: {
                                         label: string;
                                         before: string | null;
@@ -22420,6 +22706,1271 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/day-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 本人的夜间整理和免打扰时间（北京时间） */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            dreamingEnabled: boolean;
+                            dreamAt: string;
+                            quietEnabled: boolean;
+                            quietStart: string;
+                            quietEnd: string;
+                            version: number;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                412: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** 保存本人的整理和免打扰时间 */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        dreamingEnabled?: boolean;
+                        dreamAt?: string;
+                        quietEnabled?: boolean;
+                        quietStart?: string;
+                        quietEnd?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            dreamingEnabled: boolean;
+                            dreamAt: string;
+                            quietEnabled: boolean;
+                            quietStart: string;
+                            quietEnd: string;
+                            version: number;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                412: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/v1/assistant/memory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 仍可核对来源的长期记忆 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                id: string;
+                                /** @enum {string} */
+                                kind: "playbook" | "knowledge_link" | "lesson";
+                                summary: string;
+                                confidence: number;
+                                sources: {
+                                    label: string;
+                                    href: string;
+                                }[];
+                                lastUsedAt: number | null;
+                                updatedAt: number;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                412: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/memory/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 忘记这条记忆与它的证据关联 */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            ok: true;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                412: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/morning-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 本人最近夜间或二十四小时的后台活动和费用 */
+        get: {
+            parameters: {
+                query?: {
+                    window?: "night" | "24h";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            window: "night" | "24h";
+                            startAt: number;
+                            endAt: number;
+                            windowMs: number;
+                            sleepingMs: number;
+                            sleepingBps: number;
+                            activeMs: number;
+                            unknownMs: number;
+                            dreamingCount: number;
+                            partialDreams: number;
+                            deliveredCount: number;
+                            quietCount: number;
+                            costCents: number;
+                            pendingCharges: number;
+                            summary: string;
+                            sleepLabel: string;
+                            costLabel: string;
+                            /** @enum {string} */
+                            activity: "idle" | "dreaming" | "urgent";
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                412: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;

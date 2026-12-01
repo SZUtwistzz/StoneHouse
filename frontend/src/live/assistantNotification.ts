@@ -9,22 +9,23 @@ export function appleNotificationMode(): 'unsupported' | 'browser' | 'standalone
     ? 'standalone' : 'browser';
 }
 
-/** Mounted only after the authenticated original task and its matching assignment have rendered. */
-export function AssistantNotificationOpened({ taskId }: { taskId: string }) {
+/** Mounted after the authenticated original task or HouseBot board has rendered. */
+export function AssistantNotificationOpened({ taskId }: { taskId?: string }) {
   const location = useLocation();
   const navigate = useNavigate();
   useEffect(() => {
     const query = new URLSearchParams(location.search);
     const deliveryId = query.get('assistantDelivery');
-    if (!deliveryId || !/^[a-f0-9]{32}$/.test(deliveryId) || appleNotificationMode() !== 'standalone' ||
-        location.pathname !== '/tasks/' + encodeURIComponent(taskId) + '/edit') return;
+    const page = taskId ? '/tasks/' + encodeURIComponent(taskId) + '/edit' : '/housebot';
+    if (!deliveryId || !/^[a-f0-9]{32}$/.test(deliveryId) || appleNotificationMode() !== 'standalone' || location.pathname !== page) return;
     let active = true, busy = false, delay = 2000;
     let timer: number | undefined;
     const confirm = async () => {
       if (!active || busy || document.visibilityState === 'hidden') return;
       busy = true;
       try {
-        const receipt = await write<{recorded: boolean}>('POST','/v1/assistant/tasks/' + encodeURIComponent(taskId) + '/notification-opened',
+        const path = taskId ? '/v1/assistant/tasks/' + encodeURIComponent(taskId) : '/v1/assistant/housebot';
+        const receipt = await write<{recorded: boolean}>('POST',path + '/notification-opened',
           { deliveryId }, { refresh: false });
         if (active && receipt.recorded) {
           active = false;

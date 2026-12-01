@@ -1,5 +1,7 @@
 import type { AppContext } from '../../context.js';
 import { checkHardBlockedIntent } from '../ai/tools.js';
+import { chatRows } from '../ai/chat-reader.js';
+import type { WatchEvent } from './protocol.js';
 import { protectedText } from './pi-privacy.js';
 
 interface WatchAnchor {
@@ -23,6 +25,36 @@ export interface SourceActivity {
   latest: number | null;
 }
 
+/** A normal source-linked delegation can arm a durable reply watch without asking the
+ * owner to type opaque local account or conversation IDs. */
+export function linkedReplyWatch(ctx: AppContext, owner: string, task: string): WatchEvent | undefined {
+  const anchor = ctx.db.get<{type:string; conn:string; conv:string|null; msg:string|null; mail:string|null; instruction:string}>(
+    `SELECT t.source->>'type' type,t.source->>'connectionId' conn,t.source->>'conversationId' conv,
+      t.source->>'messageId' msg,t.source->>'mailId' mail,a.instruction
+     FROM tasks t JOIN personal_agent_tasks a ON a.task_id=t.id AND a.owner_id=t.owner_id
+     WHERE t.owner_id=? AND t.id=? AND a.origin='user' AND a.revision_instruction IS NULL`,[owner,task]);
+  if (!anchor || !/(回复|回信|回覆|回应|答复|repl(?:y|ies)|response)/i.test(anchor.instruction)) return;
+  if (anchor.type==='email' && anchor.mail) {
+    const row = ctx.db.get<{sender:string;provider:string;thread:string;account:string}>(
+      `SELECT m.from_email sender,c.provider,m.thread_external_id thread,c.external_account_id account FROM mail_messages m
+       JOIN connections c ON c.owner_id=m.owner_id AND c.id=m.connection_id WHERE m.owner_id=? AND m.id=? AND m.connection_id=?
+       AND m.body_state<>'removed' AND c.can_read=1`,[owner,anchor.mail,anchor.conn]);
+    if (!row) return;
+    const sender = row.sender.includes('@') && row.sender.toLowerCase()!==row.account?.toLowerCase() ? row.sender : undefined;
+    const threadId = row.provider==='gmail' && row.thread ? anchor.mail : undefined;
+    if (sender || threadId) return {kind:'mail.received',connectionId:anchor.conn,sender,threadId};
+  }
+  if (anchor.type==='message' && anchor.conv && anchor.msg) {
+    const original = chatRows<{chat_type:string;author_name:string;direction:string}>(ctx,`SELECT c.chat_type,m.author_name,m.direction FROM conversations c
+      JOIN messages m ON c.id=m.conversation_id AND c.owner_id=m.owner_id AND c.connection_id=m.connection_id
+      WHERE c.owner_id=? AND c.connection_id=? AND c.id=? AND m.id=?`,[owner,anchor.conn,anchor.conv,anchor.msg])?.[0];
+    if (!original) return;
+    const any = /任何人|任意|有人|任何新消息|anyone|any new message/i.test(anchor.instruction);
+    const sender = original.chat_type==='group' && !any && original.direction==='in' ? original.author_name : undefined;
+    return {kind:'message.received',connectionId:anchor.conn,conversationId:anchor.conv,sender};
+  }
+}
+
 // The owner chooses a source by delegating an existing source-linked workbench task.
 // The model never supplies a conversation, sender, account, thread or even a lookup argument.
 export function sourceActivity(ctx: AppContext, ownerId: string, taskId: string): SourceActivity | null {
@@ -40,6 +72,7 @@ export function sourceActivity(ctx: AppContext, ownerId: string, taskId: string)
   if (
     checkHardBlockedIntent(instruction) ||
     protectedText(ctx, ownerId, instruction) ||
+    /(解读|分析|理解|整理|下一步|要求|改期|跟进|草稿|变更|变动|analy[sz]e|next step|follow.up|summari[sz]e)/i.test(instruction) ||
     !/(提醒|通知|告诉我|通知我|notify|alert|let me know)/i.test(instruction) ||
     !/(回复|回覆|回信|新消息|新訊息|新邮件|新郵件|repl(?:y|ies)|new message|response)/i.test(instruction)
   )

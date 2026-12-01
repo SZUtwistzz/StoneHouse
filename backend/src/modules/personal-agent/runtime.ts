@@ -1,3 +1,5 @@
+import { claimDreaming } from './dreaming.js';
+import { recallMemory } from './memory.js';
 import { suggestAssignment, suggestPreference } from './suggestions.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { AppContext } from '../../context.js';
@@ -8,7 +10,10 @@ import type { SourceRef } from '../ai/source-access.js';
 import { retentionStatus } from '../ai/source-retention.js';
 import { RunAudit, runFailure, type RunTrigger } from './run-audit.js';
 import { nextCandidateReview, reconcileCandidateOutcomes, stageCandidate } from './candidates.js';
-import { reconcileEffects, requestEffect } from './effects.js';
+import { linkedReplyWatch } from './pi-source-watch.js';
+import { armWatchdog, readWatchWake, wakeWatchdogs } from './watchdog.js';
+import { mergeMaterialRefs } from './materials-access.js';
+import { reconcileEffects, requestEffect, requestWatchResult } from './effects.js';
 import {
   ExecutionDecisionSchema,
   ReviewDecisionSchema,
@@ -38,7 +43,7 @@ const boundedNext = (now: number, requested: number) =>
 const retryDelay = (failures: number) => Math.min(15 * minute, 5_000 * 2 ** Math.min(8, failures));
 const observationTypes = ['workbench.viewed', 'assistant.delegated'];
 type ReviewLease = { id: string; through: number; input: ReviewInput };
-type TaskLease = { id: string; task: Assignment; trigger: RunTrigger; version: number; eventSeq: number };
+type TaskLease = { id: string; task: Assignment; trigger: RunTrigger; version: number; eventSeq: number; startedAt: number };
 
 function reviewClaim(ctx: AppContext, ownerId: string, wall: number): ReviewLease | undefined {
   return ctx.db.tx(() => {
@@ -69,7 +74,7 @@ function reviewClaim(ctx: AppContext, ownerId: string, wall: number): ReviewLeas
     for (const event of events) {
       if (event.type === 'assistant.material.ready' || event.type === 'assistant.material.unavailable') {
         ctx.db.run(
-          `UPDATE personal_agent_tasks SET next_at=?,retry_at=0 WHERE owner_id=? AND task_id=? AND state='waiting' AND next_at IS NOT NULL`,
+          `UPDATE personal_agent_tasks SET next_at=?,retry_at=0 WHERE owner_id=? AND task_id=? AND state='waiting' AND next_at IS NOT NULL AND watch_event IS NULL`,
           [now, ownerId, event.entityId],
         );
       }
@@ -147,6 +152,7 @@ function applyReview(ctx: AppContext, ownerId: string, lease: ReviewLease, resul
       if (
         !assigned ||
         assigned.needs_attention ||
+        assigned.watch_event !== null ||
         assigned.dispatch_after_seq > lease.through ||
         assigned.owner_priority_seq > lease.through ||
         (assigned.kind !== 'once' && assigned.kind !== 'period') ||
@@ -170,11 +176,17 @@ function applyReview(ctx: AppContext, ownerId: string, lease: ReviewLease, resul
   });
 }
 
+// Watch leases keep the legacy queue's state and next_at closed, including while
+// the model is running or a crashed worker's lease is waiting to be recovered.
+const readyWatch = `watch_event IS NOT NULL AND watch_event_seq IS NOT NULL AND state='waiting'
+  AND question IS NULL AND awaiting_effect_id IS NULL AND (lease_until IS NULL OR lease_until<=?)`;
+
 function claimTask(ctx: AppContext, ownerId: string, wall: number, slots: number): TaskLease | undefined {
   return ctx.db.tx(() => {
     const now = ctx.clock.now();
     const active = ctx.db.get<{ n: number }>(
-      `SELECT COUNT(*) n FROM personal_agent_tasks WHERE owner_id=? AND state='running' AND lease_until>?`,
+      `SELECT COUNT(*) n FROM personal_agent_tasks WHERE owner_id=? AND lease_until>?
+      AND (state='running' OR (state='waiting' AND watch_event_seq IS NOT NULL))`,
       [ownerId, wall],
     )!.n;
     if (active >= slots) return;
@@ -182,21 +194,24 @@ function claimTask(ctx: AppContext, ownerId: string, wall: number, slots: number
     const task = ctx.db.get<Assignment>(
       `SELECT * FROM personal_agent_tasks WHERE owner_id=? AND kind IN ('once','period') AND needs_attention=0 AND retry_at<=?
       AND (kind!='once' OR anchor_at IS NULL OR anchor_at<=?)
-      AND EXISTS(SELECT 1 FROM personal_agent_owners o WHERE o.owner_id=personal_agent_tasks.owner_id
+      AND ( (watch_event IS NULL AND EXISTS(SELECT 1 FROM personal_agent_owners o WHERE o.owner_id=personal_agent_tasks.owner_id
         AND (o.needs_attention=1 OR o.event_seq>=dispatch_after_seq))
-      AND ((state IN ('queued','waiting') AND next_at<=?) OR (state='running' AND lease_until<=?))
+        AND ((state IN ('queued','waiting') AND next_at<=?) OR (state='running' AND lease_until<=?)))
+        OR (${readyWatch}) )
       ORDER BY owner_priority_seq DESC, priority DESC, next_at, rowid LIMIT 1`,
-      [ownerId, wall, now, now, wall],
+      [ownerId, wall, now, now, wall, wall],
     );
     if (!task) return;
-    const trigger = task.state === 'running' ? 'lease_recovery' : task.failures ? 'retry' :
+    const trigger = task.lease_id !== null ? 'lease_recovery' : task.failures ? 'retry' :
+      task.watch_event_seq !== null ? task.watch_event_seq < 0 ? 'watch_timeout' : 'watch_event' :
       task.state === 'waiting' ? 'waiting' : task.revision_instruction ? 'revision' :
       task.kind === 'period' ? 'period' : task.origin === 'discovery' ? 'discovery' : 'delegated';
-    ctx.db.run("UPDATE personal_agent_tasks SET state='running',lease_id=?,lease_until=? WHERE task_id=?",
-      [id,wall + leaseMs,task.task_id]);
+    ctx.db.run('UPDATE personal_agent_tasks SET state=?,lease_id=?,lease_until=? WHERE task_id=?',
+      [task.watch_event_seq === null ? 'running' : 'waiting', id,wall + leaseMs,task.task_id]);
     return {
       id, trigger,
       task: {...task, state:'running', lease_id:id, lease_until:wall + leaseMs},
+      startedAt: now,
       version: getTaskRow(ctx, ownerId, task.task_id).version,
       eventSeq: ctx.events.latestSeq(ownerId),
     };
@@ -210,6 +225,8 @@ function finishTask(ctx: AppContext, lease: TaskLease, output: ExecutionDecision
     if (findAssignment(ctx, a.owner_id, a.task_id)?.lease_id !== lease.id || !ownerState(ctx, a.owner_id).enabled)
       return;
     const task = getTaskRow(ctx, a.owner_id, a.task_id);
+    const watch = output.kind === 'wait' && !output.needsOwner
+      ? output.watchEvent ?? linkedReplyWatch(ctx,a.owner_id,a.task_id) : undefined;
     let state: Assignment['state'] = 'done',
       nextAt: number | null = null,
       reason = '',
@@ -218,6 +235,21 @@ function finishTask(ctx: AppContext, lease: TaskLease, output: ExecutionDecision
       state = 'queued';
       nextAt = now;
       reason = '待办在运行期间发生变化，请根据最新内容继续。';
+    } else if (a.watch_event_seq !== null && output.kind === 'deliver') {
+      state = 'waiting';
+      if (retentionStatus(ctx,a.owner_id,output.sourceRefs ?? []) !== 'readable') {
+        reason = question = '原件当前不可读，请核对等待依据。';
+      } else {
+        const effect = requestWatchResult(ctx, a, output);
+        ctx.db.run('UPDATE personal_agent_tasks SET awaiting_effect_id=? WHERE task_id=? AND lease_id=?',
+          [effect.id,a.task_id,lease.id]);
+        reason = a.watch_event_seq < 0 && a.timeout_action === 'draft_followup'
+          ? '跟进草稿已备好，请打开原待办查看。' : '请确认原待办里的下一步安排。';
+        enqueueNotice(ctx,a.owner_id,a.task_id,'watch:'+a.task_id+':'+a.watch_event_seq,'待办里有一项操作等你确认。',{eventSeq:a.watch_event_seq});
+      }
+    } else if (a.watch_event_seq !== null && (output.kind === 'action' || output.kind === 'skip')) {
+      state = 'waiting';
+      reason = question = '这次跟进需要你决定下一步，请查看原待办。';
     } else if (output.kind === 'deliver' || (output.kind === 'skip' && (a.kind === 'period' || a.origin === 'discovery'))) {
       const staged = stageCandidate(ctx, a, output, task.version);
       if (staged === 'published' && task.completed) {
@@ -243,6 +275,12 @@ function finishTask(ctx: AppContext, lease: TaskLease, output: ExecutionDecision
         .update(JSON.stringify([a.task_id, question, a.clarification]))
         .digest('hex');
       enqueueNotice(ctx, a.owner_id, a.task_id, 'question:' + digest, '助手需要你补充这条待办的信息。');
+    } else if (output.kind === 'wait' && watch) {
+      state = 'waiting';
+      reason = '等待指定来源的变化。';
+      const firstWatch = !a.watch_event && a.watch_started_at !== null;
+      armWatchdog(ctx,a.owner_id,a.task_id,watch,output.timeoutAt,output.timeoutAction,
+        firstWatch ? a.watch_since_seq : lease.eventSeq, firstWatch ? a.watch_started_at! : lease.startedAt);
     } else {
       state = 'waiting';
       reason = output.sourceRefs?.length ? safeWaitReason(false) : redactSecrets(output.reason);
@@ -403,6 +441,13 @@ export class PersonalAgentRuntime {
         ctx.db.run('UPDATE personal_agent_owners SET last_worker_at=? WHERE owner_id=?', [wall, owner]);
       if (!s.enabled || loadAiPrefsRow(ctx, owner).enabled !== 1) continue;
       const now = ctx.clock.now();
+      wakeWatchdogs(ctx,owner,now);
+      const dream = claimDreaming(ctx, owner, wall);
+      if (dream) {
+        const running = dream.finally(() => this.active.delete(running));
+        this.active.add(running);
+        count++;
+      }
       reconcileEffects(ctx, owner);
       count += reconcileCandidateOutcomes(ctx, owner, wall);
       const reviewCandidate = nextCandidateReview(ctx, owner, wall);
@@ -412,8 +457,10 @@ export class PersonalAgentRuntime {
         count++;
       }
       const due = ctx.db.get(
-        `SELECT 1 FROM personal_agent_tasks WHERE owner_id=? AND needs_attention=0 AND ((state IN ('queued','waiting') AND next_at<=? AND retry_at<=?) OR (state='running' AND lease_until<=?)) LIMIT 1`,
-        [owner, now, wall, wall],
+        `SELECT 1 FROM personal_agent_tasks WHERE owner_id=? AND needs_attention=0 AND
+          ((state IN ('queued','waiting') AND next_at<=? AND retry_at<=?) OR (state='running' AND lease_until<=?)
+            OR (retry_at<=? AND ${readyWatch})) LIMIT 1`,
+        [owner, now, wall, wall, wall, wall],
       );
       if (!due && s.next_review_at > now && ctx.events.latestSeq(owner) <= s.event_seq) continue;
       if (due) openPeriods(ctx, owner, now);
@@ -442,18 +489,25 @@ export class PersonalAgentRuntime {
         count++;
         this.launch(owner, claim.id, a.task_id, claim.trigger, async (signal, assertActive, audit) => {
           assertActive();
+          const watchdog = await readWatchWake(ctx, a);
+          assertActive();
+          const task = assignmentContext(ctx, a);
           const input = {
             now: ctx.clock.now(),
-            task: assignmentContext(ctx, a),
-            preferences: preferences(ctx, owner),
+            watchdog,
+            task,
+            preferences: [...recallMemory(ctx, owner, task.title+'\n'+task.instruction), ...preferences(ctx, owner)],
             periodAt: a.period_at,
             reason: a.reason,
             assertActive,
             audit,
           };
-          if (input.task.workingNoteRefs?.length) audit.sensitiveSource();
+          if (input.task.workingNoteRefs?.length || watchdog?.sourceRefs.length) audit.sensitiveSource();
           const raw = await this.driver.execute(owner, input, signal);
-          const decision = { ...ExecutionDecisionSchema.parse(raw), sourceRefs: raw.sourceRefs, evidence: raw.evidence };
+          const sourceRefs = watchdog ? mergeMaterialRefs([...watchdog.sourceRefs, ...(input.task.workingNoteRefs ?? []),
+            ...(input.task.instructionSourceRefs ?? []), ...(raw.sourceRefs ?? [])]) : raw.sourceRefs;
+          const decision = { ...ExecutionDecisionSchema.parse(raw), sourceRefs, evidence: raw.evidence };
+          if (watchdog?.evidence && decision.kind === 'deliver') decision.citations = watchdog.evidence.citations;
           if (raw.sourceRefs?.length) audit.sensitiveSource();
           assertActive();
           audit.decision(decision.kind);

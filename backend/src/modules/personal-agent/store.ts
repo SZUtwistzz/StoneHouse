@@ -1,4 +1,6 @@
+import { armWatchdog } from './watchdog.js';
 import { publicResearch } from './pi-web.js';
+import { enqueueTaskNotice } from './quiet.js';
 import { suggestAssignment } from './suggestions.js';
 import type { SourceRef } from '../ai/source-access.js';
 import { createHash } from 'node:crypto';
@@ -8,6 +10,7 @@ import { reviewTaskText } from '../tasks/model-privacy.js';
 import { Errors } from '../../platform/errors.js';
 import { newId } from '../../platform/ids.js';
 import { bjParts } from '../../platform/time.js';
+import { recordDreamFeedback } from './dream-evidence.js';
 import { createTask, getTaskRow, patchTask } from '../tasks/service.js';
 import type { z } from 'zod';
 import { indexSources, retainedRevision, retentionStatus, type RetainedRevisionRow } from '../ai/source-retention.js';
@@ -27,6 +30,12 @@ import type {
 
 export interface Assignment {
   task_id: string;
+  watch_event: string | null;
+  watch_since_seq: number;
+  watch_started_at: number | null;
+  watch_event_seq: number | null;
+  timeout_at: number | null;
+  timeout_action: import('./protocol.js').TimeoutAction | null;
   instruction_source_refs: string;
   source_title: string | null;
   owner_public_instruction: string | null;
@@ -42,6 +51,7 @@ export interface Assignment {
   instruction: string;
   reason: string;
   question: string | null;
+  awaiting_effect_id: string | null;
   clarification: string | null;
   revision_instruction: string | null;
   private_input: number;
@@ -88,6 +98,9 @@ export function notifyChange(ctx: AppContext, ownerId: string, taskId: string): 
 }
 export function findAssignment(ctx: AppContext, ownerId: string, id: string): Assignment | undefined {
   return ctx.db.get<Assignment>('SELECT * FROM personal_agent_tasks WHERE owner_id=? AND task_id=?', [ownerId, id]);
+}
+export function displayAssignmentState(a: Pick<Assignment, 'state' | 'watch_event_seq' | 'lease_id'>): State {
+  return a.state === 'waiting' && a.watch_event_seq !== null && a.lease_id !== null ? 'running' : a.state;
 }
 export function preferences(ctx: AppContext, ownerId: string) {
   return ctx.db.all<{ key: string; value: string; source_refs: string }>(
@@ -153,7 +166,7 @@ export function assignmentContext(ctx: AppContext, row: Assignment, includeWorki
     title: redactSecrets(instructionReadable ? row.source_title ?? t.title : t.title),
     instruction: instructionReadable ? redactSecrets(instruction) : '委托来源当前不可用。',
     kind: row.kind,
-    state: row.state,
+    state: displayAssignmentState(row),
     origin: row.origin,
     priority: row.priority,
     logicalKey:
@@ -276,11 +289,13 @@ export function delegate(ctx: AppContext, ownerId: string, body: z.infer<typeof 
     });
     if (body.taskId) reviewTaskText(ctx, ownerId, id);
     ctx.events.record(ownerId, 'assistant.delegated', 'task', id);
-    ctx.db.run('UPDATE personal_agent_tasks SET dispatch_after_seq=?,private_input=? WHERE task_id=?', [
-      ctx.events.latestSeq(ownerId),
-      0,
-      id,
-    ]);
+    const seq = ctx.events.latestSeq(ownerId), now = ctx.clock.now();
+    ctx.db.run('UPDATE personal_agent_tasks SET dispatch_after_seq=?,private_input=0,watch_since_seq=?,watch_started_at=? WHERE task_id=?',
+      [seq,seq,now,id]);
+    if (body.watchEvent) {
+      armWatchdog(ctx, ownerId, id, body.watchEvent, body.timeoutAt, body.timeoutAction, seq, now, true);
+      ctx.db.run("UPDATE personal_agent_tasks SET state='waiting', next_at=NULL,reason='等待指定来源的变化。' WHERE task_id=?", [id]);
+    }
     return id;
   });
 }
@@ -308,11 +323,11 @@ export function assignmentDetail(ctx: AppContext, ownerId: string, id: string): 
   if (!a) return null;
   const readable = retentionStatus(ctx, ownerId, JSON.parse(a.instruction_source_refs ?? '[]')) === 'readable';
   const waitReason = visibleWaitReason(ctx, a);
-  const children = ctx.db.all<{ id: string; title: string; state: State; periodAt: number | null }>(
-    `SELECT t.id,t.title,a.state,a.period_at AS periodAt
+  const children = ctx.db.all<Pick<Assignment,'state'|'watch_event_seq'|'lease_id'> & { id: string; title: string; periodAt: number | null }>(
+    `SELECT t.id,t.title,a.state,a.watch_event_seq,a.lease_id,a.period_at AS periodAt
     FROM personal_agent_tasks a JOIN tasks t ON t.id=a.task_id WHERE a.parent_id=? AND a.owner_id=? ORDER BY a.period_at DESC`,
     [id, ownerId],
-  );
+  ).map(row => ({id:row.id,title:row.title,periodAt:row.periodAt,state:displayAssignmentState(row)}));
   const revisions = ctx.db
     .all<RetainedRevisionRow & {number:number}>('SELECT * FROM personal_agent_revisions WHERE task_id=? ORDER BY number DESC', [id])
     .map(row=>retainedRevision(ctx,ownerId,row))
@@ -329,7 +344,7 @@ export function assignmentDetail(ctx: AppContext, ownerId: string, id: string): 
     title: readable ? a.source_title ?? t.title : t.title,
     instruction: readable ? a.instruction : '委托来源当前不可用。',
     kind: a.kind,
-    state: a.state,
+    state: displayAssignmentState(a),
     origin: a.origin,
     needsAttention: !!a.needs_attention,
     receivedRevisionNumber: a.received_revision_number,
@@ -451,13 +466,21 @@ export function amendAssignment(ctx: AppContext, ownerId: string, id: string, in
     if (!parsed.success) throw Errors.validation('请输入 1 至 5000 字的修订要求。');
     const text = parsed.data;
     if (a.revision_instruction === text || a.revision_instruction?.endsWith('\n' + text)) return;
+    recordDreamFeedback(ctx,ownerId,id,'revision',text);
     const revision = [a.revision_instruction, text].filter(Boolean).join('\n');
     const priorNetwork = a.owner_public_instruction ?? assignmentContext(ctx, a, false).networkInstruction ?? '';
     const network = [...new Set([priorNetwork, ownerPublicInstruction(ctx, ownerId, text)].filter(Boolean).join('\n').split('\n'))].join('\n');
     const blocked = a.private_input;
     const revisingDraft = cancelCandidateForAmendment(ctx, ownerId, id);
-    const hold = a.state === 'paused' || (waitingForOwner(a) && !revisingDraft);
+    const armed = a.watch_event !== null && !a.question && a.awaiting_effect_id === null;
+    const hold = a.state === 'paused' || (!armed && waitingForOwner(a) && !revisingDraft);
     notifyChange(ctx, ownerId, id);
+    if (a.watch_event && (!hold || (a.state === 'paused' && armed))) {
+      // A changed owner instruction invalidates a previous wake. A pending approval stays
+      // attached to exactly the preview the owner saw.
+      ctx.db.run(`UPDATE personal_agent_tasks SET watch_event=NULL,watch_event_seq=NULL,timeout_at=NULL,timeout_action=NULL,
+        watch_since_seq=?,watch_started_at=? WHERE owner_id=? AND task_id=?`,[ctx.events.latestSeq(ownerId),ctx.clock.now(),ownerId,id]);
+    }
     ctx.db.run(
       `UPDATE personal_agent_tasks SET revision_instruction=?,owner_public_instruction=?,private_input=?,state=?,next_at=?,reason=?,dispatch_after_seq=?,
         lease_id=NULL,lease_until=NULL,retry_at=0,failures=0 WHERE owner_id=? AND task_id=?`,
@@ -466,7 +489,7 @@ export function amendAssignment(ctx: AppContext, ownerId: string, id: string, in
         network,
         !!blocked,
         hold ? a.state : 'queued',
-        hold ? a.next_at : Math.max(ctx.clock.now(), a.anchor_at ?? 0),
+        hold && !(a.state === 'paused' && armed) ? a.next_at : Math.max(ctx.clock.now(), a.anchor_at ?? 0),
         hold ? a.reason : '主人已提出修订要求。',
         ctx.events.latestSeq(ownerId),
         ownerId,
@@ -476,19 +499,8 @@ export function amendAssignment(ctx: AppContext, ownerId: string, id: string, in
   });
 }
 
-export function enqueueNotice(ctx: AppContext, ownerId: string, task: string, key: string, message: string): void {
-  const id = createHash('sha256')
-    .update(JSON.stringify([ownerId, key]))
-    .digest('hex');
-  ctx.db.run('INSERT OR IGNORE INTO personal_agent_outbox(id,owner_id,task_id,message,created_at) VALUES(?,?,?,?,?)', [
-    id,
-    ownerId,
-    task,
-    message,
-    ctx.clock.now(),
-  ]);
-}
-export function publish(ctx: AppContext, a: Assignment, output: Extract<ExecutionDecision, { kind: 'deliver' }>): void {
+export const enqueueNotice = enqueueTaskNotice;
+export function publish(ctx: AppContext, a: Assignment, output: Extract<ExecutionDecision, { kind: 'deliver' }>, watchApproved = false): void {
   const id = a.task_id;
   const hash = createHash('sha256')
     .update(JSON.stringify([output.body, output.citations, output.runIds]))
@@ -517,7 +529,7 @@ export function publish(ctx: AppContext, a: Assignment, output: Extract<Executio
       ],
     );
     indexSources(ctx,a.owner_id,'revision',revision,output.sourceRefs ?? []);
-    if (!prev || output.changesNextAction === true)
+    if (!watchApproved && (!prev || output.changesNextAction === true))
       enqueueNotice(
         ctx,
         a.owner_id,
@@ -527,7 +539,8 @@ export function publish(ctx: AppContext, a: Assignment, output: Extract<Executio
       );
   }
   const t = getTaskRow(ctx, a.owner_id, id);
-  if (!t.completed) patchTask(ctx, a.owner_id, id, { completed: true }, t.version, 'personal_agent');
+  if (watchApproved) patchTask(ctx,a.owner_id,id,{},t.version,'personal_agent');
+  else if (!t.completed) patchTask(ctx, a.owner_id, id, { completed: true }, t.version, 'personal_agent');
   ctx.search.upsert(
     a.owner_id,
     'task',

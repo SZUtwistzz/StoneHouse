@@ -69,6 +69,23 @@ it('opens the fixed home page if the matching window closes before it receives f
   expect(worker.openWindow).toHaveBeenCalledExactlyOnceWith('https://stonehousedesk.cn/');
 });
 
+it('shows one neutral morning notification and opens the authenticated HouseBot board on the same origin', async () => {
+  const worker = loadWorker();
+  const id = 'ac'.repeat(16);
+  const message = '夜间的更新已整理好，打开 HouseBot 查看。';
+  const data = { type:'assistant',target:'housebot',id,message,title:'合成私有标题',url:'https://elsewhere.invalid/' };
+  await worker.fire('push', { data:{ json:() => data } });
+  expect(worker.showNotification).toHaveBeenCalledExactlyOnceWith('Stone House 助手', {
+    body:message,tag:'assistant-' + id,data:{type:'assistant',target:'housebot',id},
+  });
+  await worker.fire('push', { data:{ json:() => ({ ...data,message:'合成私有标题' }) } });
+  expect(worker.showNotification.mock.calls[1][1].body).toBe('打开 HouseBot 查看更新。');
+  await worker.fire('notificationclick',{notification:{close() {},data}});
+  expect(worker.openWindow).toHaveBeenCalledExactlyOnceWith('https://stonehousedesk.cn/housebot?assistantDelivery=' + id);
+  await worker.fire('notificationclick',{notification:{close() {},data:{...data,taskId:'arbitrary'}}});
+  expect(worker.openWindow).toHaveBeenLastCalledWith('https://stonehousedesk.cn/');
+});
+
 it('collapses duplicate deliveries and opens only the original task on the workbench origin', async () => {
   const worker = loadWorker();
   const id = 'ab'.repeat(16);

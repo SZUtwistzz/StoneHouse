@@ -110,7 +110,7 @@ export async function readMailBody(ctx: AppContext, ownerId: string, id: string)
   if (!original) throw Errors.notFound('邮件');
   if (original.body_state === 'removed') throw removedError();
   if (original.body_state === 'cached') return { body: original.body, attachments: JSON.parse(original.attachments) };
-  const gateway = ctx.mail;
+  const gateway = ctx.assistantMailReader ?? ctx.mail;
   const conn = getConnectionRow(ctx, ownerId, original.connection_id);
   if (!gateway || !active(conn)) throw authError(conn.id);
   const revision = state(ctx, conn.id)?.revision;

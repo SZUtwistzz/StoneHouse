@@ -65,7 +65,7 @@ type Row = {
   [k: string]: unknown;
 };
 
-function href(kind: SourceKind, r: Row) {
+function href(kind: Exclude<SourceKind,'memory'|'dream_source'>, r: Row) {
   const id = encodeURIComponent(r.id);
   switch (kind) {
     case 'email':
@@ -91,7 +91,7 @@ function href(kind: SourceKind, r: Row) {
 function evidence(
   ctx: AppContext,
   ownerId: string,
-  kind: SourceKind,
+  kind: Exclude<SourceKind,'memory'|'dream_source'>,
   rows: Row[],
   limit: number,
   offset: number,
@@ -122,7 +122,7 @@ export function readPersonal(ctx: AppContext, ownerId: string, q: Query, exactId
     params.push(...values);
   };
   let sql: string;
-  let kind: SourceKind;
+  let kind: Exclude<SourceKind,'memory'|'dream_source'>;
   let order: string;
   let chat = false;
   let partial = false;
@@ -329,7 +329,7 @@ export function personalRecord(ctx: AppContext, owner: string, href: string): Ev
 // too large or an original changed, keep no independent conclusion for that run.
 export function conclusionEvidence(ctx: AppContext, ownerId: string, refs: SourceRef[]): unknown[] | undefined {
   if (refs.length > 96) return;
-  const domains: Record<SourceKind, Domain> = {
+  const domains: Record<Exclude<SourceKind,'memory'|'dream_source'>, Domain> = {
     email: 'email',
     conversation: 'conversations',
     message: 'messages',
@@ -343,6 +343,7 @@ export function conclusionEvidence(ctx: AppContext, ownerId: string, refs: Sourc
   };
   const items = [];
   for (const ref of refs) {
+    if (ref.kind === 'memory' || ref.kind === 'dream_source') return; // Forgetting a memory also withdraws permission to retain a derived conclusion.
     try {
       const original = readPersonal(
         ctx,

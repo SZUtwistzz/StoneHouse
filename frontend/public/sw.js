@@ -3,13 +3,16 @@ const assistantNotices = new Set([
   '这项委托已暂停，请打开待办查看。',
   '助手已把成果放回你的待办。', '原待办的成果已修订。', '有一项长期委托建议，等你决定。',
   '待办里有一项操作等你确认。', '助手需要你补充这条待办的信息。', '助手发现了一件值得处理的事。',
+  '夜间的更新已整理好，打开 HouseBot 查看。', '打开 HouseBot 查看更新。', '打开待办查看更新。',
 ]);
 
 // Construct the only permitted deep link locally, never from an incoming href.
-function taskTarget(data) {
-  return data?.type === 'assistant' && typeof data.taskId === 'string' && /^[A-Za-z0-9_-]{1,96}$/.test(data.taskId)
-    && typeof data.id === 'string' && /^[a-f0-9]{32}$/.test(data.id)
-    ? new URL('/tasks/' + data.taskId + '/edit?assistantDelivery=' + data.id, home).href : null;
+function assistantTarget(data) {
+  if (data?.type !== 'assistant' || typeof data.id !== 'string' || !/^[a-f0-9]{32}$/.test(data.id)) return null;
+  if (data.target === 'housebot' && data.taskId === undefined) return new URL('/housebot?assistantDelivery=' + data.id, home).href;
+  if (data.target === undefined && typeof data.taskId === 'string' && /^[A-Za-z0-9_-]{1,96}$/.test(data.taskId))
+    return new URL('/tasks/' + data.taskId + '/edit?assistantDelivery=' + data.id, home).href;
+  return null;
 }
 
 self.addEventListener('install', event => {
@@ -19,11 +22,12 @@ self.addEventListener('install', event => {
 self.addEventListener('push', event => {
   let data;
   try { data = event.data?.json(); } catch { /* An unreadable push still needs a visible notification. */ }
-  if (taskTarget(data)) {
+  if (assistantTarget(data)) {
+    const board = data.target === 'housebot';
     event.waitUntil(self.registration.showNotification('Stone House 助手', {
-      body: assistantNotices.has(data.message) ? data.message : '打开待办查看更新。',
+      body: assistantNotices.has(data.message) ? data.message : board ? '打开 HouseBot 查看更新。' : '打开待办查看更新。',
       tag: 'assistant-' + data.id,
-      data: { type: 'assistant', id: data.id, taskId: data.taskId },
+      data: { type: 'assistant', id: data.id, ...(board ? {target:'housebot'} : {taskId:data.taskId}) },
     }));
     return;
   }
@@ -34,7 +38,7 @@ self.addEventListener('push', event => {
 
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-  const target = taskTarget(event.notification.data) || home;
+  const target = assistantTarget(event.notification.data) || home;
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     let existing = windows.find(client => client.url === target);

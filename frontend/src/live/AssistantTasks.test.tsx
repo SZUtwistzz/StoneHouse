@@ -10,8 +10,18 @@ const task = { id:taskId, title, notes:'我的备注', completed:true, due:{at:n
   reminderLabel:'不提醒',reminderOffsetMinutes:null, source:null,version:1,href:'/tasks/'+taskId+'/edit' };
 const initialAssignment = { id:taskId,title,instruction:'整理本周课程资料',kind:'period',state:'done',parentId:'tsk_parent' as string | null,
   periodAt:Date.UTC(2026,10,28),nextAt:null,reason:'',question:null as string|null,cadence:null,children:[] as {id:string;title:string;state:string;periodAt:number}[],
-  actions:[] as {id:string;summary:string;status:string;tier:string;auditId:string|null;diff:{label:string;before:string;after:string}[]}[],
+  actions:[] as {id:string;summary:string;status:string;tier:string;auditId:string|null;copyableDraft?:boolean;diff:{label:string;before:string;after:string}[]}[],
   revisions:[] as Revision[] };
+it('copies the verified follow-up text from the original task without confirming or sending it',async()=>{
+  const text='老师您好，想跟进之前的实验问题。';
+  const clipboard=vi.fn(async()=>{});
+  Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:clipboard}});
+  const {changes}=setup({initial:{...initialAssignment,actions:[{id:'draft',summary:'保存原待办的跟进草稿',tier:'L2',status:'pending',auditId:null,
+    copyableDraft:true,diff:[{label:'跟进草稿',before:'',after:text}]}]}});
+  fireEvent.click(await screen.findByRole('button',{name:'复制跟进稿'},{timeout:5000}));
+  await waitFor(()=>expect(clipboard).toHaveBeenCalledWith(text));
+  expect(changes.some(c=>c.path.includes('/effects/'))).toBe(false);
+});
 const taskPath = '/tasks/'+taskId+'/edit';
 const detail = '/v1/assistant/tasks/'+taskId;
 

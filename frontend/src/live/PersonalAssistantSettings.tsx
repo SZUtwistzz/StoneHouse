@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Badge, Button, ListGroup, ListRow } from '../components/ui';
 import { type Get, useResource, write } from './api';
 import { LoadNotice, useWorkbenchAction } from './WorkbenchShared';
+import { HouseBotDaySettings } from './HouseBotDaySettings';
 import { beijingDateTimeLabel } from '../utils/dateTime';
 
 const statusLabel = {
@@ -36,6 +37,7 @@ export function PersonalAssistantSettings() {
           key => write('DELETE', '/v1/assistant/preferences/' + encodeURIComponent(pref.key), undefined, { key }))}>忘记</Button>} />)}</ListGroup></>}
       {change.error && <p role="alert" className="ai-settings-error">{change.error}</p>}
     </>}
+    <HouseBotDaySettings />
     <FileGrants />
   </div>;
 }

@@ -89,7 +89,8 @@ export function registerPersonalAgentRoutes(app: FastifyInstance, ctx: AppContex
           [req.body.enabled, ctx.clock.now(), req.ownerId],
         );
         ctx.db.run(
-          `UPDATE personal_agent_tasks SET state='queued',next_at=?,lease_id=NULL,lease_until=NULL WHERE owner_id=? AND state='running'`,
+          `UPDATE personal_agent_tasks SET state='queued',next_at=?,lease_id=NULL,lease_until=NULL
+          WHERE owner_id=? AND (state='running' OR (watch_event_seq IS NOT NULL AND lease_id IS NOT NULL))`,
           [ctx.clock.now(), req.ownerId],
         );
         ctx.events.record(req.ownerId, 'assistant.updated', 'owner', req.ownerId);

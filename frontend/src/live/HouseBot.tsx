@@ -1,10 +1,11 @@
 import { BackgroundPreviews } from './BusinessPreview';
+import { AssistantNotificationOpened } from './assistantNotification';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowUpRight, ChevronRight, ClipboardList, Files, FolderOpen, History, PanelLeftClose, PanelLeftOpen, Shirt, X } from 'lucide-react';
 import { HouseBotChatSlot, HouseBotHistorySlot, useAssistant } from '../components/assistant';
 import { HouseBotMark } from '../components/HouseBotMark';
-import { Button, EmptyState, IconButton, ListGroup, ListRow, PHONE_QUERY, Presence, Sheet, useMediaQuery } from '../components/ui';
+import { Button, Disclosure, Segmented, EmptyState, IconButton, ListGroup, ListRow, PHONE_QUERY, Presence, Sheet, useMediaQuery } from '../components/ui';
 import { greeting } from '../utils/greeting';
 import { type Get, useResource } from './api';
 import { AssistantTask, assignmentStateLabel } from './AssistantTasks';
@@ -37,9 +38,22 @@ function OriginalAssignment({ id, decisionOnly, onDecision }: { id: string; deci
 /** A live workbench route. The shell supplies the same conversation used by 问助手; 小石 is HouseBot's character. */
 export function HouseBot() {
   const board = useResource<Get<'/v1/assistant/housebot'>>('/v1/assistant/housebot');
+  const [reportWindow,setReportWindow] = useState<'night'|'24h'>('night');
+  const daily = useResource<Get<'/v1/assistant/morning-report'>>(reportWindow==='24h' ? '/v1/assistant/morning-report?window=24h' : null);
+  const morning = useResource<Get<'/v1/assistant/morning-report'>>('/v1/assistant/morning-report');
   const prefs = useResource<Get<'/v1/settings'>>('/v1/settings');
   const today = useResource<Get<'/v1/today'>>('/v1/today');
   const clock = useBeijingClock();
+  const report = reportWindow==='night' ? morning : daily;
+  const reloadMorning = morning.reload, reloadDaily = daily.reload;
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      reloadMorning();
+      if (reportWindow === '24h') reloadDaily();
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [reportWindow, reloadMorning, reloadDaily]);
   const { displayName } = useOwnerProfile();
   const savedLook = prefs.data?.housebot ?? defaultLook;
   const [draftLook, setDraftLook] = useState<Look | null>(null);
@@ -92,6 +106,7 @@ export function HouseBot() {
 
   if (phone && selectedId) return <Navigate replace to={taskPath(selectedId)} state={{ returnTo: '/housebot' }} />;
   return <div className={'housebot-workspace' + (showInspector ? ' has-inspector' : '')}>
+    {board.data && board.currentSnapshot && <AssistantNotificationOpened />}
     {!phone && <aside className={'housebot-rail' + (railShown ? '' : ' is-collapsed')} aria-label="HouseBot 对话列表">
       <div className="housebot-rail-head">
         <span className="housebot-rail-brand"><HouseBotMark size={20} /><span>HouseBot</span></span>
@@ -110,6 +125,18 @@ export function HouseBot() {
           <Button size="sm" variant="ghost" icon={Shirt} onClick={() => setOverlay({ type: 'wardrobe' })}>装扮</Button>
         </div>
       </header>
+      {morning.data?.summary && <Disclosure className="housebot-morning" summary={'晨间简报 · '+morning.data.summary}
+        onOpenChange={open=>{if (!open) setReportWindow('night');}}>
+        <Segmented label="统计时段" size="sm" options={[{value:'night',label:'最近夜间'},{value:'24h',label:'过去 24 小时'}]} value={reportWindow} onChange={setReportWindow} />
+        <LoadNotice {...report} />
+        {report.data && <>
+          {reportWindow==='24h' && <p>{report.data.summary}</p>}
+          <dl><div><dt>模型休眠</dt><dd>{report.data.sleepLabel}</dd></div>
+            <div><dt>后台费用</dt><dd>{report.data.costLabel}</dd></div></dl>
+          {report.data.partialDreams>0 && <p>{report.data.partialDreams} 次整理只核对了部分资料。</p>}
+          {report.data.unknownMs>0 && <p>统计已扣除用量待核实的时段。</p>}
+        </>}
+      </Disclosure>}
       <BackgroundPreviews />
       <div className="housebot-room"
         onFocusCapture={event => { if ((event.target as HTMLElement).matches('[data-assistant-composer]')) setComposing(true); }}
@@ -137,7 +164,7 @@ export function HouseBot() {
         {board.error && <LoadNotice {...board} />}
         <HouseBotChatSlot historyElsewhere focusTaskId={showInspector ? selectedId : null} focusTitle={showInspector ? selectedTitle : null} onOpenTask={openTask} />
       </div>
-      <Pebble host={host} mode={perched ? 'perch' : 'stage'} look={look} deliveries={waiting} working={sending || running}
+      <Pebble host={host} mode={perched ? 'perch' : 'stage'} look={look} activity={morning.data?.activity} deliveries={waiting} working={sending || running}
         sending={sending} running={running} hour={clock.hour} dateKey={clock.dateKey} ready={!!board.data} signals={assistant?.homeSignals}
         onReceive={openDeliveries} />
     </div>

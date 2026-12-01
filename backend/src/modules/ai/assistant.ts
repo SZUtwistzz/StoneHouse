@@ -1,4 +1,4 @@
-import { refreshEffectProposal } from '../personal-agent/effects.js';
+import { commitWatchResult, refreshEffectProposal } from '../personal-agent/effects.js';
 import { commitSuggestion, refreshSuggestion } from '../personal-agent/suggestions.js';
 import { createHash } from 'node:crypto';
 import { independentConclusion, protectedAssistantText } from './assistant-privacy.js';
@@ -392,14 +392,19 @@ export function insertProposal(ctx: AppContext, ownerId: string, dry: DryRunResu
   const now = ctx.clock.now();
   const boundRefs = Array.isArray(dry.payload._sourceRefs) ? dry.payload._sourceRefs as SourceRef[] : [];
   refs = [...new Map([...boundRefs, ...refs].map(ref => [JSON.stringify(ref), ref])).values()];
-  const payloadWithMeta = { ...dry.payload, ...(refs.length ? { _sourceRefs: refs } : {}), ...(dry.entityHref ? { _entityHref: dry.entityHref } : {}) };
+  const originRef = refs.find(ref => ref.kind === 'dream_source');
+  const original = originRef && sourceStatus(ctx, ownerId, originRef) === 'readable'
+    ? ctx.db.get<{href:string}>(`SELECT evidence->0->>'href' AS href FROM personal_agent_dream_discoveries WHERE owner_id=? AND id=?`, [ownerId,originRef.id])?.href
+    : undefined;
+  const entityHref = dry.entityHref ?? (original && /^\/(?!\/|v1\/)/.test(original) ? original : undefined);
+  const payloadWithMeta = { ...dry.payload, ...(refs.length ? { _sourceRefs: refs } : {}), ...(entityHref ? { _entityHref: entityHref } : {}) };
   ctx.db.run(
     `INSERT INTO ai_proposals (id, owner_id, tier, module, tool_name, summary, diff_json, payload_json, base_versions_json, status, expires_at, created_at, updated_at, origin)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)`,
     [
       id,
       ownerId,
-      refs.some(ref => ['email', 'conversation', 'message'].includes(ref.kind)) ? 'L2' : dry.tier,
+      refs.some(ref => ['email', 'conversation', 'message', 'dream_source'].includes(ref.kind)) ? 'L2' : dry.tier,
       dry.module,
       dry.toolName,
       dry.summary,
@@ -512,6 +517,7 @@ export function commitProposal(ctx: AppContext, ownerId: string, proposalId: str
     const baseVersions = parseJson<Record<string, number>>(row.base_versions_json, {});
     const committed = row.tool_name === 'undo_action'
       ? commitUndo(ctx, ownerId, String(payload.auditId), String(payload.stateHash))
+      : row.tool_name === 'watch_result' ? commitWatchResult(ctx,ownerId,payload,baseVersions)
       : row.tool_name === 'background_suggestion' ? commitSuggestion(ctx, ownerId, payload, baseVersions)
       : row.tool_name === 'assignment_commands' ? commitAssignmentCommands(ctx, ownerId, payload, baseVersions)
       : commitWriteTool(ctx, ownerId, row.tool_name, Object.fromEntries(Object.entries(payload).filter(([key]) => !key.startsWith('_'))), baseVersions);
@@ -562,13 +568,14 @@ export function renewProposal(ctx: AppContext, ownerId: string, id: string): Pro
   });
 }
 
-export function cancelProposal(ctx: AppContext, ownerId: string, proposalId: string): ProposalView {
+export function cancelProposal(ctx: AppContext, ownerId: string, proposalId: string, byOwner = false): ProposalView {
   return ctx.db.tx(() => {
     const row = ctx.db.get<ProposalRow>('SELECT * FROM ai_proposals WHERE id = ? AND owner_id = ?', [proposalId, ownerId]);
     if (!row) throw Errors.notFound('变更提案');
     if (row.status === 'committed') throw new AppError(409, 'PROPOSAL_ALREADY_COMMITTED', '该提案已执行，如需回退请点「撤销」。');
     if (row.status === 'pending') {
-      ctx.db.run(`UPDATE ai_proposals SET status = 'cancelled', updated_at = ? WHERE id = ?`, [ctx.clock.now(), row.id]);
+      const now = ctx.clock.now();
+      ctx.db.run(`UPDATE ai_proposals SET status='cancelled',updated_at=?,housebot_owner_cancelled_at=? WHERE id=?`, [now,byOwner ? now : null,row.id]);
     }
     return toProposalView(ctx, ctx.db.get<ProposalRow>('SELECT * FROM ai_proposals WHERE id = ?', [row.id])!);
   });

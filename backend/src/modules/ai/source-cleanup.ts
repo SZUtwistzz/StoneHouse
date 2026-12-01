@@ -1,5 +1,6 @@
 import type { AppContext } from '../../context.js';
 import type { DomainEvent } from '../../platform/events.js';
+import { purgeDreamSource } from '../personal-agent/memory.js';
 import { materialAccess } from '../personal-agent/materials-access.js';
 import { purgeCandidate } from '../personal-agent/candidates.js';
 import { purgeRetainedTurn } from './conversations.js';
@@ -8,7 +9,7 @@ import { retentionStatus, retainedRevision, type RetainedRevisionRow } from './s
 // Source events carry local identifiers. Only derived objects linked to that record or account need checking.
 export function cleanSourceDerivatives(ctx: AppContext, event: DomainEvent) {
   if (
-    !/^(mail|connection|chat|message|conversation|feishu|qq|wechat|collection|saved|journal|footprint|health)[.]/.test(
+    !/^(mail|connection|chat|message|conversation|feishu|qq|wechat|collection|saved|journal|footprint|health|portfolio|github|course|campus|assignment|ledger)[.]/.test(
       event.type,
     )
   )
@@ -21,6 +22,8 @@ export function cleanSourceDerivatives(ctx: AppContext, event: DomainEvent) {
   if (!items.length) return;
   ctx.db.tx(() => {
     for (const item of items) {
+      if (item.target === 'memory' || item.target === 'dream_feedback' || item.target === 'dream_source')
+        purgeDreamSource(ctx, event.ownerId, item.target_id, item.target);
       if (item.target === 'preference') {
         const p = ctx.db.get<{ source_refs: string }>(
           'SELECT source_refs FROM personal_agent_preferences WHERE owner_id=? AND key=?',

@@ -152,7 +152,8 @@ async function run(
     if (
       lease &&
       !ctx.db.get(
-        `SELECT 1 FROM personal_agent_tasks WHERE owner_id=? AND task_id=? AND state='running'
+        `SELECT 1 FROM personal_agent_tasks WHERE owner_id=? AND task_id=?
+      AND (state='running' OR (state='waiting' AND watch_event_seq IS NOT NULL))
       AND lease_id=? AND lease_until>?`,
         [owner, task, lease, assertActive ? 0 : Date.now()],
       )

@@ -34,6 +34,7 @@ export interface AppContext {
   feishuConfig: () => FeishuAppConfig | null;
   feishuCallbackUrl: string;
   mail: MailGateway | null;
+  assistantMailReader?: Pick<MailGateway, 'readBody'>;
   changke: ChangkeConfig | null;
   mailReads: ActiveMailReads;
   googleClient: () => GoogleClient | null;

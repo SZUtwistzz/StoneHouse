@@ -61,6 +61,11 @@ describe('小石 behaviour', () => {
     expect(canStroll(resolvePose({ ...calm, deliveries: 2 }))).toBe(false);
   });
 
+  it('keeps folders while dreaming and visibly attends to a verified urgent event', () => {
+    expect(resolvePose({ ...calm, hour:4, deliveries:1, activity:'dreaming' })).toMatchObject({body:'doze',face:'closed',zzz:true,folders:1});
+    expect(resolvePose({ ...calm, hour:4, deliveries:2, activity:'urgent' })).toMatchObject({body:'look',face:'surprised',folders:2});
+  });
+
   it('lets a poke win briefly, then settles; a new delivery earns a hop', () => {
     expect(resolvePose({ ...calm, pokeAt: calm.now - 10, sending: true })).toMatchObject({ body: 'flinch', face: 'surprised' });
     expect(resolvePose({ ...calm, pokeAt: calm.now - FLINCH_MS - 1 }).body).toBe('breathe');

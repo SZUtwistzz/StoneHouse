@@ -1,0 +1,30 @@
+{
+  "note": "最近一次夜间的后台活动与整数分费用。",
+  "request": {
+    "method": "GET",
+    "url": "/v1/assistant/morning-report"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "window": "night",
+      "startAt": 1795014000000,
+      "endAt": 1795044600000,
+      "windowMs": 30600000,
+      "sleepingMs": 30600000,
+      "sleepingBps": 10000,
+      "activeMs": 0,
+      "unknownMs": 0,
+      "dreamingCount": 0,
+      "partialDreams": 0,
+      "deliveredCount": 0,
+      "quietCount": 0,
+      "costCents": 0,
+      "pendingCharges": 0,
+      "summary": "整理 0 次 · 交付 0 份 · 静音 0 条",
+      "sleepLabel": "8 小时 30 分钟（100.00%）",
+      "costLabel": "0 分",
+      "activity": "idle"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "note": "北京时间的整理时刻、免打扰时段与本人设置版本。",
+  "request": {
+    "method": "GET",
+    "url": "/v1/assistant/day-settings"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "dreamingEnabled": true,
+      "dreamAt": "04:00",
+      "quietEnabled": true,
+      "quietStart": "23:00",
+      "quietEnd": "07:30",
+      "version": 1
+    }
+  }
+}

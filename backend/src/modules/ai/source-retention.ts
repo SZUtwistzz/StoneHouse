@@ -7,7 +7,15 @@ export function retentionStatus(ctx: AppContext, owner: string, refs: SourceRef[
   let unavailable = false;
   for (const ref of refs) {
     const state = sourceStatus(ctx, owner, ref);
-    if (state === 'revoked') return state;
+    if (state === 'revoked') {
+      // P0 hides unknown Dream sources but cannot attest their withdrawal. Record the exact
+      // invalid generation before any of the shared retention paths erase a derived record.
+      if (refs.some(r => r.kind === 'memory' || r.kind === 'dream_source')) {
+        const proof = JSON.stringify([ref.ownerId, ref.kind, ref.id, ref.accountId ?? '', ref.parentId ?? '', ref.generation ?? '']);
+        ctx.db.run("INSERT OR IGNORE INTO housebot_read_generations VALUES(?,'dream-retired',?,1)", [owner, proof]);
+      }
+      return state;
+    }
     if (state === 'unavailable') unavailable = true;
   }
   return unavailable ? 'unavailable' : 'readable';
@@ -21,7 +29,7 @@ export function datedConclusion(conclusion: string | null, answeredAt: number | 
 export function indexSources(
   ctx: AppContext,
   owner: string,
-  target: 'material' | 'snapshot' | 'turn' | 'revision' | 'candidate' | 'assignment' | 'preference',
+  target: 'material' | 'snapshot' | 'turn' | 'revision' | 'candidate' | 'assignment' | 'preference' | 'memory' | 'dream_feedback' | 'dream_source',
   id: string,
   refs: SourceRef[],
 ) {
