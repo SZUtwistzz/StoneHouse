@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { read } from '../../live/api';
+import { read, type Get } from '../../live/api';
 import type { MapConfig } from './amap';
 import { DayMap as DayFallback, TripMap as TripFallback, type DayMapProps, type TripMapProps } from './FootprintMap';
-import type { DrawSegment } from './draw';
+import type { DrawSegment, LngLat } from './draw';
 import { noMap, sdkCallback, type Focus, type FromMap, type InitResult, type Scene, type ToMap } from './map-frame-protocol';
 
 export type { DayFocus } from './FootprintMap';
@@ -59,16 +59,27 @@ function MapFrame({ scene, focus, label, onPick, fallback }: {
     onError={() => setUnavailable(true)} onLoad={() => frame.current?.contentWindow?.postMessage('footprint-map-connect', '*')} />;
 }
 
-export function DayMap(props: DayMapProps) {
+type FootprintDay = Get<'/v1/life/footprints/day'>;
+
+function currentPosition(day: FootprintDay): LngLat | null {
+  if (!day.isToday) return null;
+  const point = day.track.segments.at(-1)?.points.at(-1);
+  const stay = day.stays.at(-1);
+  if (stay && (!point || stay.endMinute >= point[0])) return stay.blurred ? null : stay.center;
+  return point ? [point[1], point[2]] : null;
+}
+
+export function DayMap(props: Omit<DayMapProps, 'day'> & { day: FootprintDay }) {
   const { day, focus, onPickStay, label } = props;
-  const scene = useMemo<Scene>(() => ({ kind: 'day', day: {
-    date: day.date, isToday: day.isToday, track: { bbox: day.track.bbox, segments: geometry(day.track.segments) },
+  const scene = useMemo<Extract<Scene, { kind: 'day' }>>(() => ({ kind: 'day', day: {
+    date: day.date, isToday: day.isToday, currentPosition: currentPosition(day),
+    track: { bbox: day.track.bbox, segments: geometry(day.track.segments) },
     stays: day.stays.map(({ id, name, center, blurred, category }) => ({ id, name, center, blurred, category })),
     halos: day.halos.map(({ center, radiusM, label }) => ({ center, radiusM, label })),
   } }), [day]);
   return <MapFrame scene={scene} focus={focus} label={label}
     onPick={id => { if (day.stays.some(stay => stay.id === id && !stay.blurred)) onPickStay(id); }}
-    fallback={<DayFallback {...props} config={noMap} />} />;
+    fallback={<DayFallback {...props} day={scene.day} config={noMap} />} />;
 }
 
 export function TripMap(props: TripMapProps) {

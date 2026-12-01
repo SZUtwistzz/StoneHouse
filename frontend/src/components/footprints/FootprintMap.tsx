@@ -78,7 +78,7 @@ const SHENZHEN_BOUNDS: [LngLat, LngLat] = [[113.71, 22.40], [114.64, 22.87]];
 export type DayFocus = { kind: 'stay'; id: string } | { kind: 'move'; segments: number[] } | null;
 
 export interface DayMapProps {
-  day: DrawDay & { isToday: boolean; date: string };
+  day: DrawDay & { isToday: boolean; date: string; currentPosition?: LngLat | null };
   focus: DayFocus;
   onPickStay: (id: string) => void;
   label: string;
@@ -91,8 +91,9 @@ function dayBounds(day: DrawDay): [number, number, number, number] | null {
   return spanOf(pts, 0.004);
 }
 
-/** Where "now" is: the end of today's last line, or the last stay. */
-function nowAt(day: DrawDay): LngLat | null {
+/** Use the host's time-aware position when present, including an explicit hidden position. */
+function nowAt(day: DayMapProps['day']): LngLat | null {
+  if (day.currentPosition !== undefined) return day.currentPosition;
   const last = day.track.segments.at(-1)?.points.at(-1);
   return last ? [last[1], last[2]] : day.stays.at(-1)?.center ?? null;
 }

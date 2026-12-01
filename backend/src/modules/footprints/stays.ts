@@ -8,6 +8,8 @@ export interface Stay { startTs: number; endTs: number; lat: number; lng: number
 export const STAY_RADIUS_M = 100;
 export const STAY_MIN_MS = 10 * 60_000;
 const GAP_MS = 20 * 60_000;
+const SHORT_WALK_SAMPLE_GAP_MS = 60_000;
+const SHORT_WALK_MIN_SPAN_M = 15;
 /** Readings worse than this are noise for drawing and distance. */
 export const MAX_ACCURACY_M = 100;
 
@@ -47,7 +49,7 @@ export function detectStays(points: PointRow[]): Stay[] {
 
 export interface TrackPoint { ts: number; lat: number; lng: number; activity?: string | null }
 export type Mode = 'walk' | 'run' | 'cycle' | 'drive' | 'flight';
-export interface Segment { mode: Mode; points: TrackPoint[] }
+export interface Segment { mode: Mode; points: TrackPoint[]; preservePoints?: true }
 
 /** Speed bands used when the phone gave no activity (m/s). */
 function modeBySpeed(mps: number): Mode {
@@ -122,6 +124,55 @@ export function segmentTrack(points: PointRow[], stays: Stay[], hidden: (p: Trac
     });
   }
   return segments.filter((x) => x.points.length > 1);
+}
+
+function walkingSpanConfirmed(points: PointRow[]): boolean {
+  const anchor = points.reduce((best, point) => (point.accuracy_m ?? Infinity) < (best.accuracy_m ?? Infinity) ? point : best);
+  const reach = (a: PointRow, b: PointRow) =>
+    haversine(a.lat, a.lng, b.lat, b.lng) / Math.max(SHORT_WALK_MIN_SPAN_M, a.accuracy_m ?? 0, b.accuracy_m ?? 0);
+  let extreme = anchor;
+  let furthest = 0;
+  for (const point of points) {
+    const relativeDistance = reach(anchor, point);
+    if (relativeDistance > 1) return true;
+    if (relativeDistance > furthest) {
+      furthest = relativeDistance;
+      extreme = point;
+    }
+  }
+  // Starting in the middle of a walk can make both ends appear close to the anchor.
+  return points.some(point => reach(extreme, point) > 1);
+}
+
+/** Preserve measured walks that would otherwise disappear inside a detected stay. */
+export function segmentStayWalks(
+  points: PointRow[], stays: Stay[], hidden: (p: TrackPoint) => boolean,
+  crossesHiddenArea: (a: TrackPoint, b: TrackPoint) => boolean,
+): Segment[] {
+  const walks: Segment[] = [];
+  for (const stay of stays) {
+    let run: PointRow[] = [];
+    const finish = () => {
+      if (!run.length) return;
+      if (run.length >= 3 && walkingSpanConfirmed(run)) {
+        // A shortened chord could cut across a private area the sampled line skirts.
+        walks.push({ mode: 'walk', points: run, preservePoints: true });
+      }
+      run = [];
+    };
+    for (let i = stay.first; i <= stay.last; i++) {
+      const point = points[i]!;
+      if (point.activity !== 'walk' || hidden(point)) {
+        finish();
+        continue;
+      }
+      const previous = run.at(-1);
+      if (previous && (point.ts - previous.ts > SHORT_WALK_SAMPLE_GAP_MS || crossesHiddenArea(previous, point))) finish();
+      run.push(point);
+    }
+    finish();
+  }
+  return walks;
 }
 
 export function trackLength(points: TrackPoint[]): number {

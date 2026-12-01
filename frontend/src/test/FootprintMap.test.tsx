@@ -1,7 +1,10 @@
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DayMap, type DayMapProps } from '../components/footprints/FootprintMap';
+import { DayMap as DayMapHost } from '../components/footprints/FootprintMapHost';
 import type { LngLat } from '../components/footprints/draw';
+import type { Get } from '../live/api';
+import daySample from '../../../contracts/samples/28-footprints-day.json';
 
 vi.mock('../components/viz/webgl', () => ({ canWebGL: () => true }));
 
@@ -65,4 +68,26 @@ it('starts with a Shenzhen overview and fits the first route received for the sa
   view.rerender(<DayMap {...props} day={stayDay} config={config} />);
   view.rerender(<DayMap {...props} day={day} config={config} />);
   expect(setFitView).toHaveBeenCalledTimes(2);
+});
+
+it.each([false, true])('uses a newer stay for the current position (blurred=%s)', (blurred) => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}')));
+  const day = {
+    ...daySample.response.body, isToday: true,
+    track: { segments: [{ mode: 'walk', points: [[700, 114.05, 22.54], [703, 114.057, 22.54]] }], bbox: [114.05, 22.54, 114.057, 22.54] },
+    stays: [{ ...daySample.response.body.stays[0], endMinute: 733, center: [114.05, 22.54], blurred }],
+  } as Get<'/v1/life/footprints/day'>;
+  render(<DayMapHost day={day} focus={null} label="足迹地图" onPickStay={() => {}} />);
+  const frame = screen.getByTitle('足迹地图') as HTMLIFrameElement;
+  const postMessage = vi.fn();
+  const message = new MessageEvent('message', { data: 'footprint-map-ready', origin: 'null', source: frame.contentWindow });
+  Object.defineProperty(message, 'ports', { value: [{ postMessage, close() {} }] });
+  fireEvent(window, message);
+  expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({
+    type: 'scene',
+    scene: expect.objectContaining({ day: expect.objectContaining({
+      currentPosition: blurred ? null : [114.05, 22.54],
+      track: expect.objectContaining({ segments: [{ mode: 'walk', points: [[0, 114.05, 22.54], [0, 114.057, 22.54]] }] }),
+    }) }),
+  }));
 });
