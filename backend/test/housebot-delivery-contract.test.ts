@@ -82,6 +82,80 @@ describe('原委托的成品与本人决定', () => {
       decisions: previous.decisions,
     });
   });
+  it('delivers complete notes directly when the owner only permits asking a question', async () => {
+    const id = task('整理读书笔记。如确实需要我确认，可以来问；材料齐全就直接交。');
+    await worker(async () => final('笔记已按主题整理。')).tick();
+    expect(detail(id)).toMatchObject({ state: 'done', question: null, revisions: [{ body: '笔记已按主题整理。' }] });
+    expect(housebotBoard(app.ctx, owner).decisions).toEqual([]);
+  });
+
+  it('resumes after one genuine clarification without requiring a second answer to the permission itself', async () => {
+    const id = task('汇总引文。资料不全时可以找我确认一次。');
+    const run = worker(async (_owner, input) =>
+      input.task.instruction.includes('第二版')
+        ? final('已采用第二版页码。')
+        : { kind: 'wait', needsOwner: true, reason: '引文页码采用哪个版本？', nextCheckAt: input.now },
+    );
+    await run.tick();
+    const question = detail(id);
+    expect(question.question).toBe('引文页码采用哪个版本？');
+    const answer = await app.send('POST', '/v1/assistant/tasks/' + id + '/clarification', {
+      questionId: question.questionId,
+      answer: '第二版',
+    });
+    expect(answer.status).toBe(200);
+    await run.tick();
+    expect(detail(id)).toMatchObject({ state: 'done', question: null, revisions: [{ body: '已采用第二版页码。' }] });
+  });
+
+  it('distinguishes asking permission from a required choice or conditional approval', () => {
+    const decisions = (instruction: string) => inferRequirements(instruction).decisions;
+    expect(decisions('整理索引。必要时可以向我确认一次。')).toEqual([]);
+    expect(decisions('If you need my confirmation, you may ask me once.')).toEqual([]);
+    expect(decisions('若遇到需要我拍板的地方，可来问一次；资料齐全便直接交。')).toEqual([]);
+    expect(decisions('如确需我确认，来问我确认具体疑点即可。')).toEqual([]);
+    expect(decisions('把两个选项给我，等我选定再交')).toEqual(['等我选定再交']);
+    expect(decisions('如果金额超过约定上限须我确认')).toEqual(['如果金额超过约定上限须我确认']);
+    expect(decisions('如果超出约定范围，须我确认')).toEqual(['如果超出约定范围，须我确认']);
+    expect(decisions('如果超出约定范围必须由我批准，可以来问细节。')).toEqual(['如果超出约定范围必须由我批准']);
+    expect(decisions('如确实需要我确认，则等到我答复后再交。')).toEqual(['如确实需要我确认，则等到我答复后再交']);
+    expect(decisions('需要补充时可以找我确认，但最终署名由我决定')).toEqual(['最终署名由我决定']);
+    expect(decisions('必要时可以问我确认细节但最终署名由我决定')).toEqual(['最终署名由我决定']);
+    expect(decisions('最终署名由我决定；有疑问时可以向我确认一次。')).toEqual(['最终署名由我决定']);
+    const original = inferRequirements('等我选定封面再交');
+    expect(revisedRequirements(original, '整理期间如确实需要我确认，可以来问。').decisions).toEqual(original.decisions);
+  });
+
+  it('keeps owner decisions inside a conditional noun phrase separate from the instruction that follows', async () => {
+    const optional = [
+      '若遇到非我不能拍板的问题，就把问题汇总一次发给我。',
+      '假如有该由我决定的事情，最多问一次。',
+      '若有必须经我批准的修改，请合在一起问我确认一次。',
+      '如果有只有本人能处置的疑点，就集中问我确认一次。',
+      '若有只有我能核算的地方就最多问我确认一次。',
+      '归档时若出现必须经我复议后才能推进的情况，至多问我确认一次。',
+      '要是有应由我取舍的安排，集中问我确认即可。',
+    ];
+    for (const instruction of optional) expect(inferRequirements(instruction).decisions).toEqual([]);
+    const id = task('整理图书目录。' + optional[1]);
+    await worker(async () => final('目录已按书名整理。')).tick();
+    expect(detail(id)).toMatchObject({ state: 'done', question: null, revisions: [{ body: '目录已按书名整理。' }] });
+
+    for (const approval of [
+      '公开使用的版本须由我批准',
+      '最终公开的版本必须由本人审批',
+      '如果金额超出约定上限须我确认',
+      '若有该由我决定的事项，须等我答复后再交',
+      '若有修改须由我确认新修订的合同',
+      '若有经我审核的附件仍须由我批准',
+      '若有该由我决定的事项就等我明确选定再交',
+    ])
+      expect(inferRequirements(approval).decisions).toEqual([approval]);
+    expect(inferRequirements('假如有该由我决定的事情，最多问一次；最终署名须由我确认').decisions).toEqual([
+      '最终署名须由我确认',
+    ]);
+  });
+
   it('rejects text-only, wrong copies, duplicate and foreign runs, corrupt storage, and former versions; serves verified bytes', async () => {
     const required = task('请给我可下载的 CSV');
     const sourceOnly = task('读 CSV 后只需一句总额');
