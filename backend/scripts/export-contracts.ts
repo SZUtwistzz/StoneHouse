@@ -251,6 +251,9 @@ const delegation = await sample('assistant-delegate', '创建一条立即可见�
 await sample('assistant-task', '委托、状态、关联期次与成品版本都归于原待办。', 'GET', '/v1/assistant/tasks/' + delegation.body.taskId);
 
 await sample('assistant-housebot', '当前所有者的委托、待接成品、决定与首要发现。', 'GET', '/v1/assistant/housebot');
+await sample('assistant-attachment', 'HouseBot 附件上传：返回附件 id，随下一轮 attachmentIds 发送。modelReadable 表示本地隐私核对后小石能否读取文本。', 'POST', '/v1/ai/assistant/attachments', {
+  name: '阅读清单.md', data: Buffer.from('# 本周阅读\n- 数据库索引\n').toString('base64'),
+});
 
 await built.close();
 

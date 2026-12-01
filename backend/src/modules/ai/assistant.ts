@@ -3,6 +3,7 @@ import { modelToolData, protectedAssistantText } from './assistant-privacy.js';
 import { canComparePrivateCommunications } from '../personal-agent/pi-guard.js';
 import { applyAssignmentCommands, directCommands, focusedAssignment, modelAssignmentInstructions, modelCommands, requestsWorkbenchWrite } from './assignment-commands.js';
 import { privateCollectionReason } from '../collections/saved-store.js';
+import { ATTACHMENTS_PER_TURN, AssistantAttachmentSchema, AttachmentId } from './attachments.js';
 import { z } from 'zod';
 import type { AppContext } from '../../context.js';
 import { ModelUnavailableError } from '../../connectors/ai/model.js';
@@ -131,6 +132,8 @@ export const AssistantTurnInputSchema = z.strictObject({
     )
     .max(12)
     .default([]),
+  /** Files uploaded with POST /v1/ai/assistant/attachments. Optional so earlier request digests stay stable. */
+  attachmentIds: z.array(AttachmentId).min(1).max(ATTACHMENTS_PER_TURN).optional(),
 });
 
 export const AssistantTurnResponseSchema = z.object({
@@ -169,6 +172,7 @@ export const AssistantConversationDetail = AssistantConversationSummary.extend({
     role: z.enum(['user', 'assistant']),
     text: z.string(),
     response: AssistantTurnResponseSchema.optional(),
+    attachments: z.array(AssistantAttachmentSchema).optional(),
   })),
 });
 export const AssistantConversationDeleted = z.strictObject({ ok: z.literal(true) });
@@ -818,6 +822,8 @@ type TurnScope = {
   complete: (makeReply: () => AssistantTurnResponse) => AssistantTurnResponse;
   related: (query: string) => History;
   assertCurrent: () => void;
+  /** Screened attachment block for the model, empty when the turn has no files. */
+  attachments?: string;
 };
 
 export async function runAssistantTurn(
@@ -907,6 +913,7 @@ export async function runAssistantTurn(
     input.history.length ? '当前对话的问答资料：' + JSON.stringify(input.history) : '',
     memories.length ? '其他对话中与本轮问题相关的资料：' + JSON.stringify(memories) : '',
     focus ? '本人正在查看的原委托资料：' + JSON.stringify(focus) : '',
+    scope.attachments ?? '',
   ].filter(Boolean).join('\n');
   const toolTranscript: string[] = [];
   const queriedCollections = new Set<string>();
