@@ -1,3 +1,7 @@
+import { redactSecrets } from '../ai/redact-secrets.js';
+import type { SourceRef } from '../ai/source-access.js';
+import { indexSources } from '../ai/source-retention.js';
+import { materialRefs, mergeMaterialRefs, assertMaterialRefs } from './materials-access.js';
 import { createRequire } from 'node:module';
 import type { AppContext } from '../../context.js';
 import { AppError, Errors } from '../../platform/errors.js';
@@ -5,9 +9,16 @@ import { newId } from '../../platform/ids.js';
 import { toBjIso } from '../../platform/time.js';
 import { assignedTask, checksum } from './materials-files.js';
 import { clearedMaterialNames, reviewMaterialNames } from './materials-permission.js';
+import { acceptableContents, allowedMaterialName } from './materials-policy.js';
 import { readMaterialText } from './materials-text.js';
 import { isolatedMaterialOperation } from './materials-isolate.js';
-import { OUTPUT_BYTES, TOTAL_INPUT_BYTES, ScriptSpec, type MaterialRun } from './materials-schema.js';
+import {
+  OUTPUT_BYTES,
+  TOTAL_INPUT_BYTES,
+  ScriptSpec,
+  type ScriptDiagnostic,
+  type MaterialRun,
+} from './materials-schema.js';
 
 const dependencies = createRequire(import.meta.url)('../../../package.json').dependencies as Record<string, string>;
 const engine =
@@ -34,10 +45,11 @@ type RunRow = {
   output_sha256: string | null;
   output_size: number | null;
   error_code: string | null;
+  diagnostic: string | null;
   created_at: number;
 };
 const columns =
-  'id,task_id,name,script,params,inputs,engine,rerun_of,artifact_id,output_sha256,output_size,error_code,created_at';
+  'id,task_id,name,script,params,inputs,engine,rerun_of,artifact_id,output_sha256,output_size,error_code,diagnostic,created_at';
 function view(row: RunRow): MaterialRun {
   return {
     id: row.id,
@@ -58,12 +70,14 @@ function view(row: RunRow): MaterialRun {
         }
       : null,
     errorCode: row.error_code,
+    diagnostic: row.diagnostic ? JSON.parse(row.diagnostic) : null,
     createdAt: toBjIso(row.created_at),
     rerunOf: row.rerun_of,
   };
 }
 
 export function materialRun(ctx: AppContext, owner: string, id: string) {
+  materialRefs(ctx, owner, id, 'material');
   const row = ctx.db.get<RunRow>('SELECT ' + columns + ' FROM agent_material_runs WHERE owner_id=? AND id=?', [
     owner,
     id,
@@ -80,34 +94,36 @@ export function assertDeliveryRuns(ctx: AppContext, owner: string, task: string,
     [owner, task, JSON.stringify(ids)],
   )!.n;
   if (count !== ids.length) throw Errors.conflict('MATERIAL_DELIVERY_INVALID', '交付所引用的脚本尚未在本委托成功完成');
+  for (const id of ids) materialRefs(ctx, owner, id, 'material');
 }
 
-function inputInfo(ctx: AppContext, owner: string, id: string): Input {
-  const info = ctx.db.get<Omit<Input, 'downloadHref'>>(
+function inputInfo(ctx: AppContext, owner: string, id: string) {
+  const info = ctx.db.get<Omit<Input, 'downloadHref'> & { kind: 'snapshot' | 'material' }>(
     `
-    SELECT id,task_id taskId,name,size,sha256 FROM agent_material_snapshots WHERE owner_id=? AND id=?
-    UNION ALL SELECT artifact_id,task_id,name,output_size,output_sha256 FROM agent_material_runs WHERE owner_id=? AND artifact_id=?
+    SELECT 'snapshot' kind,id,task_id taskId,name,size,sha256 FROM agent_material_snapshots WHERE owner_id=? AND id=?
+    UNION ALL SELECT 'material',artifact_id,task_id,name,output_size,output_sha256 FROM agent_material_runs WHERE owner_id=? AND artifact_id=?
   `,
     [owner, id, owner, id],
   );
   if (!info) throw Errors.notFound('材料快照');
-  return { ...info, downloadHref: downloadHref(id) };
+  const { kind, ...rest } = info;
+  return { info: { ...rest, downloadHref: downloadHref(id) }, refs: materialRefs(ctx, owner, id, kind) };
 }
 export function retainedMaterial(ctx: AppContext, owner: string, id: string) {
-  const row = ctx.db.get<{ name: string; bytes: Uint8Array; sha256: string }>(
-    `
-    SELECT name,bytes,sha256 FROM agent_material_snapshots WHERE owner_id=? AND id=?
-    UNION ALL SELECT name,output_bytes,output_sha256 FROM agent_material_runs WHERE owner_id=? AND artifact_id=?
-  `,
+  const { info } = inputInfo(ctx, owner, id);
+  const row = ctx.db.get<{ bytes: Uint8Array }>(
+    `SELECT bytes FROM agent_material_snapshots WHERE owner_id=? AND id=?
+     UNION ALL SELECT output_bytes FROM agent_material_runs WHERE owner_id=? AND artifact_id=?`,
     [owner, id, owner, id],
   );
   if (!row) throw Errors.notFound('材料快照');
   const bytes = Buffer.from(row.bytes);
-  if (checksum(bytes) !== row.sha256) throw new AppError(409, 'MATERIAL_INTEGRITY', '存档与校验值不一致');
-  return { name: row.name, bytes };
+  if (checksum(bytes) !== info.sha256) throw new AppError(409, 'MATERIAL_INTEGRITY', '存档与校验值不一致');
+  return { name: info.name, bytes };
 }
 
-type WorkerResult = { errorCode: string } | { encoding: 'utf8' | 'base64'; contents: string };
+type WorkerResult =
+  { errorCode: string; diagnostic?: ScriptDiagnostic } | { encoding: 'utf8' | 'base64'; contents: string };
 function evaluate(script: string, params: ScriptSpec['params'], inputs: WorkerInput[]) {
   return isolatedMaterialOperation<WorkerResult>(
     'materials-worker',
@@ -125,6 +141,7 @@ async function run(
   rerunOf: string | null,
   attempt: string,
   assertActive?: () => void,
+  observedRefs: SourceRef[] = [],
 ) {
   const assignment = assignedTask(ctx, owner, task);
   // An explicit owner replay has an idempotency key. Automatic tools are bound
@@ -150,11 +167,25 @@ async function run(
     return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
   });
   if (Buffer.byteLength(params) > 32_768) throw new AppError(422, 'SCRIPT_PARAMS_LIMIT', '脚本参数超出上限');
-  const inputs = spec.inputIds.map((id) => inputInfo(ctx, owner, id));
+  const records = spec.inputIds.map((id) => inputInfo(ctx, owner, id));
+  const refs = mergeMaterialRefs([...observedRefs, ...records.flatMap((row) => row.refs)]);
+  const inputs = records.map((row) => row.info);
+  assertMaterialRefs(ctx, owner, refs);
   if (inputs.reduce((sum, item) => sum + item.size, 0) > TOTAL_INPUT_BYTES)
     throw new AppError(422, 'SCRIPT_INPUT_LIMIT', '所选输入超过运行上限');
   const fingerprint = checksum(
-    JSON.stringify([owner, task, engine, spec.script, spec.name, params, inputs, rerunOf, attempt]),
+    JSON.stringify([
+      owner,
+      task,
+      engine,
+      spec.script,
+      spec.name,
+      params,
+      inputs,
+      rerunOf,
+      attempt,
+      ...(refs.length ? [refs] : []),
+    ]),
   );
   const existing = () =>
     ctx.db.get<RunRow>(
@@ -162,7 +193,7 @@ async function run(
       [owner, task, fingerprint],
     );
   const cached = existing();
-  if (cached) return view(cached);
+  if (cached) return materialRun(ctx, owner, cached.id);
   let running = inFlight.get(ctx);
   if (!running) {
     running = new Map();
@@ -170,7 +201,7 @@ async function run(
   }
   const executionKey = fingerprint + '/' + (lease ?? '');
   const pending = running.get(executionKey);
-  if (pending) return pending;
+  if (pending) return materialRun(ctx, owner, (await pending).id);
 
   async function execute(): Promise<MaterialRun> {
     const values: WorkerInput[] = [];
@@ -180,6 +211,7 @@ async function run(
       values.push({ id, name, sha256, text: await readMaterialText(name, bytes), base64: bytes.toString('base64') });
     }
     checkLease();
+    assertMaterialRefs(ctx, owner, refs);
     const result = await evaluate(spec.script, JSON.parse(params) as ScriptSpec['params'], values);
     let output: Buffer | null = null;
     let error = 'errorCode' in result ? result.errorCode : null;
@@ -194,14 +226,15 @@ async function run(
     }
     return ctx.db.tx(() => {
       checkLease();
+      assertMaterialRefs(ctx, owner, refs);
       assignedTask(ctx, owner, task);
       const other = existing();
-      if (other) return view(other);
+      if (other) return materialRun(ctx, owner, other.id);
       const id = newId('run');
-      reviewMaterialNames(ctx, owner, [spec.name]);
+      if (!refs.length) reviewMaterialNames(ctx, owner, [spec.name]);
       ctx.db.run(
         `INSERT INTO agent_material_runs(id,owner_id,task_id,fingerprint,name,script,params,inputs,engine,rerun_of,
-        artifact_id,output_sha256,output_size,output_bytes,error_code,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        artifact_id,output_sha256,output_size,output_bytes,error_code,diagnostic,source_refs,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         [
           id,
           owner,
@@ -218,9 +251,12 @@ async function run(
           output?.length,
           output,
           error,
+          'diagnostic' in result && result.diagnostic ? JSON.stringify(result.diagnostic) : null,
+          JSON.stringify(refs),
           ctx.clock.now(),
         ],
       );
+      indexSources(ctx, owner, 'material', id, refs);
       for (const ref of new Set(spec.inputIds))
         ctx.db.run('INSERT INTO agent_run_inputs(run_id,input_id) VALUES(?,?)', [id, ref]);
       return materialRun(ctx, owner, id);
@@ -236,6 +272,7 @@ async function run(
 }
 
 function modelRun(ctx: AppContext, owner: string, result: MaterialRun): MaterialRun {
+  materialRefs(ctx, owner, result.id, 'material');
   const cleared = clearedMaterialNames(ctx, owner, [result.name, ...result.inputs.map((input) => input.name)]);
   const name = cleared.has(result.name) ? result.name : '脚本产物';
   return {
@@ -252,8 +289,9 @@ export async function executeMaterialScript(
   task: string,
   spec: unknown,
   assertActive?: () => void,
+  observedRefs: SourceRef[] = [],
 ) {
-  return modelRun(ctx, owner, await run(ctx, owner, task, spec, null, '', assertActive));
+  return modelRun(ctx, owner, await run(ctx, owner, task, spec, null, '', assertActive, observedRefs));
 }
 
 export async function rerunMaterialScript(
@@ -263,6 +301,7 @@ export async function rerunMaterialScript(
   priorId: string,
   attempt = '',
   assertActive?: () => void,
+  observedRefs: SourceRef[] = [],
 ) {
   const prior = materialRun(ctx, owner, priorId);
   if (prior.engine !== engine) throw Errors.conflict('SCRIPT_ENGINE_CHANGED', '复跑需要原记录所用的引擎');
@@ -274,8 +313,68 @@ export async function rerunMaterialScript(
     priorId,
     attempt,
     assertActive,
+    [...observedRefs, ...materialRefs(ctx, owner, priorId, 'material')],
   );
   // Manual owner replays use the authenticated HTTP idempotency key. Automatic
   // replays can reference an original manifest by ID without exposing its raw names.
   return attempt ? result : modelRun(ctx, owner, result);
+}
+
+export function candidateMaterialRefs(ctx: AppContext, owner: string, task: string, runId: string): SourceRef[] {
+  const row = ctx.db.get<{ source_refs: string }>(
+    'SELECT source_refs FROM agent_material_runs WHERE owner_id=? AND task_id=? AND id=?',
+    [owner, task, runId],
+  );
+  return row ? (JSON.parse(row.source_refs) as SourceRef[]) : [];
+}
+
+export async function candidateMaterialProof(ctx: AppContext, owner: string, task: string, runId: string) {
+  const row = ctx.db.get<{ artifact_id: string; output_sha256: string; output_size: number; name: string }>(
+    'SELECT artifact_id,output_sha256,output_size,name FROM agent_material_runs WHERE owner_id=? AND task_id=? AND id=?',
+    [owner, task, runId],
+  );
+  if (!row?.artifact_id || !allowedMaterialName(row.name)) return null;
+  const format = row.name.split('.').at(-1)!.toLowerCase();
+  if (['png', 'jpg', 'jpeg', 'webp'].includes(format)) return null;
+  try {
+    materialRefs(ctx, owner, runId, 'material');
+    const { bytes } = retainedMaterial(ctx, owner, row.artifact_id);
+    if (!bytes.length || bytes.length !== row.output_size) return null;
+    const document = ['pdf', 'docx', 'pptx', 'xlsx'].includes(format);
+    if (document && !acceptableContents(row.name, bytes)) return null;
+    const content = document
+      ? await readMaterialText(row.name, bytes, true)
+      : new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    if (!content || /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(content)) return null;
+    if (format === 'json' || format === 'ipynb') {
+      try {
+        JSON.parse(content);
+      } catch {
+        return null;
+      }
+    }
+    const cleaned = redactSecrets(content).trim();
+    if (!cleaned) return null;
+    const textCharacters = Array.from(cleaned).length;
+    const truncated = cleaned.length > 1400;
+    const head = truncated ? cleaned.slice(0, 650).replace(/[\uD800-\uDBFF]$/, '') : cleaned;
+    const tail = truncated ? cleaned.slice(-650).replace(/^[\uDC00-\uDFFF]/, '') : '';
+    const coverage = {
+      kind: truncated ? ('head_tail' as const) : ('full_text' as const),
+      textCharacters,
+      omittedCharacters: truncated ? textCharacters - Array.from(head + tail).length : 0,
+      basis:
+        format === 'xlsx'
+          ? '可见工作表的行与单元格存储值，包括已有的公式缓存值。'
+          : document
+            ? '提取的正文文字，不含图片、版式或嵌入对象。'
+            : '解码并脱敏后的 UTF-8 原文。',
+    };
+    const excerpt = truncated ? head + '\n［中间省略 ' + coverage.omittedCharacters + ' 字］\n' + tail : cleaned;
+    const sourceRefs = materialRefs(ctx, owner, runId, 'material');
+    return { runId, sha256: row.output_sha256, size: bytes.length, format, excerpt, coverage, sourceRefs };
+  } catch (err) {
+    if (err instanceof AppError || err instanceof TypeError) return null;
+    throw err;
+  }
 }

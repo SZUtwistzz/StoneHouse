@@ -15,9 +15,11 @@ export interface ModelRequest<T> {
   user: string;
   schema: z.ZodType<T>;
   maxTokens?: number;
+  allowFallback?: boolean;
 }
 
 export interface ModelResult<T> {
+  cache?: { cacheRead: number; cacheWrite: number };
   output: T;
   model: string;
   inputTokens: number | null;
@@ -25,9 +27,10 @@ export interface ModelResult<T> {
   latencyMs: number;
 }
 
-export type ModelErrorCode = 'NOT_CONFIGURED' | 'AUTH' | 'TIMEOUT' | 'RATE_LIMITED' | 'REFUSED' | 'INVALID_OUTPUT' | 'UPSTREAM' | 'MONTHLY_BUDGET_EXCEEDED' | 'UNPRICED_MODEL';
+export type ModelErrorCode = 'NOT_CONFIGURED' | 'AUTH' | 'TIMEOUT' | 'RATE_LIMITED' | 'REFUSED' | 'INVALID_OUTPUT' | 'UPSTREAM' | 'MONTHLY_BUDGET_EXCEEDED' | 'UNPRICED_MODEL' | 'CANDIDATE_BUDGET_EXCEEDED' | 'REVIEW_STAGE_CLOSED';
 
 export interface ModelErrorUsage {
+  cache?: { cacheRead: number; cacheWrite: number };
   model?: string | null;
   inputTokens?: number | null;
   outputTokens?: number | null;
@@ -131,8 +134,8 @@ export class ClaudeModelClient implements ModelClient {
           model: this.opts.model,
           max_tokens: req.maxTokens ?? 4000,
           // On a policy decline the API re-runs the request on a fallback model inside the same call.
-          betas: ['server-side-fallback-2026-07-01', 'structured-outputs-2025-12-15'],
-          fallbacks: 'default',
+          betas: req.allowFallback === false ? ['structured-outputs-2025-12-15'] : ['server-side-fallback-2026-07-01', 'structured-outputs-2025-12-15'],
+          ...(req.allowFallback === false ? {} : { fallbacks: 'default' as const }),
           system: req.system,
           messages: [{ role: 'user', content: req.user }],
           output_config: { effort: this.opts.effort, format },
@@ -142,8 +145,9 @@ export class ClaudeModelClient implements ModelClient {
       const latencyMs = Date.now() - started;
       const usage: ModelErrorUsage = {
         model: res.model,
-        inputTokens: res.usage.input_tokens,
+        inputTokens: res.usage.input_tokens + (res.usage.cache_read_input_tokens ?? 0) + (res.usage.cache_creation_input_tokens ?? 0),
         outputTokens: res.usage.output_tokens,
+        cache: { cacheRead: res.usage.cache_read_input_tokens ?? 0, cacheWrite: res.usage.cache_creation_input_tokens ?? 0 },
       };
       if (res.stop_reason === 'refusal') throw new ModelUnavailableError('REFUSED', 'model declined', latencyMs, usage);
       if (res.stop_reason === 'max_tokens') throw new ModelUnavailableError('INVALID_OUTPUT', 'incomplete output', latencyMs, usage);
@@ -158,8 +162,9 @@ export class ClaudeModelClient implements ModelClient {
       return {
         output,
         model: res.model,
-        inputTokens: res.usage.input_tokens,
+        inputTokens: usage.inputTokens ?? null,
         outputTokens: res.usage.output_tokens,
+        cache: usage.cache,
         latencyMs,
       };
     } catch (err) {
@@ -261,10 +266,11 @@ export class DeepSeekModelClient implements ModelClient {
       const payload = (await res.json()) as {
         model?: string;
         choices?: Array<{ finish_reason?: string | null; message?: { content?: string | null } }>;
-        usage?: { prompt_tokens?: number; completion_tokens?: number };
+        usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_cache_hit_tokens?: number };
       };
       const usage: ModelErrorUsage = {
         model: payload.model || this.model,
+        cache: typeof payload.usage?.prompt_cache_hit_tokens === 'number' ? { cacheRead: payload.usage.prompt_cache_hit_tokens, cacheWrite: 0 } : undefined,
         inputTokens: typeof payload.usage?.prompt_tokens === 'number' ? payload.usage.prompt_tokens : null,
         outputTokens: typeof payload.usage?.completion_tokens === 'number' ? payload.usage.completion_tokens : null,
       };
@@ -294,6 +300,7 @@ export class DeepSeekModelClient implements ModelClient {
         model: payload.model || this.model,
         inputTokens: usage.inputTokens ?? null,
         outputTokens: usage.outputTokens ?? null,
+        cache: usage.cache,
         latencyMs,
       };
     } catch (err) {

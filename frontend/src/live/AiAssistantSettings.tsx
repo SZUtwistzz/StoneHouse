@@ -1,4 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { BusinessPreview } from './BusinessPreview';
+import type { ProposalItem } from './assistantChatState';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { type Get, useResource, write } from './api';
 import { Badge, Button, ListGroup, ListRow, Section, Skeleton } from '../components/ui';
@@ -9,15 +11,6 @@ import { PersonalAssistantSettings } from './PersonalAssistantSettings';
 
 type AssistantPrefs = Get<'/v1/ai/assistant/prefs'>;
 type AuditList = Get<'/v1/ai/assistant/audit'>;
-
-export const L1_MODULE_OPTIONS: Array<{ key: 'tasks' | 'ledger' | 'subscriptions' | 'inbox' | 'life' | 'collections'; label: string; desc: string }> = [
-  { key: 'tasks', label: '待办', desc: '新建、改期、标记完成' },
-  { key: 'ledger', label: '记账', desc: '新增支出/收入记录' },
-  { key: 'subscriptions', label: '订阅提醒', desc: '修改续费提前提醒天数' },
-  { key: 'inbox', label: '收件箱单条分拣', desc: '单条标已处理/延后/转待办' },
-  { key: 'life', label: '足迹与日记草稿', desc: '记录足迹、起草日记' },
-  { key: 'collections', label: '收藏整理', desc: '调整分类与个人备注' },
-];
 
 const CAPABILITIES = [
   { name: '直接回答', tier: 'L0', what: '查课程、作业、账本、订阅和待办，不改任何数据。' },
@@ -33,11 +26,12 @@ export function AiAssistantSettings() {
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [modelInput, setModelInput] = useState('');
   const [budgetYuan, setBudgetYuan] = useState('');
+  const [sourceInput,setSourceInput]=useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const scrolled = useRef(false);
-  const autoDescId = useId();
+  const [undo, setUndo] = useState<ProposalItem | null>(null);
 
   const p =
     prefs.data && typeof prefs.data.model === 'string' && Array.isArray(prefs.data.autoExecuteModules)
@@ -51,6 +45,9 @@ export function AiAssistantSettings() {
       setBudgetYuan(String(((p.monthlyBudgetCents ?? 0) / 100).toFixed(0)));
     }
   }, [p?.model, p?.monthlyBudgetCents]);
+
+  const savedSources=(p?.publicSources ?? []).join('\n');
+  useEffect(()=>setSourceInput(savedSources),[savedSources]);
 
   // /settings#ai (from the assistant panel) lands on this section once it has content.
   useEffect(() => {
@@ -80,8 +77,7 @@ export function AiAssistantSettings() {
     setError('');
     setNotice('');
     try {
-      await write('POST', `/v1/ai/assistant/actions/${id}/undo`);
-      setNotice('已撤销该条 AI 操作。');
+      setUndo(await write<ProposalItem>('POST', `/v1/ai/assistant/actions/${id}/undo`));
     } catch (err) {
       setError(err instanceof Error ? err.message : '撤销失败');
     } finally {
@@ -165,6 +161,13 @@ export function AiAssistantSettings() {
           </div>
 
           <div className="ai-settings-block">
+            <h3 className="ai-settings-subhead">自动核对的公开来源</h3>
+            <label><span>公开网页地址，每行一个</span>
+              <textarea className="input" rows={3} value={sourceInput} onChange={event=>setSourceInput(event.target.value)} />
+            </label>
+            <Button disabled={busy || sourceInput===savedSources} onClick={()=>void savePatch({publicSources:sourceInput.split(/\r?\n/).map(v=>v.trim()).filter(Boolean)},'已保存公开来源。')}>保存公开来源</Button>
+          </div>
+          <div className="ai-settings-block">
             <h3 className="ai-settings-subhead">助手能做什么</h3>
             <dl className="ai-capabilities">
               {CAPABILITIES.map((row) => (
@@ -176,34 +179,7 @@ export function AiAssistantSettings() {
             </dl>
           </div>
 
-          <div className="ai-settings-block">
-            <h3 className="ai-settings-subhead">不用确认、直接执行的模块</h3>
-            <p className="ai-settings-note" id={autoDescId}>勾选的模块里，单条可撤销的修改会直接执行，并留下「撤销」入口。删除、改账和批量处理始终要你确认。默认都不勾选。</p>
-            <div className="ai-settings-checks" role="group" aria-describedby={autoDescId}>
-              {L1_MODULE_OPTIONS.map((opt) => {
-                const checked = p.autoExecuteModules.includes(opt.key);
-                return (
-                  <div key={opt.key} className="ai-settings-check">
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={busy}
-                        onChange={(e) => {
-                          const next = e.target.checked
-                            ? [...p.autoExecuteModules, opt.key]
-                            : p.autoExecuteModules.filter((k) => k !== opt.key);
-                          void savePatch({ autoExecuteModules: next }, `已更新「${opt.label}」自动执行权限。`);
-                        }}
-                      />
-                      <span>{opt.label}</span>
-                    </label>
-                    <small>{opt.desc}</small>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          {undo && <BusinessPreview key={undo.id} item={undo} onDone={() => setUndo(null)} />}
 
           {notice && <p className="ai-settings-notice" role="status">{notice}</p>}
           {error && <p className="ai-settings-error" role="alert">{error}</p>}

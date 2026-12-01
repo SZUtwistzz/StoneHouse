@@ -325,6 +325,27 @@ export function registerLifeRoutes(app: FastifyInstance, ctx: AppContext): void 
     },
   });
 
+  const healthRecord = z.object({
+    date: z.iso.date(), sourceLabel:z.string(), hour:z.int().min(0).max(23).nullable(),
+    steps:z.int().nullable(),activeMinutes:z.int().nullable(),distanceM:z.int().nullable(),floors:z.int().nullable(),
+  });
+  r.get('/v1/life/health/record', {
+    schema: {
+      tags:['life'],summary:'打开一个指定来源的每日或小时健康原件',
+      querystring:z.object({date:z.iso.date(),source:z.enum(['manual','apple_health']),hour:z.coerce.number().int().min(0).max(23).optional()}),
+      response:{200:healthRecord,...errorResponses},
+    },
+    handler:async(req)=>{
+      const {date,source,hour}=req.query;
+      const fields=hour===undefined?'steps,active_minutes AS activeMinutes,distance_m AS distanceM,floors':'steps,NULL AS activeMinutes,NULL AS distanceM,NULL AS floors';
+      const row=ctx.db.get<Pick<z.infer<typeof healthRecord>,'steps'|'activeMinutes'|'distanceM'|'floors'>>(
+        `SELECT ${fields} FROM ${hour===undefined?'health_daily':'health_hourly'} WHERE owner_id=? AND day=? AND source=? ${hour===undefined?'':'AND hour=?'}`,
+        [req.ownerId,date,source,...(hour===undefined?[]:[hour])]);
+      if(!row) throw Errors.notFound('健康记录');
+      return {...row,date,sourceLabel:HEALTH_SOURCE_LABEL[source],hour:hour??null};
+    },
+  });
+
   r.put('/v1/life/health/:date', {
     schema: {
       tags: ['life'],

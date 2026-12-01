@@ -1,0 +1,35 @@
+{
+  "note": "为本人的公开查证指定可访问的网页。",
+  "request": {
+    "method": "PUT",
+    "url": "/v1/ai/assistant/prefs",
+    "body": {
+      "publicSources": [
+        "https://example.org/updates"
+      ]
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "publicSources": [
+        "https://example.org/updates"
+      ],
+      "enabled": true,
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "baseUrl": "https://api.deepseek.com",
+      "engine": "local",
+      "engineLabel": "本地快捷模式（配置 DeepSeek Key 解锁完整对话）",
+      "hasApiKey": false,
+      "apiKeySource": "none",
+      "apiKeyPreview": null,
+      "canStoreApiKey": false,
+      "autoExecuteModules": [],
+      "monthlyBudgetCents": 2000,
+      "monthSpentCents": 0,
+      "monthSpentLabel": "¥0.00",
+      "historyRetentionDays": 30
+    }
+  }
+}

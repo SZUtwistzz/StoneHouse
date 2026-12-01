@@ -2,18 +2,19 @@
   "note": "委托、状态、关联期次与成品版本都归于原待办。",
   "request": {
     "method": "GET",
-    "url": "/v1/assistant/tasks/tsk_01m8p6xd5zct14w3ppbv2yp9ch"
+    "url": "/v1/assistant/tasks/tsk_01m8s6vafntbqb9e1x0dydjfvc"
   },
   "response": {
     "status": 200,
     "body": {
       "assignment": {
-        "id": "tsk_01m8p6xd5zct14w3ppbv2yp9ch",
+        "id": "tsk_01m8s6vafntbqb9e1x0dydjfvc",
         "title": "汇总本周阅读",
         "instruction": "从公开收藏中整理本周阅读清单并附来源。",
         "kind": "once",
         "state": "queued",
         "origin": "user",
+        "needsAttention": false,
         "receivedRevisionNumber": 0,
         "discoveryOpened": false,
         "parentId": null,
@@ -24,6 +25,7 @@
         "cadence": null,
         "children": [],
         "actions": [],
+        "candidate": null,
         "revisions": []
       }
     }

@@ -70,6 +70,10 @@ interface Reservation {
   at: number;
 }
 
+export type ReviewStage = 'review' | 'repair';
+export type ReservationOptions = { candidateId?: string; stage?: ReviewStage; cacheWriteMultiplier?: number };
+export const candidateBudgetMicrocents = 100 * 1_000_000;
+
 export function reserveModelUsage(
   ctx: AppContext,
   ownerId: string,
@@ -78,6 +82,7 @@ export function reserveModelUsage(
   inputBound: number,
   outputLimit: number,
   fallback = false,
+  options: ReservationOptions = {},
 ): Reservation {
   const ds = lookupDeepSeekPricing(model);
   const claude = lookupAnthropicPricing(model);
@@ -86,7 +91,7 @@ export function reserveModelUsage(
   const outputRate = ds?.peakOutputPerMTok ?? Math.max(claude!.outputPerMTok, claude!.longOutputPerMTok ?? 0);
   // The older Claude structured-output client can route refusals to another model within one call.
   const usd =
-    (inputBound * (fallback ? Math.max(inputRate, 8) : inputRate) +
+    (inputBound * (options.cacheWriteMultiplier ?? 1) * (fallback ? Math.max(inputRate, 8) : inputRate) +
       outputLimit * (fallback ? Math.max(outputRate, 40) : outputRate)) /
     1e6;
   const amount = microcents(usd);
@@ -100,11 +105,25 @@ export function reserveModelUsage(
     if (budget > 0 && monthSpend(ctx, ownerId) + amount > budget * 1_000_000) {
       throw new ModelUnavailableError('MONTHLY_BUDGET_EXCEEDED', '本月预算不足以覆盖这次请求');
     }
+    if (options.candidateId) {
+      const candidate = ctx.db.get<{ status: string }>('SELECT status FROM personal_agent_candidates WHERE owner_id=? AND id=?',
+        [ownerId, options.candidateId]);
+      const prior = ctx.db.get<{ spent: number; attempted: number }>(
+        `SELECT COALESCE(SUM(COALESCE(charged_microcents,reserved_microcents)),0) AS spent,
+          COUNT(CASE WHEN review_stage=? THEN 1 END) AS attempted
+         FROM ai_model_charges WHERE owner_id=? AND candidate_id=?`, [options.stage, ownerId, options.candidateId])!;
+      if (!candidate || !options.stage || candidate.status !== (options.stage === 'review' ? 'reviewing' : 'repairing') || prior.attempted) {
+        throw new ModelUnavailableError('REVIEW_STAGE_CLOSED', '这一阶段已有请求或已结束');
+      }
+      if (prior.spent + amount > candidateBudgetMicrocents) {
+        throw new ModelUnavailableError('CANDIDATE_BUDGET_EXCEEDED', '这份成品的复核与返修余额不足');
+      }
+    }
     const hold = { id: newId('charge'), model, at: ctx.clock.now() };
     ctx.db.run(
-      `INSERT INTO ai_model_charges(id,owner_id,task,model,reserved_microcents,created_at)
-      VALUES(?,?,?,?,?,?)`,
-      [hold.id, ownerId, task, model, amount, hold.at],
+      `INSERT INTO ai_model_charges(id,owner_id,task,model,reserved_microcents,created_at,candidate_id,review_stage)
+      VALUES(?,?,?,?,?,?,?,?)`,
+      [hold.id, ownerId, task, model, amount, hold.at, options.candidateId, options.stage],
     );
     return hold;
   });
@@ -117,6 +136,7 @@ export function settleModelUsage(
   reportedModel: string | null | undefined,
   input: number | null | undefined,
   output: number | null | undefined,
+  cache?: { cacheRead: number; cacheWrite: number },
 ): void {
   if (
     input == null ||
@@ -128,12 +148,25 @@ export function settleModelUsage(
   )
     return;
   const model = reportedModel || hold.model;
-  const usd = estimateModelCostUsd(model, input, output, hold.at);
+  let usd = estimateModelCostUsd(model, input, output, hold.at);
   if (usd == null) return;
+  if (cache) {
+    const { cacheRead, cacheWrite } = cache;
+    if (![cacheRead, cacheWrite].every(n => Number.isSafeInteger(n) && n >= 0) || cacheRead + cacheWrite > input) return;
+    if (cacheRead || cacheWrite) {
+      const ds = lookupDeepSeekPricing(model);
+      if (ds && (ds.cachedInputPerMTok === undefined || cacheWrite > 0)) return;
+      const uncachedInputRate = estimateModelCostUsd(model, input, 0, hold.at)! / input;
+      // Pi uses the short Anthropic cache. Reads cost 10%, writes 125% of the applicable input tier.
+      const hitRate = ds ? ds.cachedInputPerMTok! / 1e6 : uncachedInputRate * 0.1;
+      const writeRate = uncachedInputRate * 1.25;
+      usd += cacheRead * (hitRate - uncachedInputRate) + cacheWrite * (writeRate - uncachedInputRate);
+    }
+  }
   ctx.db.run(
-    `UPDATE ai_model_charges SET model=?,input_tokens=?,output_tokens=?,charged_microcents=?
+    `UPDATE ai_model_charges SET model=?,input_tokens=?,output_tokens=?,charged_microcents=?,cache_read_tokens=?,cache_write_tokens=?
     WHERE id=? AND charged_microcents IS NULL`,
-    [model, input, output, microcents(usd), hold.id],
+    [model, input, output, microcents(Math.max(0, usd)), cache?.cacheRead, cache?.cacheWrite, hold.id],
   );
 }
 
@@ -144,6 +177,7 @@ export async function generateMetered<T>(
   model: string,
   request: ModelRequest<T>,
   timeoutMs: number,
+  options: ReservationOptions = {},
 ) {
   if (client.name === 'scripted') return client.generate(request, { timeoutMs });
   // UTF-8 bytes upper-bound the supported text tokenizers. Allow for the SDK's schema formatting,
@@ -156,16 +190,17 @@ export async function generateMetered<T>(
     model,
     Buffer.byteLength(serialized) * 2 + 2048,
     request.maxTokens ?? 4000,
-    client.name === 'anthropic',
+    client.name === 'anthropic' && !options.candidateId,
+    options,
   );
   try {
-    const result = await client.generate(request, { timeoutMs });
-    settleModelUsage(ctx, hold, result.model, result.inputTokens, result.outputTokens);
+    const result = await client.generate(options.candidateId ? { ...request, allowFallback: false } : request, { timeoutMs });
+    settleModelUsage(ctx, hold, result.model, result.inputTokens, result.outputTokens, result.cache);
     return result;
   } catch (err) {
     if (err instanceof ModelUnavailableError) {
       if (err.code === 'AUTH' || err.code === 'RATE_LIMITED') settleModelUsage(ctx, hold, model, 0, 0);
-      else settleModelUsage(ctx, hold, err.usage?.model, err.usage?.inputTokens, err.usage?.outputTokens);
+      else settleModelUsage(ctx, hold, err.usage?.model, err.usage?.inputTokens, err.usage?.outputTokens, err.usage?.cache);
     }
     throw err;
   }

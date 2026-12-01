@@ -18,6 +18,8 @@ declare module 'fastify' {
     public?: boolean;
     /** Opt a mutating route out of the Idempotency-Key requirement. */
     idempotency?: false;
+    /** Persist only the result ID; materialize the currently authorized view on replay. */
+    replayResource?: (owner: string, id: string) => unknown;
   }
 }
 
@@ -224,6 +226,8 @@ export function installIdempotency(app: FastifyInstance, db: Db): void {
     if (outcome.kind === 'replay') {
       req.idem = { key, replayed: true };
       reply.header('idempotent-replayed', 'true').header('content-type', 'application/json; charset=utf-8');
+      const project = req.routeOptions.config?.replayResource;
+      if (project && outcome.status===200) return reply.status(200).send(project(req.ownerId,JSON.parse(outcome.body).id));
       // Bypass the route serializer: the stored body is already serialized JSON.
       reply.serializer((p: unknown) => p as string);
       return reply.status(outcome.status).send(outcome.body);
@@ -238,9 +242,11 @@ export function installIdempotency(app: FastifyInstance, db: Db): void {
     if (reply.statusCode >= 500) {
       db.run(`DELETE FROM ${table} WHERE owner_id = ? AND key = ? AND status_code IS NULL`, [req.ownerId, key]);
     } else {
+      let body = typeof payload === 'string' ? payload : JSON.stringify(payload ?? null);
+      if (reply.statusCode===200 && req.routeOptions.config?.replayResource) body=JSON.stringify({id:JSON.parse(body).id});
       db.run(
         `UPDATE ${table} SET status_code = ?, response_body = ?, completed_at = ? WHERE owner_id = ? AND key = ? AND status_code IS NULL`,
-        [reply.statusCode, typeof payload === 'string' ? payload : JSON.stringify(payload ?? null), Date.now(), req.ownerId, key],
+        [reply.statusCode, body, Date.now(), req.ownerId, key],
       );
     }
     return payload;

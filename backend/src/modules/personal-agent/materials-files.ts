@@ -1,3 +1,6 @@
+import type { SourceRef } from '../ai/source-access.js';
+import { indexSources } from '../ai/source-retention.js';
+import { assertMaterialRefs, materialAccess, materialRefs, mergeMaterialRefs } from './materials-access.js';
 import { createHash } from 'node:crypto';
 import type { AppContext } from '../../context.js';
 import { AppError, Errors } from '../../platform/errors.js';
@@ -41,25 +44,29 @@ export function listTaskMaterials(ctx: AppContext, owner: string, task: string, 
   const term = query.trim().slice(0, 150);
   return {
     files: listAuthorizedFiles(ctx, owner, term),
-    snapshots: ctx.db.all<{ id: string; name: string; sha256: string; size: number; taskId: string }>(
-      `WITH visible AS (
+    snapshots: ctx.db
+      .all<{ id: string; name: string; sha256: string; size: number; taskId: string }>(
+        `WITH visible AS (
         SELECT s.id,COALESCE(n.name,'已保存材料') name,s.sha256,s.size,s.task_id,s.created_at
         FROM agent_material_snapshots s LEFT JOIN agent_material_model_names n ON n.owner_id=s.owner_id AND n.name=s.name
-        WHERE s.owner_id=?
+        WHERE s.owner_id=? AND s.retired=0
       ) SELECT id,name,sha256,size,task_id taskId FROM visible WHERE instr(lower(name||' '||id),lower(?))>0
         ORDER BY (task_id=?) DESC,created_at DESC,id LIMIT 64`,
-      [owner, term, task],
-    ),
-    runs: ctx.db.all<{ id: string; name: string; taskId: string; artifactId: string; sha256: string }>(
-      `WITH visible AS (
+        [owner, term, task],
+      )
+      .filter((s) => materialAccess(ctx, owner, s.id, 'snapshot').state === 'readable'),
+    runs: ctx.db
+      .all<{ id: string; name: string; taskId: string; artifactId: string; sha256: string }>(
+        `WITH visible AS (
         SELECT r.id,COALESCE(n.name,'脚本产物') name,r.task_id,r.artifact_id,r.output_sha256,r.created_at
         FROM agent_material_runs r LEFT JOIN agent_material_model_names n ON n.owner_id=r.owner_id AND n.name=r.name
-        WHERE r.owner_id=? AND r.artifact_id IS NOT NULL
+        WHERE r.owner_id=? AND r.retired=0 AND r.artifact_id IS NOT NULL
       ) SELECT id,name,task_id taskId,artifact_id artifactId,output_sha256 sha256 FROM visible
         WHERE instr(lower(name||' '||id||' '||artifact_id),lower(?))>0
         ORDER BY (task_id=?) DESC,created_at DESC,id LIMIT 64`,
-      [owner, term, task],
-    ),
+        [owner, term, task],
+      )
+      .filter((r) => materialAccess(ctx, owner, r.id, 'material').state === 'readable'),
   };
 }
 
@@ -143,7 +150,13 @@ export function updateCatalog(ctx: AppContext, grant: GrantIdentity, baseRevisio
   });
 }
 
-export function requestTaskMaterial(ctx: AppContext, owner: string, task: string, fileId: string) {
+export function requestTaskMaterial(
+  ctx: AppContext,
+  owner: string,
+  task: string,
+  fileId: string,
+  observedRefs: SourceRef[] = [],
+) {
   return ctx.db.tx(() => {
     assignedTask(ctx, owner, task);
     const file = ctx.db.get<{ sha256: string }>(
@@ -156,11 +169,21 @@ export function requestTaskMaterial(ctx: AppContext, owner: string, task: string
       'SELECT id FROM agent_material_snapshots WHERE file_id=? AND sha256=? AND owner_id=?',
       [fileId, file.sha256, owner],
     );
+    if (snapshot) materialRefs(ctx, owner, snapshot.id, 'snapshot');
+    const earlier = ctx.db.get<{ source_refs: string }>(
+      'SELECT source_refs FROM agent_file_requests WHERE task_id=? AND file_id=? AND sha256=?',
+      [task, fileId, file.sha256],
+    );
+    const refs = mergeMaterialRefs([
+      ...observedRefs,
+      ...(earlier ? (JSON.parse(earlier.source_refs) as SourceRef[]) : []),
+    ]);
+    assertMaterialRefs(ctx, owner, refs);
     const state = snapshot ? ('ready' as const) : ('requested' as const);
     ctx.db.run(
-      `INSERT INTO agent_file_requests(id,task_id,file_id,sha256,state,snapshot_id,created_at) VALUES(?,?,?,?,?,?,?)
-      ON CONFLICT(task_id,file_id,sha256) DO UPDATE SET state=excluded.state,snapshot_id=excluded.snapshot_id`,
-      [newId('fr'), task, fileId, file.sha256, state, snapshot?.id, ctx.clock.now()],
+      `INSERT INTO agent_file_requests(id,task_id,file_id,sha256,state,snapshot_id,created_at,source_refs) VALUES(?,?,?,?,?,?,?,?)
+      ON CONFLICT(task_id,file_id,sha256) DO UPDATE SET state=excluded.state,snapshot_id=excluded.snapshot_id,source_refs=excluded.source_refs`,
+      [newId('fr'), task, fileId, file.sha256, state, snapshot?.id, ctx.clock.now(), JSON.stringify(refs)],
     );
     return { state, snapshotId: snapshot?.id ?? null };
   });
@@ -188,7 +211,14 @@ export async function saveRequestedSnapshot(ctx: AppContext, grant: GrantIdentit
     )
       throw Errors.unauthenticated();
     const row = ctx.db.get<
-      Pending & { size: number; name: string; state: string; snapshot_id: string | null; active: number }
+      Pending & {
+        size: number;
+        name: string;
+        state: string;
+        snapshot_id: string | null;
+        active: number;
+        source_refs: string;
+      }
     >(
       `
       SELECT q.*,f.size,f.name,(f.present=1 AND f.sha256=q.sha256 AND t.state IN ('queued','running','waiting')) active
@@ -197,6 +227,8 @@ export async function saveRequestedSnapshot(ctx: AppContext, grant: GrantIdentit
       [grant.owner_id, requestId, grant.id],
     );
     if (!row) throw Errors.notFound('文件请求');
+    assertMaterialRefs(ctx, grant.owner_id, JSON.parse(row.source_refs));
+    if (row.snapshot_id) materialRefs(ctx, grant.owner_id, row.snapshot_id, 'snapshot');
     if (row.state !== 'ready' && (!row.active || row.state !== 'requested'))
       throw Errors.conflict('MATERIAL_MOVED', '材料或委托已变更');
     return row;
@@ -218,16 +250,18 @@ export async function saveRequestedSnapshot(ctx: AppContext, grant: GrantIdentit
     if (row.state === 'ready' && row.snapshot_id) return { snapshotId: row.snapshot_id };
     if (first.name !== row.name || first.sha256 !== row.sha256 || first.size !== row.size)
       throw Errors.conflict('MATERIAL_MOVED', '材料或委托已变更');
-    reviewMaterialNames(ctx, grant.owner_id, [row.name]);
+    const refs = JSON.parse(row.source_refs) as SourceRef[];
+    if (!refs.length) reviewMaterialNames(ctx, grant.owner_id, [row.name]);
     const existing = ctx.db.get<{ id: string }>(
       'SELECT id FROM agent_material_snapshots WHERE file_id=? AND sha256=?',
       [row.file_id, row.sha256],
     );
     const id = existing?.id ?? newId('snap');
-    if (!existing)
+    if (existing) materialRefs(ctx, grant.owner_id, id, 'snapshot');
+    else {
       ctx.db.run(
-        `INSERT INTO agent_material_snapshots(id,owner_id,task_id,file_id,name,size,sha256,bytes,created_at,preview_allowed)
-      VALUES(?,?,?,?,?,?,?,?,?,?)`,
+        `INSERT INTO agent_material_snapshots(id,owner_id,task_id,file_id,name,size,sha256,bytes,created_at,preview_allowed,source_refs)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
         [
           id,
           grant.owner_id,
@@ -239,8 +273,11 @@ export async function saveRequestedSnapshot(ctx: AppContext, grant: GrantIdentit
           bytes,
           ctx.clock.now(),
           previewAllowed && canComparePrivateCommunications(ctx, grant.owner_id),
+          JSON.stringify(refs),
         ],
       );
+      indexSources(ctx, grant.owner_id, 'snapshot', id, refs);
+    }
     const ready = ctx.db.all<{ task_id: string }>(
       `UPDATE agent_file_requests SET state='ready',snapshot_id=?
       WHERE file_id=? AND sha256=? AND state='requested' RETURNING task_id`,

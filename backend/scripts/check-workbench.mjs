@@ -26,7 +26,7 @@ const clients = [];
 async function until(test, label) {
   const end = Date.now() + 6000;
   do {
-    const value = test();
+    const value = await test();
     if (value) return value;
     await delay(15);
   } while (Date.now() < end);
@@ -195,8 +195,11 @@ try {
   setText.call(textarea, '委托你整理本周公开阅读材料');
   textarea.dispatchEvent(new view.Event('input', { bubbles: true }));
   (await until(() => desktop.doc.querySelector('button.ai-send:not(:disabled)'), 'enabled send button')).click();
-  await until(() => desktop.doc.querySelector('.ai-home-chat a[href*="/tasks/"]'), 'original delegated task link');
   const board = async page => (await (await page.request('/v1/assistant/housebot')).json());
+  const create = await until(() => desktop.doc.querySelector('.ai-home-chat .ai-proposal button.btn-primary') || desktop.button('确认执行') || desktop.button('确认修改'), 'assignment preview');
+  assert.equal((await board(mobile)).tasks.filter(t => t.title.includes('公开阅读材料')).length,0);
+  create.click();
+  await until(async () => (await board(mobile)).tasks.some(t => t.title.includes('公开阅读材料')), 'confirmed assignment');
   const original = (await board(mobile)).tasks.find(task => task.title.includes('公开阅读材料'));
   assert.ok(original, 'the phone sees the same assignment immediately');
   const worker = new PersonalAgentRuntime(service.ctx, {
@@ -204,6 +207,10 @@ try {
     execute: async () => ({ kind: 'deliver', body: '本周公开阅读材料已整理。', citations: [], runIds: [] }),
   });
   await worker.tick();
+  const delivered = await board(mobile);
+  assert.deepEqual(delivered.deliveries.map(item => item.taskId), [original.taskId]);
+  assert.equal(delivered.tasks.find(task => task.taskId === original.taskId)?.state, 'done');
+  assert.equal(service.ctx.db.get('SELECT COUNT(*) AS n FROM personal_agent_outbox WHERE task_id=?', [original.taskId]).n, 1);
   const receive = await until(() => desktop.doc.querySelector('button[aria-label="查看 1 份成品"]'), 'desktop delivery');
   await until(() => mobile.doc.querySelector('button[aria-label="查看 1 份成品"]'), 'cross-client delivery');
   receive.click();
@@ -211,6 +218,22 @@ try {
   await until(() => !mobile.doc.querySelector('button[aria-label="查看 1 份成品"]'), 'cross-client receipt');
   assert.equal((await board(mobile)).deliveries.length, 0);
   assert.equal((await board(mobile)).tasks.find(task => task.taskId === original.taskId)?.state, 'done');
+  const reviewRequest = await mobile.request('/v1/assistant/tasks', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': 'integration-review-draft' },
+    body: JSON.stringify({ title: '核对本期阅读清单', instruction: '请独立复核这份清单。' }),
+  });
+  assert.equal(reviewRequest.status, 201);
+  const reviewTask = (await reviewRequest.json()).taskId;
+  await worker.tick();
+  await worker.tick();
+  assert.equal((await board(mobile)).deliveries.length, 0);
+  assert.equal(service.ctx.db.get('SELECT COUNT(*) AS n FROM personal_agent_outbox WHERE task_id=?', [reviewTask]).n, 1);
+  (await until(() => [...mobile.doc.querySelectorAll('button.pebble-bubble-main')].find(b => b.textContent.includes('草稿')), 'decision on phone layout')).click();
+  const candidate = await until(() => mobile.doc.querySelector('[aria-label="候选草稿"]'), 'draft with review findings');
+  assert.ok(candidate.textContent.includes('待核对项'));
+  (await until(() => [...candidate.querySelectorAll('button')].find(b => b.textContent === '确认按此稿保存'), 'explicit save')).click();
+  await until(async () => (await board(desktop)).tasks.find(t => t.taskId === reviewTask)?.state === 'done', 'saved draft on desktop');
+  assert.equal(service.ctx.db.get('SELECT COUNT(*) AS n FROM personal_agent_revisions WHERE task_id=?', [reviewTask]).n, 1);
   desktop.go('/settings');
   const appearance = await until(() => desktop.doc.querySelector('select option[value=dark]')?.parentElement, 'appearance setting');
   appearance.value = 'dark';
@@ -229,7 +252,7 @@ try {
   const restartSettings = await service.app.inject({ method: 'GET', url: '/v1/settings', headers: { cookie } });
   assert.equal(restartSettings.statusCode, 200);
   assert.equal(restartSettings.json().appearance, 'dark');
-  process.stdout.write('PASS · 生产前端入口、独立会话、SSE 改期与偏好同步、HouseBot 交办及跨端接过原待办、退出登录、SQLite 重启保留数据\n');
+  process.stdout.write('PASS · 生产前端入口、独立会话、SSE 改期与偏好同步、HouseBot 自动交付、Outbox、跨端接过成品与待核对草稿确认、退出登录、SQLite 重启保留数据\n');
 } finally {
   clients.forEach(c => c.close());
   await preview?.close();

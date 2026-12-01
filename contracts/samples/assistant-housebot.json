@@ -1,5 +1,5 @@
 {
-  "note": "当前所有者的委托、待接成品、决定与首要发现。",
+  "note": "原待办已完成，首页文件夹递出这份成品。",
   "request": {
     "method": "GET",
     "url": "/v1/assistant/housebot"
@@ -9,15 +9,22 @@
     "body": {
       "tasks": [
         {
-          "taskId": "tsk_01m8p6xd5zct14w3ppbv2yp9ch",
+          "taskId": "tsk_01m8s6vafntbqb9e1x0dydjfvc",
           "title": "汇总本周阅读",
           "kind": "once",
-          "state": "queued",
+          "state": "done",
           "origin": "user",
           "priority": 50
         }
       ],
-      "deliveries": [],
+      "deliveries": [
+        {
+          "taskId": "tsk_01m8s6vafntbqb9e1x0dydjfvc",
+          "title": "汇总本周阅读",
+          "revisionId": "rev_01m8s6vag77eajxb1c40z1jtyb",
+          "number": 1
+        }
+      ],
       "decisions": [],
       "spotlight": null
     }

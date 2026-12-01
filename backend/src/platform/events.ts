@@ -35,6 +35,11 @@ export class EventLog {
     this.db.afterCommit(() => this.bus.emit('event', evt));
   }
 
+  onCommitted(fn:(event:DomainEvent)=>void): () => void {
+    this.bus.on('event',fn);
+    return () => this.bus.off('event',fn);
+  }
+
   since(ownerId: string, afterSeq: number, limit = 500): DomainEvent[] {
     return this.db
       .all<{ seq: number; owner_id: string; type: string; entity_type: string; entity_id: string; payload: string; created_at: number }>(

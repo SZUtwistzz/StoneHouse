@@ -1,18 +1,19 @@
+import { indexSources, retentionStatus } from './source-retention.js';
+import type { SourceRef } from './source-access.js';
 import { z } from 'zod';
 import type { AppContext } from '../../context.js';
 import { AppError, Errors } from '../../platform/errors.js';
 import { amendAssignment, prioritizeAssignment } from '../personal-agent/housebot-store.js';
-import { assignmentContext, changeAssignment, delegate, findAssignment } from '../personal-agent/store.js';
-import { privateTask } from '../personal-agent/pi-privacy.js';
-import { canComparePrivateCommunications } from '../personal-agent/pi-guard.js';
+import { assignmentContext, changeAssignment, delegate, findAssignment, ownerPublicInstruction } from '../personal-agent/store.js';
+import { privateTask,taskOriginal } from '../personal-agent/pi-privacy.js';
 import { protectedAssistantText } from './assistant-privacy.js';
 import { getTaskRow } from '../tasks/service.js';
-import { checkHardBlockedIntent, type Citation } from './tools.js';
+import { checkHardBlockedIntent, type Citation, type DryRunResult, type CommitResult } from './tools.js';
 import type { AssistantTurnResponse } from './assistant.js';
 
 type History = { role: 'user' | 'assistant'; text: string }[];
 type Command = { kind: 'delegate' | 'pause' | 'prioritize' | 'amend'; text: string; target?: string };
-type Outcome = { reply: string; citations: Citation[]; changed: boolean };
+type Outcome = { reply: string; citations: Citation[]; changed: boolean; preview?: DryRunResult; sourceRefs?: SourceRef[] };
 const quote = /“[^”]*”|「[^」]*」|『[^』]*』|‘[^’]*’|"[^"]*"|`[^`]*`/gs;
 const unquoted = (text: string) => text.replace(quote, '□');
 const politeness = /^(?:好(?:的)?[，,]\s*|那就|那你|HouseBot[，,\s]*|小屋[，,\s]*|麻烦(?:你)?|请(?:你)?|帮我|替我|给我|然后|同时|再(?=把|将|优先|暂停|处理|做))+/i;
@@ -135,8 +136,9 @@ export function focusedAssignment(ctx: AppContext, ownerId: string, id: string) 
   const assignment = findAssignment(ctx, ownerId, id);
   if (!assignment) throw Errors.notFound('助手委托');
   const task = assignmentContext(ctx, assignment);
-  if (!canComparePrivateCommunications(ctx, ownerId) || privateTask(ctx, ownerId, task) || assignment.private_input) return null;
-  return { title: task.title, state: task.state, instruction: task.instruction.slice(0, 1000), result: task.lastResult?.slice(0, 1200) ?? null };
+  if (privateTask(ctx, ownerId, task) || assignment.private_input) return null;
+  return { title: task.title, state: task.state, instruction: task.instruction.slice(0, 1000), result: task.lastResult?.slice(0, 1200) ?? null,
+    sourceRefs:[...taskOriginal(ctx,ownerId,id)?.sourceRefs??[],...task.priorResultRefs??[],...task.instructionSourceRefs??[]] };
 }
 
 /** An immediate deictic follow-up may refer back to one original named by the last confirmed dispatch. */
@@ -147,29 +149,41 @@ export function conversationFocus(ctx: AppContext, ownerId: string, conversation
   );
   if (!last?.response_json) return;
   const turn: AssistantTurnResponse = JSON.parse(last.response_json);
-  if (turn.tierUsed !== 'L1' || turn.blocked || turn.proposals.length || turn.executedActions.length || turn.citations.length !== 1) return;
-  const id = /^\/tasks\/([\w-]+)\/edit$/.exec(turn.citations[0]!.href)?.[1];
+  if (turn.blocked || !['L1','L2'].includes(turn.tierUsed)) return;
+  let id: string | undefined;
+  if (turn.proposals.length === 1 && turn.proposals[0]!.toolName === 'assignment_commands') {
+    const receipt = ctx.db.get<{ entity_id: string }>(
+      `SELECT a.entity_id FROM ai_proposals p JOIN ai_action_audit a ON a.id=p.action_audit_id
+       WHERE p.id=? AND p.owner_id=? AND a.owner_id=p.owner_id AND p.status='committed' AND a.entity_type='assignment'`,
+      [turn.proposals[0]!.id, ownerId]);
+    if (turn.proposals[0]!.diff.length && turn.citations.length <= 1) id = receipt?.entity_id;
+  } else if (!turn.proposals.length && !turn.executedActions.length && turn.citations.length === 1) {
+    id = /^\/tasks\/([\w-]+)\/edit$/.exec(turn.citations[0]!.href)?.[1];
+  }
   if (!id || !findAssignment(ctx, ownerId, id)) return;
   const related = directCommands(message, id)?.some(c => c.kind === 'amend' || (c.target && demonstrative.test(c.target)));
   if (related || /(?:这(?:份成品|项委托|个任务)|它的(?:进度|成果|状态))/.test(message)) return id;
 }
 
-type Candidate = { id: string; title: string };
+type Candidate = { id: string; title: string; refs?: SourceRef[] };
 const citation = (task: Candidate) => ({ label: task.title, href: '/tasks/' + encodeURIComponent(task.id) + '/edit' });
-const clarify = (reply: string, choices: Candidate[] = []): Outcome => ({ reply, changed: false, citations: choices.slice(0, 8).map(citation) });
+const clarify = (reply: string, choices: Candidate[] = []): Outcome => ({ reply, changed: false, citations: choices.slice(0, 8).map(citation), sourceRefs: choices.slice(0, 8).flatMap(c => c.refs ?? []) });
 
 function matchingTasks(ctx: AppContext, ownerId: string, target: string | undefined, focus?: string): Candidate[] {
-  if (!target || demonstrative.test(target)) {
-    return focus && findAssignment(ctx, ownerId, focus) ? [getTaskRow(ctx, ownerId, focus)] : [];
-  }
-  const raw = stripTarget(target);
+  const raw = target && !demonstrative.test(target) ? stripTarget(target) : '';
   const needle = raw.replace(/^(?:那|这)(?:个|项|份|条)/, '').replace(/(?:那一?项|的?(?:委托|任务|待办))$/, '').trim();
-  if (!needle) return [];
-  const hits = ctx.db.all<Candidate>(
-    `SELECT t.id,t.title FROM personal_agent_tasks a JOIN tasks t ON t.id=a.task_id AND t.owner_id=a.owner_id
-      WHERE a.owner_id=? AND a.state NOT IN ('dismissed','skipped') AND instr(lower(t.title),lower(?))>0
-      ORDER BY t.updated_at DESC,t.id`, [ownerId, needle],
-  );
+  if (raw && !needle || !needle && !focus) return [];
+  const rows = ctx.db.all<{ id: string; title: string; instruction_source_refs: string }>(
+    `SELECT t.id,COALESCE(a.source_title,t.title) AS title,a.instruction_source_refs
+     FROM personal_agent_tasks a JOIN tasks t ON t.id=a.task_id AND t.owner_id=a.owner_id
+     WHERE a.owner_id=? AND ((?='' AND t.id=?) OR (?<>'' AND a.state NOT IN ('dismissed','skipped')
+       AND instr(lower(COALESCE(a.source_title,t.title)),lower(?))>0))
+     ORDER BY t.updated_at DESC,t.id`, [ownerId, needle, focus ?? '', needle, needle]);
+  const hits = rows.flatMap(({ id, title, instruction_source_refs }) => {
+    const refs = JSON.parse(instruction_source_refs) as SourceRef[];
+    return retentionStatus(ctx, ownerId, refs) === 'readable' ? [{ id, title, refs }] : [];
+  });
+  if (!needle) return hits;
   const titled = hits.filter(t => t.title.toLowerCase() === raw.toLowerCase());
   if (titled.length) return titled;
   const exact = hits.filter(t => t.title.toLowerCase() === needle.toLowerCase());
@@ -200,10 +214,13 @@ export function applyAssignmentCommands(ctx: AppContext, ownerId: string, comman
       if (commands.length === 1 && commands[0]!.kind === 'delegate') {
         const brief = assignmentBrief(commands[0]!.text, history);
         if (!brief) return clarify('想把哪件事交给我？请告诉我主题和需要的成品。');
-        if (!canComparePrivateCommunications(ctx, ownerId) || protectedAssistantText(ctx, ownerId, brief.instruction) || checkHardBlockedIntent(brief.instruction))
+        if (protectedAssistantText(ctx, ownerId, brief.instruction) || checkHardBlockedIntent(brief.instruction))
           return clarify('这项委托包含受保护的信息。请另写一份适合交给助手的要求。');
-        const id = delegate(ctx, ownerId, brief);
-        return { reply: '已接下「' + brief.title + '」。进度和成品会写回这条待办。', citations: [citation({ id, title: brief.title })], changed: true };
+        return { reply: '请确认这项新委托。', citations: [], changed: false,
+          preview: { tier: 'L1', module: 'tasks', toolName: 'assignment_commands', summary: '交办「' + brief.title + '」',
+            diff: [{ label: '新增委托', before: null, after: brief.title }, { label: '要求', before: null, after: brief.instruction }],
+            payload: { brief, ownerPublicInstruction: ownerPublicInstruction(ctx, ownerId, commands[0]!.text) }, baseVersions: {}, itemCount: 1 } };
+
       }
       for (const command of commands) {
         if (command.kind === 'delegate') return clarify('请单独告诉我要新交办的工作。');
@@ -215,23 +232,63 @@ export function applyAssignmentCommands(ctx: AppContext, ownerId: string, comman
         if (actions.some(a => a.task.id === task.id)) return clarify('同一条委托收到了多项调整。请告诉我它最终应当如何安排。', [task]);
         actions.push({ command, task });
       }
-      const replies: string[] = [];
-      for (const { command, task } of actions) {
-        if (command.kind === 'pause') {
-          changeAssignment(ctx, ownerId, task.id, 'pause');
-          replies.push('已暂停「' + task.title + '」');
-        } else if (command.kind === 'prioritize') {
-          prioritizeAssignment(ctx, ownerId, task.id);
-          replies.push('已优先安排「' + task.title + '」');
-        } else {
-          amendAssignment(ctx, ownerId, task.id, command.text);
-          replies.push('已将修改要求写回「' + task.title + '」，修订后可以在原待办查看');
-        }
-      }
-      return { reply: replies.join('。') + '。', citations: actions.map(a => citation(a.task)), changed: true };
+      const pending = actions.map(({ command, task }) => {
+        const assignment = findAssignment(ctx, ownerId, task.id)!;
+        return { kind: command.kind, id: task.id, text: command.text, prior: assignmentGuard(assignment) };
+      });
+      const diff = pending.map((a, i) => ({ label: actions[i]!.task.title,
+        before: a.kind === 'amend' ? a.prior.instruction || '尚无修订要求' : a.kind === 'pause' ? stateLabel(a.prior.state) : String(a.prior.priority),
+        after: a.kind === 'pause' ? '暂停' : a.kind === 'prioritize' ? '最高优先级' : a.text,
+      }));
+      const sourceRefs = actions.flatMap(a => a.task.refs ?? []);
+      return { reply: '请确认对委托的调整。', changed: false, citations: actions.map(a => citation(a.task)), sourceRefs,
+        preview: { tier: 'L1', module: 'tasks', toolName: 'assignment_commands', summary: '调整委托',
+          diff, payload: { actions: pending, commands, focus, _sourceRefs: sourceRefs }, itemCount: actions.length,
+          baseVersions: Object.fromEntries(actions.map(a => [a.task.id, getTaskRow(ctx, ownerId, a.task.id).version])) } };
+
     });
   } catch (error) {
     if (error instanceof AppError && error.status === 409) return clarify(error.message);
     throw error;
   }
+}
+
+function stateLabel(state: string) {
+  return ({ queued: '待处理', running: '进行中', paused: '已暂停', waiting: '等待中', done: '已完成',
+    skipped: '已跳过', dismissed: '已关闭', suggested: '待确认' } as Record<string, string>)[state] ?? state;
+}
+
+function assignmentGuard(a: NonNullable<ReturnType<typeof findAssignment>>) {
+  return { state: a.state, priority: a.priority, instruction: a.revision_instruction, ownerPrioritySeq: a.owner_priority_seq,
+    dispatchSeq: a.dispatch_after_seq };
+}
+
+export function commitAssignmentCommands(ctx: AppContext, ownerId: string, payload: Record<string, unknown>, versions: Record<string, number>): CommitResult {
+  if (payload.brief) {
+    const brief = z.object({ title: z.string(), instruction: z.string() }).parse(payload.brief);
+    const id = delegate(ctx, ownerId, brief, payload._sourceRefs as SourceRef[] | undefined, typeof payload.ownerPublicInstruction === 'string' ? payload.ownerPublicInstruction : '');
+    return { summary: '已交办「' + brief.title + '」', entityType: 'assignment', entityId: id,
+      entityHref: citation({ id, title: brief.title }).href, before: null, after: brief.title };
+  }
+  const actions = z.array(z.object({ kind: z.enum(['pause', 'prioritize', 'amend']), id: z.string(), text: z.string(), prior: z.unknown() })).nonempty().parse(payload.actions);
+  for (const action of actions) {
+    const a = findAssignment(ctx, ownerId, action.id);
+    if (!a || getTaskRow(ctx, ownerId, a.task_id).version !== versions[a.task_id] || JSON.stringify(assignmentGuard(a)) !== JSON.stringify(action.prior))
+      throw Errors.versionConflict({ message: '委托已变化，请重新预览。' });
+  }
+  for (const action of actions) {
+    if (action.kind === 'pause') changeAssignment(ctx, ownerId, action.id, 'pause');
+    else if (action.kind === 'prioritize') prioritizeAssignment(ctx, ownerId, action.id);
+    else {
+      amendAssignment(ctx, ownerId, action.id, action.text);
+      if (Array.isArray(payload._sourceRefs) && payload._sourceRefs.length) {
+        const a = findAssignment(ctx, ownerId, action.id)!;
+        const refs = [...new Map<string, SourceRef>([...JSON.parse(a.instruction_source_refs), ...payload._sourceRefs].map(ref => [JSON.stringify(ref), ref])).values()];
+        ctx.db.run('UPDATE personal_agent_tasks SET instruction_source_refs=? WHERE owner_id=? AND task_id=?', [JSON.stringify(refs), ownerId, action.id]);
+        indexSources(ctx, ownerId, 'assignment', action.id, refs);
+      }
+    }
+  }
+  const id = actions[0]!.id;
+  return { summary: '已调整委托', entityType: 'assignment', entityId: id, entityHref: '/tasks/' + id + '/edit', before: null, after: null };
 }

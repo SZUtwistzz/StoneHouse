@@ -26,13 +26,24 @@ export function FootprintsPage() {
   const [params, setParams] = useSearchParams();
   const date = params.get('date');
   const path = DAY_PATH + (date ? '?date=' + encodeURIComponent(date) : '');
-  const day = useResource<Day>(path);
+  const placeId=params.get('place');
+  const places=useResource<Places>(placeId?'/v1/life/footprints/places':null);
+  const day = useResource<Day>(placeId?null:path);
   const d = day.data;
   const go = (next: string | null) => {
     const q = new URLSearchParams(params);
     if (next) q.set('date', next); else q.delete('date');
     setParams(q);
   };
+  if(placeId) return <div className="records fp-page">
+    <Heading title="我的地点"><ActionLink to="/footprints">返回足迹</ActionLink></Heading>
+    <Result resource={places}>{v=>{
+      const place=v.items.find(p=>p.id===placeId);
+      return place?<ListGroup label="地点记录"><ListRow title={place.name}
+        subtitle={place.kindLabel} meta={place.blur?'位置已模糊':undefined} /></ListGroup>:
+        <p role="status">这个地点已移除。</p>;
+    }}</Result>
+  </div>;
   const nav = d && <div className="fp-daynav">
     <IconButton label="前一天" icon={ChevronLeft} disabled={!d.prevDate} onClick={() => go(d.prevDate)} />
     {!d.isToday && <Button size="sm" onClick={() => go(null)}>今天</Button>}

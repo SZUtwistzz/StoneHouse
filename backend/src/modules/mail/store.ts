@@ -5,6 +5,8 @@ import { newId } from '../../platform/ids.js';
 import type { ConnectionRow } from '../connections/repo.js';
 import { upsertInboxItem } from '../inbox/projection.js';
 
+export const MAIL_WINDOW = 30 * 86_400_000;
+
 export interface MailRow {
   id: string;
   owner_id: string;

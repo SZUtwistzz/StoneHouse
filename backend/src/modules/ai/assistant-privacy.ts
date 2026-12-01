@@ -1,32 +1,23 @@
-import type { AppContext } from '../../context.js';
-import { protectedInput } from '../personal-agent/pi-guard.js';
+export { protectedText as protectedAssistantText } from '../personal-agent/pi-guard.js';
 
-/** Compare locally, returning only a Boolean. Never put a matched private record in a prompt or log. */
-export function protectedAssistantText(ctx: AppContext, ownerId: string, text: string): boolean {
-  if (!text) return false;
-  if (protectedInput(ctx, ownerId, text)) return true;
-  const params = { owner: ownerId, text };
-  return !!(
-    ctx.db.get(`SELECT 1 FROM footprint_places WHERE owner_id=$owner AND (kind IN ('home','dorm') OR blur=1)
-      AND (instr($text,id) OR (length(trim(name))>=2 AND instr($text,trim(name)))) LIMIT 1`, params) ||
-    ctx.db.get(`SELECT 1 FROM inbox_items i LEFT JOIN connections c ON c.id=i.source->>'connectionId'
-      WHERE i.owner_id=$owner AND i.source->>'type' IN ('message','email') AND COALESCE(c.is_demo,0)=0 AND
-      ((length(trim(i.body_preview))>=8 AND (instr($text,substr(trim(i.body_preview),1,32))
-        OR (length($text)>=12 AND instr(i.body_preview,$text)))) OR
-       (length(trim(i.title))>=5 AND instr($text,trim(i.title)))) LIMIT 1`, params)
-  );
-}
-
-// Withhold protected records individually so a private entry cannot hide an unrelated public result.
-export function modelToolData(ctx: AppContext, ownerId: string, data: unknown): unknown {
-  const safe = (value: unknown) => !protectedAssistantText(ctx, ownerId, JSON.stringify(value));
-  if (safe(data)) return data;
-  if (!data || typeof data !== 'object') return { withheld: true };
-  if (Array.isArray(data)) return data.filter(safe);
-  const projected: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(data)) {
-    if (Array.isArray(value)) projected[key] = value.filter(safe);
-    else if (safe(value)) projected[key] = value;
+// Compare only the evidence actually read, in memory. A retained conclusion is
+// intentionally shorter than the reply and must not reproduce source passages.
+export function independentConclusion(value: string, evidence: unknown[]): string | undefined {
+  const summary = value.trim();
+  if (!summary || summary.length > 320) return;
+  const normalized = (v: string) => v.toLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');
+  const s = normalized(summary);
+  if (!s) return;
+  const phrases = new Set<string>();
+  for (let i = 0; i + 6 <= s.length; i++) phrases.add(s.slice(i, i + 6));
+  function overlaps(data: unknown): boolean {
+    if (Array.isArray(data)) return data.some(overlaps);
+    if (data && typeof data === 'object') return Object.values(data).some(overlaps);
+    if (typeof data !== 'string') return false;
+    const t = normalized(data);
+    if (t.length < 6) return t.length > 0 && s.includes(t);
+    for (let i = 0; i + 6 <= t.length; i++) if (phrases.has(t.slice(i, i + 6))) return true;
+    return false;
   }
-  return safe(projected) ? projected : { withheld: true };
+  return evidence.some(overlaps) ? undefined : summary;
 }

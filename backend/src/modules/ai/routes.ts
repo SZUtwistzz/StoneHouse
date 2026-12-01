@@ -1,10 +1,13 @@
+import { refreshSuggestion } from '../personal-agent/suggestions.js';
+import { dryRunWriteTool } from './tools.js';
+import { SubscriptionCorrection } from '../ledger/subscriptions.js';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AppContext } from '../../context.js';
 import { errorResponses } from '../../platform/http.js';
 import { DraftSchema } from '../messaging/service.js';
-import { deleteAssistantConversation, getAssistantConversation, listAssistantConversations, retainedAssistantTurn } from './conversations.js';
+import { deleteAssistantConversation, getAssistantConversation, listAssistantConversations, refreshRetainedReceipt, retainedAssistantTurn } from './conversations.js';
 import {
   ArticleSummarySchema,
   ReplySuggestionSchema,
@@ -30,12 +33,14 @@ import {
   AssistantTurnResponseSchema,
   ProposalViewSchema,
   cancelProposal,
+  renewProposal,
   commitProposal,
   getAssistantPrefs,
   listAudit,
-  protectAssistantReplay,
   saveAssistantPrefs,
   undoAction,
+  insertProposal,
+  backgroundSuggestions,
 } from './assistant.js';
 
 export function registerAiRoutes(app: FastifyInstance, ctx: AppContext): void {
@@ -114,7 +119,7 @@ export function registerAiRoutes(app: FastifyInstance, ctx: AppContext): void {
   r.put('/v1/ai/assistant/prefs', {
     schema: {
       tags: ['ai'],
-      summary: '更新 AI 助手设置（加密保存 DeepSeek API Key、模型名、L1 模块自动执行白名单、月度预算）',
+      summary: '更新 AI 助手设置（加密保存 DeepSeek API Key、模型名、旧版模块偏好、月度预算）',
       body: AssistantPrefsPatchSchema,
       response: { 200: AssistantPrefsSchema, ...errorResponses },
     },
@@ -124,11 +129,11 @@ export function registerAiRoutes(app: FastifyInstance, ctx: AppContext): void {
   r.post('/v1/ai/assistant/turn', {
     preValidation: async (req) => {
       const key = req.headers['idempotency-key'];
-      if (typeof key === 'string') protectAssistantReplay(ctx, req.ownerId, key);
+      if (typeof key === 'string') refreshRetainedReceipt(ctx, req.ownerId, key);
     },
     schema: {
       tags: ['ai'],
-      summary: 'AI 助手对话轮次：L0 只读自动查询，L1 默认生成预览卡片（可按模块开启自动执行），L2 强制预览确认，L3 后端硬阻断',
+      summary: 'AI 助手对话轮次：L0 只读自动查询，L1 和 L2 均须所有者确认，L3 后端硬阻断',
       body: AssistantTurnInputSchema,
       response: { 200: AssistantTurnResponseSchema, ...errorResponses },
     },
@@ -162,6 +167,12 @@ export function registerAiRoutes(app: FastifyInstance, ctx: AppContext): void {
     handler: async (req) => commitProposal(ctx, req.ownerId, req.params.id),
   });
 
+  r.post('/v1/ai/assistant/proposals/:id/preview', {
+    schema: { tags: ['ai'], summary: '基于当前值重新预览，替换原提案', params: z.object({ id: z.string() }),
+      response: { 200: ProposalViewSchema, ...errorResponses } },
+    handler: async req => renewProposal(ctx, req.ownerId, req.params.id),
+  });
+
   r.post('/v1/ai/assistant/proposals/:id/cancel', {
     schema: {
       tags: ['ai'],
@@ -172,12 +183,27 @@ export function registerAiRoutes(app: FastifyInstance, ctx: AppContext): void {
     handler: async (req) => cancelProposal(ctx, req.ownerId, req.params.id),
   });
 
+  r.get('/v1/assistant/suggestions', {
+    schema: { tags: ['assistant'], querystring: z.object({ taskId: z.string().max(100).optional() }), response: { 200: z.object({ items: z.array(ProposalViewSchema) }), ...errorResponses } },
+    handler: async req => ({ items: backgroundSuggestions(ctx, req.ownerId, req.query.taskId) }),
+  });
+  r.post('/v1/assistant/suggestions/:id/preview', {
+    schema: { tags: ['assistant'], params: z.object({ id: z.string() }), response: { 200: ProposalViewSchema, ...errorResponses } },
+    handler: async req => refreshSuggestion(ctx, req.ownerId, req.params.id),
+  });
+  r.post('/v1/subscriptions/:id/correction-preview', {
+    schema: { tags: ['subscriptions'], summary: '预览更正或恢复订阅金额与日期', params: z.object({ id: z.string() }),
+      body: SubscriptionCorrection, response: { 200: ProposalViewSchema, ...errorResponses } },
+    handler: async req => ctx.db.tx(() => insertProposal(ctx, req.ownerId,
+      dryRunWriteTool(ctx, req.ownerId, 'correct_subscription', { subscriptionId: req.params.id, ...req.body }))),
+  });
+
   r.post('/v1/ai/assistant/actions/:id/undo', {
     schema: {
       tags: ['ai'],
-      summary: '一键撤销 AI 已执行的写操作（恢复 before_json 快照或删除新建记录）',
+      summary: '预览撤销操作并核对当前值及拟恢复值',
       params: z.object({ id: z.string() }),
-      response: { 200: ActionAuditSchema, ...errorResponses },
+      response: { 200: ProposalViewSchema, ...errorResponses },
     },
     handler: async (req) => undoAction(ctx, req.ownerId, req.params.id),
   });

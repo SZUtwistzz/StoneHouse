@@ -52,7 +52,7 @@ function proof(ctx: AppContext): Receipt {
       instruction:
         '在个人待办中查找标题含「验收资料 ' +
         tag +
-        '」的资料。把资料标题里的批次编号写入本待办的成果正文，并引用那条资料的详情链接。',
+        '」的资料。请从 /tasks/' + source.id + '/edit 核对原件。正文只写一行「批次编号」和标题中的编号，附上这一个原件的详情链接。此项成果需要独立复核。',
     });
     return { taskId: id, sourceId: source.id };
   });
@@ -77,10 +77,13 @@ function inspect(path: string, receipt: Receipt, requirePhone: boolean) {
       )
       .get(owner, 'pi.task:' + receipt.taskId);
     const actualModel = Number(charged?.n) > 0;
-    const evidence =
-      !!revision &&
-      String(revision.body).includes(match[2]!) &&
-      (JSON.parse(String(revision.citations)) as { href: string }[]).some(
+    const draft = db.prepare("SELECT status,stage_error,issues FROM personal_agent_candidates WHERE task_id=? AND owner_id=? ORDER BY rowid DESC LIMIT 1").get(receipt.taskId,owner);
+    const review = db.prepare(`SELECT COUNT(*) AS calls,COALESCE(SUM(c.input_tokens+c.output_tokens),0) AS tokens,
+      COALESCE(SUM(COALESCE(c.charged_microcents,c.reserved_microcents)),0) AS microcents
+      FROM ai_model_charges c JOIN personal_agent_candidates d ON d.id=c.candidate_id
+      WHERE d.task_id=? AND d.owner_id=?`).get(receipt.taskId,owner);
+    const links = revision ? JSON.parse(String(revision.citations)) as {href:string}[] : [];
+    const evidence = !!revision && String(revision.body).includes(match[2]!) && links.some(
         (c) => c.href === '/tasks/' + receipt.sourceId + '/edit',
       );
     const noticeId =
@@ -107,6 +110,12 @@ function inspect(path: string, receipt: Receipt, requirePhone: boolean) {
           taskId: receipt.taskId,
           realModelTokens: Number(charged?.n ?? 0),
           verifiedSource: evidence,
+          taskRuns: db.prepare('SELECT status,error_code AS error,decision_kind AS decision,rounds,tool_names AS tools FROM personal_agent_runs WHERE owner_id=? AND task_id=? ORDER BY created_at').all(owner,receipt.taskId),
+          candidateStatus: draft?.status ?? null,
+          reviewError: draft?.stage_error ?? null,
+          ...(mode === 'model' && draft ? {syntheticReviewItems: JSON.parse(String(draft.issues))} : {}),
+          reviewCalls: Number(review?.calls ?? 0), reviewTokens: Number(review?.tokens ?? 0),
+          reviewCostCny: Number(review?.microcents ?? 0) / 100_000_000,
           completed: task?.completed === 1,
           notificationQueued: submitted,
           appleAcceptedAndOpenedOnDevice: opened,
@@ -115,13 +124,14 @@ function inspect(path: string, receipt: Receipt, requirePhone: boolean) {
         2,
       ),
     );
-    if (!actualModel || !evidence || task?.completed !== 1 || !submitted)
-      throw Error('尚未取得本场的真实模型用量、带来源的正确成果及投递记录。');
+    if (!actualModel || !evidence) throw Error('尚未取得本场的真实模型用量及正确来源。');
+    if (draft?.status !== 'published' || !Number(review?.tokens) || task?.completed !== 1 || !submitted)
+      throw Error('尚未取得独立复核用量、原待办完成状态与交付通知。');
     if (requirePhone && (!opened || !args.includes('--saw-lock-screen')))
       throw Error(
         '通关还需要同一台 iPhone 的 Apple 接受回执、打开原待办记录，以及本人看到锁屏通知后指定 --saw-lock-screen。',
       );
-    console.log(requirePhone ? '本场端到端实战通过。' : '真实模型与原待办交付已验证，iPhone 真机另有独立的通关校验。');
+    console.log(requirePhone ? '本场端到端实战通过。' : '真实模型已把带来源的成果交回原待办，并已登记交付通知。');
   } finally {
     db.close();
   }

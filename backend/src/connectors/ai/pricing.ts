@@ -65,6 +65,8 @@ export const DEFAULT_DEEPSEEK_MODEL = 'deepseek-flash';
 export const DEFAULT_DEEPSEEK_BASE_URL = 'https://api.deepseek.com';
 
 export interface DeepSeekPriceTier {
+  /** USD per million cached input tokens in the pinned provider catalog. */
+  cachedInputPerMTok?: number;
   inputPerMTok: number;
   outputPerMTok: number;
   peakInputPerMTok: number;
@@ -73,12 +75,14 @@ export interface DeepSeekPriceTier {
 
 export const DEEPSEEK_PRICING: Record<string, DeepSeekPriceTier> = {
   'deepseek-flash': {
+    cachedInputPerMTok: 0.006,
     inputPerMTok: 0.15,
     outputPerMTok: 0.6,
     peakInputPerMTok: 0.3,
     peakOutputPerMTok: 1.2,
   },
   'deepseek-v4-pro': {
+    cachedInputPerMTok: 0.044,
     inputPerMTok: 0.66,
     outputPerMTok: 1.98,
     peakInputPerMTok: 1.32,

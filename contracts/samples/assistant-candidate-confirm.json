@@ -1,0 +1,17 @@
+{
+  "note": "本人查看待核对项后，确认按此稿保存。",
+  "request": {
+    "method": "POST",
+    "url": "/v1/assistant/tasks/tsk_01m8s6vagcsqwmsek6y9yspak9/candidates/draft_01m8s6vagg309hvar6ab59q6cd",
+    "body": {
+      "version": 3,
+      "action": "confirm"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "ok": true
+    }
+  }
+}

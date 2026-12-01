@@ -5,7 +5,7 @@ import { LoadNotice, useWorkbenchAction } from './WorkbenchShared';
 import { beijingDateTimeLabel } from '../utils/dateTime';
 
 const statusLabel = {
-  ready: '可处理委托', paused: '已暂停', unconfigured: '请先配置模型', budget: '已到本月预算上限', retrying: '等待重试',
+  ready: '可处理委托', paused: '已暂停', unconfigured: '请先配置模型', budget: '已到本月预算上限', retrying: '等待重试', needs_attention: '请检查配置后重新启用',
 };
 
 export function PersonalAssistantSettings() {

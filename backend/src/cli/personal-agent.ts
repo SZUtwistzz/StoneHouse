@@ -5,7 +5,7 @@ import { buildApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { DEMO_NOW } from '../scenarios/demo-1119.js';
 import { PersonalAgentRuntime } from '../modules/personal-agent/runtime.js';
-import { createPiDriver, piModelReady } from '../modules/personal-agent/pi.js';
+import { createPiDriver } from '../modules/personal-agent/pi.js';
 import { assertDeliveryRuns } from '../modules/personal-agent/materials.js';
 
 process.umask(0o077);
@@ -31,7 +31,6 @@ const heartbeatPath = cloud
     : undefined;
 let lastHeartbeat = Number.NEGATIVE_INFINITY;
 const worker = new PersonalAgentRuntime(built.ctx, createPiDriver(built.ctx), {
-  ready: (id) => piModelReady(built.ctx, id),
   validateRuns: assertDeliveryRuns,
   onHeartbeat: (wall) => {
     if (heartbeatPath && (wall - lastHeartbeat >= 3_000 || wall < lastHeartbeat)) {

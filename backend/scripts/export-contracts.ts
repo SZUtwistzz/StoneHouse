@@ -18,6 +18,7 @@ import { SESSION_COOKIE } from '../src/platform/http.js';
 import { AUTUMN_ICS, seedDemo1119 } from '../src/scenarios/demo-1119.js';
 import { DEMO_IDS } from '../src/scenarios/ids.js';
 import { ingestInbound } from '../src/modules/messaging/service.js';
+import { PersonalAgentRuntime } from '../src/modules/personal-agent/runtime.js';
 import { exportMailSamples } from './export-mail-samples.js';
 
 const root = process.env.CONTRACTS_OUT_DIR ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'contracts');
@@ -250,7 +251,23 @@ const delegation = await sample('assistant-delegate', '创建一条立即可见�
 });
 await sample('assistant-task', '委托、状态、关联期次与成品版本都归于原待办。', 'GET', '/v1/assistant/tasks/' + delegation.body.taskId);
 
-await sample('assistant-housebot', '当前所有者的委托、待接成品、决定与首要发现。', 'GET', '/v1/assistant/housebot');
+// Show both a pure delivery and an explicitly requested review with no model configured.
+const runtime = new PersonalAgentRuntime(ctx, {
+  review: async (_, input) => ({nextReviewAt:input.now+86400000,actions:[]}),
+  execute: async () => ({kind:'deliver',body:'本期阅读清单已整理。',citations:[{label:'收藏',href:'/collections'}],runIds:[]}),
+});
+await runtime.tick();
+const board = await sample('assistant-housebot', '原待办已完成，首页文件夹递出这份成品。', 'GET', '/v1/assistant/housebot');
+if (!board.body.deliveries.some((item: {taskId: string}) => item.taskId === delegation.body.taskId)) throw Error('模拟成品未交付');
+const checked = await call('POST', '/v1/assistant/tasks', {title:'核对阅读清单',instruction:'请独立复核阅读清单。'});
+await runtime.tick();
+const preview = await sample('assistant-candidate-preview','独立复核未完成，预览草稿、待核对项及原待办的状态变化。','GET','/v1/assistant/tasks/'+checked.body.taskId);
+const candidate = preview.body.assignment.candidate;
+if (candidate?.status!=='unreviewed' || !candidate.issues.length) throw Error('未生成带核对项的模拟草稿');
+await sample('assistant-candidate-confirm','本人查看待核对项后，确认按此稿保存。','POST','/v1/assistant/tasks/'+checked.body.taskId+'/candidates/'+candidate.id,
+  {version:candidate.version,action:'confirm'});
+await sample('assistant-public-sources','为本人的公开查证指定可访问的网页。','PUT','/v1/ai/assistant/prefs',
+  {publicSources:['https://example.org/updates']});
 
 await built.close();
 

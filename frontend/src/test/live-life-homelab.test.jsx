@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { makeApp } from '../../../backend/test/helpers';
 import { LiveContext } from '../live/api';
-import { JournalPage, JournalEditPage, LedgerPage, TransactionDetailPage, SubscriptionsPage, RenewalPage, FootprintsPage } from '../live/Life';
+import { JournalPage, JournalEditPage, LedgerPage, TransactionDetailPage, SubscriptionsPage, RenewalPage, FootprintsPage, HealthPage } from '../live/Life';
 import { pickDate, pickDateTime } from './pickers';
 import { AlertsPage, AppsPage, DeviceDetailPage, DevicesPage, EventDetailPage, RoutesPage, TailscalePage } from '../live/Homelab';
 
@@ -20,7 +20,7 @@ function optIn() {
 function open(path) {
   return render(<LiveContext value={{ownerId: 'owner-local', localSimulation: true}}><MemoryRouter initialEntries={[path]}><Routes>
     <Route path="/journal" element={<JournalPage />} /><Route path="/journal/:entryId/edit" element={<JournalEditPage />} />
-    <Route path="/footprints" element={<FootprintsPage />} /><Route path="/ledger" element={<LedgerPage />} /><Route path="/ledger/:txId/edit" element={<LedgerPage />} /><Route path="/ledger/new" element={<LedgerPage />} /><Route path="/ledger/:txId" element={<TransactionDetailPage />} />
+    <Route path="/health" element={<HealthPage />} /><Route path="/footprints" element={<FootprintsPage />} /><Route path="/ledger" element={<LedgerPage />} /><Route path="/ledger/:txId/edit" element={<LedgerPage />} /><Route path="/ledger/new" element={<LedgerPage />} /><Route path="/ledger/:txId" element={<TransactionDetailPage />} />
     <Route path="/subscriptions" element={<SubscriptionsPage />} /><Route path="/subscriptions/:subId" element={<RenewalPage />} />
     <Route path="/tailscale" element={<TailscalePage />} /><Route path="/routes" element={<RoutesPage />} />
     <Route path="/devices" element={<DevicesPage />} /><Route path="/devices/:deviceId" element={<DeviceDetailPage />} /><Route path="/apps" element={<AppsPage />} />
@@ -42,6 +42,18 @@ describe('生活、资产与告警的本地接口联调', () => {
     });
   });
   afterEach(async () => { cleanup(); vi.unstubAllGlobals(); await server?.close(); });
+
+  it('从助手引用打开指定来源的小时步数和命名地点',async()=>{
+    const view=open('/health?record=2026-11-19%2Fmanual%2F8');
+    expect(await screen.findByText('2026-11-19 08:00')).toBeVisible();
+    expect(await screen.findByText('1,100 步')).toBeVisible();
+    expect(reads).toContain('/v1/life/health/record?date=2026-11-19&source=manual&hour=8');
+    view.unmount();
+    open('/footprints?place=plc_dorm');
+    expect(await screen.findByRole('heading',{name:'我的地点'})).toBeVisible();
+    expect(await screen.findByText('位置已模糊')).toBeVisible();
+    expect(writes.filter(w=>['PUT','POST','DELETE','PATCH'].includes(w.method))).toHaveLength(0);
+  });
 
   it('保留本机日记与另一端版本，刷新后仍可明确选用草稿再完成', async () => {
     const view = open('/journal');

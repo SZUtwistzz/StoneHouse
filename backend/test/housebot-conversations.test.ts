@@ -1,3 +1,4 @@
+import { expectDelivered } from './housebot-candidate-helpers.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ScriptedModelClient } from '../src/connectors/ai/model.js';
 import { PersonalAgentRuntime } from '../src/modules/personal-agent/runtime.js';
@@ -59,7 +60,9 @@ describe('HouseBot retained conversation and original Pi assignment', () => {
     const detail = async () => (await app.get(conversations + '/' + id)).body.turns.at(-1).response;
     expect((await detail()).proposals[0].status).toBe('committed');
     expect((await detail()).executedActions[0]).toMatchObject({ id: committed.action.id, canUndo: true });
-    await app.send('POST', '/v1/ai/assistant/actions/' + committed.action.id + '/undo');
+    const undo = await app.send('POST', '/v1/ai/assistant/actions/' + committed.action.id + '/undo');
+    expect((await detail()).executedActions[0].canUndo).toBe(true);
+    await app.send('POST', '/v1/ai/assistant/proposals/' + undo.body.id + '/commit');
     expect((await detail()).executedActions[0].canUndo).toBe(false);
   });
 
@@ -72,10 +75,14 @@ describe('HouseBot retained conversation and original Pi assignment', () => {
     const created = await app.send('POST', turns, body, headers);
     expect(created.status).toBe(200);
     expect(created.body.tierUsed).toBe('L1');
-    const id = created.body.citations[0].href.split('/')[2];
+    expect(created.body.proposals).toHaveLength(1);
+    expect(app.ctx.db.all('SELECT task_id FROM personal_agent_tasks')).toHaveLength(0);
     // Even a replay after the global HTTP receipt expires reuses the retained exchange and the same task.
     app.ctx.db.run('DELETE FROM idempotency_keys WHERE owner_id=? AND key=?', [owner, headers['idempotency-key']]);
     expect((await app.send('POST', turns, body, headers)).body).toEqual(created.body);
+    const receipt = await app.send('POST', '/v1/ai/assistant/proposals/' + created.body.proposals[0].id + '/commit');
+    expect(receipt.status).toBe(200);
+    const id = receipt.body.action.entityId;
     const task = async () => (await app.get('/v1/assistant/tasks/' + id)).body.assignment;
     expect((await task()).instruction).toContain('电桥实验');
     expect((await task()).instruction).toContain('接线与采样');
@@ -84,10 +91,13 @@ describe('HouseBot retained conversation and original Pi assignment', () => {
       execute: async (_o, input) => ({ kind: 'deliver', body: input.task.instruction, citations: [], runIds: [] }),
     });
     await worker.tick();
+    await expectDelivered(app, id);
     expect((await task()).revisions).toHaveLength(1);
     const revised = await assistant('把结果改成表格，附上误差说明', { conversationId: first.body.conversationId, focusTaskId: id });
-    expect(revised.body.citations[0].href).toBe(created.body.citations[0].href);
+    expect(revised.body.citations[0].href).toBe(receipt.body.action.entityHref);
+    expect((await app.send('POST', '/v1/ai/assistant/proposals/' + revised.body.proposals[0].id + '/commit')).status).toBe(200);
     await worker.tick();
+    await expectDelivered(app, id);
     const detail = await task();
     expect(detail.revisions).toHaveLength(2);
     expect(detail.revisions[0].body).toContain('误差说明');
@@ -108,13 +118,15 @@ describe('HouseBot retained conversation and original Pi assignment', () => {
     expect(query().find(t => t.task_id === bills)?.state).toBe('queued');
     const done = await assistant('账单先放一放，优先做电桥实验');
     expect(done.body.citations).toHaveLength(2);
+    expect(query().find(t => t.task_id === bills)?.state).toBe('queued');
+    expect((await app.send('POST', '/v1/ai/assistant/proposals/' + done.body.proposals[0].id + '/commit')).status).toBe(200);
     expect(query()).toEqual([
       { task_id: bills, state: 'paused', priority: 50 }, { task_id: lab, state: 'queued', priority: 100 },
       { task_id: ambiguous, state: 'queued', priority: 50 },
     ]);
   });
 
-  it('screens retained, lookup and pasted private information before model access, including sources classified later', async () => {
+  it('limits recalled topics, allows owner-provided personal context and redacts credentials from stored history', async () => {
     const model = new ScriptedModelClient().on('assistant_turn', () => answer('先检查采样时长。'));
     app = await makeApp({}, { model });
     await assistant('示波器采样要多久？');
@@ -129,14 +141,15 @@ describe('HouseBot retained conversation and original Pi assignment', () => {
       '临时合成通知','','Synthetic previously shared inbox text',1,'pending')`, [owner]);
     const after = await assistant('继续聊这个主题', { conversationId: sensitive.body.conversationId });
     expect(after.status).toBe(200);
-    expect(model.calls.at(-1)!.user).not.toContain(secret);
+    expect(model.calls.at(-1)!.user).toContain(secret);
     const count = model.calls.length;
-    const pasted = await assistant('请分析 ' + secret);
-    expect(pasted.body.blocked.code).toBe('ASSISTANT_PRIVATE_INPUT');
+    const marker = 'fixture-access-value';
+    const pasted = await assistant('请分析 ' + secret + '，密码：' + marker);
+    expect(model.calls.at(-1)!.user).not.toContain(marker);
     const masked = (await app.get(conversations + '/' + pasted.body.conversationId)).body;
-    expect(JSON.stringify(masked)).not.toContain(secret);
-    expect((await assistant('经度：114.071234，纬度：22.541234')).body.blocked.code).toBe('ASSISTANT_PRIVATE_INPUT');
-    expect(model.calls.length).toBe(count);
+    expect(JSON.stringify(masked)).not.toContain(marker);
+    expect((await assistant('经度：114.071234，纬度：22.541234')).body.blocked).toBeNull();
+    expect(model.calls.length).toBeGreaterThan(count);
   });
 
   it('requires current affirmative authority for planner operations and rejects quoted or hypothetical commands', async () => {
@@ -153,7 +166,10 @@ describe('HouseBot retained conversation and original Pi assignment', () => {
     }
     expect((await app.get('/v1/assistant/tasks/' + id)).body.assignment.state).toBe('queued');
     clause = '账单这项麻烦你暂缓推进';
-    expect((await assistant(clause)).body.citations[0].href).toContain(id);
+    const p = (await assistant(clause)).body;
+    expect(p.citations[0].href).toContain(id);
+    expect((await app.get('/v1/assistant/tasks/' + id)).body.assignment.state).toBe('queued');
+    expect((await app.send('POST', '/v1/ai/assistant/proposals/' + p.proposals[0].id + '/commit')).status).toBe(200);
     expect((await app.get('/v1/assistant/tasks/' + id)).body.assignment.state).toBe('paused');
   });
 

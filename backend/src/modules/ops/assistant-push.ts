@@ -40,7 +40,7 @@ export const assistantPushMigration = { id: 'assistant_push_deliveries_v1', sql:
 // This topic crosses the private tunnel. Never include task text, filenames, or model output.
 const notices = new Set([
   '助手已把成果放回你的待办。', '原待办的成果已修订。', '有一项长期委托建议，等你决定。',
-  '待办里有一项操作等你确认。', '助手需要你补充这条待办的信息。', '助手发现了一件值得处理的事。',
+  '待办里有一项操作等你确认。', '助手需要你补充这条待办的信息。', '助手发现了一件值得处理的事。', '这项委托已暂停，请打开待办查看。',
 ]);
 const deliveryId = z.string().regex(/^[a-f0-9]{32}$/);
 const machine = { public: true, idempotency: false as const };

@@ -1,0 +1,53 @@
+{
+  "note": "独立复核未完成，预览草稿、待核对项及原待办的状态变化。",
+  "request": {
+    "method": "GET",
+    "url": "/v1/assistant/tasks/tsk_01m8s6vagcsqwmsek6y9yspak9"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "assignment": {
+        "id": "tsk_01m8s6vagcsqwmsek6y9yspak9",
+        "title": "核对阅读清单",
+        "instruction": "请独立复核阅读清单。",
+        "kind": "once",
+        "state": "waiting",
+        "origin": "user",
+        "needsAttention": false,
+        "receivedRevisionNumber": 0,
+        "discoveryOpened": false,
+        "parentId": null,
+        "periodAt": null,
+        "nextAt": null,
+        "reason": "草稿已保存，请查看核对结果和拟保存的改动。",
+        "question": null,
+        "cadence": null,
+        "children": [],
+        "actions": [],
+        "candidate": {
+          "id": "draft_01m8s6vagg309hvar6ab59q6cd",
+          "version": 3,
+          "kind": "deliver",
+          "status": "unreviewed",
+          "before": "待处理",
+          "after": "已完成",
+          "previousBody": null,
+          "body": "本期阅读清单已整理。",
+          "issues": [
+            "待核对任务要求、引用来源和关键数字。",
+            "此阶段未取得可核对的结果。"
+          ],
+          "citations": [
+            {
+              "label": "收藏",
+              "href": "/collections"
+            }
+          ],
+          "runIds": []
+        },
+        "revisions": []
+      }
+    }
+  }
+}

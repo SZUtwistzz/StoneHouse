@@ -1,3 +1,6 @@
+import { candidateMaterialProof } from '../src/modules/personal-agent/materials-runs.js';
+import { readPersonal } from '../src/modules/ai/personal-reads.js';
+import type { SourceRef } from '../src/modules/ai/source-access.js';
 import { createHash } from 'node:crypto';
 import { delegate } from '../src/modules/personal-agent/store.js';
 import { strToU8, zipSync } from 'fflate';
@@ -50,7 +53,7 @@ async function authorize() {
   return { auth, grant: result.body.id as string };
 }
 
-async function snapshot(name = file.name, bytes = Buffer.from(body)) {
+async function snapshot(name = file.name, bytes = Buffer.from(body), refs: SourceRef[] = []) {
   const entryData = { ...file, name, sha256: digest(bytes), size: bytes.length };
   const { auth, grant } = await authorize();
   const submit = await app.send('POST', ingest + '/inventory', { revision: 0, files: [entryData] }, auth);
@@ -61,7 +64,7 @@ async function snapshot(name = file.name, bytes = Buffer.from(body)) {
   )!;
   const entry = listTaskMaterials(app.ctx, owner, task).files.find((f) => f.id === indexed.id);
   expect(entry).toBeDefined();
-  expect(requestTaskMaterial(app.ctx, owner, task, entry!.id)).toEqual({ state: 'requested', snapshotId: null });
+  expect(requestTaskMaterial(app.ctx, owner, task, entry!.id, refs)).toEqual({ state: 'requested', snapshotId: null });
   const { body: poll } = await app.get(ingest + '/pending', auth);
   const delivery = { requestId: poll.requests[0].id, data: bytes.toString('base64') };
   const up = await app.send('POST', ingest + '/snapshot', delivery, auth);
@@ -97,12 +100,32 @@ function syntheticPdf(phrase: string) {
     '\n%%EOF';
   return Buffer.from(payload);
 }
+function packageParts(main: string, type: string) {
+  return {
+    '[Content_Types].xml': strToU8(
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Override PartName="/' +
+        main +
+        '" ContentType="application/vnd.openxmlformats-officedocument.' +
+        type +
+        '.main+xml"/></Types>',
+    ),
+    '_rels/.rels': strToU8(
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="' +
+        main +
+        '"/></Relationships>',
+    ),
+  };
+}
 function syntheticDocx(paragraphs: string[]) {
   const xml =
     '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
     paragraphs.map((text) => '<w:p><w:r><w:t>' + text + '</w:t></w:r></w:p>').join('') +
     '</w:body></w:document>';
-  return Buffer.from(zipSync({ '[Content_Types].xml': strToU8('<Types/>'), 'word/document.xml': strToU8(xml) }));
+  return Buffer.from(
+    zipSync({ ...packageParts('word/document.xml', 'wordprocessingml.document'), 'word/document.xml': strToU8(xml) }),
+  );
 }
 
 describe('按需交接与不可变材料', () => {
@@ -290,4 +313,75 @@ describe('按需交接与不可变材料', () => {
     expect(stuck.status).toBe('failed');
     expect(() => assertDeliveryRuns(app.ctx, owner, task, [stuck.id])).toThrow();
   });
+});
+
+it('source-bound file snapshots propagate access to derived script results', async () => {
+  const ref = readPersonal(app.ctx, owner, { domain: 'email', limit: 1 }).sourceRefs![0]!;
+  const snap = await snapshot('scores.csv', Buffer.from(body), [ref]);
+  const run = await executeMaterialScript(app.ctx, owner, task, {
+    name: 'sum.txt',
+    script: 'return inputs[0].text;',
+    params: {},
+    inputIds: [snap.snapshotId],
+  });
+  expect((await app.get(run.artifact!.downloadHref)).status).toBe(200);
+  app.ctx.db.run('UPDATE mail_messages SET body_state=? WHERE id=? AND owner_id=?', ['removed', ref.id, owner]);
+  app.ctx.events.record(owner, 'mail.updated', 'mail', ref.id);
+  expect((await app.get(run.artifact!.downloadHref)).status).toBe(404);
+  expect((await app.get('/v1/assistant/materials/' + snap.snapshotId + '/download')).status).toBe(404);
+  await expect(inspectTaskMaterial(app.ctx, owner, task, snap.snapshotId)).rejects.toThrow();
+  expect(listTaskMaterials(app.ctx, owner, task).snapshots).toEqual([]);
+  expect(
+    app.ctx.db.get('SELECT length(bytes) AS n FROM agent_material_snapshots WHERE id=?', [snap.snapshotId]),
+  ).toEqual({ n: 0 });
+});
+
+it('valid PDF, DOCX, PPTX and XLSX outputs can be independently checked against their stored bytes', async () => {
+  const xml = (s: string) => strToU8(s);
+  const slide = Buffer.from(
+    zipSync({
+      ...packageParts('ppt/presentation.xml', 'presentationml.presentation'),
+      'ppt/presentation.xml': xml(
+        '<p:presentation xmlns:p="urn:p" xmlns:r="urn:r"><p:sldIdLst><p:sldId id="256" r:id="r1"/></p:sldIdLst></p:presentation>',
+      ),
+      'ppt/_rels/presentation.xml.rels': xml(
+        '<Relationships><Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/></Relationships>',
+      ),
+      'ppt/slides/slide1.xml': xml(
+        '<p:sld xmlns:p="urn:p" xmlns:a="urn:a"><a:p><a:r><a:t>Deck total 38</a:t></a:r></a:p></p:sld>',
+      ),
+    }),
+  );
+  const workbook = Buffer.from(
+    zipSync({
+      ...packageParts('xl/workbook.xml', 'spreadsheetml.sheet'),
+      'xl/workbook.xml': xml(
+        '<workbook xmlns:r="urn:r"><sheets><sheet name="Summary" sheetId="1" r:id="r1"/></sheets></workbook>',
+      ),
+      'xl/_rels/workbook.xml.rels': xml(
+        '<Relationships><Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+      ),
+      'xl/sharedStrings.xml': xml('<sst><si><t>Workbook total</t></si></sst>'),
+      'xl/worksheets/sheet1.xml': xml(
+        '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1"><v>38</v></c></row></sheetData></worksheet>',
+      ),
+    }),
+  );
+  for (const [name, bytes, matches] of [
+    ['report.pdf', syntheticPdf('PDF total 38'), ['PDF total 38']],
+    ['report.docx', syntheticDocx(['Word total 38']), ['Word total 38']],
+    ['report.pptx', slide, ['Deck total 38']],
+    ['report.xlsx', workbook, ['Workbook total', '38']],
+  ] as const) {
+    const run = await executeMaterialScript(app.ctx, owner, task, {
+      name,
+      script: 'return {base64:params.data};',
+      params: { data: bytes.toString('base64') },
+      inputIds: [],
+    });
+    const proof = await candidateMaterialProof(app.ctx, owner, task, run.id);
+    expect(proof?.sha256, name).toBe(digest(bytes));
+    for (const str of matches) expect(proof!.excerpt).toContain(str);
+    expect(proof!.coverage).toMatchObject({ kind: 'full_text', omittedCharacters: 0 });
+  }
 });

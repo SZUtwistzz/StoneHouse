@@ -33,8 +33,38 @@ async function run() {
     scope.value.dispose();
     const value = vm.evalCode('(() => { "use strict";\n' + script + '\n})()', 'task.js', { type: 'global' });
     if (value.error) {
-      value.error.dispose();
-      return { errorCode: Date.now() >= deadline ? 'SCRIPT_LIMIT' : 'SCRIPT_FAILED' };
+      try {
+        if (Date.now() >= deadline) return { errorCode: 'SCRIPT_LIMIT' };
+        // Never copy user-controlled messages or stacks into a receipt. Only stringify
+        // bounded primitive fields and translate virtual task.js locations locally.
+        const field = (key: string, limit: number) =>
+          vm.getProp(value.error, key).consume((v) => {
+            if (vm.typeof(v) !== 'string') return '';
+            const length = vm.getProp(v, 'length').consume((n) => vm.getNumber(n));
+            return length <= limit ? vm.getString(v) : '';
+          });
+        const messages = {
+          TypeError: '操作所用的数据类型不匹配。',
+          ReferenceError: '脚本引用了未定义的名称。',
+          SyntaxError: '脚本语法有误。',
+          RangeError: '数值或索引超出范围。',
+          Error: '脚本运行时发生错误。',
+        };
+        const name = field('name', 32);
+        const type = Object.hasOwn(messages, name) ? (name as keyof typeof messages) : 'Error';
+        const frame = /(?:^|[ (])task\.js:(\d{1,6})(?=[:)\s]|$)/m.exec(field('stack', 8192));
+        const line = frame ? Number(frame[1]) - 1 : 0;
+        return {
+          errorCode: 'SCRIPT_FAILED',
+          diagnostic: {
+            type,
+            message: messages[type],
+            line: line > 0 && line <= script.split('\n').length ? line : null,
+          },
+        };
+      } finally {
+        value.error.dispose();
+      }
     }
     try {
       const isText = vm.typeof(value.value) === 'string';

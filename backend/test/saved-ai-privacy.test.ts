@@ -63,7 +63,7 @@ describe('official saved collections are private to the owner workspace', () => 
     expect(t.ctx.db.get('SELECT 1 FROM ai_runs WHERE result LIKE ?', ['%' + cachedPoint + '%'])).toBeUndefined();
   });
 
-  it('filters both source markers from tool results, citations, page context and history before model calls', async () => {
+  it('reads authorized saved items and excludes orphaned managed items and private account metadata', async () => {
     const model = new ScriptedModelClient().on('assistant_turn', ({ user }) => user.includes('[工具') ?
       { mode: 'answer', reply: '完成查询', toolCalls: [] } :
       { mode: 'read_tools', reply: '', toolCalls: [{ name: 'search_collections', args: {} }] });
@@ -76,24 +76,21 @@ describe('official saved collections are private to the owner workspace', () => 
     expect(model.calls).toHaveLength(2);
     const wire = JSON.stringify(model.calls) + JSON.stringify(result.body.citations);
     expect(wire).toContain('指数基金投资入门');
-    for (const marker of [title, listName, listId, privateItem, 'col_db_index', '数据库索引笔记']) expect(wire).not.toContain(marker);
-    for (const ref of [listName, listId, 'synthetic-entry']) {
-      const blocked = await t.send('POST', assistant, { message: '请查看' + ref });
-      expect(blocked.body.blocked?.code).toBe('COLLECTION_PRIVATE');
-    }
-    expect(model.calls).toHaveLength(2);
+    expect(wire.includes(title)).toBe(true);
+    for (const marker of [listId, 'col_db_index', '数据库索引笔记']) expect(wire.includes(marker)).toBe(false);
+    expect(result.body.citations.some((c:{href:string})=>c.href.includes(privateItem))).toBe(true);
   });
 
-  it('treats a short playlist identifier as a reference only when it stands alone', async () => {
+  it('accepts owner-supplied playlist names without scanning private account metadata', async () => {
     const model = new ScriptedModelClient().on('assistant_turn', () => ({ mode: 'answer', reply: 'hello', toolCalls: [] }));
     await start(model);
     t.ctx.db.run('UPDATE saved_accounts SET targets_json=?', [JSON.stringify([{ id: 'LL', name: '喜欢的视频' }])]);
     expect((await t.send('POST', assistant, { message: 'hello' })).body.blocked).toBeNull();
-    expect((await t.send('POST', assistant, { message: '查看 LL 的内容' })).body.blocked?.code).toBe('COLLECTION_PRIVATE');
-    expect(model.calls).toHaveLength(1);
+    expect((await t.send('POST', assistant, { message: '查看 LL 的内容' })).body.blocked).toBeNull();
+    expect(model.calls).toHaveLength(2);
   });
 
-  it('publishes a synthetic selected playlist to native search while keeping it out of P6, the assistant and portfolio preview', async () => {
+  it('makes a synthetic selected playlist readable in HouseBot and native search while keeping P6 and portfolio private', async () => {
     const model = new ScriptedModelClient().on('assistant_turn', ({ user }) => user.includes('[工具') ?
       { mode: 'answer', reply: '已查询', toolCalls: [] } :
       { mode: 'read_tools', reply: '', toolCalls: [{ name: 'search_collections', args: {} }] });
@@ -126,9 +123,9 @@ describe('official saved collections are private to the owner workspace', () => 
     expect(turn.body.citations.length).toBeGreaterThan(0);
     expect(preview.body.items.map((item: { name: string }) => item.name)).toEqual(['Owner-published fixture']);
     const nonEnrichCalls = model.calls.filter((call) => call.task !== 'collection_enrich');
-    for (const marker of [importedTitle, hit.id, listName, listId, url]) {
-      expect(JSON.stringify([nonEnrichCalls, turn.body, preview.body])).not.toContain(marker);
-    }
+    expect(JSON.stringify(nonEnrichCalls).includes(importedTitle)).toBe(true);
+    for (const marker of [importedTitle,hit.id,listName,listId,url]) expect(JSON.stringify(preview.body).includes(marker)).toBe(false);
+    for(const marker of [listName,listId]) expect(JSON.stringify(nonEnrichCalls).includes(marker)).toBe(false);
   });
 
   it('rechecks a completed assistant receipt before replay after a membership change', async () => {
@@ -142,7 +139,7 @@ describe('official saved collections are private to the owner workspace', () => 
     claim(privateItem, 'member');
     const replay = await t.send('POST', assistant, body, headers);
     expect(replay.status).toBe(200);
-    expect(replay.body.blocked?.code).toBe('COLLECTION_PRIVATE');
+    expect(replay.body.citations??[]).toHaveLength(0);
     expect(JSON.stringify(replay.body)).not.toContain(title);
     expect(model.calls).toHaveLength(2);
     expect((await t.send('POST', assistant, { message: '改变请求' }, headers)).status).toBe(409);
@@ -156,7 +153,8 @@ describe('official saved collections are private to the owner workspace', () => 
     });
     await start(model);
     const turn = await t.send('POST', assistant, { message: '查询收藏列表' });
-    expect(turn.body.blocked?.code).toBe('COLLECTION_PRIVATE');
+    expect(turn.status).toBe(409);
+    expect(turn.body.error?.code).toBe('ASSISTANT_SOURCE_CHANGED');
     expect(JSON.stringify(turn.body)).not.toContain(title);
     expect(t.ctx.db.get('SELECT 1 FROM idempotency_keys WHERE response_body LIKE ?', ['%' + title + '%'])).toBeUndefined();
   });
@@ -170,7 +168,10 @@ describe('official saved collections are private to the owner workspace', () => 
     const commit = await t.send('POST', '/v1/ai/assistant/proposals/' + before.body.proposals[0].id + '/commit');
     expect(commit.status).toBe(200);
     claim(privateItem, 'member');
-    expect((await t.send('POST', '/v1/ai/assistant/actions/' + commit.body.action.id + '/undo')).status).toBe(200);
+    const undo = await t.send('POST', '/v1/ai/assistant/actions/' + commit.body.action.id + '/undo');
+    expect(undo.status).toBe(200);
+    expect((await t.get('/v1/collections/' + privateItem)).body.personalNote).toBe('fixture edit');
+    expect((await t.send('POST', '/v1/ai/assistant/proposals/' + undo.body.id + '/commit')).status).toBe(200);
     expect((await t.get('/v1/collections/' + privateItem)).body.personalNote).toBe(original.personalNote);
     expect(model.calls).toHaveLength(1);
   });

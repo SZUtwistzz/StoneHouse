@@ -133,22 +133,14 @@ it('opens via ⌘J (not ⌘K), protects IME Enter, renders L1 preview diff, comm
       });
     }
     if (path === '/v1/ai/assistant/actions/aia_1/undo' && init.method === 'POST') {
+      return json({ id: 'undo_1', tier: 'L1', module: 'ledger', moduleLabel: '记账', toolName: 'undo_action', summary: '撤销午饭支出',
+        status: 'pending', diff: [{ label: '支出', before: '¥28.00', after: null }] });
+    }
+    if (path === '/v1/ai/assistant/proposals/undo_1/commit' && init.method === 'POST') {
       undone = true;
-      return json({
-        id: 'aia_1',
-        proposalId: 'aip_1',
-        tier: 'L1',
-        module: 'ledger',
-        moduleLabel: '记账',
-        toolName: 'create_transaction',
-        summary: '已记账：午饭 −¥28.00',
-        entityType: 'transaction',
-        entityId: 'tx_1',
-        entityHref: '/ledger/tx_1',
-        undoneAt: '2026-11-22T23:50:20+08:00',
-        canUndo: false,
-        createdAt: '2026-11-22T23:50:10+08:00',
-      });
+      return json({ proposal: { id: 'undo_1', tier: 'L1', module: 'ledger', moduleLabel: '记账', toolName: 'undo_action',
+        summary: '撤销午饭支出', status: 'committed', diff: [] }, action: { id: 'undo_receipt', entityType: 'undo', entityId: 'aia_1',
+        summary: '午饭支出已撤销', createdAt: '2026-11-22T23:50:20+08:00', canUndo: false } });
     }
     return json({});
   });
@@ -189,11 +181,14 @@ it('opens via ⌘J (not ⌘K), protects IME Enter, renders L1 preview diff, comm
 
   // Undo action
   fireEvent.click(screen.getByRole('button', { name: '撤销' }));
+  expect(await screen.findByText('撤销午饭支出')).toBeTruthy();
+  expect(undone).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: '确认执行' }));
   await waitFor(() => expect(undone).toBe(true));
   expect(screen.getByText('已撤销')).toBeTruthy();
 });
 
-it('allows configuring DeepSeek API Key and L1 auto-execute modules in Settings', async () => {
+it('allows configuring the model and displays the owner confirmation policy in Settings', async () => {
   let currentPrefs: typeof basePrefs & { apiKeyPreview: string | null } = {
     ...basePrefs,
     hasApiKey: false,
@@ -236,11 +231,9 @@ it('allows configuring DeepSeek API Key and L1 auto-execute modules in Settings'
   await waitFor(() => expect(putCalls.length).toBe(1));
   expect(putCalls[0]).toMatchObject({ apiKey: 'sk-deepseek-key-8888', model: 'deepseek-flash' });
 
-  // Toggle L1 tasks auto-execute
-  const tasksCheckbox = screen.getByLabelText('待办');
-  fireEvent.click(tasksCheckbox);
-  await waitFor(() => expect(putCalls.length).toBe(2));
-  expect(putCalls[1]).toEqual({ autoExecuteModules: ['tasks'] });
+  expect(screen.queryByRole('checkbox', { name: '待办' })).toBeNull();
+  expect(screen.getByText('先预览，可撤销')).toBeTruthy();
+
 });
 
 const citedReply = {

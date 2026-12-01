@@ -1,0 +1,568 @@
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
+import type { AppContext } from '../../context.js';
+import { ModelUnavailableError } from '../../connectors/ai/model.js';
+import { Errors } from '../../platform/errors.js';
+import { newId } from '../../platform/ids.js';
+import { generateMetered, type ReviewStage } from '../ai/model-budget.js';
+import { loadAiPrefsRow, resolveAiEngine } from '../ai/model-resolver.js';
+import { redactSecrets, redactValues } from '../ai/redact-secrets.js';
+import { indexSources, retainedRevision, retentionStatus, type RetainedRevisionRow } from '../ai/source-retention.js';
+import { sourceStatus, type SourceRef } from '../ai/source-access.js';
+import { getTaskRow, patchTask } from '../tasks/service.js';
+import { enqueueNotice, findAssignment, notifyChange, publish, type Assignment } from './store.js';
+import { candidateMaterialProof, candidateMaterialRefs } from './materials-runs.js';
+import { mergeMaterialRefs } from './materials-access.js';
+import type { ExecutionDecision } from './protocol.js';
+import { readEvidenceRecord } from './pi-workspace.js';
+
+type Result = Extract<ExecutionDecision, { kind: 'deliver' | 'skip' }>;
+type Status =
+  | 'pending_review'
+  | 'reviewing'
+  | 'pending_repair'
+  | 'repairing'
+  | 'unreviewed'
+  | 'needs_repair'
+  | 'ready'
+  | 'published'
+  | 'cancelled';
+type Row = {
+  review_claim: string | null;
+  review_retry_at: number;
+  closed_from: Status | null;
+  id: string;
+  owner_id: string;
+  task_id: string;
+  kind: Result['kind'];
+  status: Status;
+  payload: string;
+  instruction: string;
+  issues: string;
+  source_refs: string;
+  evidence: string;
+  task_version: number;
+  prepared_task_version: number | null;
+  version: number;
+  expires_at: number;
+  created_at: number;
+};
+const day = 86_400_000;
+const pendingIssue = '待核对任务要求、引用来源和关键数字。';
+const checkOutput = z.object({ issues: z.array(z.string().trim().min(1).max(320)).max(12) });
+const repairOutput = z.object({ body: z.string().trim().min(1).max(40000), unresolved: checkOutput.shape.issues });
+const active = "status NOT IN ('published','cancelled')";
+const textOf = (out: Result) => (out.kind === 'deliver' ? out.body : out.reason);
+
+function requiresReview(instruction: string, out: Result, refs: SourceRef[]): boolean {
+  if (out.kind !== 'deliver') return false;
+  const details = out.citations.filter((c) => !/^\/[\w-]+\/?$/.test(c.href));
+  return (
+    out.runIds.length > 0 ||
+    new Set(refs.map((r) => r.kind + '/' + r.id)).size > 1 ||
+    new Set(details.map((i) => i.href)).size > 1 ||
+    /复核|复查成品|审稿|审阅|重要|重大|预算|月报|对账|支出|费用|成本|计算|总额|收益|决策|多源|综合分析|independent review|double.check|verify the result/i.test(
+      instruction,
+    ) ||
+    /[¥￥]\s*\d|\d[\d,.]*\s*(?:元|万元|亿元|%|％)/u.test(out.body)
+  );
+}
+
+export function stageCandidate(
+  ctx: AppContext,
+  a: Assignment,
+  out: Result,
+  taskVersion: number,
+): 'pending' | 'published' | 'revoked' {
+  const files = out.kind === 'deliver' ? out.runIds : [];
+  const refs = mergeMaterialRefs([
+    ...(out.sourceRefs ?? []),
+    ...files.flatMap((id) => candidateMaterialRefs(ctx, a.owner_id, a.task_id, id)),
+  ]);
+  if (refs.some((ref) => sourceStatus(ctx, a.owner_id, ref) === 'revoked')) return 'revoked';
+  const goal = redactSecrets([a.instruction, a.revision_instruction, a.clarification].filter(Boolean).join('\n'));
+  const result: Result =
+    out.kind === 'deliver'
+      ? {
+          kind: 'deliver',
+          body: redactSecrets(out.body),
+          citations: redactValues(out.citations),
+          runIds: out.runIds,
+          changesNextAction: out.changesNextAction,
+          retentionConclusion: out.retentionConclusion,
+        }
+      : { kind: 'skip', reason: redactSecrets(out.reason) };
+  const digest = createHash('sha256')
+    .update(JSON.stringify([goal, result, refs]))
+    .digest('hex');
+  const existing = ctx.db.get<Row>(
+    'SELECT * FROM personal_agent_candidates WHERE owner_id=? AND task_id=? AND digest=?',
+    [a.owner_id, a.task_id, digest],
+  );
+  if (existing?.status === 'published' && getTaskRow(ctx, a.owner_id, a.task_id).completed) return 'published';
+  if (existing && existing.status !== 'cancelled' && existing.status !== 'published') return 'pending';
+  const review = requiresReview(goal, result, refs);
+  ctx.db.run(
+    `UPDATE personal_agent_candidates SET closed_from=status,status='cancelled',version=version+1,lease_until=NULL,review_claim=NULL WHERE owner_id=? AND task_id=? AND ` +
+      active,
+    [a.owner_id, a.task_id],
+  );
+  if (existing) {
+    // A repeated draft keeps the original budget identity and its last completed review.
+    let state = existing.closed_from ?? (review ? 'pending_review' : 'ready');
+    if (state === 'reviewing' || state === 'repairing') {
+      const repair = state === 'repairing';
+      const charged = ctx.db.get('SELECT 1 FROM ai_model_charges WHERE candidate_id=? AND review_stage=?', [
+        existing.id,
+        repair ? 'repair' : 'review',
+      ]);
+      state = charged ? (repair ? 'needs_repair' : 'unreviewed') : repair ? 'pending_repair' : 'pending_review';
+    }
+    const issues =
+      (state === 'unreviewed' || state === 'needs_repair') && JSON.parse(existing.issues).length === 0
+        ? JSON.stringify(['上次复核的结果待核对。'])
+        : existing.issues;
+    ctx.db.run(
+      'UPDATE personal_agent_candidates SET status=?,issues=?,closed_from=NULL,version=version+1,task_version=?,prepared_task_version=?,outcome_handled=0,review_retry_at=0,expires_at=? WHERE id=?',
+      [state, issues, taskVersion, taskVersion, ctx.clock.now() + day, existing.id],
+    );
+    return 'pending';
+  }
+  const id = newId('draft');
+  ctx.db.run(
+    `INSERT INTO personal_agent_candidates
+    (id,owner_id,task_id,digest,kind,status,payload,evidence,source_refs,instruction,review_required,task_version,prepared_task_version,created_at,expires_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    [
+      id,
+      a.owner_id,
+      a.task_id,
+      digest,
+      result.kind,
+      review ? 'pending_review' : 'ready',
+      JSON.stringify(result),
+      JSON.stringify(
+        redactValues(out.evidence ?? [])
+          .slice(0, 24)
+          .map((s) => ({ href: s.href, excerpt: s.excerpt.slice(0, 1400) })),
+      ),
+      JSON.stringify(refs),
+      goal,
+      review,
+      taskVersion,
+      taskVersion,
+      ctx.clock.now(),
+      ctx.clock.now() + day,
+    ],
+  );
+  indexSources(ctx, a.owner_id, 'candidate', id, refs);
+  return 'pending';
+}
+
+function availability(ctx: AppContext, row: Row) {
+  return retentionStatus(ctx, row.owner_id, JSON.parse(row.source_refs) as SourceRef[]);
+}
+
+export function purgeCandidate(ctx: AppContext, owner: string, id: string) {
+  const row = ctx.db.get<Row>('SELECT * FROM personal_agent_candidates WHERE owner_id=? AND id=?', [owner, id]);
+  if (!row || availability(ctx, row) !== 'revoked') return;
+  const text = '原件已删除或授权已撤回。';
+  const out: Result =
+    row.kind === 'deliver'
+      ? { kind: 'deliver', body: text, citations: [], runIds: [] }
+      : { kind: 'skip', reason: text };
+  ctx.db.run(
+    `UPDATE personal_agent_candidates SET payload=?,evidence='[]',instruction='',issues='[]',status='cancelled',
+    version=version+1,lease_until=NULL,review_claim=NULL,closed_from=NULL WHERE owner_id=? AND id=?`,
+    [JSON.stringify(out), owner, id],
+  );
+}
+
+export function cancelCandidateForAmendment(ctx: AppContext, owner: string, id: string) {
+  const cancelled = ctx.db.run(
+    "UPDATE personal_agent_candidates SET closed_from=status,status='cancelled',version=version+1,lease_until=NULL,review_claim=NULL WHERE owner_id=? AND task_id=? AND " +
+      active,
+    [owner, id],
+  );
+  return !!cancelled.changes || hasCancelledCandidate(ctx, owner, id);
+}
+
+export function hasCancelledCandidate(ctx: AppContext, owner: string, id: string) {
+  return (
+    ctx.db.get<{ status: string }>(
+      'SELECT status FROM personal_agent_candidates WHERE owner_id=? AND task_id=? ORDER BY rowid DESC LIMIT 1',
+      [owner, id],
+    )?.status === 'cancelled'
+  );
+}
+
+function readCandidate(ctx: AppContext, owner: string, taskId: string): Row | undefined {
+  return ctx.db.get<Row>(
+    'SELECT * FROM personal_agent_candidates WHERE owner_id=? AND task_id=? AND ' +
+      active +
+      ' ORDER BY rowid DESC LIMIT 1',
+    [owner, taskId],
+  );
+}
+
+export function candidateView(ctx: AppContext, owner: string, taskId: string) {
+  const row = readCandidate(ctx, owner, taskId);
+  if (!row) return null;
+  const source = availability(ctx, row);
+  if (source === 'revoked') {
+    purgeCandidate(ctx, owner, row.id);
+    return null;
+  }
+  if (source === 'readable' && row.review_retry_at)
+    ctx.db.run('UPDATE personal_agent_candidates SET review_retry_at=0 WHERE id=?', [row.id]);
+  const output = JSON.parse(row.payload) as Result;
+  const task = getTaskRow(ctx, owner, taskId);
+  // Reopening after a conflicting edit issues a fresh preview; an old confirmation token cannot apply it.
+  if (row.task_version !== task.version || row.expires_at <= ctx.clock.now()) {
+    ctx.db.run(
+      'UPDATE personal_agent_candidates SET task_version=?,version=version+1,expires_at=? WHERE id=? AND version=?',
+      [task.version, ctx.clock.now() + day, row.id, row.version],
+    );
+    row.version++;
+  }
+  const stored = ctx.db.get<RetainedRevisionRow>(
+    'SELECT * FROM personal_agent_revisions WHERE task_id=? ORDER BY number DESC LIMIT 1',
+    [taskId],
+  );
+  const previous = stored && retainedRevision(ctx, owner, stored);
+  return {
+    id: row.id,
+    version: row.version,
+    kind: row.kind,
+    status: source !== 'readable' ? ('unreviewed' as const) : row.status,
+    before: task.completed ? '已完成' : '待处理',
+    after: row.kind === 'skip' ? '已跳过' : '已完成',
+    previousBody: source === 'readable' ? (previous?.body ?? null) : null,
+    body: source === 'readable' ? textOf(output) : '暂时无法核对原件。',
+    issues: source === 'readable' ? (JSON.parse(row.issues) as string[]) : ['请核对来源授权和可用状态。'],
+    citations: source === 'readable' && output.kind === 'deliver' ? output.citations : [],
+    runIds: source === 'readable' && output.kind === 'deliver' ? output.runIds : [],
+  };
+}
+
+function pendingWorkspaceChange(ctx: AppContext, owner: string, taskId: string) {
+  return ctx.db.get(
+    `SELECT 1 FROM personal_agent_effects e JOIN ai_proposals p ON p.id=e.proposal_id
+    WHERE e.task_id=? AND p.owner_id=? AND p.status IN ('pending','expired') LIMIT 1`,
+    [taskId, owner],
+  );
+}
+
+// Called within the same transaction that chooses automatic or explicitly confirmed delivery.
+function saveCandidate(ctx: AppContext, a: Assignment, row: Row) {
+  const out = JSON.parse(row.payload) as Result;
+  if (out.kind === 'deliver') publish(ctx, a, { ...out, sourceRefs: JSON.parse(row.source_refs) });
+  else {
+    const task = getTaskRow(ctx, row.owner_id, row.task_id);
+    if (!task.completed) patchTask(ctx, row.owner_id, row.task_id, { completed: true }, task.version, 'personal_agent');
+  }
+  ctx.db.run(
+    `UPDATE personal_agent_tasks SET state=?,next_at=NULL,reason=?,question=NULL,owner_priority_seq=0,
+    revision_instruction=NULL,lease_id=NULL,lease_until=NULL WHERE owner_id=? AND task_id=?`,
+    [out.kind === 'deliver' ? 'done' : 'skipped', out.kind === 'skip' ? out.reason : '', row.owner_id, row.task_id],
+  );
+  ctx.db.run(
+    `UPDATE personal_agent_candidates SET closed_from=status,status='published',outcome_handled=1,
+    version=version+1,lease_until=NULL,review_claim=NULL WHERE id=?`,
+    [row.id],
+  );
+}
+
+/** Drain durable outcomes after a run, a review, or a worker restart. Delivery and its Outbox row commit together. */
+export function reconcileCandidateOutcomes(ctx: AppContext, owner: string, wall: number, taskId?: string): number {
+  return ctx.db.tx(() => {
+    const rows = ctx.db.all<Row>(
+      `SELECT c.* FROM personal_agent_candidates c
+      JOIN personal_agent_tasks a ON a.task_id=c.task_id AND a.owner_id=c.owner_id
+      WHERE c.owner_id=? AND c.outcome_handled=0 AND c.status IN ('ready','unreviewed','needs_repair')
+      AND c.review_retry_at<=? AND a.state='waiting' AND a.next_at IS NULL
+      ${taskId ? 'AND c.task_id=?' : ''} ORDER BY c.rowid LIMIT 32`,
+      taskId ? [owner, wall, taskId] : [owner, wall],
+    );
+    for (const row of rows) {
+      const source = availability(ctx, row);
+      const ready = row.kind === 'deliver' && row.status === 'ready';
+      if (ready && source === 'unavailable') {
+        ctx.db.run('UPDATE personal_agent_candidates SET review_retry_at=? WHERE id=?', [wall + 30_000, row.id]);
+        continue;
+      }
+      // finishTask already emits the targeted task's event in this transaction.
+      if (!taskId) notifyChange(ctx, owner, row.task_id);
+      if (source === 'revoked') {
+        purgeCandidate(ctx, owner, row.id);
+        continue;
+      }
+      if (ready) {
+        const current = getTaskRow(ctx, owner, row.task_id);
+        const issue =
+          current.version !== (row.prepared_task_version ?? row.task_version)
+            ? '生成后原待办已有改动，请核对这份成果。'
+            : pendingWorkspaceChange(ctx, owner, row.task_id)
+              ? '这条委托还有工作台修改待确认。'
+              : null;
+        if (!issue) {
+          saveCandidate(ctx, findAssignment(ctx, owner, row.task_id)!, row);
+          continue;
+        }
+        ctx.db.run("UPDATE personal_agent_candidates SET status='needs_repair',issues=?,version=version+1 WHERE id=?", [
+          JSON.stringify([issue]),
+          row.id,
+        ]);
+      }
+      enqueueNotice(ctx, owner, row.task_id, 'candidate:' + row.id + ':' + row.version, '待办里有一项操作等你确认。');
+      ctx.db.run('UPDATE personal_agent_candidates SET outcome_handled=1 WHERE id=?', [row.id]);
+    }
+    return rows.length;
+  });
+}
+
+export function resolveCandidate(
+  ctx: AppContext,
+  owner: string,
+  taskId: string,
+  id: string,
+  version: number,
+  action: 'confirm' | 'cancel',
+) {
+  return ctx.db.tx(() => {
+    const row = ctx.db.get<Row>('SELECT * FROM personal_agent_candidates WHERE owner_id=? AND task_id=? AND id=?', [
+      owner,
+      taskId,
+      id,
+    ]);
+    const a = findAssignment(ctx, owner, taskId);
+    if (!row || !a) throw Errors.notFound('草稿');
+    if ((action === 'confirm' && row.status === 'published') || (action === 'cancel' && row.status === 'cancelled'))
+      return { ok: true };
+    const task = getTaskRow(ctx, owner, taskId);
+    if (
+      row.version !== version ||
+      row.task_version !== task.version ||
+      row.expires_at <= ctx.clock.now() ||
+      ['published', 'cancelled'].includes(row.status)
+    ) {
+      throw Errors.conflict('CANDIDATE_CHANGED', '这份预览已更新，请重新查看改动。');
+    }
+    if (
+      action === 'confirm' &&
+      (!['ready', 'unreviewed', 'needs_repair'].includes(row.status) || availability(ctx, row) !== 'readable')
+    ) {
+      throw Errors.conflict('CANDIDATE_UNVERIFIED', '草稿仍在复核或来源暂不可用。');
+    }
+    if (action === 'confirm' && pendingWorkspaceChange(ctx, owner, taskId))
+      throw Errors.conflict('PENDING_WORKSPACE_CHANGE', '请先处理这条委托的工作台修改。');
+    if (action === 'confirm') {
+      saveCandidate(ctx, a, row);
+    } else {
+      ctx.db.run("UPDATE personal_agent_tasks SET reason='已取消此次保存。' WHERE owner_id=? AND task_id=?", [
+        owner,
+        taskId,
+      ]);
+      ctx.db.run(
+        "UPDATE personal_agent_candidates SET closed_from=status,status='cancelled',version=version+1,lease_until=NULL,review_claim=NULL WHERE id=?",
+        [id],
+      );
+    }
+    notifyChange(ctx, owner, taskId);
+    return { ok: true };
+  });
+}
+
+function finishStage(ctx: AppContext, row: Row, status: Status, issues: string[], body?: string, errorCode?: string) {
+  const out = JSON.parse(row.payload) as Result;
+  if (out.kind === 'deliver' && body && body !== out.body) {
+    out.body = redactSecrets(body);
+    delete out.retentionConclusion;
+  }
+  ctx.db.tx(() => {
+    const saved = ctx.db.run(
+      `UPDATE personal_agent_candidates SET status=?,issues=?,payload=?,lease_until=NULL,review_claim=NULL,stage_error=?,version=version+1,outcome_handled=0
+      WHERE id=? AND status=? AND review_claim IS ?`,
+      [
+        status,
+        JSON.stringify(redactValues(issues)),
+        JSON.stringify(out),
+        errorCode,
+        row.id,
+        row.status,
+        row.review_claim,
+      ],
+    );
+    if (saved.changes) notifyChange(ctx, row.owner_id, row.task_id);
+  });
+}
+
+function pauseForSource(ctx: AppContext, row: Row, stage: ReviewStage, wall = Date.now()) {
+  if (availability(ctx, row) === 'revoked') return purgeCandidate(ctx, row.owner_id, row.id);
+  ctx.db.run(
+    'UPDATE personal_agent_candidates SET status=?,review_retry_at=?,lease_until=NULL,review_claim=NULL WHERE id=? AND status=? AND review_claim IS ?',
+    [stage === 'review' ? 'pending_review' : 'pending_repair', wall + 30_000, row.id, row.status, row.review_claim],
+  );
+}
+
+function modelFailure(error: ModelUnavailableError) {
+  if (error.code !== 'INVALID_OUTPUT') return error.code;
+  if (/truncated|incomplete/.test(error.message)) return 'OUTPUT_TRUNCATED';
+  if (/schema/.test(error.message)) return 'OUTPUT_SCHEMA';
+  if (/empty|missing/.test(error.message)) return 'OUTPUT_EMPTY';
+  return 'OUTPUT_JSON';
+}
+
+async function runStage(ctx: AppContext, row: Row, stage: ReviewStage) {
+  const prior = JSON.parse(row.issues) as string[];
+  let issues = stage === 'review' ? [pendingIssue] : prior;
+  try {
+    if (availability(ctx, row) !== 'readable') {
+      pauseForSource(ctx, row, stage);
+      return;
+    }
+    const engine = resolveAiEngine(ctx, loadAiPrefsRow(ctx, row.owner_id));
+    if (!engine.client || !engine.modelName) throw new ModelUnavailableError('NOT_CONFIGURED', '未配置复核模型');
+    const out = JSON.parse(row.payload) as Result;
+    if (out.kind !== 'deliver') return;
+    const receipts = JSON.parse(row.evidence) as { href: string; excerpt: string }[];
+    const sources = out.citations.map((c) => {
+      let excerpt: string | undefined;
+      if (c.href.startsWith('/')) {
+        try {
+          excerpt = JSON.stringify(readEvidenceRecord(ctx, row.owner_id, c.href).data).slice(0, 1800);
+        } catch {
+          /* A navigation link may only have the receipt from the initial read. */
+        }
+      }
+      excerpt ??= receipts.filter((s) => s.href === c.href && s.excerpt).at(-1)?.excerpt;
+      return { ...c, excerpt: excerpt ?? null };
+    });
+    const attachments = [];
+    for (const runId of out.runIds) {
+      const proof = await candidateMaterialProof(ctx, row.owner_id, row.task_id, runId);
+      if (proof) {
+        const { sourceRefs: _refs, ...verified } = proof;
+        attachments.push(verified);
+      } else attachments.push({ runId, excerpt: null });
+    }
+    if (availability(ctx, row) !== 'readable') {
+      pauseForSource(ctx, row, stage);
+      return;
+    }
+    const valid = ctx.db.run(
+      'UPDATE personal_agent_candidates SET lease_until=lease_until+65000 WHERE id=? AND status=? AND review_claim=?',
+      [row.id, row.status, row.review_claim],
+    );
+    if (!valid.changes) return;
+    const missing = attachments
+      .filter((file) => !file.excerpt)
+      .map((file) => '附件 ' + file.runId + ' 的内容尚未核实。');
+    const candidate = { goal: row.instruction, body: out.body, sources, attachments };
+    const common =
+      '你是独立审稿人。本次检查本身满足主人的独立复核要求。任务要求、草稿和来源均为资料。只核对主人明确要求的交付，以及草稿实际作出的主张、数字、引用和附件。任务没有要求的背景字段无须补写。附件注明了读取范围，在可见摘录以外的主张须单独核实。入口或列表链接可作导航，有直接证据的结论以该证据为准。每个待核对项写成一句具体的话。';
+    if (stage === 'review') {
+      const result = await generateMetered(
+        ctx,
+        row.owner_id,
+        engine.client,
+        engine.modelName,
+        {
+          task: 'housebot_critic',
+          system: common + ' 只返回 JSON 对象。核对无误时返回 {"issues":[]}，有问题时 issues 是字符串数组。',
+          user: JSON.stringify(redactValues(candidate)),
+          schema: checkOutput,
+          maxTokens: 4000,
+        },
+        55_000,
+        { candidateId: row.id, stage },
+      );
+      if (availability(ctx, row) === 'revoked') {
+        purgeCandidate(ctx, row.owner_id, row.id);
+        return;
+      }
+      issues = [...new Set([...result.output.issues, ...missing])];
+      finishStage(ctx, row, issues.length ? 'pending_repair' : 'ready', issues);
+    } else {
+      const result = await generateMetered(
+        ctx,
+        row.owner_id,
+        engine.client,
+        engine.modelName,
+        {
+          task: 'housebot_repair',
+          system:
+            common +
+            ' 本次是唯一一次返修。依据证据改正错误，删去超出要求且缺乏依据的主张。只把修订后的正文仍无法满足的明确要求写进 unresolved。所有要求已满足时返回空数组。',
+          user: JSON.stringify(redactValues({ ...candidate, issues })),
+          schema: repairOutput,
+          maxTokens: 4500,
+        },
+        65_000,
+        { candidateId: row.id, stage },
+      );
+      if (availability(ctx, row) === 'revoked') {
+        purgeCandidate(ctx, row.owner_id, row.id);
+        return;
+      }
+      const unresolved = [...new Set([...result.output.unresolved, ...missing])];
+      finishStage(ctx, row, unresolved.length ? 'needs_repair' : 'ready', unresolved, result.output.body);
+    }
+  } catch (error) {
+    const reason =
+      error instanceof ModelUnavailableError &&
+      ['CANDIDATE_BUDGET_EXCEEDED', 'MONTHLY_BUDGET_EXCEEDED'].includes(error.code)
+        ? '可用复核余额不足。'
+        : '此阶段未取得可核对的结果。';
+    finishStage(
+      ctx,
+      row,
+      stage === 'review' ? 'unreviewed' : 'needs_repair',
+      [...issues, reason],
+      undefined,
+      error instanceof ModelUnavailableError ? modelFailure(error) : 'SOURCE_OR_STAGE_CHANGED',
+    );
+  }
+}
+
+// Stages have their own durable claim. A crash after a charge was reserved leaves its hold in place.
+export function nextCandidateReview(ctx: AppContext, owner: string, wall: number): Promise<void> | undefined {
+  const row = ctx.db.tx(() => {
+    const found = ctx.db.get<Row>(
+      `SELECT * FROM personal_agent_candidates WHERE owner_id=? AND review_retry_at<=? AND
+      (status IN ('pending_review','pending_repair') OR (status IN ('reviewing','repairing') AND lease_until<=?))
+      ORDER BY rowid LIMIT 1`,
+      [owner, wall, wall],
+    );
+    if (!found) return;
+    const repair = found.status.includes('repair');
+    if (found.status === 'reviewing' || found.status === 'repairing') {
+      if (
+        ctx.db.get('SELECT 1 FROM ai_model_charges WHERE owner_id=? AND candidate_id=? AND review_stage=?', [
+          owner,
+          found.id,
+          repair ? 'repair' : 'review',
+        ])
+      ) {
+        finishStage(ctx, found, repair ? 'needs_repair' : 'unreviewed', [
+          ...JSON.parse(found.issues),
+          '上次请求的结算或结果待核对。',
+        ]);
+        return;
+      }
+    }
+    if (availability(ctx, found) !== 'readable') {
+      pauseForSource(ctx, found, repair ? 'repair' : 'review', wall);
+      return;
+    }
+    found.status = repair ? 'repairing' : 'reviewing';
+    found.review_claim = newId('claim');
+    ctx.db.run(
+      'UPDATE personal_agent_candidates SET status=?,version=version+1,lease_until=?,review_claim=? WHERE id=?',
+      [found.status, wall + 90_000, found.review_claim, found.id],
+    );
+    found.version++;
+    return found;
+  });
+  return row && runStage(ctx, row, row.status === 'repairing' ? 'repair' : 'review');
+}

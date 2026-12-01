@@ -32,6 +32,8 @@ const limiter = new RateLimiter(30, 60_000);
 
 const UNAVAILABLE_REASON: Record<ModelErrorCode | 'NO_CONTENT' | 'NOT_ENOUGH_CONTEXT' | 'MAIL_PRIVATE' | 'CHAT_PRIVATE' | 'COLLECTION_PRIVATE', string> = {
   MONTHLY_BUDGET_EXCEEDED: '本月 AI 预算不足，可在设置中调整',
+  CANDIDATE_BUDGET_EXCEEDED: '这份成品的复核与返修余额不足',
+  REVIEW_STAGE_CLOSED: '这份草稿的复核阶段已结束',
   UNPRICED_MODEL: '当前模型尚无可核算的单价，可在设置中调整',
   NOT_CONFIGURED: '智能建议未开启，可直接查看原文或手动处理',
   AUTH: '智能建议的模型授权无效，可直接查看原文或手动处理',

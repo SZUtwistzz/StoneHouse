@@ -1,10 +1,12 @@
+import { BusinessPreview } from './BusinessPreview';
+import type { ProposalItem } from './assistantChatState';
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Link2 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApiError, useResource, write, type Get } from './api';
 import { ActionLink, ErrorText, Field, Heading, Result, useCreate, useSubmit } from './LifeUI';
 import { calendsUrl, type CalendsStatus } from './CalendsConnection';
-import { Badge, DatePicker, EmptyState, IconButton, Segmented, SourceLine, type PickerPreset } from '../components/ui';
+import { Badge, Button, DatePicker, EmptyState, IconButton, Segmented, SourceLine, type PickerPreset } from '../components/ui';
 import { addMonths } from '../utils/dateLabel';
 import { useServerNow } from './clock';
 
@@ -244,11 +246,35 @@ export function SubscriptionsPage() {
         {cats.length > 1 && <div className="viz-card-head"><ChipFilter label="按分类筛选" value={cat} onChange={setCat}
           options={[{ value: '', label: '全部', detail: String(items.length) }, ...cats.map(c => ({ value: c, label: c, detail: String(items.filter(s => s.category === c).length) }))]} /></div>}
         {view === 'cards'
-          ? <div className="viz-subgrid">{shown.map(s => <SubCard key={s.id} item={s} v={v} />)}</div>
-          : <div className="viz-sublist">{shown.map(s => <SubRow key={s.id} item={s} v={v} />)}</div>}
+          ? <div className="viz-subgrid">{shown.map(s => <SubCard key={'reminder-' + s.id} item={s} v={v} />)}</div>
+          : <div className="viz-sublist">{shown.map(s => <SubRow key={'reminder-' + s.id} item={s} v={v} />)}</div>}
       </section>}
       {today && items.length > 0 && view === 'calendar' && <SubscriptionCalendar today={today} v={v} />}
     </div></div>;
+}
+
+function CorrectionForm({ sub }: { sub: Sub }) {
+  const [amount, setAmount] = useState('');
+  const [date, setDate] = useState('');
+  const [preview, setPreview] = useState<ProposalItem | null>(null);
+  const [patch, setPatch] = useState<Record<string, string | number | null>>({});
+  const submit = useSubmit();
+  const generate = (value: typeof patch) => write<ProposalItem>('POST', subs + '/' + sub.id + '/correction-preview', value, { refresh: false });
+  function request(value: typeof patch) {
+    void submit.run(async () => { setPatch(value); setPreview(await generate(value)); });
+  }
+  return <section className="viz-card"><h2 className="viz-card-title">更正续费信息</h2>
+    {preview ? <BusinessPreview key={preview.id} item={preview} refresh={() => generate(patch)} onDone={() => setPreview(null)} /> :
+      <form onSubmit={e => { e.preventDefault(); request({ ...(amount ? { amountCents: Math.round(Number(amount) * 100) } : {}),
+        ...(date ? { nextRenewalDate: date } : {}) }); }}>
+        <Field title="更正金额（元）"><input className="input" type="number" min=".01" max="100000" step=".01" value={amount}
+          placeholder={(sub.amountCents / 100).toFixed(2)} onChange={e => setAmount(e.target.value)} /></Field>
+        <Field title="更正下次续费日期"><DatePicker value={date} today={sub.today} onChange={setDate} /></Field>
+        <Button disabled={submit.busy || (!amount && !date)} type="submit">预览更正</Button>
+        {sub.corrections?.amountOverridden && <Button disabled={submit.busy} type="button" onClick={() => request({ amountCents: null })}>金额恢复跟随来源</Button>}
+        {sub.corrections?.dateOverridden && <Button disabled={submit.busy} type="button" onClick={() => request({ nextRenewalDate: null })}>日期恢复跟随来源</Button>}
+      </form>}
+    <ErrorText text={submit.error} /></section>;
 }
 
 function ReminderForm({ item }: { item: Sub }) {
@@ -326,7 +352,8 @@ export function RenewalPage() {
             : s.externalUrl && <div><a className="btn" href={s.externalUrl} target="_blank" rel="noreferrer">在原应用中编辑</a></div>}
         </section>
         {editing && s.editable && <SubForm key={s.id} existing={s} onDone={() => setEditing(false)} />}
-        <ReminderForm key={s.id} item={s} />
+        <CorrectionForm key={'correction-' + s.id} sub={s} />
+        <ReminderForm key={'reminder-' + s.id} item={s} />
       </div></div>;
   }}</Result>;
 }

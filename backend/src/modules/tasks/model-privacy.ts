@@ -26,7 +26,7 @@ export function reviewTaskText(ctx: AppContext, ownerId: string, id: string, mod
   ]);
   if (!row) return;
   const permitted =
-    (modelGenerated || ctx.db.chatStorageReady) &&
+    (modelGenerated || !row.source || ctx.db.chatStorageReady) &&
     !protectedInput(ctx, ownerId, row.title) &&
     !protectedInput(ctx, ownerId, row.notes);
   ctx.db.run(

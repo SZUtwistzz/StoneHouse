@@ -9,7 +9,7 @@
     "body": {
       "items": [
         {
-          "id": "sub_01m89ajfyqsx79akvs1a4rhfj2",
+          "id": "sub_01m8s3yz2d829qpadr41xjdt29",
           "name": "云存储",
           "amountCents": 1200,
           "priceLabel": "¥12.00 / 月",
@@ -34,14 +34,15 @@
           "source": "manual",
           "sourceLabel": "手工记录",
           "editable": true,
+          "corrections": null,
           "originalPriceLabel": null,
           "externalUrl": null,
           "syncedAt": null,
           "version": 1,
-          "href": "/subscriptions/sub_01m89ajfyqsx79akvs1a4rhfj2"
+          "href": "/subscriptions/sub_01m8s3yz2d829qpadr41xjdt29"
         },
         {
-          "id": "sub_01m89ajfyqsx79akvs1a4rhfj3",
+          "id": "sub_01m8s3yz2d829qpadr41xjdt2a",
           "name": "音乐会员",
           "amountCents": 1000,
           "priceLabel": "¥10.00 / 月",
@@ -66,18 +67,19 @@
           "source": "manual",
           "sourceLabel": "手工记录",
           "editable": true,
+          "corrections": null,
           "originalPriceLabel": null,
           "externalUrl": null,
           "syncedAt": null,
           "version": 1,
-          "href": "/subscriptions/sub_01m89ajfyqsx79akvs1a4rhfj3"
+          "href": "/subscriptions/sub_01m8s3yz2d829qpadr41xjdt2a"
         }
       ],
       "monthlyTotalCents": 2200,
       "monthlyTotalLabel": "¥22.00 / 月",
       "upcoming": [
         {
-          "id": "sub_01m89ajfyqsx79akvs1a4rhfj2",
+          "id": "sub_01m8s3yz2d829qpadr41xjdt29",
           "name": "云存储",
           "amountCents": 1200,
           "priceLabel": "¥12.00 / 月",
@@ -102,11 +104,12 @@
           "source": "manual",
           "sourceLabel": "手工记录",
           "editable": true,
+          "corrections": null,
           "originalPriceLabel": null,
           "externalUrl": null,
           "syncedAt": null,
           "version": 1,
-          "href": "/subscriptions/sub_01m89ajfyqsx79akvs1a4rhfj2"
+          "href": "/subscriptions/sub_01m8s3yz2d829qpadr41xjdt29"
         }
       ]
     }
