@@ -9,6 +9,7 @@ import { canComparePrivateCommunications } from '../personal-agent/pi-guard.js';
 import { protectedAssistantText } from './assistant-privacy.js';
 import { checkHardBlockedIntent } from './tools.js';
 import { conversationFocus } from './assignment-commands.js';
+import { assertAttachmentsCurrent, attachmentBlock, bindAttachments, turnAttachmentViews, turnAttachments } from './attachments.js';
 import {
   AssistantTurnInputSchema,
   refreshAssistantResponse,
@@ -75,7 +76,9 @@ export function getAssistantConversation(ctx: AppContext, ownerId: string, id: s
         const response = refreshAssistantResponse(ctx, ownerId, JSON.parse(turn.response_json));
         return { id: turn.id, role: turn.role, text: response.reply, response };
       }
-      return { id: turn.id, role: turn.role, text: protectedAssistantText(ctx, ownerId, turn.text) ? undisclosed : turn.text };
+      const text = protectedAssistantText(ctx, ownerId, turn.text) ? undisclosed : turn.text;
+      const attachments = turn.role === 'user' ? turnAttachmentViews(ctx, ownerId, turn.id) : [];
+      return { id: turn.id, role: turn.role, text, ...(attachments.length ? { attachments } : {}) };
     }),
   };
 }
@@ -172,10 +175,13 @@ export async function retainedAssistantTurn(ctx: AppContext, ownerId: string, in
       AND (response_json IS NULL OR response_json->>'blocked' IS NULL) ORDER BY rowid DESC LIMIT 12`, [ownerId, id],
   ).reverse() : input.history;
   const history = safeHistory(ctx, ownerId, recent);
+  const attachmentIds = input.attachmentIds ?? [];
+  const attachments = attachmentBlock(turnAttachments(ctx, ownerId, attachmentIds, input.conversationId ?? null));
 
   const sources = new Set<string>();
   function assertCurrent() {
     if (input.conversationId) header(ctx, ownerId, id);
+    assertAttachmentsCurrent(ctx, ownerId, attachmentIds, id);
     for (const source of sources) {
       if (!ctx.db.get('SELECT 1 FROM assistant_conversations WHERE owner_id=? AND id=?', [ownerId, source]))
         throw Errors.conflict('CONVERSATION_HISTORY_CHANGED', '参考的旧对话已删除，请重新提问。');
@@ -200,8 +206,11 @@ export async function retainedAssistantTurn(ctx: AppContext, ownerId: string, in
         }
       } else ctx.db.run('UPDATE assistant_conversations SET updated_at=? WHERE id=? AND owner_id=?', [now, id, ownerId]);
       const ordinary = safeUserText && response.tierUsed === 'L0' && !response.blocked && !response.proposals.length && !response.executedActions.length;
+      const userTurn = newId('att');
       ctx.db.run("INSERT INTO assistant_conversation_turns(id,owner_id,conversation_id,role,text,ordinary) VALUES(?,?,?,'user',?,?)",
-        [newId('att'), ownerId, id, userText, ordinary]);
+        [userTurn, ownerId, id, userText, ordinary]);
+      // Sent files belong to the conversation and are deleted with it.
+      bindAttachments(ctx, ownerId, attachmentIds, id, userTurn);
       ctx.db.run(`INSERT INTO assistant_conversation_turns(id,owner_id,conversation_id,role,text,response_json,ordinary,request_key,request_digest)
         VALUES(?,?,?,'assistant',?,?,?,?,?)`, [newId('att'), ownerId, id, response.reply, JSON.stringify(response), ordinary, requestKey, digest]);
       ctx.events.record(ownerId, 'assistant.conversation.updated', 'assistant_conversation', id);
@@ -213,5 +222,6 @@ export async function retainedAssistantTurn(ctx: AppContext, ownerId: string, in
     complete,
     assertCurrent,
     related: query => relatedExchanges(ctx, ownerId, id, input.message, query, sources),
+    attachments,
   });
 }

@@ -309,7 +309,7 @@
 | `POST` | `/v1/bridge/qq/recovery/verify` | 核对当前节点的 QQ 账号及聊天卷绑定 |
 | `POST` | `/v1/bridge/status` | 回报 QQ / 微信登录状态。risk 会立即关闭该渠道的本人发送 |
 
-## AI 建议与分级工作台助手（13）
+## AI 建议与分级工作台助手（16）
 
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
@@ -322,6 +322,9 @@
 | `GET` | `/v1/ai/assistant/prefs` | 获取 AI 助手配置与模型状态（DeepSeek V4.1 Flash / Anthropic），永不返回明文 API Key |
 | `PUT` | `/v1/ai/assistant/prefs` | 更新 AI 助手设置（加密保存 DeepSeek API Key、模型、L1 模块自动执行白名单、月度预算） |
 | `POST` | `/v1/ai/assistant/turn` | AI 助手单轮对话：L0 自动只读查询与引用，L1/L2 生成差异预览提案，L3 后端硬阻断 |
+| `POST` | `/v1/ai/assistant/attachments` | 上传 HouseBot 附件（单个 ≤ 8 MB，base64），随下一轮 `attachmentIds` 发送后归入该对话，删除对话即删除附件。文本类文件经本地隐私核对后才提供给模型 |
+| `DELETE` | `/v1/ai/assistant/attachments/{id}` | 移除尚未发送的附件（已发送的随对话删除，返回 409） |
+| `GET` | `/v1/ai/assistant/attachments/{id}/download` | 下载本人上传的附件原件 |
 | `POST` | `/v1/ai/assistant/proposals/{id}/commit` | 确认执行变更提案（带版本乐观锁，冲突返回 412，写入可撤销审计日志） |
 | `POST` | `/v1/ai/assistant/proposals/{id}/cancel` | 取消待确认的变更提案 |
 | `POST` | `/v1/ai/assistant/actions/{id}/undo` | 一键撤销 AI 已执行的写操作（恢复 before_json 快照或删除新建记录） |

@@ -1,0 +1,25 @@
+{
+  "note": "HouseBot 附件上传：返回附件 id，随下一轮 attachmentIds 发送。modelReadable 表示本地隐私核对后小石能否读取文本。",
+  "request": {
+    "method": "POST",
+    "url": "/v1/ai/assistant/attachments",
+    "body": {
+      "name": "阅读清单.md",
+      "data": "IyDmnKzlkajpmIXor7sKLSDmlbDmja7lupPntKLlvJUK"
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "id": "aat_01m8ran5br3s4y3p79htxp51kr",
+      "name": "阅读清单.md",
+      "size": 33,
+      "sha256": "d6b0b60d7a90b73f95ccbde87c1f86261c41c72ae5ad2d641e892cf2a44442b5",
+      "kind": "text",
+      "modelReadable": true,
+      "conversationId": null,
+      "downloadHref": "/v1/ai/assistant/attachments/aat_01m8ran5br3s4y3p79htxp51kr/download",
+      "createdAt": "2026-11-19T13:40:00+08:00"
+    }
+  }
+}

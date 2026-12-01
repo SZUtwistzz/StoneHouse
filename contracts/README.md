@@ -73,6 +73,7 @@
 | --- | --- | --- |
 | 偏好、密钥与预算 | `GET / PUT /v1/ai/assistant/prefs` | 加密存储个人 API Key（永不明文回显），配置模型、L1 模块白名单与月度预算 |
 | 单轮推理与工具调用 | `POST /v1/ai/assistant/turn` | **L0** 8 个只读工具自动查询并附 `citations`；**L1/L2** 生成差异预览提案；**L3**（真实外部发信、密钥/OAuth 篡改）代码级硬阻断 |
+| HouseBot 附件 | `POST /v1/ai/assistant/attachments` · `DELETE /v1/ai/assistant/attachments/:id` · `GET …/:id/download` | 单个 ≤ 8 MB（base64），随 `turn.attachmentIds` 发送后归入该对话、随对话删除；未发送 24 小时清理。仅文本类文件（含 PDF/DOCX/PPTX 提取）在本地逐行比对真实邮件与私聊、凭据、精确位置后才交给模型，图片/表格/受保护内容 `modelReadable=false` |
 | 提案提交与取消 | `POST /v1/ai/assistant/proposals/:id/commit｜cancel` | 提交校验目标记录快照版本（冲突返回 `412`），成功后落盘审计日志 |
 | 审计与一键撤销 | `GET /v1/ai/assistant/audit` · `POST /v1/ai/assistant/actions/:id/undo` | 恢复 `before_json` 快照或移除新建记录 |
 

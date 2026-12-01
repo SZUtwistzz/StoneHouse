@@ -4,6 +4,15 @@ import { z } from 'zod';
 import type { AppContext } from '../../context.js';
 import { errorResponses } from '../../platform/http.js';
 import { DraftSchema } from '../messaging/service.js';
+import {
+  ATTACHMENT_BYTES,
+  AssistantAttachmentParams,
+  AssistantAttachmentSchema,
+  AssistantAttachmentUploadSchema,
+  assistantAttachment,
+  deleteUnsentAttachment,
+  uploadAssistantAttachment,
+} from './attachments.js';
 import { deleteAssistantConversation, getAssistantConversation, listAssistantConversations, retainedAssistantTurn } from './conversations.js';
 import {
   ArticleSummarySchema,
@@ -133,6 +142,46 @@ export function registerAiRoutes(app: FastifyInstance, ctx: AppContext): void {
       response: { 200: AssistantTurnResponseSchema, ...errorResponses },
     },
     handler: async (req) => retainedAssistantTurn(ctx, req.ownerId, req.body, req.idem!.key),
+  });
+
+  r.post('/v1/ai/assistant/attachments', {
+    bodyLimit: 4 * Math.ceil(ATTACHMENT_BYTES / 3) + 4096,
+    schema: {
+      tags: ['ai'],
+      summary: '上传 HouseBot 附件（单个 ≤ 8 MB，base64）。随下一轮 attachmentIds 发送后归入该对话，删除对话即删除附件；未发送的附件 24 小时后清理。文本类文件经本地隐私核对后才会提供给模型',
+      body: AssistantAttachmentUploadSchema,
+      response: { 201: AssistantAttachmentSchema, ...errorResponses },
+    },
+    handler: async (req, reply) => reply.code(201).send(await uploadAssistantAttachment(ctx, req.ownerId, req.body)),
+  });
+
+  r.delete('/v1/ai/assistant/attachments/:id', {
+    schema: {
+      tags: ['ai'], summary: '移除尚未发送的 HouseBot 附件（已发送的附件随对话删除，返回 409）',
+      params: AssistantAttachmentParams, response: { 200: z.object({ ok: z.literal(true) }), ...errorResponses },
+    },
+    handler: async req => deleteUnsentAttachment(ctx, req.ownerId, req.params.id),
+  });
+
+  r.get('/v1/ai/assistant/attachments/:id/download', {
+    schema: {
+      tags: ['ai'],
+      summary: '下载本人上传的 HouseBot 附件原件',
+      params: AssistantAttachmentParams,
+      produces: ['application/octet-stream'],
+      response: { 200: z.any().meta({ type: 'string', format: 'binary' }), ...errorResponses },
+    },
+    handler: async (req, reply) => {
+      const item = assistantAttachment(ctx, req.ownerId, req.params.id);
+      const name = encodeURIComponent(item.name).replace(/['()*]/g, ch => '%' + ch.charCodeAt(0).toString(16));
+      return reply
+        .header('cache-control', 'private, no-store')
+        .header('x-content-type-options', 'nosniff')
+        .header('content-security-policy', "sandbox; default-src 'none'")
+        .header('content-disposition', 'attachment; filename="attachment"; filename*=UTF-8\'\'' + name)
+        .type('application/octet-stream')
+        .send(item.bytes);
+    },
   });
 
   r.get('/v1/ai/assistant/conversations', {

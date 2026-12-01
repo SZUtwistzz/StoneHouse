@@ -104,8 +104,8 @@ describe('HouseBot helpers', () => {
     expect(await routeImportFile(file('账单.zip'))).toBe('bill');
     expect(await routeImportFile(file('秋季.ics'))).toBe('timetable');
     expect(await routeImportFile(file('课表.png', 'image/png'), async () => ({ boxes: [{}] }))).toBe('timetable');
-    expect(await routeImportFile(file('自拍.png', 'image/png'), async () => ({ boxes: [] }))).toBe('unsupported');
-    expect(await routeImportFile(file('坏图.png'), async () => { throw new Error('bad'); })).toBe('unsupported');
-    expect(await routeImportFile(file('合同.pdf', 'application/pdf'))).toBe('unsupported');
+    expect(await routeImportFile(file('自拍.png', 'image/png'), async () => ({ boxes: [] }))).toBe('attachment');
+    expect(await routeImportFile(file('坏图.png'), async () => { throw new Error('bad'); })).toBe('attachment');
+    expect(await routeImportFile(file('合同.pdf', 'application/pdf'))).toBe('attachment');
   });
 });

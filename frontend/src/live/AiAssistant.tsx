@@ -207,14 +207,16 @@ export const AiAssistant: React.FC = () => {
 
   async function sendMessage(textRaw?: string) {
     const text = (textRaw ?? input).trim();
-    if (!text || inFlight.current || !active.current || loadingThread) return;
+    if (!text || inFlight.current || !active.current || loadingThread || (home && homeImport.uploading)) return;
     if (textRaw === undefined) setInput('');
     const body: OutgoingTurn['body'] = { message: text, route: location.pathname };
     if (conversationId) body.conversationId = conversationId;
     else body.history = entries.filter(entry => !entry.failed).slice(-8).map(m => ({ role: m.role, text: m.text.slice(0, 600) }));
     if (focusTaskId && !contextHidden) body.focusTaskId = focusTaskId;
+    if (home && homeImport.attachmentIds.length) body.attachmentIds = homeImport.attachmentIds;
     if (outgoing && outgoing.body.message === text && outgoing.body.route === body.route
-      && outgoing.body.focusTaskId === body.focusTaskId && outgoing.body.conversationId === body.conversationId) {
+      && outgoing.body.focusTaskId === body.focusTaskId && outgoing.body.conversationId === body.conversationId
+      && String(outgoing.body.attachmentIds ?? '') === String(body.attachmentIds ?? '')) {
       await postTurn(outgoing);
       return;
     }
@@ -241,6 +243,7 @@ export const AiAssistant: React.FC = () => {
       }
       setEntries(previous => [...previous, { id: 'u-' + request.key, role: 'user', text: request.body.message }, replyEntry('a-' + request.key, res)]);
       setOutgoing(null);
+      if (request.body.attachmentIds) homeImport.sent(request.body.attachmentIds);
       setAnnounce('小石已回复');
     } catch (err) {
       if (!active.current) return;
@@ -578,7 +581,7 @@ export const AiAssistant: React.FC = () => {
               <span>{contextChip}</span>
               <button type="button" aria-label={focusTaskId ? '取消引用这条待办' : '不显示页面上下文'} onClick={() => { setContextHidden(true); setAbout(null); }}><X size={12} aria-hidden="true" /></button>
             </span> : home ? null : <span />}
-            <button type="submit" className={`ai-send${input.trim() ? ' is-ready' : ''}`} aria-label="发送" disabled={sending || !input.trim() || loadingThread}>
+            <button type="submit" className={`ai-send${input.trim() ? ' is-ready' : ''}`} aria-label="发送" disabled={sending || !input.trim() || loadingThread || (!!home && homeImport.uploading)}>
               <ArrowUp size={17} strokeWidth={2.2} aria-hidden="true" />
             </button>
           </div>
