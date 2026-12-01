@@ -16,9 +16,16 @@ export interface PiProvider {
   streamFn: StreamFn;
 }
 
-export function resolvePiProvider(ctx: AppContext, ownerId: string): PiProvider | null {
+export function resolvePiProvider(ctx: AppContext, ownerId: string, verify?: () => void): PiProvider | null {
   const prefs = loadAiPrefsRow(ctx, ownerId);
   if (!prefs.enabled) return null;
+  const checkedFetch =
+    (fetcher: typeof fetch): typeof fetch =>
+    (url, init) => {
+      // The SDK can asynchronously load its transport after Pi starts streaming.
+      verify?.();
+      return fetcher(url, init);
+    };
   const deepseek = resolveDeepSeekConnection(ctx, prefs);
   if (deepseek) {
     if (!lookupDeepSeekPricing(deepseek.model)) return null;
@@ -33,7 +40,7 @@ export function resolvePiProvider(ctx: AppContext, ownerId: string): PiProvider 
     return {
       model,
       streamFn: (_m, context, opts) => {
-        const options = { ...opts, apiKey: deepseek.apiKey, fetch: ctx.deepseekFetch };
+        const options = { ...opts, apiKey: deepseek.apiKey, fetch: checkedFetch(ctx.deepseekFetch ?? fetch) };
         const tools = getCurrentTools(context.messages);
         const name = tools.length === 1 ? tools[0]?.name : undefined;
         if (name === 'finish_review' || name === 'finish_work') {
@@ -54,7 +61,11 @@ export function resolvePiProvider(ctx: AppContext, ownerId: string): PiProvider 
     if (!known) return null;
     const model = { ...known, id: ctx.config.ai.model };
     const api = anthropicMessagesApi();
-    return { model, streamFn: (_m, context, opts) => api.streamSimple(model, context, { ...opts, apiKey }) };
+    return {
+      model,
+      streamFn: (_m, context, opts) =>
+        api.streamSimple(model, context, { ...opts, apiKey, fetch: checkedFetch(fetch) }),
+    };
   }
   return null;
 }

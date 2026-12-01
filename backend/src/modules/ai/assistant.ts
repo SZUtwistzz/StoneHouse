@@ -1,5 +1,4 @@
 import { runPiChat } from './pi-chat.js';
-import { resolvePiProvider } from '../personal-agent/pi-provider.js';
 import { mentionsPrivateCollection } from './collection-privacy.js';
 import { protectedAssistantText } from './assistant-privacy.js';
 import { canComparePrivateCommunications } from '../personal-agent/pi-guard.js';
@@ -798,6 +797,7 @@ type TurnScope = {
   complete: (makeReply: () => AssistantTurnResponse) => AssistantTurnResponse;
   related: (query: string) => History;
   assertCurrent: () => void;
+  page?: Record<string, unknown>;
 };
 
 export async function runAssistantTurn(
@@ -846,8 +846,15 @@ export async function runAssistantTurn(
 
   const recalling = /(?:之前|上次|先前|上回|以前|还记得|聊过|讨论过|提过|问过|谈过)/.test(input.message);
   const memories = recalling ? scope.related(input.message) : [];
-  const provider = resolvePiProvider(ctx, ownerId);
-  if (!provider) {
+  const route = input.route?.match(/^\/(today|tasks|inbox|messages|email|campus|calendar|collection|portfolio|journal|footprints|health|ledger|finance|subscriptions|devices|events|settings|housebot)(?:\/|$)/)?.[1];
+  const pi = await runPiChat(ctx, ownerId, {
+    message: input.message,
+    references: { route: route ? '/' + route : undefined, history: input.history, related: memories, focus, page: scope.page },
+    related: scope.related,
+    assertCurrent: scope.assertCurrent,
+    referencesStillReadable: () => !focus || !input.focusTaskId || !!focusedAssignment(ctx, ownerId, input.focusTaskId),
+  });
+  if (!pi) {
     const deepseek = resolveDeepSeekConnection(ctx, prefsRow);
     if (deepseek || (ctx.config.ai.provider === 'anthropic' && ctx.ai.available)) {
       const code = deepseek || process.env.ANTHROPIC_API_KEY?.trim() ? 'UNPRICED_MODEL' : 'NOT_CONFIGURED';
@@ -859,16 +866,7 @@ export async function runAssistantTurn(
     return complete(() => runLocalFallback(ctx, ownerId, input.message, parseAutoExecuteModules(prefsRow.auto_execute_modules)));
   }
 
-  const route = input.route?.match(/^\/(today|tasks|inbox|messages|email|campus|calendar|collection|portfolio|journal|footprints|health|ledger|finance|subscriptions|devices|events|settings|housebot)(?:\/|$)/)?.[1];
-  const engine: AssistantTurnResponse['engine'] = provider.model.api === 'anthropic-messages' ? 'anthropic' : 'deepseek';
-
-  const pi = await runPiChat(ctx, ownerId, provider, {
-    message: input.message,
-    references: { route: route ? '/' + route : undefined, history: input.history, related: memories, focus },
-    related: scope.related,
-    assertCurrent: scope.assertCurrent,
-    referencesStillReadable: () => !focus || !input.focusTaskId || !!focusedAssignment(ctx, ownerId, input.focusTaskId),
-  });
+  const engine: AssistantTurnResponse['engine'] = pi.model.api === 'anthropic-messages' ? 'anthropic' : 'deepseek';
 
   return complete(() => {
     const current = loadPrefsRow(ctx, ownerId);
@@ -879,9 +877,9 @@ export async function runAssistantTurn(
     const { usage } = pi;
     ctx.db.run(
       "INSERT INTO ai_runs (id,owner_id,task,status,error_code,model,latency_ms,input_tokens,output_tokens,subject_type,subject_id,result,metered,created_at) VALUES (?,?,'assistant_turn',?,?,?,?,?,?,'assistant','turn',NULL,1,?)",
-      [newId('ai'), ownerId, error ? 'unavailable' : 'ok', error, provider.model.id, usage.latencyMs, usage.inputTokens, usage.outputTokens, ctx.clock.now()],
+      [newId('ai'), ownerId, error ? 'unavailable' : 'ok', error, pi.model.id, usage.latencyMs, usage.inputTokens, usage.outputTokens, ctx.clock.now()],
     );
-    const info = { engine, model: provider.model.id, usage };
+    const info = { engine, model: pi.model.id, usage };
     if (blocked) return { ...(blocked === 'COLLECTION_PRIVATE' ? privateCollectionTurn(engine) : privateInputTurn()), ...info };
     if (decision.kind === 'unavailable') return { ...modelUnavailable(decision.code), ...info };
     const citations = dedupeCitations(pi.citations);

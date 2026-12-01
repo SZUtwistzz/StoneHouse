@@ -5,7 +5,7 @@ import { ModelUnavailableError, type ModelErrorCode } from '../../connectors/ai/
 import { AppError } from '../../platform/errors.js';
 import { bjParts, hhmm, WEEKDAY_LABEL } from '../../platform/time.js';
 import { canComparePrivateCommunications } from '../personal-agent/pi-guard.js';
-import { meteredStream, type PiProvider } from '../personal-agent/pi-provider.js';
+import { meteredStream, resolvePiProvider } from '../personal-agent/pi-provider.js';
 import { taskModelAccess } from '../tasks/model-privacy.js';
 import { modelAssignmentInstructions } from './assignment-commands.js';
 import { modelToolData, protectedAssistantText } from './assistant-privacy.js';
@@ -24,6 +24,7 @@ const noArgs = z.strictObject({});
 const term = z.string().max(120).optional();
 const reads = [
   ['get_today_overview', '今天的课程、截止时间、待办、订阅与告警。', noArgs],
+  ['get_course_timetable', '查询指定北京时间日期的校园课表，含上课时间、地点及课程链接。请根据当前北京时间换算「明天」等日期。', z.strictObject({ date: z.iso.date() })],
   ['list_tasks', '查询待办，包括标识、版本和截止时间。', z.strictObject({ completed: z.enum(['open', 'done', 'all']).optional(), query: term })],
   ['list_inbox', '查询收件箱的可共享概览。', z.strictObject({ status: z.enum(['pending', 'snoozed', 'done', 'all']).optional() })],
   ['get_ledger_summary', '查询某月收支分类汇总与近期账单。', z.strictObject({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(), category: term, query: term })],
@@ -48,14 +49,14 @@ const assignments = z.strictObject({
 
 export interface ChatContext {
   message: string;
-  references: { route?: string; history: History; related: History; focus?: unknown };
+  references: { route?: string; history: History; related: History; focus?: unknown; page?: Record<string, unknown> };
   related: (query: string) => History;
   assertCurrent: () => void;
   referencesStillReadable: () => boolean;
 }
 
 /** One Pi agent per HTTP turn. Tools can read or stage a decision. The conversation transaction owns all writes. */
-export async function runPiChat(ctx: AppContext, ownerId: string, provider: PiProvider, input: ChatContext) {
+export async function runPiChat(ctx: AppContext, ownerId: string, input: ChatContext) {
   const { message, references } = input;
   const prompt = JSON.stringify({ references, ownerMessage: message });
   const clock = bjParts(ctx.clock.now());
@@ -129,6 +130,10 @@ export async function runPiChat(ctx: AppContext, ownerId: string, provider: PiPr
       return { received: true };
     }),
   );
+  const provider = resolvePiProvider(ctx, ownerId, () => {
+    try { verify(); } catch (err) { failure = err; throw err; }
+  });
+  if (!provider) return null;
   const stream = meteredStream(ctx, ownerId, ctx.deepseekFetch ? 'pi.fixture.chat' : 'pi.chat', provider, verify);
   const agent = new Agent({
     initialState: { model: provider.model, tools, systemPrompt: system, thinkingLevel: 'off' },
@@ -193,6 +198,7 @@ export async function runPiChat(ctx: AppContext, ownerId: string, provider: PiPr
   if (failure instanceof ModelUnavailableError) decision = { kind: 'unavailable', code: failure.code };
   if (deadline.aborted) decision = { kind: 'unavailable', code: 'TIMEOUT' };
   return {
+    model: { id: provider.model.id, api: provider.model.api },
     decision: decision ?? { kind: 'unavailable' as const, code: upstream },
     citations,
     privacy,

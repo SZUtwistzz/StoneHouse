@@ -9,6 +9,7 @@ import { newId } from '../../platform/ids.js';
 import { bjParts, dateTimeLabel, toBjIso } from '../../platform/time.js';
 import { parseJson } from '../shared.js';
 import { getConnectionRow } from '../connections/repo.js';
+import { buildTimetableWeek, findCurrentTerm, teachingWeek } from '../campus/courses.js';
 import { buildTodaySchedule } from '../today/today.js';
 import { createTask, deleteTask, getTaskRow, listTasks, patchTask, taskFromSource, toTaskView } from '../tasks/service.js';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, insertTransaction, monthRange, yuanLabel } from '../ledger/routes.js';
@@ -198,6 +199,26 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
           firingHomelabEvents: firingEvents.map((e) => ({ id: e.id, title: e.title, statusLabel: e.statusLabel, service: e.service, href: e.href })),
         },
         citations,
+      };
+    }
+
+    case 'get_course_timetable': {
+      const date = z.iso.date().parse(rawArgs.date);
+      const term = findCurrentTerm(ctx, ownerId);
+      const week = term && teachingWeek(term, date);
+      if (!term || week === undefined || week < 1 || week > term.weeks_count) {
+        return {
+          data: { date, covered: false, entries: [] },
+          citations: [{ label: '校园课表', href: '/campus/import' }],
+        };
+      }
+      const day = buildTimetableWeek(ctx, ownerId, date, week).days.find(day => day.date === date);
+      const entries = (day?.entries ?? []).map(({ name, startTime, endTime, room, href }) =>
+        ({ name, startTime, endTime, room, href }));
+      const citations = entries.map(({ name, href, startTime }) => ({ label: name, href, meta: date + ' ' + startTime }));
+      return {
+        data: { date, covered: true, entries },
+        citations: citations.length ? citations : [{ label: '日程', href: '/calendar', meta: date }],
       };
     }
 
