@@ -45,23 +45,34 @@ const inputVerb = /读取?|分析|核对|根据|参考|从|\b(?:read|using|revie
 const textOnly =
   /(?:无需|不必|不用|不要|不需要|取消|去掉|不附).{0,5}(?:附件|文件|下载)|(?:附件|文件).{0,3}(?:不要|不用|取消|不必)|(?:仅|只)(?:需|要|交|给|用).{0,4}(?:一句|正文|文字|文本)|(?:正文|文字)即可|no (?:files?|attachments?)|text.only|only (?:a |one )?(?:sentence|text)/i;
 const ownerDecision =
-  /(?:让我|由我|等(?:待|到)?我|待我|经我|问我|向我|请我|需要我|要我|我来|找我|(?:须|需)我).{0,18}(?:选|定|确认|拍板|批准|同意|答复|回复)|(?:等|待|须|需)(?:主人|本人|用户).{0,12}(?:确认|选择|拍板|决定|批准)|ask me|my (?:choice|approval|confirmation)|I (?:will |must )?(?:choose|decide|approve)/i;
+  /(?:(?:让|由|等(?:待|到)?|待|经|问|向|请|需要?|要|须|找)(?:我|本人|主人|用户)|(?:我|本人|主人|用户)来).{0,18}(?:选|定|确认|拍板|批准|审批|同意|答复|回复)|ask me|my (?:choice|approval|confirmation)|I (?:will |must )?(?:choose|decide|approve)/i;
 const permissionToAsk =
   /(?:可以|可|能(?:够)?|不妨|尽管|随时|允许(?:你)?|欢迎(?:你)?)(?:再|先|直接|随时|主动|来|向我|找我|跟我|与我|和我|请我|让我)*(?:问|询问|咨询|请教|确认|核实|沟通|联系)|(?:you (?:may|can)|feel free to)\s+(?:always |also )?(?:ask|check|consult|contact|confirm)\b/i;
 const ifOwnerInputNeeded =
   /(?:如果?|若(?:是)?|假如|倘若)(?:确(?:实)?|真的|仍然|仍|还)?(?:需要?|要)(?:由|经|请|让)?我(?:来)?(?:确认|选择|决定|拍板|批准|答复|回复)(?:时|的话)?$|\bif (?:you (?:really )?need my (?:confirmation|input|approval)|(?:my (?:confirmation|input|approval) is )?(?:needed|necessary))$/i;
-const conditional = /^(?:如果?|若|假如|倘若|当|if\b|when\b)/i;
+const conditional = /如果|假如|倘若|假若|若(?!干)|要是|万一|一旦|如(?=有|遇|需)|^当|\b(?:if|when)\b/i;
 
-const relativeNeed = /(?:需要?|要)我.{0,12}(?:确认|选择|决定|拍板|批准)(?:的[^，,。；;]{1,12}|时|的话)$/;
+const temporalNeed = /(?:需要?|要)我.{0,12}(?:确认|选择|决定|拍板|批准)(?:时|的话)$/;
+// “的” closes the owner-controlled verb phrase. A subsequent approval predicate belongs
+// to the main clause, even when there is no comma after the noun.
+const existentialOwnerRelative =
+  /(?:有|遇(?:到|上|见)?|碰[到上见]|存在|出现|发现|涉及)(?:(?:一|几|某|这|那|任何)[个项件些种类条处]?)?(?:确实|确)?(?:只[有能可]|仅有|唯有|非|必须|需要?|该|应(?:该|当)?|须|得)?(?:由|经|请|让)?(?:我|本人|主人|用户)[^的，,。；;]{1,40}的(.+)$/;
+const ownerActionRelative =
+  /(?:我|本人|主人|用户)[^的，,。；;]{0,16}(?:确认|选择|选定|决定|拍板|批准|同意|审批|审核|核准|签署|处置|处理)(?:过|完|好)?的(.+)$/;
 const askForInput = /(?:询问|提问|咨询|来问|问我|请教|请问)|\bask\b/i;
 const approvalGate =
-  /(?:等(?:待|到)?我|待我|必须|务必|须(?:由|经)?我)|(?:批准|确认|答复|回复).{0,3}(?:后再|后才|才能)|\b(?:must|until)\b/i;
+  /(?:等(?:待|到)?|待)(?:我|本人|主人|用户)|(?:必须|务必|须)(?:先|经|由|让|请|等|获得|得到)*(?:我|本人|主人|用户)|(?:批准|确认|答复|回复).{0,3}(?:后再|后才|才能)|\b(?:until|must)\b/i;
 
 function isConditionOnNeedingInput(clause: string) {
-  return (
-    ifOwnerInputNeeded.test(clause) ||
-    (conditional.test(clause) && relativeNeed.test(clause) && !approvalGate.test(clause))
-  );
+  if (ifOwnerInputNeeded.test(clause)) return true;
+  const start = conditional.exec(clause);
+  if (!start || ownerDecision.test(clause.slice(0, start.index))) return false;
+  const subject = clause.slice(start.index + start[0].length);
+  const afterRelative = existentialOwnerRelative.exec(subject)?.[1] ?? ownerActionRelative.exec(subject)?.[1];
+  if (afterRelative) {
+    return !approvalGate.test(afterRelative) && (!ownerDecision.test(afterRelative) || askForInput.test(afterRelative));
+  }
+  return temporalNeed.test(clause) && !approvalGate.test(clause);
 }
 
 function inferOwnerDecisions(text: string): string[] {

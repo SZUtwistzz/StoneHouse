@@ -126,6 +126,36 @@ describe('原委托的成品与本人决定', () => {
     expect(revisedRequirements(original, '整理期间如确实需要我确认，可以来问。').decisions).toEqual(original.decisions);
   });
 
+  it('keeps owner decisions inside a conditional noun phrase separate from the instruction that follows', async () => {
+    const optional = [
+      '若遇到非我不能拍板的问题，就把问题汇总一次发给我。',
+      '假如有该由我决定的事情，最多问一次。',
+      '若有必须经我批准的修改，请合在一起问我确认一次。',
+      '如果有只有本人能处置的疑点，就集中问我确认一次。',
+      '若有只有我能核算的地方就最多问我确认一次。',
+      '归档时若出现必须经我复议后才能推进的情况，至多问我确认一次。',
+      '要是有应由我取舍的安排，集中问我确认即可。',
+    ];
+    for (const instruction of optional) expect(inferRequirements(instruction).decisions).toEqual([]);
+    const id = task('整理图书目录。' + optional[1]);
+    await worker(async () => final('目录已按书名整理。')).tick();
+    expect(detail(id)).toMatchObject({ state: 'done', question: null, revisions: [{ body: '目录已按书名整理。' }] });
+
+    for (const approval of [
+      '公开使用的版本须由我批准',
+      '最终公开的版本必须由本人审批',
+      '如果金额超出约定上限须我确认',
+      '若有该由我决定的事项，须等我答复后再交',
+      '若有修改须由我确认新修订的合同',
+      '若有经我审核的附件仍须由我批准',
+      '若有该由我决定的事项就等我明确选定再交',
+    ])
+      expect(inferRequirements(approval).decisions).toEqual([approval]);
+    expect(inferRequirements('假如有该由我决定的事情，最多问一次；最终署名须由我确认').decisions).toEqual([
+      '最终署名须由我确认',
+    ]);
+  });
+
   it('rejects text-only, wrong copies, duplicate and foreign runs, corrupt storage, and former versions; serves verified bytes', async () => {
     const required = task('请给我可下载的 CSV');
     const sourceOnly = task('读 CSV 后只需一句总额');
