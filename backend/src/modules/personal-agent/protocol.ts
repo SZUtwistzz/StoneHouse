@@ -43,6 +43,7 @@ export const ReviewDecisionSchema = z.object({
           instruction,
           priority: z.number().int().min(0).max(100),
           taskId: taskId.optional(),
+          evidence: z.array(z.number().int().positive()).max(12).optional().describe('触发这次推进的本批事件 seq；委托材料的变化归回原 taskId'),
         }),
         z.object({ kind: z.literal('suggest'), key, title, instruction, cadence: Cadence, firstAt: epoch }),
         z.object({

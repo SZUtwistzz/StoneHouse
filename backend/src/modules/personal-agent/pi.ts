@@ -44,7 +44,7 @@ const COMMON = [
 
 const REVIEW = [
   '根据本轮事件选择相关领域查证。空闲回顾先查最值得推进的一条线索，其他领域可留到下次。优先主人现有待办，可按需 read_workspace 找到 taskId。已交办的工作由独立执行轮完成，本轮决定它的优先级。',
-  '同一件事沿用稳定 key 或已有 taskId；不要重做、凭空创造工作或仅改写提醒。新证据对已交付结果有实质影响时再推进该任务。',
+  '同一件事沿用已有 taskId，包括不同来源补充同一份交付；事件触发的 advance 用 evidence 给出本批相应 seq。只有独立的新事务才建单。新证据对已交付结果有实质影响时再推进该任务。',
   '用 advance 给出可直接执行的委托、0–100 的优先级；高价值或时间紧迫时提高优先级。根据时限、活动节奏与可得资料设置 nextReviewAt，安静时拉长间隔。',
   '从 observations 中多个不同真实交互的 seq 总结偏好，避免把助手自己的行为当偏好。重复出现而未获授权的规律只用 suggest 提议 cadence 和 firstAt，等待主人接受。',
   '周期建议采用描述同一习惯的稳定 key。previousSuggestions 记录已提过、已接受或已拒绝的建议；不要换个名字重复提议。',
@@ -321,6 +321,10 @@ async function run(
     const reviewProblem = (action: ReviewDecision['actions'][number]) => {
       if (action.kind === 'suggest' && previousKeys.has(action.key)) return '主人已收到这个周期建议';
       if (action.kind === 'suggest' && evidenceEvents.size < 2) return '周期建议须源于主人反复出现的实际行为';
+      if (action.kind === 'advance' && action.evidence?.some(seq => !mode.input.events.some(e => e.seq === seq)))
+        return 'evidence 只能引用这批事件的 seq。';
+      if (action.kind === 'advance' && !action.taskId && !action.evidence?.length && mode.input.events.some(e => e.type === 'assistant.delegated' || e.type.startsWith('assistant.material.')))
+        return '已有委托的材料请给出 taskId。独立发现请指出对应事件 evidence，或留到空闲回顾。';
       if (action.kind === 'advance' && action.taskId && !readableTasks.has(action.taskId))
         return '仅已有待办使用 taskId，须取自本轮读取的待办。无依据的候选请移除。';
       if (action.kind === 'preference') {
