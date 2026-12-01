@@ -10,7 +10,12 @@ export const CATALOG_LIMIT = catalogLimit;
 export const MaterialId = z.string().min(1).max(100);
 export const Hash = z.string().regex(/^[0-9a-f]{64}$/);
 export const Label = z.string().trim().min(1).max(100).refine(allowedLabel, '名称含受保护信息或路径字符');
-export const MaterialName = z.string().min(1).max(100).refine(allowedMaterialName, '请选择普通项目或课程文件');
+export const MaterialName = z
+  .string()
+  .min(1)
+  .max(100)
+  .refine(allowedMaterialName, 'name 必须含允许的后缀，例如 清单.csv、报告.md 或 总结.pdf')
+  .describe('文件名含扩展名，例如 清单.csv');
 export const GrantInput = z.object({ label: Label, kind: z.enum(['project', 'course']) }).strict();
 export const Grant = GrantInput.extend({
   id: MaterialId,
@@ -35,6 +40,14 @@ export const ScriptSpec = z
   })
   .strict();
 export type ScriptSpec = z.infer<typeof ScriptSpec>;
+// Pi's tool validator accepts ordinary JSON object properties. The execution boundary
+// still parses the recursive JSON values against ScriptSpec before storing or running them.
+export const ScriptToolSpec = ScriptSpec.extend({
+  name: z.string().min(1).max(100).regex(/\.[A-Za-z0-9]{1,10}$/).refine(allowedMaterialName).describe('文件名及后缀，例如 清单.csv'),
+  params: z.record(z.string().max(200),z.unknown()),
+});
+export const scriptArgumentsHint = '请使用 name（如 清单.csv）、script、inputIds、params。name 须含支持的后缀。';
+
 export const Artifact = z.object({
   id: MaterialId,
   name: MaterialName,

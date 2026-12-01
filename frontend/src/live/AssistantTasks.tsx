@@ -167,13 +167,13 @@ function permittedActions(a: Assignment): Action[] {
   return [];
 }
 
-function Clarification({ base, question, onAnswered }: { base: string; question: string; onAnswered?: () => void }) {
+function Clarification({ base, question, questionId, onAnswered }: { base: string; question: string; questionId?: string | null; onAnswered?: () => void }) {
   const [answer, setAnswer] = useState('');
   const change = useWorkbenchAction();
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!answer.trim()) return;
-    void change.run(JSON.stringify([question, answer]), key => write('POST', base + '/clarification', { answer: answer.trim() }, { key }),
+    void change.run(JSON.stringify([questionId, question, answer]), key => write('POST', base + '/clarification', { answer: answer.trim(), ...(questionId ? { questionId } : {}) }, { key }),
       () => { setAnswer(''); onAnswered?.(); });
   };
   return <form className="ai-proposal" onSubmit={submit}>
@@ -214,7 +214,10 @@ export function AssistantTask({ task, preview = false, receiptView, decisionOnly
     {a.periodAt !== null && <p className="wb-meta">本期 · {beijingDateTimeLabel(a.periodAt)}</p>}
     {a.cadence && <p className="wb-meta">每 {a.cadence.every} {unitLabel[a.cadence.unit]}{a.nextAt !== null && a.state !== 'paused' && ' · 下次 ' + beijingDateTimeLabel(a.nextAt)}</p>}
     {a.reason && a.reason !== question && <p>{a.reason}</p>}
-    {question && <Clarification key={question} base={base} question={question} onAnswered={onDecision} />}
+    {a.draft && <section aria-label={question ? '待确认草稿' : '工作草稿'}><h3>{question ? '待确认草稿' : '工作草稿'}</h3><div className="ai-markdown"><AssistantMarkdown text={a.draft.body} /></div>
+      {a.draft.citations.map((c, i) => c.href.startsWith('/') ? <Link key={i} className="ai-source-chip" to={c.href}>{c.label}</Link> : <a key={i} className="ai-source-chip" href={c.href} rel="noreferrer noopener" target="_blank">{c.label}</a>)}
+      {a.draft.runIds.map(id => <MaterialRun key={id} id={id} />)}</section>}
+    {question && <Clarification key={a.questionId ?? question} base={base} question={question} questionId={a.questionId} onAnswered={onDecision} />}
     {!decisionOnly && a.revisions.length > 0 && <RevisionHistory revisions={a.revisions} base={base} received={resource.currentSnapshot ? a.receivedRevisionNumber : undefined} />}
     {a.actions?.filter(item => !decisionOnly || item.status === 'pending').map(item => <div className="ai-proposal" key={item.id}><h4>{item.summary}</h4>
       {item.diff.length > 0 && <dl className="ai-diff">{item.diff.map((row,i) => <div key={i}><dt>{row.label}</dt>

@@ -1,7 +1,8 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { AppContext } from '../../context.js';
 import { getTaskRow, patchTask } from '../tasks/service.js';
 import { loadAiPrefsRow } from '../ai/model-resolver.js';
+import { artifactProblem, deliveryStatus, readableDraft, recordQuestion } from './delivery-contract.js';
 import { reconcileEffects, requestEffect } from './effects.js';
 import {
   ExecutionDecisionSchema,
@@ -228,6 +229,30 @@ function finishTask(ctx: AppContext, lease: TaskLease, output: ExecutionDecision
     if (findAssignment(ctx, a.owner_id, a.task_id)?.lease_id !== lease.id || !ownerState(ctx, a.owner_id).enabled)
       return;
     const task = getTaskRow(ctx, a.owner_id, a.task_id);
+    if ((output.kind === 'deliver' || output.kind === 'skip') && task.version === lease.version) {
+      const status = deliveryStatus(ctx, a.owner_id, a.task_id);
+      const decision = status.decisions.find((d) => !d.answered);
+      const missing = artifactProblem(ctx, a.owner_id, a.task_id, output.kind === 'deliver' ? output.runIds : [], true);
+      if (decision) {
+        const candidate =
+          output.kind === 'deliver' && !artifactProblem(ctx, a.owner_id, a.task_id, output.runIds, false)
+            ? { body: output.body, citations: output.citations, runIds: output.runIds }
+            : undefined;
+        output = {
+          kind: 'wait',
+          reason: decision.question,
+          decisionKey: decision.key,
+          needsOwner: true,
+          nextCheckAt: now,
+          draft: candidate && readableDraft(ctx, a.owner_id, candidate) ? candidate : undefined,
+        };
+      } else if (missing || (output.kind === 'skip' && status.decisions.length))
+        output = {
+          kind: 'wait',
+          reason: missing ?? '本人决定已记录，请按本版要求交回成果。',
+          nextCheckAt: now + 15 * minute,
+        };
+    }
     let state: Assignment['state'] = 'done',
       nextAt: number | null = null,
       reason = '',
@@ -251,11 +276,9 @@ function finishTask(ctx: AppContext, lease: TaskLease, output: ExecutionDecision
       if (!task.completed) patchTask(ctx, a.owner_id, a.task_id, { completed: true }, task.version, 'personal_agent');
     } else if (output.kind === 'wait' && output.needsOwner) {
       state = 'waiting';
-      reason = question = output.reason;
-      const digest = createHash('sha256')
-        .update(JSON.stringify([a.task_id, question, a.clarification]))
-        .digest('hex');
-      enqueueNotice(ctx, a.owner_id, a.task_id, 'question:' + digest, '助手需要你补充这条待办的信息。');
+      const pending = recordQuestion(ctx, a.owner_id, a.task_id, output.reason, output.decisionKey, output.draft);
+      reason = question = pending.question;
+      enqueueNotice(ctx, a.owner_id, a.task_id, 'question:' + pending.id, '助手需要你补充这条待办的信息。');
     } else {
       state = 'waiting';
       reason = output.reason;
@@ -425,7 +448,19 @@ export class PersonalAgentRuntime {
             reason: a.reason,
             assertActive,
           };
-          const decision = ExecutionDecisionSchema.parse(await this.driver.execute(owner, input, signal));
+          // The owner can resolve ambiguous file counts and formats before any provider call.
+          const clarification = deliveryStatus(ctx, owner, a.task_id).decisions.find(
+            (d) => !d.answered && /^(?:formats|count)\d+$/.test(d.key),
+          );
+          const decision: ExecutionDecision = clarification
+            ? {
+                kind: 'wait',
+                needsOwner: true,
+                decisionKey: clarification.key,
+                reason: clarification.question,
+                nextCheckAt: input.now,
+              }
+            : ExecutionDecisionSchema.parse(await this.driver.execute(owner, input, signal));
           if (signal.aborted) throw new Error('task interrupted');
           if (decision.kind === 'deliver' && decision.runIds.length) {
             if (!this.options.validateRuns) throw new Error('material store unavailable');

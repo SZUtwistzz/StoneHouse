@@ -9,7 +9,7 @@ const taskId = 'tsk_course';
 const task = { id:taskId, title, notes:'我的备注', completed:true, due:{at:null,label:null,fullLabel:null,bucket:'someday'},
   reminderLabel:'不提醒',reminderOffsetMinutes:null, source:null,version:1,href:'/tasks/'+taskId+'/edit' };
 const initialAssignment = { id:taskId,title,instruction:'整理本周课程资料',kind:'period',state:'done',parentId:'tsk_parent' as string | null,
-  periodAt:Date.UTC(2026,10,28),nextAt:null,reason:'',question:null as string|null,cadence:null,children:[] as {id:string;title:string;state:string;periodAt:number}[],
+  periodAt:Date.UTC(2026,10,28),nextAt:null,reason:'',question:null as string|null,questionId:null as string|null,draft:null as {body:string;citations:{label:string;href:string}[];runIds:string[]}|null,cadence:null,children:[] as {id:string;title:string;state:string;periodAt:number}[],
   actions:[] as {id:string;summary:string;status:string;tier:string;auditId:string|null;diff:{label:string;before:string;after:string}[]}[],
   revisions:[] as Revision[] };
 const taskPath = '/tasks/'+taskId+'/edit';
@@ -161,4 +161,28 @@ it('lets the owner answer a waiting question directly on its original task', asy
   fireEvent.click(screen.getByRole('button',{name:'提交补充'}));
   await waitFor(()=>expect(screen.queryByLabelText('补充回答')).not.toBeInTheDocument());
   expect(app.changes.filter(c=>c.path===detail+'/clarification').map(c=>c.body)).toEqual([{answer:'只整理数据库和计网。'}]);
+});
+
+
+it('carries the displayed question ID and keeps the draft downloadable on the original task across an answer and remount', async () => {
+  const initial = {...initialAssignment, state:'waiting', question:'选择哪一版？', questionId:'question_new',
+    draft:{body:'已核对的草稿。',citations:[{label:'课程资料',href:'/courses/example'}],runIds:['run_course']}};
+  const view=setup({initial});
+  expect(await screen.findByRole('region',{name:'待确认草稿'})).toBeVisible();
+  expect(await screen.findByRole('link',{name:'下载 资料清单.md'})).toHaveAttribute('href','/v1/assistant/materials/art_test/download');
+  fireEvent.change(screen.getByRole('textbox',{name:'补充回答'}),{target:{value:'使用甲版'}});
+  fireEvent.click(screen.getByRole('button',{name:'提交补充'}));
+  expect(await screen.findByRole('region',{name:'工作草稿'})).toBeVisible();
+  expect(view.changes.filter(c=>c.path===detail+'/clarification').map(c=>c.body)).toEqual([{answer:'使用甲版',questionId:'question_new'}]);
+  expect(view.changes.some(c=>c.path.endsWith('/received')||c.path.endsWith('/notification-opened'))).toBe(false);
+  cleanup(); clearResourceCache();
+  const reopened=setup({initial:view.assignment});
+  expect(await screen.findByText('已核对的草稿。')).toBeVisible();
+  expect(await screen.findByRole('link',{name:'下载 资料清单.md'})).toHaveAttribute('href','/v1/assistant/materials/art_test/download');
+  expect(reopened.changes.some(c=>c.path.endsWith('/received')||c.path.endsWith('/notification-opened'))).toBe(false);
+  reopened.assignment.draft=null;
+  reopened.assignment.revisions=[{id:'final',number:1,body:'已经定稿。',citations:[],runIds:[],createdAt:2}];
+  reopened.emit();
+  expect(await screen.findByText('已经定稿。')).toBeVisible();
+  expect(screen.queryByText('已核对的草稿。')).toBeNull();
 });
