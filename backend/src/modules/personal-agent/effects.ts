@@ -104,14 +104,14 @@ export function requestEffect(
     const added = decision.sourceRefs.filter(ref => !keys.has(JSON.stringify(ref)));
     if (added.length) ctx.db.tx(() => {
       const dry = dryRunWriteTool(ctx, a.owner_id, decision.tool, decision.args);
-      const next = insertProposal(ctx, a.owner_id, dry, [...oldRefs, ...added]);
+      const next = insertProposal(ctx, a.owner_id, dry, [...oldRefs, ...added], 'background');
       cancelProposal(ctx, a.owner_id, prior.proposal_id);
       replacePreview(ctx, a.owner_id, a.task_id, prior.id, next);
     });
   }
   if (!prior) {
     const dry = dryRunWriteTool(ctx, a.owner_id, decision.tool, decision.args);
-    const proposal = insertProposal(ctx, a.owner_id, dry, decision.sourceRefs);
+    const proposal = insertProposal(ctx, a.owner_id, dry, decision.sourceRefs, 'background');
     ctx.db.run(
       'INSERT INTO personal_agent_effects(id,task_id,signature,summary,diff,tier,proposal_id,audit_id) VALUES(?,?,?,?,?,?,?,?)',
       [
@@ -138,6 +138,38 @@ export function requestEffect(
     reason: '工作台操作 ' + decision.tool + ' · ' + saved.status,
   };
 }
+export function refreshEffectProposal(ctx: AppContext, ownerId: string, task: string, id: string): ProposalView {
+  return ctx.db.tx(() => {
+    const effect = readEffects(ctx, ownerId, task).find((e) => e.id === id);
+    if (!effect?.proposal_id || !['pending', 'expired'].includes(effect.status))
+      throw Errors.conflict('EFFECT_STATE', '操作已更新，请重新查看。');
+    const row = ctx.db.get<{ tool_name: string; payload_json: string }>(
+      'SELECT tool_name,payload_json FROM ai_proposals WHERE owner_id=? AND id=?',
+      [ownerId, effect.proposal_id],
+    )!;
+    const args = JSON.parse(row.payload_json);
+    if (!proposalReadable(ctx, ownerId, args)) throw Errors.conflict('SOURCE_UNAVAILABLE', '原件当前不可用。');
+    let next: ProposalView;
+    if (row.tool_name === 'undo_action') next = undoAction(ctx, ownerId, args.auditId, 'background');
+    else {
+      if (!args._requestedArgs) throw Errors.conflict('PREVIEW_EXPIRED', '请重新提交这项要求。');
+      next = insertProposal(
+        ctx,
+        ownerId,
+        dryRunWriteTool(ctx, ownerId, row.tool_name, args._requestedArgs),
+        args._sourceRefs,
+        'background',
+      );
+    }
+    if (next.id !== effect.proposal_id) {
+      cancelProposal(ctx, ownerId, effect.proposal_id);
+      replacePreview(ctx, ownerId, task, id, next);
+      ctx.events.record(ownerId, 'assistant.updated', 'task', task);
+    }
+    return next;
+  });
+}
+
 export function resolveEffect(
   ctx: AppContext,
   ownerId: string,
@@ -146,25 +178,13 @@ export function resolveEffect(
   action: 'confirm' | 'cancel' | 'undo' | 'refresh',
 ): void {
   ctx.db.tx(() => {
+    if (action === 'refresh') { refreshEffectProposal(ctx, ownerId, task, id); return; }
     const effect = readEffects(ctx, ownerId, task).find((e) => e.id === id);
     if (!effect) throw Errors.notFound('委托操作');
     if (action === 'undo' && effect.audit_id && effect.status === 'committed') {
-      const next = undoAction(ctx, ownerId, effect.audit_id);
+      const next = undoAction(ctx, ownerId, effect.audit_id, 'background');
       ctx.db.run('INSERT OR IGNORE INTO personal_agent_effects(id,task_id,signature,summary,diff,tier,proposal_id) VALUES(?,?,?,?,?,?,?)',
         [newId('eff'), task, 'undo:' + next.id, next.summary, JSON.stringify(next.diff), next.tier, next.id]);
-      ctx.events.record(ownerId, 'assistant.updated', 'task', task);
-      return;
-    } else if (action === 'refresh' && effect.proposal_id && ['pending','expired'].includes(effect.status)) {
-      const original = ctx.db.get<{ tool_name: string; payload_json: string }>('SELECT tool_name,payload_json FROM ai_proposals WHERE id=? AND owner_id=?', [effect.proposal_id, ownerId])!;
-      const args = JSON.parse(original.payload_json);
-      if (!proposalReadable(ctx, ownerId, args)) throw Errors.conflict('SOURCE_UNAVAILABLE', '原件当前不可用。');
-      const next = original.tool_name === 'undo_action' ? undoAction(ctx, ownerId, args.auditId) : (() => {
-        if (!args._requestedArgs) throw Errors.conflict('PREVIEW_EXPIRED', '请重新提交这项要求。');
-        const dry = dryRunWriteTool(ctx, ownerId, original.tool_name, args._requestedArgs);
-        return insertProposal(ctx, ownerId, { ...dry, payload: { ...dry.payload, _requestedArgs: args._requestedArgs } }, args._sourceRefs);
-      })();
-      cancelProposal(ctx, ownerId, effect.proposal_id);
-      replacePreview(ctx, ownerId, task, id, next);
       ctx.events.record(ownerId, 'assistant.updated', 'task', task);
       return;
     }

@@ -1,4 +1,4 @@
-import { confirmCandidate } from './housebot-candidate-helpers.js';
+import { expectDelivered } from './housebot-candidate-helpers.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ScriptedModelClient } from '../src/connectors/ai/model.js';
 import { PersonalAgentRuntime } from '../src/modules/personal-agent/runtime.js';
@@ -91,13 +91,13 @@ describe('HouseBot retained conversation and original Pi assignment', () => {
       execute: async (_o, input) => ({ kind: 'deliver', body: input.task.instruction, citations: [], runIds: [] }),
     });
     await worker.tick();
-    await confirmCandidate(app, id);
+    await expectDelivered(app, id);
     expect((await task()).revisions).toHaveLength(1);
     const revised = await assistant('把结果改成表格，附上误差说明', { conversationId: first.body.conversationId, focusTaskId: id });
     expect(revised.body.citations[0].href).toBe(receipt.body.action.entityHref);
     expect((await app.send('POST', '/v1/ai/assistant/proposals/' + revised.body.proposals[0].id + '/commit')).status).toBe(200);
     await worker.tick();
-    await confirmCandidate(app, id);
+    await expectDelivered(app, id);
     const detail = await task();
     expect(detail.revisions).toHaveLength(2);
     expect(detail.revisions[0].body).toContain('误差说明');

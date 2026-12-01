@@ -223,6 +223,7 @@ it('Pi persists actual tools, billed tokens, reported cache hits and only metada
   await app.close();
   const prefixes: string[] = [];
   const times: number[] = [];
+  const lastInputKeys: string[] = [];
   const wireBytes: number[] = [];
   const privateMarker = 'synthetic-model-receipt-body';
   const fetchStream: typeof fetch = async (_, options) => {
@@ -233,6 +234,7 @@ it('Pi persists actual tools, billed tokens, reported cache hits and only metada
     const user = payload.messages.find((m: { role: string }) => m.role === 'user');
     const input = JSON.parse(typeof user.content === 'string' ? user.content : user.content[0].text);
     expect(input.task.lastResult).toContain('末段证据仍然可读');
+    lastInputKeys.push(Object.keys(input).at(-1) ?? '');
     times.push(input.now);
     const name = 'finish_work';
     const decision = { kind: 'wait', reason: '等待材料', workingNotes: privateMarker, nextCheckAt: input.now + hour };
@@ -299,6 +301,7 @@ it('Pi persists actual tools, billed tokens, reported cache hits and only metada
   app.ctx.clock.pin(start + hour);
   await worker.tick();
   expect(times).toEqual([start, start + hour]);
+  expect(lastInputKeys).toEqual(['now', 'now']);
   expect(prefixes[0]).toBe(prefixes[1]);
   expect(Math.max(...wireBytes)).toBeLessThanOrEqual(80_000);
   const rows = app.ctx.db.all('SELECT * FROM personal_agent_runs WHERE task_id=? ORDER BY rowid', [id]);

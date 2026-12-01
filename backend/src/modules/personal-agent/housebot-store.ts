@@ -26,13 +26,13 @@ const assignments = `WITH pending_effects AS (
     (a.origin='discovery' AND a.logical_key NOT LIKE 'adopt:%' AND a.discovery_opened_at IS NULL
       AND a.state NOT IN ('suggested','dismissed','skipped','paused')) AS discovery,
     CASE WHEN a.state='waiting' AND NULLIF(TRIM(a.question),'') IS NOT NULL THEN 'question'
-      WHEN a.state='suggested' THEN 'suggestion' WHEN e.task_id IS NOT NULL OR draft.status='ready' THEN 'effect' END AS decision,
+      WHEN a.state='suggested' THEN 'suggestion' WHEN e.task_id IS NOT NULL OR draft.id IS NOT NULL THEN 'effect' END AS decision,
     CASE WHEN a.state='waiting' AND NULLIF(TRIM(a.question),'') IS NOT NULL THEN a.question
       WHEN a.state='suggested' AND a.kind='suggestion' THEN '接受这项长期委托建议吗？'
-      WHEN a.state='suggested' THEN '让 HouseBot 接手这条待办吗？' ELSE COALESCE(e.summary,CASE WHEN draft.status='ready' THEN '有一份草稿等你确认保存。' END) END AS label,
+      WHEN a.state='suggested' THEN '让 HouseBot 接手这条待办吗？' ELSE COALESCE(e.summary,CASE WHEN draft.id IS NOT NULL THEN '有一份草稿等你核对。' END) END AS label,
     COALESCE(MIN(t.due_at,e.expires_at),t.due_at,e.expires_at) AS deadline
   FROM personal_agent_tasks a JOIN tasks t ON t.id=a.task_id AND t.owner_id=a.owner_id
-  LEFT JOIN personal_agent_candidates draft ON draft.task_id=a.task_id AND draft.owner_id=a.owner_id AND draft.status='ready'
+  LEFT JOIN personal_agent_candidates draft ON draft.task_id=a.task_id AND draft.owner_id=a.owner_id AND (draft.status IN ('unreviewed','needs_repair') OR (draft.kind='skip' AND draft.status='ready'))
   LEFT JOIN pending_effects e ON e.task_id=a.task_id AND e.position=1 WHERE a.owner_id=$owner
 )`;
 

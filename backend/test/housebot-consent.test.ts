@@ -89,7 +89,7 @@ it('honors an explicitly deferred next charge when projecting future monthly spe
   } finally { await app.close(); }
 });
 
-it('consumes the one waiting effect exactly once while a later delivery awaits owner confirmation', async () => {
+it('consumes the confirmed effect once and automatically returns the later delivery to the original task', async () => {
   const app = await makeApp();
   try {
     const id = (await app.send('POST','/v1/assistant/tasks', { title: '合成交付', instruction: '记录后生成简报' })).body.taskId;
@@ -105,11 +105,9 @@ it('consumes the one waiting effect exactly once while a later delivery awaits o
     const proposal = app.ctx.db.get<{ proposal_id: string }>('SELECT proposal_id FROM personal_agent_effects WHERE id=?', [action.id])!;
     await app.send('POST','/v1/ai/assistant/proposals/' + proposal.proposal_id + '/commit');
     await driver.tick();
-    const draft = (await app.get(base)).body.assignment.candidate;
-    expect(draft.status).toBe('ready');
     for (let i = 0; i < 3; i++) await driver.tick();
     expect(calls).toBe(2);
-    expect((await app.get(base)).body.assignment.candidate.id).toBe(draft.id);
+    expect((await app.get(base)).body.assignment).toMatchObject({state:'done',candidate:null,revisions:[{body:'核对完毕。'}]});
   } finally { await app.close(); }
 });
 

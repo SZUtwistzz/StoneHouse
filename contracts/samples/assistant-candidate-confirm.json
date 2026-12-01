@@ -1,10 +1,10 @@
 {
-  "note": "本人看过该版本后保存成品。",
+  "note": "本人查看待核对项后，确认按此稿保存。",
   "request": {
     "method": "POST",
-    "url": "/v1/assistant/tasks/tsk_01m8s3z05njbgkymqt484gm5sf/candidates/draft_01m8s3z05z7mw5kcf9tx8mgy1b",
+    "url": "/v1/assistant/tasks/tsk_01m8s6vagcsqwmsek6y9yspak9/candidates/draft_01m8s6vagg309hvar6ab59q6cd",
     "body": {
-      "version": 1,
+      "version": 3,
       "action": "confirm"
     }
   },

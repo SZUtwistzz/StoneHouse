@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { ScriptedModelClient } from '../src/connectors/ai/model.js';
-import { nextCandidateReview } from '../src/modules/personal-agent/candidates.js';
 import { readPersonal } from '../src/modules/ai/personal-reads.js';
 import { reserveModelUsage, settleModelUsage } from '../src/modules/ai/model-budget.js';
 import { PersonalAgentRuntime } from '../src/modules/personal-agent/runtime.js';
@@ -30,11 +29,11 @@ async function run(instruction: string, model?: ScriptedModelClient, execute = (
   return { id, runtime, detail: async () => (await app.get('/v1/assistant/tasks/' + id)).body.assignment };
 }
 describe('候选成果、独立复核与明确确认', () => {
-  it('原待办保留未完成状态，确认预览后交付一次', async () => {
-    const { id, detail } = await run('简要整理');
+  it('无法复核的草稿保留原待办，主人确认后只交付一次', async () => {
+    const { id, detail } = await run('请独立复核');
     expect((await app.get('/v1/tasks/' + id)).body.completed).toBe(false);
     const draft = (await detail()).candidate;
-    expect(draft).toMatchObject({ body: initial.body, status: 'ready' });
+    expect(draft).toMatchObject({ body: initial.body, status: 'unreviewed' });
     expect((await detail()).revisions).toEqual([]);
     expect((await app.get('/v1/assistant/housebot')).body.deliveries).toEqual([]);
     const input = { action: 'confirm', version: draft.version };
@@ -52,7 +51,7 @@ describe('候选成果、独立复核与明确确认', () => {
     expect((await app.get('/v1/tasks/' + id)).body.completed).toBe(false);
   });
   it('每份 1 元预扣跨月、未知回执与并发重放均受同一候选约束', async () => {
-    const { id, detail } = await run('简要整理');
+    const { id, detail } = await run('请独立复核');
     const draft = (await detail()).candidate;
     const owner = 'own_demo',
       now = app.ctx.clock.now(),
@@ -82,7 +81,7 @@ describe('候选成果、独立复核与明确确认', () => {
     expect((await app.get('/v1/tasks/' + id)).body.completed).toBe(false);
   });
   it('月余额不足时在发送模型请求前停止，原稿有可见待核对项', async () => {
-    const { id, runtime, detail } = await run('简要整理');
+    const { id, runtime, detail } = await run('请独立复核');
     const draft = (await detail()).candidate;
     await app.send('PUT', '/v1/ai/assistant/prefs', { monthlyBudgetCents: 1 });
     app.ctx.config.ai.deepseekApiKey = 'local-synthetic-fixture';
@@ -106,7 +105,7 @@ describe('候选成果、独立复核与明确确认', () => {
     expect((await app.get('/v1/tasks/' + id)).body.completed).toBe(false);
   });
   it('过期的草稿需重看差异，取消保留旧业务状态', async () => {
-    const { id, detail } = await run('简要整理');
+    const { id, detail } = await run('请独立复核');
     const draft = (await detail()).candidate;
     app.ctx.clock.pin(app.ctx.clock.now() + 86400001);
     expect((await app.send('POST', decision(id, draft.id), { action: 'confirm', version: draft.version })).status).toBe(
@@ -122,22 +121,24 @@ describe('候选成果、独立复核与明确确认', () => {
   });
   it('临时断开聊天卷时不发审稿请求，恢复后同一候选可以继续', async () => {
     const model = new ScriptedModelClient().on('housebot_critic', () => ({ issues: [] }));
-    const { id, detail } = await run('简要整理', model);
+    let accountId: string | undefined;
+    const { id, runtime, detail } = await run('请独立复核', model, () => {
+      const ref = readPersonal(app.ctx, 'own_demo', { domain: 'messages', limit: 1 }).sourceRefs![0]!;
+      accountId = ref.accountId;
+      app.ctx.db.run('UPDATE connections SET is_demo=0 WHERE owner_id=? AND id=?', ['own_demo', accountId]);
+      return { ...initial, sourceRefs: [ref] };
+    });
     const draft = (await detail()).candidate;
-    const ref = readPersonal(app.ctx, 'own_demo', { domain: 'messages', limit: 1 }).sourceRefs![0]!;
-    app.ctx.db.run("UPDATE personal_agent_candidates SET source_refs=?,status='pending_review' WHERE id=?", [
-      JSON.stringify([ref]),
-      draft.id,
-    ]);
-    app.ctx.db.run('UPDATE connections SET is_demo=0 WHERE owner_id=? AND id=?', ['own_demo', ref.accountId]);
-    await nextCandidateReview(app.ctx, 'own_demo', Date.now());
+    expect(draft.status).toBe('unreviewed');
     expect(model.calls).toHaveLength(0);
-    expect((await detail()).candidate.status).toBe('unreviewed');
-    app.ctx.db.run('UPDATE connections SET is_demo=1 WHERE owner_id=? AND id=?', ['own_demo', ref.accountId]);
-    await nextCandidateReview(app.ctx, 'own_demo', Date.now() + 31_000);
-    expect(model.calls.map((c) => c.task)).toEqual(['housebot_critic']);
-    expect((await detail()).candidate).toMatchObject({ id: draft.id, status: 'ready' });
     expect((await app.get('/v1/tasks/' + id)).body.completed).toBe(false);
+    app.ctx.db.run('UPDATE connections SET is_demo=1 WHERE owner_id=? AND id=?', ['own_demo', accountId]);
+    await detail();
+    await runtime.tick();
+    expect(model.calls.map((c) => c.task)).toEqual(['housebot_critic']);
+    expect((await detail()).revisions).toMatchObject([{ body: initial.body }]);
+    expect(app.ctx.db.get('SELECT status FROM personal_agent_candidates WHERE id=?', [draft.id])).toEqual({ status: 'published' });
+    expect((await app.get('/v1/tasks/' + id)).body.completed).toBe(true);
   });
   it('把账本两条原记录的分值交给独立复核，并只返修一次错误的总额', async () => {
     type Evidence = { sources: { excerpt: string }[]; body: string; issues?: string[] };
@@ -165,8 +166,8 @@ describe('候选成果、独立复核与明确确认', () => {
     await runtime.tick();
     await runtime.tick();
     expect(model.calls.map((c) => c.task)).toEqual(['housebot_critic', 'housebot_repair']);
-    expect((await detail()).candidate).toMatchObject({ status: 'ready', body: '两笔合计 ' + expected + ' 分。' });
-    expect((await detail()).revisions).toHaveLength(0);
+    expect((await detail()).candidate).toBeNull();
+    expect((await detail()).revisions).toMatchObject([{ body: '两笔合计 ' + expected + ' 分。' }]);
   });
   it('干净上下文独立核对一次并返修一次，要求和问题可追溯', async () => {
     const model = new ScriptedModelClient()
@@ -176,7 +177,7 @@ describe('候选成果、独立复核与明确确认', () => {
     await runtime.tick();
     expect(model.calls.map((c) => c.task)).toEqual(['housebot_critic', 'housebot_repair']);
     expect(model.calls[0]!.user).toContain('请独立复核');
-    expect((await detail()).candidate).toMatchObject({ status: 'ready', body: '已注明统计范围。' });
-    expect((await detail()).revisions).toEqual([]);
+    expect((await detail()).candidate).toBeNull();
+    expect((await detail()).revisions).toMatchObject([{ body: '已注明统计范围。' }]);
   });
 });

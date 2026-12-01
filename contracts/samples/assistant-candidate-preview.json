@@ -1,16 +1,16 @@
 {
-  "note": "查看成品和待办状态的拟议改动。",
+  "note": "独立复核未完成，预览草稿、待核对项及原待办的状态变化。",
   "request": {
     "method": "GET",
-    "url": "/v1/assistant/tasks/tsk_01m8s3z05njbgkymqt484gm5sf"
+    "url": "/v1/assistant/tasks/tsk_01m8s6vagcsqwmsek6y9yspak9"
   },
   "response": {
     "status": 200,
     "body": {
       "assignment": {
-        "id": "tsk_01m8s3z05njbgkymqt484gm5sf",
-        "title": "汇总本周阅读",
-        "instruction": "从公开收藏中整理本周阅读清单并附来源。",
+        "id": "tsk_01m8s6vagcsqwmsek6y9yspak9",
+        "title": "核对阅读清单",
+        "instruction": "请独立复核阅读清单。",
         "kind": "once",
         "state": "waiting",
         "origin": "user",
@@ -26,15 +26,18 @@
         "children": [],
         "actions": [],
         "candidate": {
-          "id": "draft_01m8s3z05z7mw5kcf9tx8mgy1b",
-          "version": 1,
+          "id": "draft_01m8s6vagg309hvar6ab59q6cd",
+          "version": 3,
           "kind": "deliver",
-          "status": "ready",
+          "status": "unreviewed",
           "before": "待处理",
           "after": "已完成",
           "previousBody": null,
           "body": "本期阅读清单已整理。",
-          "issues": [],
+          "issues": [
+            "待核对任务要求、引用来源和关键数字。",
+            "此阶段未取得可核对的结果。"
+          ],
           "citations": [
             {
               "label": "收藏",

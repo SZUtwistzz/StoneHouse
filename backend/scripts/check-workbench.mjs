@@ -207,10 +207,10 @@ try {
     execute: async () => ({ kind: 'deliver', body: '本周公开阅读材料已整理。', citations: [], runIds: [] }),
   });
   await worker.tick();
-  assert.equal((await board(mobile)).deliveries.length, 0);
-  (await until(() => [...desktop.doc.querySelectorAll('button.pebble-bubble-main')].find(b => b.textContent.includes('草稿')), 'HouseBot draft decision')).click();
-  (await until(() => [...desktop.doc.querySelectorAll('[aria-label="候选草稿"] button')].find(b => b.textContent==='确认保存'), 'draft approval')).click();
-  await until(async () => (await board(mobile)).deliveries.length === 1, 'owner saved draft');
+  const delivered = await board(mobile);
+  assert.deepEqual(delivered.deliveries.map(item => item.taskId), [original.taskId]);
+  assert.equal(delivered.tasks.find(task => task.taskId === original.taskId)?.state, 'done');
+  assert.equal(service.ctx.db.get('SELECT COUNT(*) AS n FROM personal_agent_outbox WHERE task_id=?', [original.taskId]).n, 1);
   const receive = await until(() => desktop.doc.querySelector('button[aria-label="查看 1 份成品"]'), 'desktop delivery');
   await until(() => mobile.doc.querySelector('button[aria-label="查看 1 份成品"]'), 'cross-client delivery');
   receive.click();
@@ -218,6 +218,22 @@ try {
   await until(() => !mobile.doc.querySelector('button[aria-label="查看 1 份成品"]'), 'cross-client receipt');
   assert.equal((await board(mobile)).deliveries.length, 0);
   assert.equal((await board(mobile)).tasks.find(task => task.taskId === original.taskId)?.state, 'done');
+  const reviewRequest = await mobile.request('/v1/assistant/tasks', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': 'integration-review-draft' },
+    body: JSON.stringify({ title: '核对本期阅读清单', instruction: '请独立复核这份清单。' }),
+  });
+  assert.equal(reviewRequest.status, 201);
+  const reviewTask = (await reviewRequest.json()).taskId;
+  await worker.tick();
+  await worker.tick();
+  assert.equal((await board(mobile)).deliveries.length, 0);
+  assert.equal(service.ctx.db.get('SELECT COUNT(*) AS n FROM personal_agent_outbox WHERE task_id=?', [reviewTask]).n, 1);
+  (await until(() => [...mobile.doc.querySelectorAll('button.pebble-bubble-main')].find(b => b.textContent.includes('草稿')), 'decision on phone layout')).click();
+  const candidate = await until(() => mobile.doc.querySelector('[aria-label="候选草稿"]'), 'draft with review findings');
+  assert.ok(candidate.textContent.includes('待核对项'));
+  (await until(() => [...candidate.querySelectorAll('button')].find(b => b.textContent === '确认按此稿保存'), 'explicit save')).click();
+  await until(async () => (await board(desktop)).tasks.find(t => t.taskId === reviewTask)?.state === 'done', 'saved draft on desktop');
+  assert.equal(service.ctx.db.get('SELECT COUNT(*) AS n FROM personal_agent_revisions WHERE task_id=?', [reviewTask]).n, 1);
   desktop.go('/settings');
   const appearance = await until(() => desktop.doc.querySelector('select option[value=dark]')?.parentElement, 'appearance setting');
   appearance.value = 'dark';
@@ -236,7 +252,7 @@ try {
   const restartSettings = await service.app.inject({ method: 'GET', url: '/v1/settings', headers: { cookie } });
   assert.equal(restartSettings.statusCode, 200);
   assert.equal(restartSettings.json().appearance, 'dark');
-  process.stdout.write('PASS · 生产前端入口、独立会话、SSE 改期与偏好同步、HouseBot 交办及跨端接过原待办、退出登录、SQLite 重启保留数据\n');
+  process.stdout.write('PASS · 生产前端入口、独立会话、SSE 改期与偏好同步、HouseBot 自动交付、Outbox、跨端接过成品与待核对草稿确认、退出登录、SQLite 重启保留数据\n');
 } finally {
   clients.forEach(c => c.close());
   await preview?.close();

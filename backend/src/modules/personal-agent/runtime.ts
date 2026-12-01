@@ -7,7 +7,7 @@ import { redactSecrets } from '../ai/redact-secrets.js';
 import type { SourceRef } from '../ai/source-access.js';
 import { retentionStatus } from '../ai/source-retention.js';
 import { RunAudit, runFailure, type RunTrigger } from './run-audit.js';
-import { nextCandidateReview, stageCandidate } from './candidates.js';
+import { nextCandidateReview, reconcileCandidateOutcomes, stageCandidate } from './candidates.js';
 import { reconcileEffects, requestEffect } from './effects.js';
 import {
   ExecutionDecisionSchema,
@@ -203,7 +203,7 @@ function claimTask(ctx: AppContext, ownerId: string, wall: number, slots: number
   });
 }
 
-function finishTask(ctx: AppContext, lease: TaskLease, output: ExecutionDecision): void {
+function finishTask(ctx: AppContext, lease: TaskLease, output: ExecutionDecision, wall: number): void {
   const a = lease.task,
     now = ctx.clock.now();
   ctx.db.tx(() => {
@@ -272,6 +272,9 @@ function finishTask(ctx: AppContext, lease: TaskLease, output: ExecutionDecision
         lease_id=NULL,lease_until=NULL,retry_at=0,failures=0 WHERE task_id=? AND lease_id=?`,
       [state, nextAt, reason, question, privateReason, JSON.stringify(privateReason ? refs : []), a.task_id, lease.id],
     );
+    if (state === 'waiting' && (output.kind === 'deliver' || output.kind === 'skip')) {
+      reconcileCandidateOutcomes(ctx, a.owner_id, wall, a.task_id);
+    }
     notifyChange(ctx, a.owner_id, a.task_id);
   });
 }
@@ -401,6 +404,7 @@ export class PersonalAgentRuntime {
       if (!s.enabled || loadAiPrefsRow(ctx, owner).enabled !== 1) continue;
       const now = ctx.clock.now();
       reconcileEffects(ctx, owner);
+      count += reconcileCandidateOutcomes(ctx, owner, wall);
       const reviewCandidate = nextCandidateReview(ctx, owner, wall);
       if (reviewCandidate) {
         const running = reviewCandidate.finally(() => this.active.delete(running));
@@ -457,7 +461,7 @@ export class PersonalAgentRuntime {
             if (!this.options.validateRuns) throw new Error('material store unavailable');
             this.options.validateRuns(ctx, owner, a.task_id, decision.runIds);
           }
-          finishTask(ctx, claim, decision);
+          finishTask(ctx, claim, decision, this.now());
         });
       }
     }

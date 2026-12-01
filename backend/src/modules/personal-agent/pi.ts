@@ -168,7 +168,7 @@ async function run(
     }
     return links;
   }
-  let input: unknown;
+  let input: Record<string, unknown>;
   if (mode.kind === 'review') {
     const tasks = mode.input.tasks
       .slice(0, 32)
@@ -212,7 +212,6 @@ async function run(
       .map(({ key, state }) => ({ key, state }));
     for (const { key } of previousSuggestions) previousKeys.add(key);
     input = {
-      now: mode.input.now,
       reason: mode.input.reason,
       publicUrls: network.urls,
       publicTopics: network.topics,
@@ -224,7 +223,6 @@ async function run(
     };
   } else if (watch) {
     input = {
-      now: mode.input.now,
       task: { id: mode.input.task.id, title: watchTitle, instruction: watchInstruction },
       sourceKind: watch.kind,
     };
@@ -236,7 +234,6 @@ async function run(
 
     }
     input = {
-      now: mode.input.now,
       periodAt: mode.input.periodAt,
       reason: mode.input.reason,
       preferences,
@@ -259,7 +256,7 @@ async function run(
     const { title, href, excerpt } = out.data as { title:string; href:string; excerpt:string };
     return { title, href, excerpt:excerpt.slice(0, Math.floor(12000 / checkedPages.length)) };
   });
-  const prompt = json(redactValues({ ...(input as object), ...(verifiedPublicSources.length ? {verifiedPublicSources} : {}) }));
+  const prompt = json(redactValues({ ...input, ...(verifiedPublicSources.length ? {verifiedPublicSources} : {}), now: mode.input.now }));
   function validateSources() {
     signal.throwIfAborted();
     mode.input.assertActive?.();

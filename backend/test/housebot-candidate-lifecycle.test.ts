@@ -37,11 +37,15 @@ it('reopens an explicitly retried identical candidate with its settled review an
   app = await makeApp();
   app.ctx.config.ai.deepseekApiKey = 'local-synthetic-fixture';
   let requests = 0;
-  app.ctx.deepseekFetch = async () => { requests++; return approvedReview(); };
+  app.ctx.deepseekFetch = async () => {
+    requests++;
+    return Response.json({model:'deepseek-flash',choices:[{finish_reason:'length',message:{content:'{'}}],
+      usage:{prompt_tokens:101,completion_tokens:7}});
+  };
   const task = await assignment('请独立复核这份整理');
   await task.runtime.tick();
   const original = (await task.detail()).candidate;
-  expect(original.status).toBe('ready');
+  expect(original.status).toBe('unreviewed');
   expect(chargeRows(original.id)[0]?.charged_microcents).toBeGreaterThan(0);
   const charges = chargeRows(original.id);
   expect((await task.decide(original, 'cancel')).status).toBe(200);
@@ -50,8 +54,12 @@ it('reopens an explicitly retried identical candidate with its settled review an
   expect((await app.send('POST', task.base + '/action', { action: 'retry' })).status).toBe(200);
   await task.runtime.tick();
   const reopened = (await task.detail()).candidate;
-  expect(reopened).toMatchObject({ id: original.id, status: 'ready', body: original.body });
+  expect(reopened).toMatchObject({ id: original.id, status: 'unreviewed', body: original.body });
   expect(reopened.version).toBeGreaterThan(original.version);
+  const waiting = app.ctx.db.all('SELECT id FROM personal_agent_outbox WHERE task_id=? AND message=?', [
+    task.id, '待办里有一项操作等你确认。',
+  ]);
+  expect(waiting).toHaveLength(2);
   expect((await task.decide(original, 'confirm')).status).toBe(409);
   expect((await task.decide(reopened, 'confirm')).status).toBe(200);
   expect((await task.detail()).revisions).toHaveLength(1);
@@ -59,9 +67,25 @@ it('reopens an explicitly retried identical candidate with its settled review an
   expect(chargeRows(reopened.id)).toEqual(charges);
 });
 
+it('keeps the unresolved review when a previously confirmed result is generated for a reopened task', async () => {
+  app = await makeApp();
+  const task = await assignment('请独立复核这份整理');
+  const original = (await task.detail()).candidate;
+  expect(original.status).toBe('unreviewed');
+  expect((await task.decide(original, 'confirm')).status).toBe(200);
+  const row = (await app.get('/v1/tasks/' + task.id)).body;
+  expect((await app.send('PATCH', '/v1/tasks/' + task.id, {completed:false}, {'if-match':String(row.version)})).status).toBe(200);
+  expect((await app.send('POST', task.base + '/action', {action:'retry'})).status).toBe(200);
+  await task.runtime.tick();
+  const reopened = await task.detail();
+  expect(reopened.candidate).toMatchObject({id:original.id,status:'unreviewed',issues:original.issues});
+  expect(reopened.revisions).toHaveLength(1);
+  expect((await app.get('/v1/tasks/' + task.id)).body.completed).toBe(false);
+});
+
 it('invalidates the former candidate when an amendment is confirmed and delivers the new wording', async () => {
   app = await makeApp();
-  const task = await assignment('整理一份简报', async (_, { task }) => task.instruction.includes('补充末段')
+  const task = await assignment('请独立复核简报', async (_, { task }) => task.instruction.includes('补充末段')
     ? { kind: 'deliver', body: '修订稿新增末段。', citations: [], runIds: [] } : original);
   const first = (await task.detail()).candidate;
   const change = await app.send('POST', '/v1/ai/assistant/turn', { message: '补充末段', focusTaskId: task.id });
@@ -100,7 +124,8 @@ it('keeps a paid in-flight review result while a reader refreshes an expired, co
     expect((await task.decide(before, 'confirm')).status).toBe(409);
   } finally { release(approvedReview()); await tick; }
   const ready = (await task.detail()).candidate;
-  expect(ready).toMatchObject({ id: before.id, status: 'ready' });
+  expect(ready).toMatchObject({ id: before.id, status: 'needs_repair', issues:['生成后原待办已有改动，请核对这份成果。'] });
+  expect((await task.detail()).revisions).toHaveLength(0);
   expect(requests).toBe(1);
   expect(chargeRows(ready.id)).toHaveLength(1);
   expect(chargeRows(ready.id)[0]?.charged_microcents).toBeGreaterThan(0);
@@ -117,8 +142,7 @@ it('retains only the independent conclusion and its date after a published revis
     kind: 'deliver', body: excerpt + conclusion, citations: [{ label: '来件', href: '/email/' + ref.id }], runIds: [],
     retentionConclusion: conclusion, sourceRefs: refs,
   }));
-  const draft = (await task.detail()).candidate;
-  expect((await task.decide(draft, 'confirm')).status).toBe(200);
+  expect((await task.detail()).candidate).toBeNull();
   expect((await task.detail()).revisions[0].body).toContain(excerpt);
   app.ctx.db.run('UPDATE connections SET can_read=0,mail_auth_epoch=mail_auth_epoch+1 WHERE id=?', [ref.accountId]);
   app.ctx.events.record('own_demo', 'connection.updated', 'connection', ref.accountId!);

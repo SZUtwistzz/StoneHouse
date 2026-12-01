@@ -163,7 +163,7 @@ function RevisionHistory({ revisions, base, received }: { revisions: Assignment[
 function CandidateDraft({ draft, base, onDecision }: {draft: NonNullable<Assignment['candidate']>; base: string; onDecision?: () => void}) {
   const action = useWorkbenchAction();
   const labels = { pending_review:'等待复核', reviewing:'复核中', pending_repair:'已复核，待返修', repairing:'返修中',
-    unreviewed:'未复核', needs_repair:'已复核，待返修', ready:'待确认保存', published:'已保存', cancelled:'已取消' };
+    unreviewed:'未复核', needs_repair:'仍有待核对项', ready:'待确认保存', published:'已保存', cancelled:'已取消' };
   const decide = (choice:'confirm'|'cancel') => void action.run(draft.id + ':' + draft.version + ':' + choice,
     key => write('POST',base+'/candidates/'+encodeURIComponent(draft.id),{action:choice,version:draft.version},{key}),onDecision);
   return <section className="ai-proposal" aria-label="候选草稿"><h3>草稿</h3><Badge>{labels[draft.status]}</Badge>
@@ -174,7 +174,7 @@ function CandidateDraft({ draft, base, onDecision }: {draft: NonNullable<Assignm
     {draft.runIds.map(id => <MaterialRun key={id} id={id} />)}
     {draft.issues.length > 0 && <><h4>待核对项</h4><ul>{draft.issues.map((issue,i) => <li key={i}>{issue}</li>)}</ul></>}
     <p>待办状态　{draft.before} → {draft.after}</p>
-    <div className="wb-actions">{draft.status === 'ready' && <Button variant="primary" busy={action.busy} onClick={() => decide('confirm')}>确认保存</Button>}
+    <div className="wb-actions">{['ready','unreviewed','needs_repair'].includes(draft.status) && <Button variant="primary" busy={action.busy} onClick={() => decide('confirm')}>{draft.issues.length ? '确认按此稿保存' : '确认保存'}</Button>}
       <Button disabled={action.busy} onClick={() => decide('cancel')}>取消保存</Button></div>
     {action.error && <p role="alert" className="wb-error">{action.error}</p>}
   </section>;
@@ -243,7 +243,7 @@ export function AssistantTask({ task, preview = false, receiptView, decisionOnly
     {question && <Clarification key={question} base={base} question={question} onAnswered={onDecision} />}
     {a.candidate && <CandidateDraft draft={a.candidate} base={base} onDecision={onDecision} />}
     {!decisionOnly && a.revisions.length > 0 && <RevisionHistory revisions={a.revisions} base={base} received={resource.currentSnapshot ? a.receivedRevisionNumber : undefined} />}
-    {a.actions?.filter(item => !decisionOnly || item.status === 'pending').map(item => <div className="ai-proposal" key={item.id}><h4>{item.summary}</h4>
+    {a.actions?.filter(item => !decisionOnly || item.status === 'pending' || (a.candidate && item.status === 'expired')).map(item => <div className="ai-proposal" key={item.id}><h4>{item.summary}</h4>
       {item.diff.length > 0 && <dl className="ai-diff">{item.diff.map((row,i) => <div key={i}><dt>{row.label}</dt>
         <dd>{row.before ?? '—'} → {row.after ?? '—'}</dd></div>)}</dl>}
       {(item.status === 'expired' || item.status === 'pending' && action.error) && <Button disabled={action.busy} onClick={() => effect(item.id,'refresh')}>重新预览</Button>}

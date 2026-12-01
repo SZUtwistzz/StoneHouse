@@ -42,7 +42,7 @@ function preview(ctx: AppContext, owner: string, input: Instruction): DryRunResu
 function offer(ctx: AppContext, owner: string, key: string, input: Instruction, refs?: SourceRef[]) {
   if (ctx.db.get('SELECT 1 FROM personal_agent_suggestions WHERE owner_id=? AND logical_key=?', [owner, key])) return;
   if (ctx.db.get('SELECT 1 FROM personal_agent_tasks WHERE owner_id=? AND logical_key=?', [owner, key])) return;
-  const proposal = insertProposal(ctx, owner, preview(ctx, owner, input), refs);
+  const proposal = insertProposal(ctx, owner, preview(ctx, owner, input), refs, 'background');
   ctx.db.run('INSERT INTO personal_agent_suggestions(owner_id,logical_key,proposal_id) VALUES(?,?,?)', [owner, key, proposal.id]);
   ctx.events.record(owner, 'assistant.updated', 'proposal', proposal.id);
 }
@@ -86,7 +86,7 @@ export function refreshSuggestion(ctx: AppContext, owner: string, proposalId: st
     if (!prior || !['pending','expired'].includes(prior.status)) throw Errors.conflict('PROPOSAL_CHANGED', '这项建议已处理。');
     const payload = JSON.parse(prior.payload_json);
     if (!proposalReadable(ctx, owner, payload)) throw Errors.conflict('SOURCE_UNAVAILABLE', '原件当前不可用。');
-    const next = insertProposal(ctx, owner, preview(ctx, owner, payload.input), payload._sourceRefs);
+    const next = insertProposal(ctx, owner, preview(ctx, owner, payload.input), payload._sourceRefs, 'background');
     ctx.db.run("UPDATE ai_proposals SET status='cancelled' WHERE id=?", [proposalId]);
     ctx.db.run('UPDATE personal_agent_suggestions SET proposal_id=? WHERE owner_id=? AND logical_key=?', [next.id, owner, prior.logical_key]);
     return next;

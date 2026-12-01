@@ -10,7 +10,7 @@ import { redactSecrets, redactValues } from '../ai/redact-secrets.js';
 import { indexSources, retainedRevision, retentionStatus, type RetainedRevisionRow } from '../ai/source-retention.js';
 import { sourceStatus, type SourceRef } from '../ai/source-access.js';
 import { getTaskRow, patchTask } from '../tasks/service.js';
-import { findAssignment, notifyChange, publish, type Assignment } from './store.js';
+import { enqueueNotice, findAssignment, notifyChange, publish, type Assignment } from './store.js';
 import { candidateMaterialProof, candidateMaterialRefs } from './materials-runs.js';
 import { mergeMaterialRefs } from './materials-access.js';
 import type { ExecutionDecision } from './protocol.js';
@@ -42,6 +42,7 @@ type Row = {
   source_refs: string;
   evidence: string;
   task_version: number;
+  prepared_task_version: number | null;
   version: number;
   expires_at: number;
   created_at: number;
@@ -108,8 +109,7 @@ export function stageCandidate(
   );
   if (existing) {
     // A repeated draft keeps the original budget identity and its last completed review.
-    let state =
-      existing.status === 'published' ? 'ready' : (existing.closed_from ?? (review ? 'pending_review' : 'ready'));
+    let state = existing.closed_from ?? (review ? 'pending_review' : 'ready');
     if (state === 'reviewing' || state === 'repairing') {
       const repair = state === 'repairing';
       const charged = ctx.db.get('SELECT 1 FROM ai_model_charges WHERE candidate_id=? AND review_stage=?', [
@@ -123,16 +123,16 @@ export function stageCandidate(
         ? JSON.stringify(['上次复核的结果待核对。'])
         : existing.issues;
     ctx.db.run(
-      'UPDATE personal_agent_candidates SET status=?,issues=?,closed_from=NULL,version=version+1,task_version=?,expires_at=? WHERE id=?',
-      [state, issues, taskVersion, ctx.clock.now() + day, existing.id],
+      'UPDATE personal_agent_candidates SET status=?,issues=?,closed_from=NULL,version=version+1,task_version=?,prepared_task_version=?,outcome_handled=0,review_retry_at=0,expires_at=? WHERE id=?',
+      [state, issues, taskVersion, taskVersion, ctx.clock.now() + day, existing.id],
     );
     return 'pending';
   }
   const id = newId('draft');
   ctx.db.run(
     `INSERT INTO personal_agent_candidates
-    (id,owner_id,task_id,digest,kind,status,payload,evidence,source_refs,instruction,review_required,task_version,created_at,expires_at)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    (id,owner_id,task_id,digest,kind,status,payload,evidence,source_refs,instruction,review_required,task_version,prepared_task_version,created_at,expires_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     [
       id,
       a.owner_id,
@@ -149,6 +149,7 @@ export function stageCandidate(
       JSON.stringify(refs),
       goal,
       review,
+      taskVersion,
       taskVersion,
       ctx.clock.now(),
       ctx.clock.now() + day,
@@ -244,6 +245,82 @@ export function candidateView(ctx: AppContext, owner: string, taskId: string) {
   };
 }
 
+function pendingWorkspaceChange(ctx: AppContext, owner: string, taskId: string) {
+  return ctx.db.get(
+    `SELECT 1 FROM personal_agent_effects e JOIN ai_proposals p ON p.id=e.proposal_id
+    WHERE e.task_id=? AND p.owner_id=? AND p.status IN ('pending','expired') LIMIT 1`,
+    [taskId, owner],
+  );
+}
+
+// Called within the same transaction that chooses automatic or explicitly confirmed delivery.
+function saveCandidate(ctx: AppContext, a: Assignment, row: Row) {
+  const out = JSON.parse(row.payload) as Result;
+  if (out.kind === 'deliver') publish(ctx, a, { ...out, sourceRefs: JSON.parse(row.source_refs) });
+  else {
+    const task = getTaskRow(ctx, row.owner_id, row.task_id);
+    if (!task.completed) patchTask(ctx, row.owner_id, row.task_id, { completed: true }, task.version, 'personal_agent');
+  }
+  ctx.db.run(
+    `UPDATE personal_agent_tasks SET state=?,next_at=NULL,reason=?,question=NULL,owner_priority_seq=0,
+    revision_instruction=NULL,lease_id=NULL,lease_until=NULL WHERE owner_id=? AND task_id=?`,
+    [out.kind === 'deliver' ? 'done' : 'skipped', out.kind === 'skip' ? out.reason : '', row.owner_id, row.task_id],
+  );
+  ctx.db.run(
+    `UPDATE personal_agent_candidates SET closed_from=status,status='published',outcome_handled=1,
+    version=version+1,lease_until=NULL,review_claim=NULL WHERE id=?`,
+    [row.id],
+  );
+}
+
+/** Drain durable outcomes after a run, a review, or a worker restart. Delivery and its Outbox row commit together. */
+export function reconcileCandidateOutcomes(ctx: AppContext, owner: string, wall: number, taskId?: string): number {
+  return ctx.db.tx(() => {
+    const rows = ctx.db.all<Row>(
+      `SELECT c.* FROM personal_agent_candidates c
+      JOIN personal_agent_tasks a ON a.task_id=c.task_id AND a.owner_id=c.owner_id
+      WHERE c.owner_id=? AND c.outcome_handled=0 AND c.status IN ('ready','unreviewed','needs_repair')
+      AND c.review_retry_at<=? AND a.state='waiting' AND a.next_at IS NULL
+      ${taskId ? 'AND c.task_id=?' : ''} ORDER BY c.rowid LIMIT 32`,
+      taskId ? [owner, wall, taskId] : [owner, wall],
+    );
+    for (const row of rows) {
+      const source = availability(ctx, row);
+      const ready = row.kind === 'deliver' && row.status === 'ready';
+      if (ready && source === 'unavailable') {
+        ctx.db.run('UPDATE personal_agent_candidates SET review_retry_at=? WHERE id=?', [wall + 30_000, row.id]);
+        continue;
+      }
+      // finishTask already emits the targeted task's event in this transaction.
+      if (!taskId) notifyChange(ctx, owner, row.task_id);
+      if (source === 'revoked') {
+        purgeCandidate(ctx, owner, row.id);
+        continue;
+      }
+      if (ready) {
+        const current = getTaskRow(ctx, owner, row.task_id);
+        const issue =
+          current.version !== (row.prepared_task_version ?? row.task_version)
+            ? '生成后原待办已有改动，请核对这份成果。'
+            : pendingWorkspaceChange(ctx, owner, row.task_id)
+              ? '这条委托还有工作台修改待确认。'
+              : null;
+        if (!issue) {
+          saveCandidate(ctx, findAssignment(ctx, owner, row.task_id)!, row);
+          continue;
+        }
+        ctx.db.run("UPDATE personal_agent_candidates SET status='needs_repair',issues=?,version=version+1 WHERE id=?", [
+          JSON.stringify([issue]),
+          row.id,
+        ]);
+      }
+      enqueueNotice(ctx, owner, row.task_id, 'candidate:' + row.id + ':' + row.version, '待办里有一项操作等你确认。');
+      ctx.db.run('UPDATE personal_agent_candidates SET outcome_handled=1 WHERE id=?', [row.id]);
+    }
+    return rows.length;
+  });
+}
+
 export function resolveCandidate(
   ctx: AppContext,
   owner: string,
@@ -271,28 +348,26 @@ export function resolveCandidate(
     ) {
       throw Errors.conflict('CANDIDATE_CHANGED', '这份预览已更新，请重新查看改动。');
     }
-    if (action === 'confirm' && (row.status !== 'ready' || availability(ctx, row) !== 'readable')) {
-      throw Errors.conflict('CANDIDATE_UNVERIFIED', '草稿还有待核对项。');
+    if (
+      action === 'confirm' &&
+      (!['ready', 'unreviewed', 'needs_repair'].includes(row.status) || availability(ctx, row) !== 'readable')
+    ) {
+      throw Errors.conflict('CANDIDATE_UNVERIFIED', '草稿仍在复核或来源暂不可用。');
     }
+    if (action === 'confirm' && pendingWorkspaceChange(ctx, owner, taskId))
+      throw Errors.conflict('PENDING_WORKSPACE_CHANGE', '请先处理这条委托的工作台修改。');
     if (action === 'confirm') {
-      const out = JSON.parse(row.payload) as Result;
-      if (out.kind === 'deliver') publish(ctx, a, { ...out, sourceRefs: JSON.parse(row.source_refs) });
-      else if (!task.completed) patchTask(ctx, owner, taskId, { completed: true }, task.version, 'personal_agent');
-      ctx.db.run(
-        `UPDATE personal_agent_tasks SET state=?,next_at=NULL,reason=?,question=NULL,owner_priority_seq=0,
-        revision_instruction=NULL,lease_id=NULL,lease_until=NULL WHERE owner_id=? AND task_id=?`,
-        [row.kind === 'deliver' ? 'done' : 'skipped', out.kind === 'skip' ? out.reason : '', owner, taskId],
-      );
+      saveCandidate(ctx, a, row);
     } else {
       ctx.db.run("UPDATE personal_agent_tasks SET reason='已取消此次保存。' WHERE owner_id=? AND task_id=?", [
         owner,
         taskId,
       ]);
+      ctx.db.run(
+        "UPDATE personal_agent_candidates SET closed_from=status,status='cancelled',version=version+1,lease_until=NULL,review_claim=NULL WHERE id=?",
+        [id],
+      );
     }
-    ctx.db.run(
-      'UPDATE personal_agent_candidates SET closed_from=status,status=?,version=version+1,lease_until=NULL,review_claim=NULL WHERE id=?',
-      [action === 'confirm' ? 'published' : 'cancelled', id],
-    );
     notifyChange(ctx, owner, taskId);
     return { ok: true };
   });
@@ -306,7 +381,7 @@ function finishStage(ctx: AppContext, row: Row, status: Status, issues: string[]
   }
   ctx.db.tx(() => {
     const saved = ctx.db.run(
-      `UPDATE personal_agent_candidates SET status=?,issues=?,payload=?,lease_until=NULL,review_claim=NULL,stage_error=?,version=version+1
+      `UPDATE personal_agent_candidates SET status=?,issues=?,payload=?,lease_until=NULL,review_claim=NULL,stage_error=?,version=version+1,outcome_handled=0
       WHERE id=? AND status=? AND review_claim IS ?`,
       [
         status,

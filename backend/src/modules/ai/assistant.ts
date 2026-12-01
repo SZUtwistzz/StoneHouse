@@ -1,4 +1,5 @@
-import { commitSuggestion } from '../personal-agent/suggestions.js';
+import { refreshEffectProposal } from '../personal-agent/effects.js';
+import { commitSuggestion, refreshSuggestion } from '../personal-agent/suggestions.js';
 import { createHash } from 'node:crypto';
 import { independentConclusion, protectedAssistantText } from './assistant-privacy.js';
 import { redactSecrets,redactValues } from './redact-secrets.js';
@@ -36,7 +37,8 @@ import {
   type DryRunResult,
 } from './tools.js';
 
-const PROPOSAL_TTL_MS = 5 * 60_000;
+const PROPOSAL_TTL_MS = { chat: 5 * 60_000, background: 7 * 24 * 60 * 60_000 };
+type ProposalOrigin = keyof typeof PROPOSAL_TTL_MS;
 const assistantLimiter = new RateLimiter(30, 60_000);
 
 // ============================================================================
@@ -184,6 +186,7 @@ export const AssistantConversationDeleted = z.strictObject({ ok: z.literal(true)
 // ============================================================================
 
 interface ProposalRow {
+  origin: ProposalOrigin;
   id: string;
   owner_id: string;
   tier: 'L1' | 'L2';
@@ -384,15 +387,15 @@ function toAuditView(ctx: AppContext, row: AuditRow): ActionAuditView {
   };
 }
 
-export function insertProposal(ctx: AppContext, ownerId: string, dry: DryRunResult, refs: SourceRef[] = []): ProposalView {
+export function insertProposal(ctx: AppContext, ownerId: string, dry: DryRunResult, refs: SourceRef[] = [], origin: ProposalOrigin = 'chat'): ProposalView {
   const id = newId('aip');
   const now = ctx.clock.now();
   const boundRefs = Array.isArray(dry.payload._sourceRefs) ? dry.payload._sourceRefs as SourceRef[] : [];
   refs = [...new Map([...boundRefs, ...refs].map(ref => [JSON.stringify(ref), ref])).values()];
   const payloadWithMeta = { ...dry.payload, ...(refs.length ? { _sourceRefs: refs } : {}), ...(dry.entityHref ? { _entityHref: dry.entityHref } : {}) };
   ctx.db.run(
-    `INSERT INTO ai_proposals (id, owner_id, tier, module, tool_name, summary, diff_json, payload_json, base_versions_json, status, expires_at, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+    `INSERT INTO ai_proposals (id, owner_id, tier, module, tool_name, summary, diff_json, payload_json, base_versions_json, status, expires_at, created_at, updated_at, origin)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)`,
     [
       id,
       ownerId,
@@ -403,9 +406,10 @@ export function insertProposal(ctx: AppContext, ownerId: string, dry: DryRunResu
       JSON.stringify(dry.diff),
       JSON.stringify(payloadWithMeta),
       JSON.stringify(dry.baseVersions),
-      now + PROPOSAL_TTL_MS,
+      now + PROPOSAL_TTL_MS[origin],
       now,
       now,
+      origin,
     ],
   );
   return toProposalView(ctx, ctx.db.get<ProposalRow>('SELECT * FROM ai_proposals WHERE id = ?', [id])!);
@@ -501,7 +505,7 @@ export function commitProposal(ctx: AppContext, ownerId: string, proposalId: str
     const now = ctx.clock.now();
     if (row.status === 'expired' || row.expires_at <= now) {
       ctx.db.run(`UPDATE ai_proposals SET status = 'expired', updated_at = ? WHERE id = ?`, [now, row.id]);
-      throw new AppError(409, 'PROPOSAL_EXPIRED', '该变更预览已超过 5 分钟有效期，为避免覆盖最新数据，请重新提问生成预览。');
+      throw new AppError(409, 'PROPOSAL_EXPIRED', '这份预览已过期，请重新查看当前改动。');
     }
     const payload = parseJson<Record<string, unknown>>(row.payload_json, {});
     if (!proposalReadable(ctx, ownerId, payload)) throw Errors.conflict('SOURCE_UNAVAILABLE', '原件当前不可用，请重新预览。');
@@ -526,6 +530,14 @@ export function renewProposal(ctx: AppContext, ownerId: string, id: string): Pro
     const payload = JSON.parse(row.payload_json);
     if (!proposalReadable(ctx, ownerId, payload)) throw Errors.conflict('SOURCE_UNAVAILABLE', '原件当前不可用。');
     let next: ProposalView;
+    if (row.origin === 'background') {
+      if (row.tool_name === 'background_suggestion') return refreshSuggestion(ctx, ownerId, id);
+      const effect = ctx.db.get<{ id: string; task_id: string }>(
+        'SELECT e.id,e.task_id FROM personal_agent_effects e JOIN personal_agent_tasks a ON a.task_id=e.task_id WHERE a.owner_id=? AND e.proposal_id=?',
+        [ownerId, id]);
+      if (!effect) throw Errors.conflict('PROPOSAL_CHANGED', '这项后台操作已更新。');
+      return refreshEffectProposal(ctx, ownerId, effect.task_id, effect.id);
+    }
     if (row.tool_name === 'undo_action') next = undoAction(ctx, ownerId, payload.auditId);
     else {
       let dry: DryRunResult | undefined;
@@ -574,12 +586,12 @@ function undoTarget(ctx: AppContext, ownerId: string, auditId: string) {
   return { row, before, hash };
 }
 
-export function undoAction(ctx: AppContext, ownerId: string, auditId: string): ProposalView {
+export function undoAction(ctx: AppContext, ownerId: string, auditId: string, origin: ProposalOrigin = 'chat'): ProposalView {
   return ctx.db.tx(() => {
     const { row, hash } = undoTarget(ctx, ownerId, auditId);
     const pending = ctx.db.get<ProposalRow>(`SELECT * FROM ai_proposals WHERE owner_id=? AND tool_name='undo_action'
-      AND status='pending' AND expires_at>? AND payload_json->>'auditId'=? AND payload_json->>'stateHash'=? ORDER BY rowid DESC LIMIT 1`,
-      [ownerId, ctx.clock.now(), auditId, hash]);
+      AND status='pending' AND expires_at>? AND payload_json->>'auditId'=? AND payload_json->>'stateHash'=? AND origin=? ORDER BY rowid DESC LIMIT 1`,
+      [ownerId, ctx.clock.now(), auditId, hash, origin]);
     if (pending) return toProposalView(ctx, pending);
     const original = ctx.db.get<ProposalRow>('SELECT * FROM ai_proposals WHERE id=? AND owner_id=?', [row.proposal_id, ownerId]);
     const forward = parseJson<DryRunResult['diff']>(original?.diff_json ?? '', []);
@@ -589,7 +601,7 @@ export function undoAction(ctx: AppContext, ownerId: string, auditId: string): P
     return insertProposal(ctx, ownerId, { tier: row.tier, module: row.module as AssistantModule,
       toolName: 'undo_action', summary: '撤销「' + row.summary + '」', diff,
       payload: { auditId, stateHash: hash }, baseVersions: {}, itemCount: 1, entityHref: row.entity_href,
-    }, refs);
+    }, refs, origin);
   });
 }
 

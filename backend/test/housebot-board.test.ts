@@ -20,7 +20,7 @@ import { requestEffect } from '../src/modules/personal-agent/effects.js';
 import { PersonalAgentRuntime } from '../src/modules/personal-agent/runtime.js';
 import { privateTask } from '../src/modules/personal-agent/pi-privacy.js';
 import { createPiDriver } from '../src/modules/personal-agent/pi.js';
-import { confirmCandidate } from './housebot-candidate-helpers.js';
+import { expectDelivered } from './housebot-candidate-helpers.js';
 import { makeApp, type TestApp } from './helpers.js';
 
 const start = Date.parse('2026-11-19T13:40:00+08:00');
@@ -60,9 +60,8 @@ it('首版递出；小修留在原待办，行动变化重新递出；迟到回�
   let output = deliver('第一版，提交截止为周三。', false);
   const worker = new PersonalAgentRuntime(app.ctx, { review: noReview, execute: async () => output });
   await worker.tick();
-  expect((await board()).deliveries).toEqual([]);
-  await confirmCandidate(app,first);
-  await confirmCandidate(app,second);
+  await expectDelivered(app,first);
+  await expectDelivered(app,second);
   const initial = (await detail(first)).revisions[0]!;
   const other = (await detail(second)).revisions[0]!;
   const acknowledge = (revisionId: string) => app.send('POST', path(first) + '/received', { revisionId });
@@ -86,7 +85,7 @@ it('首版递出；小修留在原待办，行动变化重新递出；迟到回�
     amendAssignment(app.ctx, owner, first, text);
     output = deliver(text, important);
     await worker.tick();
-    await confirmCandidate(app,first);
+    await expectDelivered(app,first);
     return (await detail(first)).revisions[0]!;
   };
   await revise('修正一个错字，提交截止为周三。', false);
@@ -172,6 +171,8 @@ it('紧急发现持续到打开原待办；计数按真实待拍板事项归并�
   expect((await detail(discovery)).discoveryOpened).toBe(true);
   expect((await board()).spotlight?.kind).toBe('decision');
   app.ctx.clock.pin(start + 24 * hour);
+  expect((await board()).decisions.map((d) => d.kind).sort()).toEqual(['effect','question']);
+  app.ctx.clock.pin(start + 7 * 24 * hour);
   expect((await board()).decisions.map((d) => d.kind).sort()).toEqual(['question']);
   expect((await app.send('POST', '/v1/ai/assistant/proposals/' + habit.id + '/cancel')).status).toBe(200);
   expect(countHousebotDecisions(app.ctx, owner)).toBe(1);
@@ -281,14 +282,14 @@ it('主人的优先级进入实际 worker 排程，暂停、约定开始时间�
   await app.send('POST', path(startLater) + '/clarification', { answer: '选甲' });
   await worker.tick();
   expect(instructions[1]).toContain('补上第一段\n再加第二段');
-  await confirmCandidate(app,startLater);
+  await expectDelivered(app,startLater);
   expect((await detail(startLater)).state).toBe('done');
 });
 
 it('同一份成品被再次修订时，旧执行的迟到结果无法盖过新要求', async () => {
   const id = work('实验清单');
   await new PersonalAgentRuntime(app.ctx, { review: noReview, execute: async () => deliver('原始成果') }).tick();
-  await confirmCandidate(app,id);
+  await expectDelivered(app,id);
   amendAssignment(app.ctx, owner, id, '加准备清单');
   let started!: () => void, release!: () => void;
   const running = new Promise<void>((resolve) => {
@@ -322,7 +323,7 @@ it('同一份成品被再次修订时，旧执行的迟到结果无法盖过新�
     release();
     await initial;
   }
-  await confirmCandidate(app,id);
+  await expectDelivered(app,id);
   const result = await detail(id);
   expect(result.revisions.map((r) => r.body)).toEqual(['新清单与地点', '原始成果']);
   expect((await board()).tasks.map((t) => t.taskId)).toEqual([id]);
@@ -338,7 +339,7 @@ it('Pi 修订时读到已授权原稿的结尾，并可用现有交付工具注�
   const id = work('课程长稿');
   const body = '课程公开资料。'.repeat(1400) + '最后一段写的是 N203。';
   await new PersonalAgentRuntime(app.ctx, { review: noReview, execute: async () => deliver(body) }).tick();
-  await confirmCandidate(app,id);
+  await expectDelivered(app,id);
   const original = (await detail(id)).revisions[0]!;
   receiveRevision(app.ctx, owner, id, original.id);
   amendAssignment(app.ctx, owner, id, '把末段的教室改为 N205。');
@@ -366,7 +367,7 @@ it('Pi 修订时读到已授权原稿的结尾，并可用现有交付工具注�
   ]);
   const pi = createPiDriver(app.ctx, { model: provider.getModel(), streamFn: provider.streamSimple });
   await new PersonalAgentRuntime(app.ctx, { review: noReview, execute: pi.execute }).tick();
-  await confirmCandidate(app,id);
+  await expectDelivered(app,id);
   expect((await board()).deliveries).toMatchObject([{ taskId: id, number: 2 }]);
   expect((await detail(id)).revisions.map((r) => r.body)).toEqual(['末段教室为 N205。', body]);
 });
