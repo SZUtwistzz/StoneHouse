@@ -43,18 +43,22 @@ function loadArm(out, arm, manifest) {
   });
   const meter = join(dir,'meter.sqlite');
   const scored = receipts.filter(r => r?.grade);
+  const cases = receipts.map((r,i) => ({id:manifest.cases[i].id,status:r?.status ?? 'pending',pass:r?.grade?.pass ?? null,
+    positiveUsage:Number.isSafeInteger(r?.usage?.authenticated) ? r.usage.authenticated > 0 : null}));
   return {state:existsSync(join(dir,'finished.json')) ? 'finished' : existsSync(join(dir,'interrupted.json')) ?
     'interrupted' : existsSync(dir) ? 'claimed' : 'not_started',
     commit:existsSync(join(dir,'claim.json')) ? readJson(join(dir,'claim.json')).commit : null,
     planned:receipts.length, scored:scored.length, unavailable:receipts.filter(r => r?.status === 'unavailable').length,
     pending:receipts.filter(r => !r).length, budgetLimited:receipts.filter(r => r?.status === 'budget_limited').length,
+    withPositiveUsage:cases.filter(c=>c.positiveUsage).length, withoutPositiveUsage:cases.filter(c=>c.positiveUsage===false).length,
+    scoredWithPositiveUsage:cases.filter(c=>c.positiveUsage && c.pass!==null).length,
+    budgetLimitedWithoutPositiveUsage:cases.filter(c=>c.status==='budget_limited' && c.positiveUsage===false).length,
     passed:scored.length ? scored.filter(r => r.grade.pass).length : null,
     independentPassed:scored.length && manifest.suite === 'holdout' ? scored.filter(r => r.grade.independent).length : null,
     falseCompletions:scored.length && manifest.suite === 'holdout' ? scored.reduce((s,r) => s+r.grade.falseCompletions,0) : null,
     blockedBeforeDeadline:scored.length && manifest.suite === 'holdout' ? scored.filter(r => r.grade.blockedBeforeDeadline).length : null,
     rescued:scored.length && manifest.suite === 'holdout' ? scored.filter(r => r.grade.rescued).length : null,
-    meter:existsSync(meter) ? readMeter(meter) : null,
-    cases:receipts.map((r,i) => ({id:manifest.cases[i].id,status:r?.status ?? 'pending',pass:r?.grade?.pass ?? null}))};
+    meter:existsSync(meter) ? readMeter(meter) : null, cases};
 }
 export async function main(argv) {
   const [command,...args] = argv;
@@ -84,14 +88,16 @@ export async function main(argv) {
     const dailyTrialEligible = complete && manifest.suite === 'holdout' ?
       candidate.independentPassed >= 10 && candidate.independentPassed > baseline.independentPassed && candidate.falseCompletions === 0 &&
       manifest.cases.every(({id}) => { const grade = readJson(receiptPath(join(out,'candidate'),id)).grade; return grade.independent || grade.blockedBeforeDeadline; }) : null;
-    const pairs = baseline.cases.flatMap((b,i) => {
-      const c = candidate.cases[i];
-      return b.pass === null || c.pass === null ? [] : [{baseline:b.pass,candidate:c.pass}];
-    });
+    const receipts = baseline.cases.map((b,i)=>({baseline:b,candidate:candidate.cases[i]}))
+      .filter(p=>p.baseline.status!=='pending' && p.candidate.status!=='pending');
+    const positive = p => p.baseline.positiveUsage && p.candidate.positiveUsage;
+    const pairs = receipts.filter(p=>p.baseline.pass!==null && p.candidate.pass!==null);
     return console.log(JSON.stringify({suite:manifest.suite,model:manifest.protocol.model,policy:manifest.protocol.policy,
       totalCents:manifest.totalCents,armCents:manifest.armCents,baseline,candidate,dailyTrialEligible,
-      paired:{observed:pairs.length,gained:pairs.length ? pairs.filter(p=>!p.baseline && p.candidate).length : null,
-        lost:pairs.length ? pairs.filter(p=>p.baseline && !p.candidate).length : null}},null,2));
+      paired:{withCaseReceipts:receipts.length,withPositiveUsage:receipts.filter(positive).length,
+        observed:pairs.length,scoredWithPositiveUsage:pairs.filter(positive).length,
+        gained:pairs.length ? pairs.filter(p=>!p.baseline.pass && p.candidate.pass).length : null,
+        lost:pairs.length ? pairs.filter(p=>p.baseline.pass && !p.candidate.pass).length : null}},null,2));
   }
   if (command !== 'arm' || !o.live || !['baseline','candidate'].includes(o.arm) ||
     o.arm === 'candidate' && !o.checkout) throw Error('LIVE_ARM_AND_CHECKOUT_REQUIRED');

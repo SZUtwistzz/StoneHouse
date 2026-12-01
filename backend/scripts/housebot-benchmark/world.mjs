@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { attachMeter, readCalls, readMeter } from './meter.mjs';
+import { attachMeter, observeProviderFetch, readCalls, readMeter } from './meter.mjs';
 import { digest, hour, model, protocol, redactedGrade, replayTimeline, start } from './protocol.mjs';
 import { frozenWeb, inFixture, owner, scenarioInterface, seed } from './fixtures.mjs';
 
@@ -22,7 +22,8 @@ export async function runCase({api, cases, suiteName, id, mode, armCents, ledger
       DEEPSEEK_API_KEY: mode === 'live' ? process.env.DEEPSEEK_API_KEY : 'offline-synthetic'}, {
       demoClockMs:start, devRoutesEnabled:false, credentialsKey:randomBytes(32),
     });
-    app = await api.app.buildApp(config,{assistantWorker:true,fetcher:pages, ...(fixtureFetch ? {deepseekFetch: fixtureFetch} : {})});
+    app = await api.app.buildApp(config,{assistantWorker:true,fetcher:pages,
+      ...(fixtureFetch ? {deepseekFetch:observeProviderFetch(fixtureFetch)} : {})});
     target = app.ctx;
     // Existing oracles retain ctx by reference. Redirect only their reads to the frozen copy.
     const ctx = new Proxy({}, {get: (_, key) => key === 'db' && frozen ? frozen : target[key]});
@@ -86,10 +87,12 @@ export async function runCase({api, cases, suiteName, id, mode, armCents, ledger
       return {...input, eventsApplied: eventCount};
     }
     const usage = readMeter(ledger,id);
-    const unavailable = meter.unavailable || (usage.calls > 0 && usage.authenticated === 0 && meter.denied === 0);
-    const status = unavailable ? 'unavailable' : meter.denied || !meter.affordable() ? 'budget_limited' : 'measured';
-    return {...input, status, eventsApplied:eventCount, observedCutoff:time, snapshotSha256:snapshot.sha256,
-      grade:unavailable ? null : snapshot.grade, reservationDenials:meter.denied, usage, calls:readCalls(ledger,id)};
+    const unavailableReason = meter.unavailableReason ??
+      (usage.calls > 0 && usage.authenticated === 0 && meter.denied === 0 ? 'no_authenticated_usage' : null);
+    const status = unavailableReason ? 'unavailable' : meter.denied || !meter.affordable() ? 'budget_limited' : 'measured';
+    return {...input, status, ...(unavailableReason ? {unavailableReason} : {}), eventsApplied:eventCount,
+      observedCutoff:time, snapshotSha256:snapshot.sha256, grade:unavailableReason ? null : snapshot.grade,
+      reservationDenials:meter.denied, usage, calls:readCalls(ledger,id)};
   } finally {
     if (worker) await worker.stop();
     frozen?.close();
