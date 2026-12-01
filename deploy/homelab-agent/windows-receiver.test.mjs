@@ -5,18 +5,31 @@ import http from 'node:http';
 import { multiPeerReceiver, receiver } from './windows-receiver.mjs';
 
 const locationPath = '/v1/ingest/locations';
+const healthPath = '/v1/ingest/health';
 const phonePeer = { profile: 'iphone', peerIp: '127.0.0.1', isPaired: async () => true };
 
-async function startLocationReceiver(t, peer, workbenchPort) {
+async function startIngestReceiver(t, peer, path, workbenchPort) {
   const hub = multiPeerReceiver([peer], assert.fail, { workbenchPort }).listen(0, '127.0.0.1');
   await once(hub, 'listening');
   t.after(() => hub.close());
-  return 'http://127.0.0.1:' + hub.address().port + locationPath;
+  return 'http://127.0.0.1:' + hub.address().port + path;
 }
 
-function postLocations(url, batch, authorization = 'Bearer shi_test_locations') {
+function postJson(url, payload, authorization = 'Bearer shi_test_locations') {
   return fetch(url, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', authorization }, body: JSON.stringify(batch),
+    method: 'POST', headers: { 'Content-Type': 'application/json', authorization }, body: JSON.stringify(payload),
+  });
+}
+
+function postStatus(url, headers, chunks = []) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(url, { method: 'POST', headers }, res => {
+      res.resume();
+      resolve(res.statusCode);
+    });
+    req.on('error', reject);
+    for (const chunk of chunks) req.write(chunk);
+    req.end();
   });
 }
 
@@ -27,20 +40,12 @@ test('only an opted-in iPhone with its paired address, identity and own bearer c
     [{ locations: true, peerIp: '127.0.0.2' }, 403],
     [{ locations: true, isPaired: async () => false }, 403],
   ]) {
-    const url = await startLocationReceiver(t, { ...phonePeer, ...overrides });
-    assert.equal((await postLocations(url, { locations: [] })).status, status);
+    const url = await startIngestReceiver(t, { ...phonePeer, ...overrides }, locationPath);
+    assert.equal((await postJson(url, { locations: [] })).status, status);
   }
-  const url = await startLocationReceiver(t, { ...phonePeer, locations: true });
-  assert.equal((await postLocations(url, { locations: [] }, '')).status, 401);
-  const publicHostStatus = await new Promise((resolve, reject) => {
-    const req = http.request(url, { method: 'POST', headers: { host: 'stonehousedesk.cn' } }, res => {
-      res.resume();
-      resolve(res.statusCode);
-    });
-    req.on('error', reject);
-    req.end();
-  });
-  assert.equal(publicHostStatus, 404);
+  const url = await startIngestReceiver(t, { ...phonePeer, locations: true }, locationPath);
+  assert.equal((await postJson(url, { locations: [] }, '')).status, 401);
+  assert.equal(await postStatus(url, { host: 'stonehousedesk.cn' }), 404);
 });
 
 test('Overland receives a confirmed batch receipt for new and replayed points, never for upstream errors', async t => {
@@ -55,29 +60,93 @@ test('Overland receives a confirmed batch receipt for new and replayed points, n
   }).listen(0, '127.0.0.1');
   await once(upstream, 'listening');
   t.after(() => upstream.close());
-  const url = await startLocationReceiver(t, { ...phonePeer, locations: true }, upstream.address().port);
+  const url = await startIngestReceiver(t, { ...phonePeer, locations: true }, locationPath, upstream.address().port);
   const point = { type: 'Feature', geometry: { type: 'Point', coordinates: [1, 2] }, properties: { timestamp: '2026-11-28T11:05:00Z' } };
   // A normal offline batch exceeds the hardware snapshot limit.
   const batch = { locations: Array(200).fill(point) };
   for (const accepted of [1, 0]) {
     receipt = { result: 'ok', accepted };
-    const res = await postLocations(url, batch);
+    const res = await postJson(url, batch);
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), { result: 'ok', accepted });
     assert.deepEqual(received.at(-1), { path: locationPath, auth: 'Bearer shi_test_locations', host: 'localhost:5175', batch });
   }
   for (const invalid of [{ ok: true, accepted: 1 }, { result: 'ok' }, { result: 'ok', accepted: 201 }]) {
     receipt = invalid;
-    assert.equal((await postLocations(url, batch)).status, 502);
+    assert.equal((await postJson(url, batch)).status, 502);
   }
   for (const rejectedStatus of [400, 401, 403, 429, 503]) {
     status = rejectedStatus;
-    assert.equal((await postLocations(url, batch)).status, rejectedStatus === 503 ? 502 : rejectedStatus);
+    assert.equal((await postJson(url, batch)).status, rejectedStatus === 503 ? 502 : rejectedStatus);
   }
   const count = received.length;
-  assert.equal((await postLocations(url, { _type: 'location' })).status, 400);
-  assert.equal((await postLocations(url, { locations: [], extra: 'x'.repeat(2 * 1024 * 1024) })).status, 413);
+  assert.equal((await postJson(url, { _type: 'location' })).status, 400);
+  assert.equal((await postJson(url, { locations: [], extra: 'x'.repeat(2 * 1024 * 1024) })).status, 413);
   assert.equal(received.length, count);
+});
+
+const healthBearer = 'Bearer shi_test_health';
+const dailySteps = { days: [{ date: '2026-12-01', steps: 4321 }] };
+
+test('daily steps require a separate opt-in for the paired iPhone and its own bearer', async t => {
+  for (const [overrides, status] of [
+    [{ locations: true }, 404],
+    [{ profile: 'windows', health: true }, 404],
+    [{ health: true, peerIp: '127.0.0.2' }, 403],
+    [{ health: true, isPaired: async () => false }, 403],
+  ]) {
+    const url = await startIngestReceiver(t, { ...phonePeer, ...overrides }, healthPath);
+    assert.equal((await postJson(url, dailySteps, healthBearer)).status, status);
+  }
+  const url = await startIngestReceiver(t, { ...phonePeer, health: true }, healthPath);
+  assert.equal((await postJson(url, dailySteps, '')).status, 401);
+  assert.equal((await postJson(url + '?next=1', dailySteps, healthBearer)).status, 404);
+  assert.equal(await postStatus(url, { host: 'stonehousedesk.cn' }), 404);
+});
+
+test('the iPhone receiver only forwards one date and step total and requires a workbench receipt', async t => {
+  let status = 200;
+  let receipt = { ok: true, accepted: 1 };
+  const received = [];
+  const upstream = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    received.push({ path: req.url, auth: req.headers.authorization, host: req.headers.host, batch: JSON.parse(Buffer.concat(chunks)) });
+    res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(receipt));
+  }).listen(0, '127.0.0.1');
+  await once(upstream, 'listening');
+  t.after(() => upstream.close());
+  const url = await startIngestReceiver(t, { ...phonePeer, health: true }, healthPath, upstream.address().port);
+  const accept = await postJson(url, dailySteps, healthBearer);
+  assert.equal(accept.status, 200);
+  assert.deepEqual(await accept.json(), { ok: true, accepted: 1 });
+  assert.deepEqual(received.at(-1), { path: healthPath, auth: healthBearer, host: 'localhost:5175', batch: dailySteps });
+  assert.equal(await postStatus(url, { 'Content-Type': 'application/json', authorization: healthBearer }, ['{"days":[', '{"date":"2026-12-01","steps":0}]}']), 200);
+  assert.deepEqual(received.at(-1).batch, { days: [{ date: '2026-12-01', steps: 0 }] });
+
+  const count = received.length;
+  for (const batch of [
+    { days: [] },
+    { days: [...dailySteps.days, { date: '2026-12-02', steps: 1 }] },
+    { days: [{ date: '2026-12-01' }] },
+    { days: [{ date: '2026-12-01', steps: 2, activeMinutes: 5 }] },
+    { days: [{ date: '2026-12-01', steps: '4321' }] },
+    { days: [{ date: '2026-12-01', steps: -1 }] },
+    { ...dailySteps, samples: [] },
+  ]) {
+    assert.equal((await postJson(url, batch, healthBearer)).status, 400);
+  }
+  assert.equal((await postJson(url, { ...dailySteps, extra: 'x'.repeat(16384) }, healthBearer)).status, 413);
+  assert.equal(received.length, count);
+
+  for (const invalid of [{ ok: true, accepted: 0 }, { ok: true, accepted: 2 }, { result: 'ok', accepted: 1 }]) {
+    receipt = invalid;
+    assert.equal((await postJson(url, dailySteps, healthBearer)).status, 502);
+  }
+  for (const rejectedStatus of [400, 401, 403, 429, 503]) {
+    status = rejectedStatus;
+    assert.equal((await postJson(url, dailySteps, healthBearer)).status, rejectedStatus === 503 ? 502 : rejectedStatus);
+  }
 });
 
 test('only paired hardware snapshots with a confirmed upstream receipt succeed', async t => {
