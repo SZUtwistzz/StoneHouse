@@ -351,7 +351,8 @@ export function useBillImport({ onViewLedger, card = false }: { onViewLedger: (v
     </section>}
   </>;
 
-  return { pick: () => pick(false), reset, active: items.length > 0, items, view };
+  const add = (files: File[]) => { mode.current = 'replace'; addFiles(files); };
+  return { pick: () => pick(false), add, reset, active: items.length > 0, items, view };
 }
 
 function BillCard({ item, busy, onPassword, onChoose, onRetry, onDiscard, onPick, onInspect }: {

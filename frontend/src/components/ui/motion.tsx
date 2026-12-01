@@ -36,6 +36,12 @@ export const sheetSide: Variants = {
   shown: { opacity: 1, x: 0, transition: SPRING },
   gone: { opacity: 0, x: 24, transition: LEAVE },
 };
+/** Drawer from the start edge (a conversation list on phones). */
+export const sheetStart: Variants = {
+  hidden: { x: '-100%' },
+  shown: { x: 0, transition: SPRING_DRAWER },
+  gone: { x: '-100%', transition: { duration: 0.2, ease: [0.4, 0, 1, 1] } },
+};
 /** Bottom sheet on phones. */
 export const sheetBottom: Variants = {
   hidden: { y: '100%' },

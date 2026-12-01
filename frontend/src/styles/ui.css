@@ -322,6 +322,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
    Motion comes from the shared springs in components/ui/motion.tsx, like every other sheet. */
 .ui-sheet-backdrop--side { justify-content: flex-end; align-items: stretch; padding: 0; background: rgba(31, 30, 27, 0.12); }
 .ui-sheet--side { max-width: 460px; max-height: none; height: 100dvh; border-radius: var(--radius-lg) 0 0 var(--radius-lg); border-right: 0; }
+/* Start placement: a drawer from the left edge at every width (HouseBot's conversation list on phones). */
+.ui-sheet-backdrop--start { justify-content: flex-start; align-items: stretch; padding: 0; }
+.ui-sheet--start { max-width: min(85vw, 320px); max-height: none; height: 100dvh; border-radius: 0 var(--radius-lg) var(--radius-lg) 0; border-left: 0; }
 
 /* ---------- Pickers: field, popover, drawer, calendar, time list ---------- */
 .ui-picker {
@@ -500,10 +503,12 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
 @media (max-width: 899px) {
   .ui-sheet-backdrop { align-items: flex-end; padding: 0; }
   .ui-sheet-backdrop--side { align-items: flex-end; background: rgba(31, 30, 27, 0.28); }
+  .ui-sheet-backdrop--start { align-items: stretch; }
   .ui-sheet, .ui-sheet--lg, .ui-sheet--side {
     max-width: none; height: auto; max-height: 92dvh; border-radius: var(--radius-lg) var(--radius-lg) 0 0; border-right: 1px solid var(--border-hairline);
     padding-bottom: env(safe-area-inset-bottom);
   }
+  .ui-sheet--start { max-width: min(85vw, 320px); height: 100dvh; max-height: none; border-radius: 0 var(--radius-lg) var(--radius-lg) 0; padding-top: env(safe-area-inset-top); }
   .ui-sheet-body { padding: 8px 16px 16px; }
   .ui-sheet-foot { padding: 12px 16px 16px; }
   .ui-sheet-foot .btn { flex: 1; min-height: 44px; }

@@ -3,16 +3,18 @@ import { Button, Segmented, Sheet } from '../components/ui';
 import { type Get, write } from './api';
 import { useWorkbenchAction } from './WorkbenchShared';
 
-type Look = Get<'/v1/settings'>['housebot'];
+export type Look = Get<'/v1/settings'>['housebot'];
 export const defaultLook: Look = { color: 'clay', expression: 'smile', accessories: [] };
 const colors = [{ value: 'clay', label: '陶土' }, { value: 'moss', label: '青苔' }, { value: 'slate', label: '石青' }] as const;
 const expressions = [{ value: 'smile', label: '微笑' }, { value: 'sleepy', label: '眯眼' }, { value: 'happy', label: '弯弯眼' }] as const;
 const accessories = [{ value: 'sprout', label: '小芽发夹' }, { value: 'pin', label: '星星徽章' }] as const;
 
+/** How 小石 is announced, whichever way it is drawn. */
+export const pebbleLabel = (count: number, working: boolean) => count ? `捧着 ${count} 份成品的小石` : working ? '正在忙的小石' : '小石';
+
 export function HouseBotFigure({ look, count = 0, working = false }: { look: Look; count?: number; working?: boolean }) {
   const pose = count > 1 ? 'two' : count === 1 ? 'one' : 'idle';
-  return <span className={'housebot-figure' + (working ? ' is-working' : '')} role="img"
-    aria-label={count ? '捧着文件的小屋' : working ? '正在工作的小屋' : '像素小屋'}>
+  return <span className={'housebot-figure' + (working ? ' is-working' : '')} role="img" aria-label={pebbleLabel(count, working)}>
     <img className="housebot-sprite" src={'/housebot/' + pose + '.webp'} width="277" height="393" alt="" />
     {look.color !== 'clay' && <img className={'housebot-roof roof-' + look.color} src="/housebot/idle.webp" alt="" />}
     {look.expression !== 'smile' && <img className="housebot-eyes" src={'/housebot/eyes-' + look.expression + '.webp'} alt="" />}
@@ -20,13 +22,20 @@ export function HouseBotFigure({ look, count = 0, working = false }: { look: Loo
   </span>;
 }
 
-export function HouseBotAppearance({ look, onClose }: { look: Look; onClose: () => void }) {
-  const [draft, setDraft] = useState(look);
+export function HouseBotAppearance({ look, onClose, onDraft, side = false }: {
+  look: Look; onClose: () => void;
+  /** Live preview on the stage while choosing; called with null when the sheet closes. */
+  onDraft?: (look: Look | null) => void;
+  side?: boolean;
+}) {
+  const [draft, setDraftState] = useState(look);
+  const setDraft = (next: Look) => { setDraftState(next); onDraft?.(next); };
+  const close = () => { onDraft?.(null); onClose(); };
   const save = useWorkbenchAction();
-  const changeAccessory = (value: Look['accessories'][number]) => setDraft(previous => ({ ...previous,
-    accessories: previous.accessories.includes(value) ? previous.accessories.filter(item => item !== value) : [...previous.accessories, value] }));
-  return <Sheet title="小屋装扮" onClose={onClose} footer={<Button variant="primary" busy={save.busy} onClick={() =>
-    void save.run(JSON.stringify(draft), key => write('PATCH', '/v1/settings', { housebot: draft }, { key }), onClose)}>保存装扮</Button>}>
+  const changeAccessory = (value: Look['accessories'][number]) => setDraft({ ...draft,
+    accessories: draft.accessories.includes(value) ? draft.accessories.filter(item => item !== value) : [...draft.accessories, value] });
+  return <Sheet title="给小石换装扮" placement={side ? 'side' : 'center'} onClose={close} footer={<Button variant="primary" busy={save.busy} onClick={() =>
+    void save.run(JSON.stringify(draft), key => write('PATCH', '/v1/settings', { housebot: draft }, { key }), close)}>保存装扮</Button>}>
     <div className="housebot-wardrobe">
       <div className="housebot-preview"><HouseBotFigure look={draft} /></div>
       <div className="housebot-options">

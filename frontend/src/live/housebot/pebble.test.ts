@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import { canStroll, deliveredMore, DOZE_AFTER_MS, FLINCH_MS, HOP_MS, resolvePose, shouldYawn, type Face, type PebbleSignals } from './pebbleBehavior';
+import { faceRects, plinthRects } from './pebblePixels';
+import { RIG } from './pebbleRig.generated';
+import { groupByBeijingDay } from '../historyGroups';
+import { routeImportFile } from '../homeFileRouting';
+
+const calm: PebbleSignals = { now: 1_000_000, sending: false, running: false, deliveries: 0, hour: 14, lastInteraction: 999_000,
+  pokeAt: 0, completedAt: 0, yawnAt: 0, handoverAt: 0 };
+
+describe('小石 rig and pixels', () => {
+  it('packs every animated part, inside the sprite, without overlapping in the atlas', () => {
+    const names = ['roof', 'head', 'armL', 'armR', 'body', 'legL', 'legR', 'backpack', 'hold1', 'hold2', 'sprout', 'pin'];
+    expect(Object.keys(RIG.layers).sort()).toEqual([...names].sort());
+    const spans = Object.values(RIG.layers).map(l => [l.sx, l.sx + l.w] as const).sort((a, b) => a[0] - b[0]);
+    for (let i = 1; i < spans.length; i++) expect(spans[i]![0]).toBeGreaterThanOrEqual(spans[i - 1]![1]);
+    for (const l of Object.values(RIG.layers)) {
+      expect(l.x).toBeGreaterThanOrEqual(0);
+      expect(l.x + l.w).toBeLessThanOrEqual(RIG.size[0]);
+      expect(l.y + l.h).toBeLessThanOrEqual(RIG.size[1]);
+    }
+  });
+
+  it('draws every face on the screen and keeps the faces distinct', () => {
+    const faces: Face[] = ['smile', 'sleepy', 'happy', 'blink', 'closed', 'surprised', 'yawn', 'typing'];
+    const drawn = faces.map(face => JSON.stringify(faceRects(face, [168, 152], 63)));
+    expect(new Set(drawn).size).toBe(faces.length);
+    for (const face of faces) for (const [x, y] of faceRects(face, [168, 152], 63, 1, 1)) {
+      expect(x).toBeGreaterThan(100); expect(x).toBeLessThan(240);
+      expect(y).toBeGreaterThan(110); expect(y).toBeLessThan(195);
+    }
+    // Gaze nudges the eyes by whole pixels of the face grid.
+    const [ex] = faceRects('smile', [168, 152], 63)[0]!, [gx] = faceRects('smile', [168, 152], 63, 1, 0)[0]!;
+    expect(gx - ex).toBe(4);
+  });
+
+  it('builds the same outlined plinth every time', () => {
+    const once = plinthRects(220, 20), twice = plinthRects(220, 20);
+    expect(once).toEqual(twice);
+    expect(once.some(([, color]) => color === '#3a2a20')).toBe(true);
+    const xs = once.map(([[x, , w]]) => [x, x + w]).flat();
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(66 * 6 + 1);
+  });
+});
+
+describe('小石 behaviour', () => {
+  it('works, holds and rummages according to the board', () => {
+    expect(resolvePose(calm)).toMatchObject({ arms: 'rest', body: 'breathe', face: 'rest', smoke: false });
+    expect(resolvePose({ ...calm, sending: true })).toMatchObject({ smoke: true, face: 'typing' });
+    expect(resolvePose({ ...calm, deliveries: 1 })).toMatchObject({ arms: 'hold', folders: 1 });
+    expect(resolvePose({ ...calm, deliveries: 5 })).toMatchObject({ arms: 'hold', folders: 2 });
+    expect(resolvePose({ ...calm, running: true }).arms).toBe('rummage');
+  });
+
+  it('dangles when picked up and only strolls when free', () => {
+    expect(resolvePose({ ...calm, lifted: true, sending: true })).toMatchObject({ body: 'lift', face: 'surprised' });
+    expect(resolvePose({ ...calm, walking: true }).body).toBe('walk');
+    expect(resolvePose({ ...calm, walking: true, deliveries: 1 }).body).toBe('breathe');
+    expect(canStroll(resolvePose(calm))).toBe(true);
+    expect(canStroll(resolvePose({ ...calm, sending: true }))).toBe(false);
+    expect(canStroll(resolvePose({ ...calm, deliveries: 2 }))).toBe(false);
+  });
+
+  it('lets a poke win briefly, then settles; a new delivery earns a hop', () => {
+    expect(resolvePose({ ...calm, pokeAt: calm.now - 10, sending: true })).toMatchObject({ body: 'flinch', face: 'surprised' });
+    expect(resolvePose({ ...calm, pokeAt: calm.now - FLINCH_MS - 1 }).body).toBe('breathe');
+    expect(resolvePose({ ...calm, completedAt: calm.now - 100 })).toMatchObject({ body: 'hop', stars: true });
+    expect(resolvePose({ ...calm, completedAt: calm.now - HOP_MS - 1 }).stars).toBe(false);
+  });
+
+  it('dozes late at night only after a quiet minute and wakes on any interaction', () => {
+    const night = { ...calm, hour: 1, lastInteraction: calm.now - DOZE_AFTER_MS - 1 };
+    expect(resolvePose(night)).toMatchObject({ body: 'doze', zzz: true, face: 'closed' });
+    expect(resolvePose({ ...night, lastInteraction: calm.now }).body).toBe('breathe');
+    expect(resolvePose({ ...night, hour: 14 }).body).not.toBe('doze');
+    expect(resolvePose({ ...night, sending: true }).body).toBe('breathe');
+  });
+
+  it('yawns once per Beijing day and hops only for deliveries that arrive while open', () => {
+    expect(resolvePose({ ...calm, yawnAt: calm.now - 100 })).toMatchObject({ body: 'yawn', face: 'yawn' });
+    expect(shouldYawn('2026-11-30', '2026-11-29', 8)).toBe(true);
+    expect(shouldYawn('2026-11-30', '2026-11-30', 9)).toBe(false);
+    expect(shouldYawn('2026-11-30', null, 3)).toBe(false);
+    expect(deliveredMore(null, 2)).toBe(false);
+    expect(deliveredMore(1, 2)).toBe(true);
+    expect(deliveredMore(2, 1)).toBe(false);
+  });
+});
+
+describe('HouseBot helpers', () => {
+  it('groups conversations across Beijing midnight', () => {
+    const groups = groupByBeijingDay([
+      { id: 'a', updatedAt: '2026-11-29T23:50:00+08:00' },
+      { id: 'b', updatedAt: '2026-11-30T00:05:00+08:00' },
+      { id: 'c', updatedAt: '2026-11-20T09:00:00+08:00' },
+    ], '2026-11-30T00:10:00+08:00');
+    expect(groups.map(g => [g.label, g.items.map(i => i.id)])).toEqual([['今天', ['b']], ['昨天', ['a']], ['更早', ['c']]]);
+  });
+
+  it('routes files by type without reading more than a PNG check', async () => {
+    const file = (name: string, type = '') => new File(['x'], name, { type });
+    expect(await routeImportFile(file('支付宝.csv'))).toBe('bill');
+    expect(await routeImportFile(file('微信.xlsx'))).toBe('bill');
+    expect(await routeImportFile(file('账单.zip'))).toBe('bill');
+    expect(await routeImportFile(file('秋季.ics'))).toBe('timetable');
+    expect(await routeImportFile(file('课表.png', 'image/png'), async () => ({ boxes: [{}] }))).toBe('timetable');
+    expect(await routeImportFile(file('自拍.png', 'image/png'), async () => ({ boxes: [] }))).toBe('unsupported');
+    expect(await routeImportFile(file('坏图.png'), async () => { throw new Error('bad'); })).toBe('unsupported');
+    expect(await routeImportFile(file('合同.pdf', 'application/pdf'))).toBe('unsupported');
+  });
+});

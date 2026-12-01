@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { FileSpreadsheet, Upload } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { actionKey, type Get, useLocalSimulation, useResource, write } from './api';
@@ -6,6 +6,7 @@ import { CampusBack, CampusHeader, CampusPending, beijingTime, useCampusAction }
 import { DatePicker, Page } from '../components/ui';
 import { isoWeekday } from '../utils/dateLabel';
 import { SzuImageImport } from './SzuImageImport';
+import { peekTimetableFile, releaseTimetableFile } from './importHandoff';
 
 type ImportRecord = Get<'/v1/campus/timetable-imports/{id}'>;
 type TermResponse = Get<'/v1/campus/term'>;
@@ -65,7 +66,9 @@ function TimetableImport({ term }: { term: NonNullable<TermResponse['term']> }) 
   const importId = params.get('import');
   const result = useResource<ImportRecord>(importId ? '/v1/campus/timetable-imports/' + encodeURIComponent(importId) : null);
   const record = result.data?.id === importId ? result.data : null;
-  const [file, setFile] = useState<File | null>(null);
+  // A file the owner handed to 小石 in the HouseBot chat arrives here for the usual review.
+  const [file, setFile] = useState<File | null>(peekTimetableFile);
+  useEffect(() => { releaseTimetableFile(); }, []);
   const [selection, setSelection] = useState(0);
   const [calendar, setCalendar] = useState('');
   const previewKey = useRef('');
@@ -97,6 +100,7 @@ function TimetableImport({ term }: { term: NonNullable<TermResponse['term']> }) 
         setSelection(n => n+1);
         previewKey.current = actionKey();
       }} />
+      {file && <p className="campus-muted">已选择：{file.name}</p>}
       {file && png && !local && <SzuImageImport key={selection} file={file} term={term} disabled={action.pending} onCalendar={onCalendar} />}
       <div className="campus-actions"><button className="btn btn-primary" disabled={!file || (png && (!calendar || local)) || action.pending}><Upload size={16} />预览导入</button>
         {local && <a href="/v1/dev/fixtures/autumn-2026.ics" download="秋季学期.ics" className="btn">下载演示课表</a>}</div>
