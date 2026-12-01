@@ -38,28 +38,53 @@ const minute = 60_000;
 const leaseMs = 90_000;
 const boundedNext = (now: number, requested: number) =>
   Math.max(now + minute, Math.min(requested, now + 24 * 60 * minute));
-const retryDelay = (failures: number) => Math.min(15 * minute, 5_000 * 2 ** Math.min(8, failures));
+const retryDelay = (failures: number, limit: number) => Math.min(limit, 5_000 * 2 ** failures);
+const reviewRetryLimit = 6 * 60 * minute;
 const observationTypes = ['workbench.viewed', 'assistant.delegated'];
 type TaskFence = { generation: number; version: number; state: Assignment['state'] };
 type ReviewLease = { id: string; through: number; input: ReviewInput; fences: Map<string, TaskFence> };
 type TaskLease = { id: string; task: Assignment; version: number; revisionNumber: number; eventSeq: number };
 
+function deferReview(ctx: AppContext, ownerId: string, leaseId: string, wall: number): void {
+  ctx.db.tx(() => {
+    const state = ownerState(ctx, ownerId);
+    if (state.lease_id !== leaseId) return;
+    ctx.db.run(
+      'UPDATE personal_agent_owners SET lease_id=NULL,lease_until=NULL,review_deadline=NULL,retry_at=?,failures=failures+1 WHERE owner_id=?',
+      [wall + retryDelay(state.failures, reviewRetryLimit), ownerId],
+    );
+    ctx.db.run('UPDATE personal_agent_tasks SET order_until=? WHERE owner_id=? AND order_until IS NOT NULL', [
+      wall,
+      ownerId,
+    ]);
+  });
+}
+
 function reviewClaim(ctx: AppContext, ownerId: string, wall: number): ReviewLease | undefined {
   return ctx.db.tx(() => {
-    const state = ownerState(ctx, ownerId);
-    if (!state.enabled || state.retry_at > wall) return;
+    let state = ownerState(ctx, ownerId);
+    if (!state.enabled) return;
     if (state.lease_id && state.review_deadline != null && wall >= state.review_deadline) {
-      ctx.db.run(
-        'UPDATE personal_agent_owners SET lease_id=NULL,lease_until=NULL,review_deadline=NULL,retry_at=?,failures=failures+1 WHERE owner_id=?',
-        [wall + retryDelay(state.failures), ownerId],
-      );
-      ctx.db.run('UPDATE personal_agent_tasks SET order_until=? WHERE owner_id=? AND order_until IS NOT NULL', [
-        wall,
-        ownerId,
-      ]);
-      return;
+      deferReview(ctx, ownerId, state.lease_id, wall);
+      state = ownerState(ctx, ownerId);
     }
     if ((state.lease_until ?? 0) > wall) return;
+    // A failed page remains pending. Only evidence arriving after the previous
+    // claim can wake it early, including while the model was running.
+    const latest = ctx.events.latestSeq(ownerId);
+    const freshEvidence =
+      state.failures > 0 &&
+      latest > state.review_retry_seen_seq &&
+      !!ctx.db.get(
+        `SELECT 1 FROM domain_events WHERE owner_id=? AND seq>? AND ${reviewableEvent}
+         AND type!='assistant.periods' LIMIT 1`,
+        [ownerId, state.review_retry_seen_seq],
+      );
+    if (state.retry_at > wall && !freshEvidence) {
+      if (latest > state.review_retry_seen_seq)
+        ctx.db.run('UPDATE personal_agent_owners SET review_retry_seen_seq=? WHERE owner_id=?', [latest, ownerId]);
+      return;
+    }
     const now = ctx.clock.now();
     const page = ctx.events.since(ownerId, state.event_seq, reviewEventLimit);
     const through = page.at(-1)?.seq ?? state.event_seq;
@@ -87,12 +112,11 @@ function reviewClaim(ctx: AppContext, ownerId: string, wall: number): ReviewLeas
       }
     }
     const id = randomUUID();
-    ctx.db.run('UPDATE personal_agent_owners SET lease_id=?,lease_until=?,review_deadline=? WHERE owner_id=?', [
-      id,
-      wall + leaseMs,
-      wall + 5 * minute,
-      ownerId,
-    ]);
+    ctx.db.run(
+      `UPDATE personal_agent_owners SET lease_id=?,lease_until=?,review_deadline=?,review_retry_seen_seq=?,retry_at=0,failures=?
+       WHERE owner_id=?`,
+      [id, wall + leaseMs, wall + 5 * minute, latest, freshEvidence ? 0 : state.failures, ownerId],
+    );
     // Bring a previously delivered task back into the bounded review context when
     // its latest revision cited the changed record, even after many newer tasks.
     const changedIds = JSON.stringify([...new Set(events.map((event) => event.entityId))]);
@@ -457,29 +481,17 @@ export class PersonalAgentRuntime {
     const promise = Promise.race([work(controller.signal, assertActive), interrupted])
       .catch(() => {
         // Provider errors can include prompts or keys. Persist only a recovery reason.
+        if (!taskId) return deferReview(ctx, ownerId, id, this.now());
         const row = ctx.db.get<{ failures: number }>(
-          'SELECT failures FROM ' + table + ' WHERE ' + key + '=? AND lease_id=?',
-          [taskId ?? ownerId, id],
+          'SELECT failures FROM personal_agent_tasks WHERE task_id=? AND lease_id=?',
+          [taskId, id],
         );
-        if (row) {
-          const retry = this.now() + retryDelay(row.failures);
-          if (!taskId)
-            ctx.db.run('UPDATE personal_agent_tasks SET order_until=? WHERE owner_id=? AND order_until IS NOT NULL', [
-              this.now(),
-              ownerId,
-            ]);
-          const fields = taskId ? ",state='waiting',reason='本轮未完成，稍后重试。',next_at=?" : '';
+        if (row)
           ctx.db.run(
-            'UPDATE ' +
-              table +
-              ' SET lease_id=NULL,lease_until=NULL,failures=failures+1,retry_at=?' +
-              fields +
-              ' WHERE ' +
-              key +
-              '=? AND lease_id=?',
-            [retry, ...(taskId ? [ctx.clock.now()] : []), taskId ?? ownerId, id],
+            `UPDATE personal_agent_tasks SET lease_id=NULL,lease_until=NULL,failures=failures+1,retry_at=?,
+             state='waiting',reason='本轮未完成，稍后重试。',next_at=? WHERE task_id=? AND lease_id=?`,
+            [this.now() + retryDelay(row.failures, 15 * minute), ctx.clock.now(), taskId, id],
           );
-        }
       })
       .finally(() => {
         clearTimeout(timeout);

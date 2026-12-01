@@ -58,12 +58,14 @@ export interface Assignment {
   next_at: number | null;
   lease_id: string | null;
   lease_until: number | null;
+  retry_at: number;
   failures: number;
 }
 export interface OwnerState {
   owner_id: string;
   enabled: number;
   event_seq: number;
+  review_retry_seen_seq: number;
   review_deadline: number | null;
   next_review_at: number;
   last_review_at: number | null;

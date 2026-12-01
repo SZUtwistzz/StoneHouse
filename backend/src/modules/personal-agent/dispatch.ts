@@ -19,6 +19,16 @@ export const dispatchMigration: Migration = {
   `,
 };
 
+export const reviewBackoffMigration: Migration = {
+  id: 'housebot_review_retry_evidence_v1',
+  sql: `
+    ALTER TABLE personal_agent_owners ADD COLUMN review_retry_seen_seq INTEGER NOT NULL DEFAULT 0;
+    UPDATE personal_agent_owners SET review_retry_seen_seq=COALESCE(
+      (SELECT MAX(seq) FROM domain_events WHERE owner_id=personal_agent_owners.owner_id),0
+    ) WHERE failures>0 OR lease_id IS NOT NULL;
+  `,
+};
+
 // The same predicate selects the events that warrant a model review and opens
 // the waiting window for due tasks. Our own UI invalidations never delay work.
 export const reviewableEvent = `COALESCE(payload->>'actor','')!='personal_agent'

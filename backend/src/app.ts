@@ -56,7 +56,7 @@ import { deliveryMigration } from './modules/personal-agent/delivery-contract.js
 import { recordContextMigration } from './modules/ai/record-context.js';
 import { assistantConversationMigration } from './modules/ai/conversations.js';
 import { assistantClarificationMigration, housebotMigration, personalAgentMigration } from './modules/personal-agent/schema.js';
-import { dispatchMigration } from './modules/personal-agent/dispatch.js';
+import { dispatchMigration, reviewBackoffMigration } from './modules/personal-agent/dispatch.js';
 import { registerPersonalAgentRoutes } from './modules/personal-agent/routes.js';
 import { registerTaskRoutes } from './modules/tasks/routes.js';
 import { taskProgressMigration } from './modules/personal-agent/task-progress.js';
@@ -255,7 +255,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   migrate(db, [...migrations, mailAuthorizationMigration, feishuAccountMigration, {
     id: 'owner_second_factor',
     sql: 'ALTER TABLE owners ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT -1; ALTER TABLE sessions ADD COLUMN second_factor_verified INTEGER NOT NULL DEFAULT 0;',
-  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration, proxyQualityMigration, feishuOauthCallbackMigration, footprintsMigration, bookingMailMigration, footprintsV3Migration, modelBudgetMigration, personalAgentMigration, assistantClarificationMigration, taskModelPrivacyMigration, materialsMigration, materialsPrivacyMigration, materialsMetadataMigration, assistantPushMigration, housebotMigration, assistantConversationMigration, dispatchMigration, taskProgressMigration]);
+  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration, proxyQualityMigration, feishuOauthCallbackMigration, footprintsMigration, bookingMailMigration, footprintsV3Migration, modelBudgetMigration, personalAgentMigration, assistantClarificationMigration, taskModelPrivacyMigration, materialsMigration, materialsPrivacyMigration, materialsMetadataMigration, assistantPushMigration, housebotMigration, assistantConversationMigration, dispatchMigration, taskProgressMigration, reviewBackoffMigration]);
 
   migrate(db, [deliveryMigration, recordContextMigration]);
 
