@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { pathToFileURL } from 'node:url';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { LiveContext } from './api';
@@ -11,6 +12,14 @@ import {
   LivePortfolioPage, LiveProjectDetailPage, LiveProjectNewPage,
   PENDING_SHARE_STORAGE_KEY, stashWindowShareParams,
 } from './Collections';
+
+const manifest = pathToFileURL(resolve('../backend/package.json')).href;
+let backendLoader;
+function loadBackend(specifier) {
+  backendLoader ??= createRequire(manifest)('tsx/esm/api').register({ namespace: 'collections-sqlite-tests' });
+  return backendLoader.import(specifier, manifest);
+}
+afterAll(() => backendLoader?.unregister());
 
 let backend;
 let writes;
@@ -33,9 +42,7 @@ beforeEach(async () => {
   window.history.replaceState(null, '', '/');
   // tsx / esbuild need Node's TextEncoder and Uint8Array to use the same realm in jsdom.
   vi.stubGlobal('Uint8Array', new TextEncoder().encode('').constructor);
-  const manifest = resolve('../backend/package.json');
-  const { require: loadTS } = createRequire(manifest)('tsx/cjs/api');
-  const { makeApp } = loadTS('./test/helpers.ts', manifest);
+  const { makeApp } = await loadBackend('./test/helpers.ts');
   backend = await makeApp();
   writes = [];
   vi.stubGlobal('fetch', async (path, init = {}) => {
@@ -157,12 +164,12 @@ describe('收藏与作品集 · 本地 SQLite 接口', () => {
   });
 
   it('非模拟部署：空作品集仅有标题与添加入口；/portfolio/new 可连接真实公开仓库并由刷新触发来源同步', async () => {
-    const manifest = resolve('../backend/package.json');
-    const { require: loadTS } = createRequire(manifest)('tsx/cjs/api');
-    const { buildApp } = loadTS('./src/app.ts', manifest);
-    const { loadConfig } = loadTS('./src/config.ts', manifest);
-    const { PublicGithubAdapter } = loadTS('./src/connectors/github/public.ts', manifest);
-    const { StaticContentFetcher } = loadTS('./src/connectors/web/fetcher.ts', manifest);
+    const [{ buildApp }, { loadConfig }, { PublicGithubAdapter }, { StaticContentFetcher }] = await Promise.all([
+      loadBackend('./src/app.ts'),
+      loadBackend('./src/config.ts'),
+      loadBackend('./src/connectors/github/public.ts'),
+      loadBackend('./src/connectors/web/fetcher.ts'),
+    ]);
 
     let repoVisible = true;
     const githubFetch = async (input) => {
