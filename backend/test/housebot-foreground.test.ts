@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makeApp, type TestApp } from './helpers.js';
 import { chatConfig, chatFixture, changes } from './pi-chat-fixture.js';
+import { AppError } from '../src/platform/errors.js';
+import { runPiChat } from '../src/modules/ai/pi-chat.js';
 import { PersonalAgentRuntime } from '../src/modules/personal-agent/runtime.js';
 
 const turn = '/v1/ai/assistant/turn';
@@ -17,9 +19,15 @@ function gate() {
 }
 
 it('answers on the original HTTP request with Pi while background slots are full and when discovery is paused', async () => {
-  const model = chatFixture(({ messages }) => messages.some(m => m.role === 'tool')
-    ? '订阅数据见本轮引用。' : { name: 'list_subscriptions', args: {} });
+  const model = chatFixture(({ messages }) => {
+    const result = messages.findLast(m => m.role === 'tool');
+    if (!result) return { name: 'get_course_timetable', args: { date: '2026-11-19' } };
+    const day = JSON.parse(String(result.content));
+    const afternoon = day.entries.find((entry: { startTime: string }) => entry.startTime === '14:00');
+    return [afternoon.startTime, afternoon.name, afternoon.room].join(' · ');
+  });
   app = await makeApp(chatConfig, model);
+  app.ctx.clock.pin(Date.parse('2026-11-18T13:40:00+08:00'));
   expect((await app.send('POST', '/v1/assistant/tasks', { title: '合成后台委托', instruction: '整理测试材料' })).status).toBe(201);
   const occupied = gate(), release = gate();
   const worker = new PersonalAgentRuntime(app.ctx, {
@@ -29,15 +37,15 @@ it('answers on the original HTTP request with Pi while background slots are full
   const tick = worker.tick();
   try {
     await occupied.ready;
-    const legacy = await app.send('POST', turn, { message: '订阅有哪些？', history: [] });
-    expect(legacy.body.reply).toBe('订阅数据见本轮引用。');
-    expect(legacy.body.citations[0].href).toBe('/subscriptions');
+    const legacy = await app.send('POST', turn, { message: '明天下午有啥课？', history: [] });
+    expect(legacy.body.reply).toBe('14:00 · 计算机网络 · N203');
+    expect(legacy.body.citations).toContainEqual(expect.objectContaining({ href: '/courses/crs_cn' }));
     expect(legacy.headers['server-timing']).toMatch(/housebot_queue;dur=\d+, housebot_service;dur=\d+/);
     expect(model.calls).toHaveLength(2);
     expect(model.calls[1]!.messages.some(m => m.role === 'tool' && m.tool_call_id)).toBe(true);
     expect(app.ctx.db.all('SELECT 1 FROM personal_agent_tasks')).toHaveLength(1);
     expect((await app.send('PATCH', '/v1/assistant/status', { enabled: false })).status).toBe(200);
-    const again = await app.send('POST', turn, { message: '再看订阅', conversationId: legacy.body.conversationId });
+    const again = await app.send('POST', turn, { message: '再查一下明天下午的课', conversationId: legacy.body.conversationId });
     expect(again.body.reply).toBe(legacy.body.reply);
     expect(model.calls).toHaveLength(4);
     expect(app.ctx.db.all('SELECT task,input_tokens,output_tokens FROM ai_model_charges')).toEqual(
@@ -46,6 +54,22 @@ it('answers on the original HTTP request with Pi while background slots are full
     release.open();
     await tick;
   }
+});
+
+it('rechecks access after preparing the stream and before sending any record to the model', async () => {
+  const model = chatFixture(() => '不应发送');
+  app = await makeApp(chatConfig, model);
+  const owner = app.ctx.db.get<{ id: string }>('SELECT id FROM owners LIMIT 1')!.id;
+  let checks = 0;
+  const answer = runPiChat(app.ctx, owner, {
+    message: '看看这项记录', references: { history: [], related: [], page: { title: '合成资料' } },
+    related: () => [], referencesStillReadable: () => true,
+    assertCurrent: () => {
+      if (++checks === 2) throw new AppError(409, 'RECORD_CONTEXT_CHANGED', '记录已更新');
+    },
+  });
+  await expect(answer).rejects.toMatchObject({ code: 'RECORD_CONTEXT_CHANGED' });
+  expect(model.calls).toHaveLength(0);
 });
 
 it('serializes two devices on one conversation, replays one request, and serves another conversation independently', async () => {
