@@ -2,7 +2,7 @@ import { BackgroundPreviews } from './BusinessPreview';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowDown, ArrowUp, Check, Copy, CornerDownRight, FileUp, History, PanelRightClose, Paperclip, Settings2, Square, SquarePen, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, Check, Copy, CornerDownRight, FileUp, History, PanelRightClose, Paperclip, Settings2, SquarePen, X } from 'lucide-react';
 import { actionKey, ApiError, type Get, useLive, useOwnerId, useResource, write } from './api';
 import { PANEL_MAX, PANEL_MIN, useAssistant } from '../components/assistant';
 import { Badge, Button, IconButton, Presence, Skeleton } from '../components/ui';
@@ -635,7 +635,9 @@ export const AiAssistant: React.FC = () => {
               <span>{contextChip}</span>
               <button type="button" aria-label={focusTaskId ? '取消引用这条待办' : '不显示页面上下文'} onClick={() => { setContextHidden(true); setAbout(null); }}><X size={12} aria-hidden="true" /></button>
             </span> : home ? null : <span />}
-            {sending ? <IconButton icon={Square} label="停止回复" size="sm" className="ai-send" onClick={() => inFlight.current?.abort()} />
+            {sending ? <button type="button" className="ai-send ai-send--stop" aria-label="停止回复" data-tooltip="停止回复" onClick={() => inFlight.current?.abort()}>
+              <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="2.2" /></svg>
+            </button>
             : <button type="submit" className={`ai-send${input.trim() ? ' is-ready' : ''}`} aria-label="发送" disabled={!input.trim() || loadingThread}>
               <ArrowUp size={17} strokeWidth={2.2} aria-hidden="true" />
             </button>}
@@ -667,7 +669,8 @@ export const AiAssistant: React.FC = () => {
       <aside ref={panelRef} id="stonehouse-assistant" className={`ai-panel ai-panel--docked ${state}`} role="complementary"
         aria-label="Stone House AI 助手" onKeyDown={onKeyDown}>
         <ResizeHandle />
-        {panel}
+        {/* Fixed-width column: the dock opens around it, so nothing inside reflows while the width changes. */}
+        <div className="ai-dock-inner">{panel}</div>
       </aside>
     );
   }

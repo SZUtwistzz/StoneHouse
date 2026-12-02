@@ -12,7 +12,6 @@
 .deliverable-source .ui-source { max-inline-size: 100%; color: var(--text-secondary); }
 .deliverable-source .ui-source-trigger { min-inline-size: 0; text-align: start; }
 .deliverable-source .ui-source-trigger svg { flex: none; }
-.deliverable-source .ui-source-pop { inset-inline-start: 0; }
 
 /* ---------- Metrics ---------- */
 .deliverable-metrics { position: relative; display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr)); }
@@ -36,8 +35,6 @@
 }
 .deliverable-metrics .ui-stat-detail { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .deliverable-metrics .deliverable-source { flex-basis: 100%; margin-top: 2px; }
-.deliverable-metrics .ui-source { position: static; }
-.deliverable-metrics .ui-source-pop { inset-block-start: 100%; }
 .deliverable-delta {
   display: inline-flex;
   align-items: center;
@@ -122,7 +119,6 @@
 .deliverable-check .ui-check { flex: 1 1 180px; min-inline-size: 0; margin: 0; padding-block: 8px; }
 .deliverable-check .ui-check-label { display: grid; justify-items: start; gap: 4px; min-inline-size: 0; }
 .deliverable-check .deliverable-source { padding-block: 8px; }
-.deliverable-check .ui-source-pop { inset-inline: auto 0; }
 .deliverable-check-text {
   color: var(--text-primary);
   text-decoration: line-through;
@@ -257,11 +253,3 @@
   .deliverable-table-scroll tbody tr { transition: none; }
 }
 
-/* The inspector's trailing control anchors its tooltip inward so the paper can scroll vertically. */
-@media (hover: hover) and (pointer: fine) {
-  .housebot-inspector > header [data-tooltip]::after {
-    inset-inline: auto 0;
-    transform: translateY(2px);
-  }
-  .housebot-inspector > header [data-tooltip]:is(:hover, :focus-visible)::after { transform: translateY(0); }
-}

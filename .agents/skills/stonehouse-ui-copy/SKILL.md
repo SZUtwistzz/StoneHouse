@@ -24,6 +24,7 @@ description: Stone House 前端视觉、基础组件库、快捷键注册与三�
 ## 2. 交互、快捷键与无障碍底线
 
 - **唯一快捷键入口**：所有全局按键必须经 `frontend/src/components/shortcuts.ts` 注册（`⌘K` 搜索、`⌘J` 右侧停靠式 AI 助手、`⌘\` 折叠侧栏、`Esc` 按栈优先级关最上层浮层），**严禁**组件私自 `window.addEventListener('keydown', ...)`。
+- **提示签、浮层与轻提示**：悬停提示只写 `data-tooltip`（或 `Tooltip`），由外壳的 `TooltipLayer` 统一绘制并贴边避让；锚定浮层用共享 `Popover`；禁止再写 `[data-tooltip]::after` 或自定位的绝对定位浮层。轻提示用 `pushToast(text, tone)`，按语义选 `ok` / `info` / `warn` / `danger`。
 - **中文输入法保护**：任何输入框回车提交或快捷键触发前必须判断 `!event.isComposing`，严禁在中文选词期间误发送。
 - **双端与无障碍**：核对桌面 `1440×900` 与 iPhone `400×844`；手机独立触控目标 $\ge 44\times 44\text{pt}$ 且避让软键盘；所有 `IconButton` 必带 `aria-label`；遵守 `prefers-reduced-motion`。
 - **同源数据与存储键兼容**：只读消费 `contracts/api-types.ts` 字段，不在前端重算截止时间或金额；保留既有 `bufferKey`、`stone.journal.*` 键名不破坏升级体验，新增 UI 偏好键统一以 `stonehouse.ui.` 开头；含个人数据的会话态仅存 `sessionStorage` 并在登出/过期时清除。

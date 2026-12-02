@@ -634,7 +634,7 @@ function DemoReaderPage({ item }: { item: CollectionItem }) {
   const copyCode = async (code: string, secIdx: number) => {
     if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
       setCopyFallbackIndex(secIdx);
-      pushToast('当前环境不支持自动复制，已为你选中代码块，请手动复制');
+      pushToast('当前环境不支持自动复制，已为你选中代码块，请手动复制', 'info');
       return;
     }
     try {
@@ -651,7 +651,7 @@ function DemoReaderPage({ item }: { item: CollectionItem }) {
         sel?.removeAllRanges();
         sel?.addRange(range);
       }
-      pushToast('剪贴板写入失败，请手动复制已高亮的代码块');
+      pushToast('剪贴板写入失败，请手动复制已高亮的代码块', 'danger');
     }
   };
 

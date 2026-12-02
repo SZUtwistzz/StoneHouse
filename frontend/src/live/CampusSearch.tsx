@@ -1,17 +1,18 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { ExternalLink, Search, Sparkles, X } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { ExternalLink, Search, Sparkles } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { type Get, useResource } from './api';
 import { CampusHeader, CampusPending } from './CampusShared';
 import { useAssistant } from '../components/assistant';
 import { Kbd, Page } from '../components/ui';
 import { modLabel } from '../components/shortcuts';
-import './CampusSearch.extracted.css';
 
 type Result = Get<'/v1/search'>;
-const types = { all: '全部', assignment: '作业', course: '课程', message: '消息', email: '邮件', task: '待办', collection: '收藏', journal: '日记', portfolio: '作品', transaction: '账单' };
-type SearchState = { q: string; type: keyof typeof types; selected: string };
-function paramsFor({ q, type, selected }: SearchState) {
+export const searchTypes = { all: '全部', assignment: '作业', course: '课程', message: '消息', email: '邮件', task: '待办', collection: '收藏', journal: '日记', portfolio: '作品', transaction: '账单' };
+export type SearchType = keyof typeof searchTypes;
+export type SearchState = { q: string; type: SearchType; selected: string };
+const types = searchTypes;
+export function paramsFor({ q, type, selected }: SearchState) {
   const params = new URLSearchParams();
   if (q) params.set('q',q);
   if (type !== 'all') params.set('type', type);
@@ -19,8 +20,8 @@ function paramsFor({ q, type, selected }: SearchState) {
   return params;
 }
 
-function SearchBody({ state, change, open, compact, ask }: {
-  state: SearchState; change: (state: SearchState) => void; open: (href: string) => void; compact?: boolean;
+function SearchBody({ state, change, open, ask }: {
+  state: SearchState; change: (state: SearchState) => void; open: (href: string) => void;
   /** Hand the query to the assistant (only when the assistant is available). */
   ask?: (query: string) => void;
 }) {
@@ -53,15 +54,15 @@ function SearchBody({ state, change, open, compact, ask }: {
     hits.length === 0 ? <section className="card-subtle campus-panel" aria-live="polite"><h2>无匹配结果</h2><p>搜索内容「{q}」{type !== 'all' && ' · ' + types[type]}</p>
       <div className="campus-actions"><button className="btn" onClick={() => { ref.current?.focus(); ref.current?.select(); }}>返回搜索</button>
         <button className="btn btn-primary" onClick={() => { change({ ...state, type: 'all', selected: '' }); ref.current?.focus(); }}>清除筛选</button></div></section> :
-    <div className={compact ? 'campus-stack' : 'campus-search-grid'}><div className="campus-stack">
+    <div className="campus-search-grid"><div className="campus-stack">
       {groups.map(group => <section key={group.type} className="campus-panel"><h2>{group.label} <small className="campus-muted">{group.items.length}</small></h2>
         {group.items.map(item => <div key={item.href} className="campus-actions">
-          <button className="campus-search-hit" aria-pressed={!compact && hit.href === item.href} onClick={() => {
-            if (compact || window.matchMedia?.('(max-width: 899px)').matches) open(item.href);
+          <button className="campus-search-hit" aria-pressed={hit.href === item.href} onClick={() => {
+            if (window.matchMedia?.('(max-width: 899px)').matches) open(item.href);
             else change({ ...state, selected: item.href });
           }}><strong>{item.title}</strong><small>{item.subtitle}{item.meta && ' · ' + item.meta}</small></button>
         </div>)}</section>)}
-    </div>{!compact && hit && <aside className="card desktop-only"><span className="pill pill-accent">{types[hit.type]}</span><h2>{hit.title}</h2>
+    </div>{hit && <aside className="card desktop-only"><span className="pill pill-accent">{types[hit.type]}</span><h2>{hit.title}</h2>
       <p>{hit.subtitle}</p>{hit.meta && <p className="campus-muted">{hit.meta}</p>}<Link to={hit.href} className="btn btn-primary" state={{ campusOrigin: true, returnTo: '/search?' + paramsFor({ ...state, selected: hit.href }) }}><ExternalLink size={15} />打开结果</Link></aside>}</div>}
   </div>;
 }
@@ -80,30 +81,4 @@ export function LiveSearchPage() {
     change={s => setParams(paramsFor(s), { replace: true, preventScrollReset: true })}
     open={href => navigate(href, { state: { campusOrigin: true, returnTo: '/search?' + paramsFor({ ...state, selected: href }) } })}
     ask={assistant?.available ? query => assistant.ask(query) : undefined} /></Page>;
-}
-
-export function LiveSearchModal({ onClose }: { onClose: () => void }) {
-  const navigate = useNavigate();
-  const assistant = useAssistant();
-  const ask = assistant?.available ? (query: string) => { onClose(); assistant.ask(query); } : undefined;
-  const [state, setState] = useState<SearchState>({ q: '', type: 'all', selected: '' });
-  function open(href: string) {
-    onClose();
-    navigate(href, { state: { returnTo: '/search?' + paramsFor({ ...state, selected: href }) } });
-  }
-  function trapFocus(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key !== 'Tab') return;
-    const controls = event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), a[href]');
-    if (!controls.length) return;
-    const first = controls[0], last = controls[controls.length - 1];
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-  }
-  return <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="全局搜索" onClick={onClose} onKeyDown={trapFocus}>
-    <div className="modal-panel" onClick={e => e.stopPropagation()}><div className="campus-row campus-search-1">
-      <strong>全局搜索</strong><div className="campus-actions"><button className="btn" onClick={() => open('/search?' + paramsFor(state))}>在整页打开</button>
-        <button className="btn" aria-label="关闭全局搜索" onClick={onClose}><X size={16} /></button></div></div>
-      <div className="campus-search-2"><SearchBody compact state={state} change={setState} open={open} ask={ask} /></div>
-    </div>
-  </div>;
 }

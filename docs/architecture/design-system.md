@@ -46,20 +46,21 @@ Stone House 的界面辨识度来自三件事：**衬线标题与阅读排版**�
 | --- | --- |
 | `Page` · `PageHeader` · `Section` | 页面居中容器、无彩色图标方块的衬线页头、区块分组标题 |
 | `ListRow` · `ListGroup` · `Surface` | 列表一律优先用细线分隔的 `ListRow`；仅独立实体对象（设备、作品、收藏卡）或紧急状态卡使用带边框的 `Surface` |
-| `Button` · `IconButton` · `Badge` · `Segmented` | 标准按钮（手机端自动满足 `44pt` 触控高度）；`IconButton` **必填** `aria-label` 与 Tooltip；`Badge` 状态标签 ≤ 4 字，淡色底加同色系细描边，`ok / warn / danger / info` 默认带前置小圆点（`accent` 与中性不带）；侧栏未读数是等宽数字的小胶囊；分段筛选器 |
+| `Button` · `IconButton` · `Badge` · `Segmented` | 标准按钮（手机端自动满足 `44pt` 触控高度）；`IconButton` **必填** `aria-label` 与 Tooltip；`Badge` 状态标签 ≤ 4 字，淡色底加同色系细描边，`ok / warn / danger / info` 默认带前置小圆点（`accent` 与中性不带）；侧栏未读数是等宽数字的小胶囊；`Segmented` 分段筛选器的选中底块是一块会滑动的实体拨片（`layoutId` 加无过冲 `SPRING`），切换时从旧位置滑到新位置 |
 | `EmptyState` · `Skeleton` · `StatTile` | 衬线空态引导（一句说明 + 唯一主动作）；带 `role="status"` 读屏文本的骨架屏（禁止裸写「正在读取…」文字）：暖纸色块（`--skeleton-base`）上一道贴视口的柔光（`--skeleton-sheen`）同时扫过所有色块，停顿后再扫；延迟约 140ms 才淡入，快速返回的请求不闪；按真实版面选变体——`rows` 列表行、`text` 正文、`tiles` 卡片网格、`page` 页头加列表、`split` 列表加阅读区、`today` 今日时间轴，路由加载按页面形状自动选择；等宽数字指标卡 |
 | `Spinner` · `Progress` · `Meter` | 等待与进度的唯一入口。`Spinner` 是一道圆头墨线弧：整圈匀速转动，弧长按另一节奏伸缩，下面垫一圈极淡的轨道（按钮忙碌态内置，独立使用时传 `label` 才成为读屏状态；减弱动态效果时静止为四分之三弧）。助手思考与查阅时用 `ThinkingMark`：石屋山墙被一笔墨线反复描出，合拢时门槛的陶土橙亮起（属于品牌标），旁边的状态文字带一道很淡的暖墨光泽；减弱动态效果时两者都静止；`Progress` 表示任务进度（`value={null}` 为循环滑过的墨色光带），`Meter` 表示已知范围内的读数（内存、存储、流量）。二者都是 4px（`size="lg"` 为 6px）圆头细轨道，轨道带极淡内阴影，填充默认墨色，`tone` 给出警示 / 危险 / 灰；数值变化 400ms 缓动。基于 Base UI，禁止再用原生 `<progress>` / `<meter>` 或自写进度条；图表区（`components/viz/`、足迹目标条）不在此列。主界面加载一律用 `Skeleton` 或 `Spinner`，禁止裸写「正在读取…」文字 |
 | `InlineAlert` | 读取失败、版本冲突、授权待更新等需要用户知道或决定的提示的唯一入口：一行人话（可选加粗标题）加最多一两个动作，语气 `danger` / `warn` / `info` 只体现在图标颜色与极淡底色上；`onRetry` 自带「重新读取」。禁止再写 `card-subtle` 加错误字符串加按钮的裸块 |
-| `SourceLine` · `Menu` · `Kbd` · `Tooltip` | 来源与时间溯源浮层、侧栏账户菜单、快捷键提示胶囊 |
+| `SourceLine` · `Menu` · `Kbd` · `Tooltip` | 来源与时间溯源浮层、侧栏账户菜单、快捷键提示胶囊。`SourceLine` 的详情走共享 `Popover`（传送到页面顶层，贴近底边自动翻到上方、两侧不出视口，iPhone 为底部抽屉；键盘打开时焦点落到「在原应用中打开」）。`data-tooltip` / `Tooltip` 的提示统一由外壳挂载的一个 `TooltipLayer` 画成固定定位的墨色小签：默认在锚点下方，贴底翻上、贴边推回，`data-tooltip-side="right"`（折叠侧栏）放在右侧；悬停 350ms 后出现，在相邻控件间移动时立即切换；只在有悬停能力的指针下出现，按下即让开。禁止再写 `[data-tooltip]::after` 或各处自定位浮层 |
 | `PeriodPicker` · `Sheet` | 月 / 季 / 年统计周期切换（‹ › 翻页 + 点选网格，不让用户手输日期，未来周期置灰）；页内模态浮层（桌面居中、iPhone 底部弹层，`Esc` 经快捷键注册表以 `sheet` 优先级关闭并归还焦点） |
 | `DatePicker` · `TimePicker` · `DateTimePicker` · `Popover` | 一切日期 / 时间输入的唯一入口，**禁止再用原生 `type="date" / "time" / "datetime-local"`**。触发器只写人话（「明天 周五 09:00」「11 月 28 日 周六」，跨年才带年份）；弹层顶部放**按场景配置**的一键快捷项，下面是周一起始月历与 15 分钟刻度时间列；时间框可直接键入 `1437` / `14:37`；结束时间用 `after` 只列开始之后并标时长，改开始保持时长。`today` / `now` 由调用方取服务端时钟（`live/clock.ts`），值仍是 `YYYY-MM-DD` / `YYYY-MM-DDTHH:mm`，不改契约、不在前端重算截止。桌面为锚定弹层（传送进所在 Sheet，`Esc` 以 `popover` 优先级先于 Sheet 关闭），iPhone 为可下拉关闭的底部抽屉 |
 | `Select` · `Checkbox` · `Disclosure` · `Chip` / `ChipGroup` | 表单选择件的唯一入口，**禁止再用原生 `<select>` / 裸 `<details>` / 浏览器默认外观的复选框**（在线页面已全部迁移；仅无后端时使用的早期原型页 `pages/*Pages.tsx` 保留原样）。`Select` 与日期选择器同一外观（同高、同填充、同 chevron），桌面弹出带 ✓ 的锚定列表、iPhone 走底部抽屉，键盘 ↑↓ / Home / End / Enter / 首字母跳转，`Esc` 经快捷键注册表先于 Sheet 关闭；`Checkbox` 是重绘外观的原生 `type="checkbox"`（墨色方框加描线勾，按下微缩，整行可点，`disabled` / 表单 / 键盘保持平台行为），自排版的行用 `CheckboxBox` 只放方框：在调用方的 `<label>` 里是普通方框，独立放在列表行里传 `standalone`（自带手机 44pt 隐形热区，可加 `tooltip`），列表行用 `size="md"`；待办、作业与「今天」的勾选都走它，禁止再用 `role="checkbox"` 按钮或图标冒充；`Disclosure` 为安静的文字触发器加旋转 chevron，面板高度缓动展开；`Chip` 为可换行切换胶囊，普通胶囊选中为墨色实底并滑入小勾，带色调类（如日程 `cal-tone-*`）的胶囊保留色点、选中填充色调。`Disclosure` 基于无样式的 Base UI（`@base-ui/react`），关闭时面板不渲染，外观只用本站令牌 |
-| `motion` · `Presence` | 浮层动效唯一来源（[motion.tsx](../../frontend/src/components/ui/motion.tsx)）：`Sheet` / `Menu` / `PeriodPicker` 共用一套「利落克制」弹簧（约 200ms 到位、无可见回弹，离场为短淡出），iPhone 底部弹层自下滑入；条件渲染的 `Sheet` 须包在 `<Presence>` 里才有离场动画；动画引擎按需异步加载，遵守系统「减弱动态效果」；禁止各页自写 `@keyframes` 进出场 |
+| `motion` · `Presence` | 浮层动效唯一来源（[motion.tsx](../../frontend/src/components/ui/motion.tsx)）：`Sheet` / `Menu` / `PeriodPicker` / `⌘K` 搜索 / Toast 共用一套「利落克制」弹簧（约 200ms 到位、无可见回弹，离场为短淡出），iPhone 底部弹层自下滑入；条件渲染的 `Sheet` 须包在 `<Presence>` 里才有离场动画；动画引擎按需异步加载，遵守系统「减弱动态效果」；禁止各页自写 `@keyframes` 进出场。少数由 CSS 驱动的外壳表面（AI 停靠面板、AI 浮层与底部弹层、提示签）用同一手感的 CSS 曲线令牌 `--ease-spring` / `--dur-spring` |
+| Toast（`pushToast(text, tone)`） | 屏幕下方居中的墨色反白小签，左侧一个语义小图标：`ok` 勾、`info` 信息、`warn` 三角、`danger` 圆形感叹号，图标颜色取 `--toast-*`；`ok` / `info` 约 3 秒、`warn` / `danger` 约 5 秒后离开；多条时依次叠放，弹簧进出、其余几条平滑让位；容器常驻且为 `role="status"`，读屏能听到每一条 |
 
 ### 2.2 三列应用外壳与全局快捷键协议
 - **三列非模态外壳**（[AppShell.tsx](../../frontend/src/components/AppShell.tsx)）：桌面窗口 $\ge 1180\text{px}$ 时采用 `可折叠侧栏 (56px/展开) | 主内容区 | 右侧停靠式 AI 助手面板 (360–560px 可拖拽)`，打开助手并点击引用跳转原记录时**不关闭面板**，支持边看原文边追问；窄窗口与 `/messages` 宽度不足时自动切换为轻遮罩覆盖抽屉，iPhone 端采用 `92dvh` 底部可下滑弹层。
 - **唯一全局快捷键注册表**（[shortcuts.ts](../../frontend/src/components/shortcuts.ts)）：
-  - `⌘K`（Windows `Ctrl+K`）：仅打开全局搜索（输入查询词后可一键 `⌘Enter` 转问 AI 助手）；
+  - `⌘K`（Windows `Ctrl+K`）：仅打开全局搜索面板（[SearchPalette.tsx](../../frontend/src/live/SearchPalette.tsx)）：柔焦遮罩上一张无标题栏的纸面，顶部是一体化大字号输入框（右侧清空、整页打开、`Esc`），下面是按类型分组的结果和有结果时才出现的类型分段；`↑` `↓` 移动高亮（读屏经 `aria-activedescendant` 听到当前项），`↵` 打开，`⌘↵` 把查询词交给 AI 助手，底部一条按键提示；新结果返回前旧结果原位变淡，列表不塌陷。iPhone 上为整屏面板，「取消」关闭；
   - `⌘J`（Windows `Ctrl+J`）：开关右侧停靠式 AI 助手面板；
   - `⌘\`（Windows `Ctrl+\`）：折叠/展开左侧导航栏；
   - `Esc`：按栈优先级仅关闭最上层浮层（搜索 > 助手浮层），并将焦点归还触发控件。
@@ -91,7 +92,7 @@ Stone House 的界面辨识度来自三件事：**衬线标题与阅读排版**�
 
 ## 5. 跨端体验演进待办（原附录 B 留存项）
 
-HouseBot 首页与「问助手」共用对话、草稿和流式进度。正文逐步显示，收到完整回执再展示引用和变更预览。停止或中断后可在当前对话重试。
+HouseBot 首页与「问助手」共用对话、草稿和流式进度。正文逐步显示，末尾是一颗缓缓起伏的墨点尾标（减弱动态效果时静止），收到完整回执再展示引用和变更预览。生成中发送键变成墨色实心圆钮加实心方块，按下微缩，表示随时可停；停止或中断后可在当前对话重试。输入框聚焦时纸面微微抬起：墨色细边加更深的柔和投影，不用彩色描边。桌面停靠面板展开与收起时内容保持固定宽度、从右侧滑出，不被挤压折行。
 
 以下体验优化依赖后续 `/v1` 后端契约扩展：
 - **AI 状态横幅细分原因**：待 `GET /v1/ai/assistant/prefs` 补充 `engineReason`（如 `budget_exhausted | key_invalid | provider_unavailable`）以精确引导用户处理。

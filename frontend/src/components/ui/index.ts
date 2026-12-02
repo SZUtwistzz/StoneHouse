@@ -7,6 +7,7 @@ export { PeriodPicker, periodContaining, periodValueLabel, shiftPeriodValue, typ
 export { Sheet } from './Sheet';
 export { MotionRoot, MotionScope, Presence, PRESENCE, SPRING, SPRING_DRAWER, PHONE_QUERY, popAbove, popBelow, sheetBottom, sheetCentered, fade, useMediaQuery } from './motion';
 export { Popover } from './Popover';
+export { TooltipLayer } from './TooltipLayer';
 export { DatePicker, MonthCalendar, PresetRow, type PickerPreset } from './DatePicker';
 export { TimePicker, TimeList, timeSlots } from './TimePicker';
 export { DateTimePicker } from './DateTimePicker';

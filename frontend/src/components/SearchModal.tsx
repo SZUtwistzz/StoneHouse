@@ -1,5 +1,5 @@
 import { useLive } from '../live/api';
-import { LiveSearchModal } from '../live/CampusSearch';
+import { SearchPalette } from '../live/SearchPalette';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -449,4 +449,4 @@ const DemoSearchModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   );
 };
 
-export const SearchModal = (props: { onClose: () => void }) => useLive() ? <LiveSearchModal {...props} /> : <DemoSearchModal {...props} />;
+export const SearchModal = (props: { onClose: () => void }) => useLive() ? <SearchPalette {...props} /> : <DemoSearchModal {...props} />;

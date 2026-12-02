@@ -87,9 +87,12 @@ export interface PersistedState {
   demoSimulateTimeout: boolean;
 }
 
+export type ToastTone = 'ok' | 'info' | 'warn' | 'danger';
+
 export interface ToastMessage {
   id: string;
   text: string;
+  tone: ToastTone;
 }
 
 interface ConvertToTaskResult {
@@ -160,7 +163,8 @@ let pendingDemoSeq = 1;
 interface AppContextValue extends PersistedState {
   // UI transient state
   toasts: ToastMessage[];
-  pushToast: (text: string) => void;
+  /** Confirmation by default; pass a tone for waiting, partial or failed outcomes. */
+  pushToast: (text: string, tone?: ToastTone) => void;
   searchModalOpen: boolean;
   setSearchModalOpen: (open: boolean) => void;
   pageIndexOpen: boolean;
@@ -460,18 +464,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [state, live]);
 
-  const pushToast = useCallback((text: string) => {
+  const pushToast = useCallback((text: string, tone: ToastTone = 'ok') => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setToasts((prev) => [...prev.slice(-2), { id, text }]);
+    setToasts((prev) => [...prev.slice(-2), { id, text, tone }]);
+    // Warnings and failures stay long enough to be read in full.
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3200);
+    }, tone === 'ok' || tone === 'info' ? 3200 : 5200);
   }, []);
 
   // Notify if an in-flight message was recovered into pending_confirmation on page reload
   useEffect(() => {
     if (bootRef.current && bootRef.current.recoveredInFlight > 0) {
-      pushToast('检测到上次刷新前有在途消息，已自动转为「结果待确认」，请先核对原会话');
+      pushToast('检测到上次刷新前有在途消息，已自动转为「结果待确认」，请先核对原会话', 'warn');
     }
   }, [pushToast]);
 
@@ -663,7 +668,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           !conn || conn.status !== '正常'
             ? `${conn?.name ?? '渠道'}授权状态异常（${conn?.status ?? '未连接'}），无法发送，草稿已保留`
             : `${conn.name}当前仅授予只读权限，未开放本人回复，草稿已保留`;
-        pushToast(reason);
+        pushToast(reason, 'warn');
         return { status: 'blocked' as const, reason };
       }
 
@@ -686,7 +691,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           (m.draftVersion === draftVersionAtSend || m.content.trim() === draftText)
       );
       if (duplicatePending) {
-        pushToast('该条回复正在等待平台确认结果，请先核对原会话，不重复发送');
+        pushToast('该条回复正在等待平台确认结果，请先核对原会话，不重复发送', 'warn');
         return { status: 'ignored' as const, reason: 'duplicate_pending', message: duplicatePending };
       }
 
@@ -784,7 +789,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setSendingThreads((prev) => ({ ...prev, [threadId]: false }));
 
       if (shouldTimeout) {
-        pushToast('请求超时：发送结果待确认，草稿已保留，请先核对原会话');
+        pushToast('请求超时：发送结果待确认，草稿已保留，请先核对原会话', 'warn');
       } else {
         pushToast(matchingFailed ? '重试成功，原消息已更新为「已发送」' : '平台已确认，消息已发送');
       }
@@ -847,7 +852,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       const conn = snapshot.connections.find((c) => c.id === channelToConnectionId(conv.channel));
       if (!conn || !conn.canReplyAsSelf || conn.status !== '正常') {
-        pushToast(`${conn?.name ?? '渠道'}当前无法本人发送，请先前往连接管理检查权限`);
+        pushToast(`${conn?.name ?? '渠道'}当前无法本人发送，请先前往连接管理检查权限`, 'warn');
         return;
       }
 
@@ -1118,7 +1123,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const retryExtractLink = useCallback(
     (itemId: string) => {
       const target = stateRef.current.collections.find((c) => c.id === itemId);
-      pushToast(`已重新尝试读取「${target?.title ?? '链接'}」：目标站点仍需登录，保留来源与备注`);
+      pushToast(`已重新尝试读取「${target?.title ?? '链接'}」：目标站点仍需登录，保留来源与备注`, 'warn');
     },
     [pushToast]
   );
@@ -1395,7 +1400,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const setShortcutPlatform = useCallback((platform: 'auto' | 'mac' | 'win') => {
     if (live) {
-      void write('PATCH', '/v1/settings', { shortcutPlatform: platform }).catch((error: Error) => pushToast(error.message));
+      void write('PATCH', '/v1/settings', { shortcutPlatform: platform }).catch((error: Error) => pushToast(error.message, 'danger'));
     } else {
       setState((prev) => ({ ...prev, shortcutPlatform: platform }));
     }

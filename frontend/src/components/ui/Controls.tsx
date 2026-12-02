@@ -1,6 +1,8 @@
-import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, useId, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { m } from 'motion/react';
 import type { LucideIcon } from 'lucide-react';
 import { Spinner } from './Feedback';
+import { MotionScope, SPRING } from './motion';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'soft';
 
@@ -58,16 +60,24 @@ export function Tooltip({ text, children }: { text: string; children: ReactNode 
 
 export interface SegmentOption<T extends string> { value: T; label: ReactNode; count?: number; alert?: boolean; alertLabel?: string }
 
-/** Single-choice filter. Buttons with aria-pressed inside a labelled group. */
+/**
+ * Single-choice filter. Buttons with aria-pressed inside a labelled group. The raised thumb under the choice
+ * slides to the next one like a physical switch (shared layout, no overshoot); with reduced motion it just moves.
+ */
 export function Segmented<T extends string>({ options, value, onChange, label, size = 'md' }: {
   options: Array<SegmentOption<T>>; value: T; onChange: (value: T) => void; label: string; size?: 'sm' | 'md';
 }) {
-  return <div className={`ui-segmented ui-segmented--${size}`} role="group" aria-label={label}>
-    {options.map(option => <button key={option.value} type="button" aria-pressed={option.value === value}
-      className={option.value === value ? 'is-selected' : ''} onClick={() => onChange(option.value)}>
-      <span>{option.label}</span>
-      {option.count !== undefined && <span className="ui-segmented-count">{option.count}</span>}
-      {option.alert && <span className="ui-segmented-alert" role="img" aria-label={option.alertLabel ?? '有异常'} />}
-    </button>)}
-  </div>;
+  const thumb = useId();
+  return <MotionScope><div className={`ui-segmented ui-segmented--${size}`} role="group" aria-label={label}>
+    {options.map(option => {
+      const selected = option.value === value;
+      return <button key={option.value} type="button" aria-pressed={selected}
+        className={selected ? 'is-selected' : ''} onClick={() => onChange(option.value)}>
+        {selected && <m.span layoutId={thumb} className="ui-segmented-thumb" transition={SPRING} aria-hidden="true" />}
+        <span className="ui-segmented-label">{option.label}</span>
+        {option.count !== undefined && <span className="ui-segmented-count">{option.count}</span>}
+        {option.alert && <span className="ui-segmented-alert" role="img" aria-label={option.alertLabel ?? '有异常'} />}
+      </button>;
+    })}
+  </div></MotionScope>;
 }

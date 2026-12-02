@@ -1,8 +1,0 @@
-/* Static inline styles moved out of CampusSearch.tsx (demo / legacy markup).
-   One class per distinct style object; values are unchanged. Prefer tokens and shared classes when editing. */
-
-/* <div> · CampusSearch.tsx:102 */
-.campus-search-1 { border-bottom: 1px solid var(--border); }
-
-/* <div> · CampusSearch.tsx:105 */
-.campus-search-2 { padding: 18px; overflow-y: auto; }
