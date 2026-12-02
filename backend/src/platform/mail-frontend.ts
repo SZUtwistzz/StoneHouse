@@ -152,6 +152,8 @@ export function serveMailFrontend(app: FastifyInstance, dist: string, assistantL
 
   app.get('/manifest.webmanifest', options, (_req, reply) => serveFile(reply, 'manifest.webmanifest', 'application/manifest+json; charset=utf-8'));
   app.get('/sw.js', options, (_req, reply) => serveFile(reply, 'sw.js', types.js!));
+  // The first-paint theme script is a same-origin file, so spaCsp keeps script-src free of 'unsafe-inline'.
+  app.get('/theme-init.js', options, (_req, reply) => serveFile(reply, 'theme-init.js', types.js!));
   app.get('/footprint-map.html', options, (_req, reply) => {
     reply.header('content-security-policy', mapFrameCsp).header('x-frame-options', 'SAMEORIGIN').header('referrer-policy', 'strict-origin');
     return serveFile(reply, 'footprint-map.html', 'text/html; charset=utf-8');
