@@ -269,6 +269,12 @@ await sample('assistant-candidate-confirm','本人查看待核对项后，确认
 await sample('assistant-public-sources','为本人的公开查证指定可访问的网页。','PUT','/v1/ai/assistant/prefs',
   {publicSources:['https://example.org/updates']});
 
+await sample('assistant-day-settings','北京时间的整理时刻、免打扰时段与本人设置版本。','GET','/v1/assistant/day-settings');
+await sample('assistant-watch-delegate','让原待办监听本人的作业改期，超时后起草跟进。','POST','/v1/assistant/tasks',
+  {title:'等实验要求更新',instruction:'请核对实验改期，48 小时后草拟跟进。',watchEvent:{kind:'assignment.updated',assignmentId:lab3.id},
+   timeoutAt:built.ctx.clock.now()+48*3_600_000,timeoutAction:'draft_followup'});
+await sample('assistant-morning-report','最近一次夜间的后台活动与整数分费用。','GET','/v1/assistant/morning-report');
+
 await built.close();
 
 execFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'node_modules', '.bin', 'openapi-typescript'), [join(root, 'openapi.json'), '-o', join(root, 'api-types.ts')], { stdio: 'inherit' });

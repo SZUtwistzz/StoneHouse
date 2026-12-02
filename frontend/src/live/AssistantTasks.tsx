@@ -191,6 +191,16 @@ function permittedActions(a: Assignment): Action[] {
   return [];
 }
 
+function CopyFollowUp({ text }: { text:string }) {
+  const [status,setStatus] = useState<'idle'|'copied'|'manual'>('idle');
+  return <div className="wb-actions"><Button size="sm" onClick={async () => {
+    try { await navigator.clipboard.writeText(text); setStatus('copied'); }
+    catch { setStatus('manual'); }
+  }}>{status==='copied' ? '已复制跟进稿' : '复制跟进稿'}</Button>
+    {status==='manual' && <span role="status">请选择上方草稿正文复制。</span>}
+  </div>;
+}
+
 function Clarification({ base, question, onAnswered }: { base: string; question: string; onAnswered?: () => void }) {
   const [answer, setAnswer] = useState('');
   const change = useWorkbenchAction();
@@ -246,6 +256,7 @@ export function AssistantTask({ task, preview = false, receiptView, decisionOnly
     {a.actions?.filter(item => !decisionOnly || item.status === 'pending' || (a.candidate && item.status === 'expired')).map(item => <div className="ai-proposal" key={item.id}><h4>{item.summary}</h4>
       {item.diff.length > 0 && <dl className="ai-diff">{item.diff.map((row,i) => <div key={i}><dt>{row.label}</dt>
         <dd>{row.before ?? '—'} → {row.after ?? '—'}</dd></div>)}</dl>}
+      {item.copyableDraft && item.diff[0]?.after && <CopyFollowUp key={item.diff[0].after} text={item.diff[0].after} />}
       {(item.status === 'expired' || item.status === 'pending' && action.error) && <Button disabled={action.busy} onClick={() => effect(item.id,'refresh')}>重新预览</Button>}
       {item.status === 'pending' ? <div className="wb-actions"><Button busy={action.busy} variant={item.tier === 'L2' ? 'danger' : 'primary'}
         onClick={() => effect(item.id,'confirm')}>{item.tier === 'L2' ? '确认修改' : '确认执行'}</Button>

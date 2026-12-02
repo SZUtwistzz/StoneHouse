@@ -157,7 +157,7 @@ test('fresh startup has no spurious restoration and reads a private stable ident
   } finally { rmSync(folder,{ recursive:true }); }
 });
 
-test('real HTTP transport stops at redirect and caps actual streamed bytes', async () => {
+test('real HTTP transport stops at redirect, expiry and the streamed byte limit', async t => {
   const { createServer } = await import('node:http');
   const { boundedRequest } = await import('./transport.mjs');
   const hits = [];
@@ -172,6 +172,11 @@ test('real HTTP transport stops at redirect and caps actual streamed bytes', asy
     const response = await boundedRequest(url+'/redirect',{ maxBytes:100 });
     assert.equal(response.status,302);
     await assert.rejects(boundedRequest(url+'/oversized',{ maxBytes:200 }));
+    const deadline = Date.now() + 1000;
+    const connecting = boundedRequest(url+'/too-late',{ method:'POST',body:'fixture',maxBytes:4096,sendBefore:deadline });
+    t.mock.method(Date,'now',() => deadline);
+    assert.equal((await connecting).status,0);
+    t.mock.restoreAll();
     assert.deepEqual(hits,['/redirect','/oversized']);
   } finally { await new Promise(done => server.close(done)); }
 });
@@ -483,8 +488,10 @@ test('assistant delivery survives a lost tunnel receipt and relay restart with o
     assert.equal(options.headers.host, 'localhost:5175');
     assert.equal(options.headers.authorization, 'Bearer ' + identity.token);
     const body = JSON.parse(options.body);
-    if (url === 'http://127.0.0.1:5175/v1/ops/push/assistant-claim')
+    if (url === 'http://127.0.0.1:5175/v1/ops/push/assistant-claim') {
+      assert.equal(body.protocol,2);
       return json({ challenge:body.challenge, deliveries:[{ ...job,lease }] });
+    }
     assert.equal(url, 'http://127.0.0.1:5175/v1/ops/push/assistant-receipt');
     receipts.push(body);
     if (failAck) throw new Error('tunnel down');
@@ -506,5 +513,22 @@ test('assistant delivery survives a lost tunnel receipt and relay restart with o
     assert.deepEqual(receipts.map(r => [r.id, r.lease, r.status]), [[job.id,firstLease,201],[job.id,lease,201]]);
     assert.equal(receipts[1].acceptedAt, receipts[0].acceptedAt);
     await assert.rejects(ports.assistantPush({ ...job, taskId:'../login' }));
+    await assert.rejects(ports.assistantPush({ ...job, target:'housebot' }));
+    await assert.rejects(ports.assistantPush({ ...job, taskId:undefined }));
+    const board = { id:'de'.repeat(16),target:'housebot',message:'夜间的更新已整理好，打开 HouseBot 查看。',subscription:phone.subscription };
+    assert.equal((await ports.assistantPush(board)).status,201);
+    assert.equal(pushes[1].headers.Topic,board.id);
+    assert.equal(pushes[1].headers.TTL,3600);
+    const finalMinute = { ...board,sendBefore:Date.now()+15_000 };
+    assert.equal((await ports.assistantPush(finalMinute)).status,201);
+    assert.ok(pushes[2].headers.TTL <= 15 && pushes[2].headers.TTL >= 0);
+    assert.equal((await ports.assistantPush({ ...board,sendBefore:Date.now()-1 })).status,0);
+    assert.equal(pushes.length,3);
+    assert.equal((await ports.assistantPush({ ...job,immediateOnly:true,sendBefore:Date.now()+60_000 })).status,201);
+    assert.equal(pushes[3].headers.TTL,0); // An offline phone never replays an old urgent alert.
+    assert.equal((await ports.assistantPush({ ...job,immediateOnly:true,sendBefore:Date.now()-1 })).status,0);
+    assert.equal(pushes.length,4);
+    await assert.rejects(ports.assistantPush({ ...job,immediateOnly:true }));
+    assert.equal(pushes.length,4);
   } finally { db.close(); rmSync(folder, { recursive:true }); }
 });

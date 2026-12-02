@@ -249,7 +249,7 @@ export default function Pebble2D(props: Pebble2DProps) {
       const lifted = state.lifted;
       const falling = !lifted && state.y < -0.5;
       const walking = !!walk;
-      const pose = resolvePose({ now: t, sending: p.sending, running: p.running, deliveries: p.deliveries, hour: p.hour,
+      const pose = resolvePose({ now: t, sending: p.sending, running: p.running, activity:p.activity, deliveries: p.deliveries, hour: p.hour,
         lastInteraction: ev.lastInteraction, pokeAt: ev.pokeAt, completedAt: ev.completedAt, yawnAt: ev.yawnAt, handoverAt: ev.handoverAt,
         lifted: lifted || falling, walking });
       const busy = pose.body !== 'breathe' || pose.smoke || particles.length > 0 || t - pointer.at < 1200 || Math.abs(state.squash) > 0.002;
@@ -504,7 +504,7 @@ export default function Pebble2D(props: Pebble2DProps) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { api.current?.setHost(props.host, props.mode); }, [props.host, props.mode]);
-  useEffect(() => { api.current?.refresh(); }, [props.look, props.sending, props.running, props.hour, props.deliveries]);
+  useEffect(() => { api.current?.refresh(); }, [props.look, props.sending, props.running, props.activity, props.hour, props.deliveries]);
 
   // A delivery that lands while the page is open gets a hop; the first load never does.
   useEffect(() => {
@@ -562,6 +562,7 @@ export default function Pebble2D(props: Pebble2DProps) {
   };
   return createPortal(<button ref={hit} type="button" className={'pebble-hit is-' + mode}
     aria-label={deliveries ? '接过小石手里的成品，' + deliveries + ' 份成品' : '戳一下小石'}
+    title={props.activity === 'urgent' ? '小石有紧急提醒' : props.activity === 'dreaming' ? '小石正在夜间整理' : undefined}
     onClick={onClick} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
     />, host);
 }

@@ -10,14 +10,17 @@ const expressions = [{ value: 'smile', label: '微笑' }, { value: 'sleepy', lab
 const accessories = [{ value: 'sprout', label: '小芽发夹' }, { value: 'pin', label: '星星徽章' }] as const;
 
 /** How 小石 is announced, whichever way it is drawn. */
-export const pebbleLabel = (count: number, working: boolean) => count ? `捧着 ${count} 份成品的小石` : working ? '正在忙的小石' : '小石';
+export type NightActivity = 'idle' | 'dreaming' | 'urgent';
+export const pebbleLabel = (count: number, working: boolean, activity?: NightActivity) => activity === 'urgent' ? '小石有紧急提醒' : activity === 'dreaming' ? '小石正在夜间整理' : count ? `捧着 ${count} 份成品的小石` : working ? '正在忙的小石' : '小石';
 
-export function HouseBotFigure({ look, count = 0, working = false }: { look: Look; count?: number; working?: boolean }) {
+export function HouseBotFigure({ look, count = 0, working = false, activity }: { look: Look; count?: number; working?: boolean; activity?: NightActivity }) {
   const pose = count > 1 ? 'two' : count === 1 ? 'one' : 'idle';
-  return <span className={'housebot-figure' + (working ? ' is-working' : '')} role="img" aria-label={pebbleLabel(count, working)}>
+  return <span className={'housebot-figure' + (working ? ' is-working' : '')} role="img" aria-label={pebbleLabel(count, working, activity)}>
     <img className="housebot-sprite" src={'/housebot/' + pose + '.webp'} width="277" height="393" alt="" />
     {look.color !== 'clay' && <img className={'housebot-roof roof-' + look.color} src="/housebot/idle.webp" alt="" />}
     {look.expression !== 'smile' && <img className="housebot-eyes" src={'/housebot/eyes-' + look.expression + '.webp'} alt="" />}
+    {activity === 'dreaming' && <img className="housebot-eyes" src="/housebot/eyes-sleepy.webp" alt="" />}
+    {activity === 'urgent' && <span className="housebot-urgent-mark" aria-hidden="true">!</span>}
     {look.accessories.map(item => <img key={item} className={'housebot-accessory accessory-' + item} src={'/housebot/' + item + '.webp'} alt="" />)}
   </span>;
 }

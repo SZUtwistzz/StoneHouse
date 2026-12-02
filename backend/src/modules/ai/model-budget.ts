@@ -121,12 +121,17 @@ export function reserveModelUsage(
     }
     const hold = { id: newId('charge'), model, at: ctx.clock.now() };
     ctx.db.run(
-      `INSERT INTO ai_model_charges(id,owner_id,task,model,reserved_microcents,created_at,candidate_id,review_stage)
-      VALUES(?,?,?,?,?,?,?,?)`,
-      [hold.id, ownerId, task, model, amount, hold.at, options.candidateId, options.stage],
+      `INSERT INTO ai_model_charges(id,owner_id,task,model,reserved_microcents,created_at,candidate_id,review_stage,meter_started_at)
+      VALUES(?,?,?,?,?,?,?,?,?)`,
+      [hold.id, ownerId, task, model, amount, hold.at, options.candidateId, options.stage, Date.now()],
     );
     return hold;
   });
+}
+
+// A closed transport can still lack billable usage. Keep its reservation, but stop its activity clock.
+export function closeModelObservation(ctx: AppContext, id: string): void {
+  ctx.db.run('UPDATE ai_model_charges SET meter_elapsed_ms=MAX(0,?-meter_started_at) WHERE id=? AND meter_elapsed_ms IS NULL', [Date.now(),id]);
 }
 
 /** Unreported usage (including crashes, timeouts and incomplete streams) retains its durable upper bound. */
@@ -164,9 +169,9 @@ export function settleModelUsage(
     }
   }
   ctx.db.run(
-    `UPDATE ai_model_charges SET model=?,input_tokens=?,output_tokens=?,charged_microcents=?,cache_read_tokens=?,cache_write_tokens=?
-    WHERE id=? AND charged_microcents IS NULL`,
-    [model, input, output, microcents(Math.max(0, usd)), cache?.cacheRead, cache?.cacheWrite, hold.id],
+    `UPDATE ai_model_charges SET model=?,input_tokens=?,output_tokens=?,charged_microcents=?,cache_read_tokens=?,cache_write_tokens=?,
+    meter_elapsed_ms=MAX(0,?-meter_started_at) WHERE id=? AND charged_microcents IS NULL`,
+    [model, input, output, microcents(Math.max(0, usd)), cache?.cacheRead, cache?.cacheWrite, Date.now(), hold.id],
   );
 }
 
@@ -203,5 +208,7 @@ export async function generateMetered<T>(
       else settleModelUsage(ctx, hold, err.usage?.model, err.usage?.inputTokens, err.usage?.outputTokens, err.usage?.cache);
     }
     throw err;
+  } finally {
+    closeModelObservation(ctx, hold.id);
   }
 }

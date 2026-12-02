@@ -4,7 +4,7 @@ import { lookup } from 'node:dns';
 import { BlockList } from 'node:net';
 import webpush from 'web-push';
 import { validSubscription } from './monitor.mjs';
-import { deliveryIdPattern, taskIdPattern } from './assistant-relay.mjs';
+import { deliveryIdPattern, validAssistantTarget } from './assistant-relay.mjs';
 
 const origin = 'https://stonehousedesk.cn';
 const tunnel = 'http://127.0.0.1:5175/v1/ops/push/';
@@ -23,7 +23,7 @@ function publicLookup(host,_options,callback) {
   });
 }
 
-export function boundedRequest(url,{ method='GET',headers={},body,maxBytes }) {
+export function boundedRequest(url,{ method='GET',headers={},body,maxBytes,sendBefore }) {
   return new Promise((resolve,reject) => {
     const secure = new URL(url).protocol === 'https:';
     const request = (secure ? https : http).request(url,{
@@ -45,7 +45,20 @@ export function boundedRequest(url,{ method='GET',headers={},body,maxBytes }) {
       response.on('end',() => resolve({ status:response.statusCode, headers:response.headers, body:Buffer.concat(parts) }));
     });
     request.once('error',reject);
-    request.end(body);
+    if (sendBefore === undefined) request.end(body);
+    else request.once('socket',socket => {
+      // DNS or TLS can consume the last seconds of a lease. Check at the socket before
+      // releasing any HTTP bytes, then keep reading a genuine Apple response in full.
+      const submit = () => {
+        if (Date.now() < sendBefore) request.end(body);
+        else {
+          resolve({ status:0,headers:{},body:Buffer.alloc(0) });
+          request.destroy();
+        }
+      };
+      if (secure ? socket.authorized : !socket.connecting) submit();
+      else socket.once(secure ? 'secureConnect' : 'connect',submit);
+    });
   });
 }
 
@@ -60,7 +73,7 @@ export function createPorts(identity,request=boundedRequest) {
   const machineHeaders = { host:'localhost:5175', authorization:'Bearer '+identity.token };
   const machinePost = (path,body,maxBytes) => request(tunnel+path,{ method:'POST',
     headers:{ ...machineHeaders,'content-type':'application/json' },body:JSON.stringify(body),maxBytes });
-  async function sendPush(sub,payload,topic) {
+  async function sendPush(sub,payload,topic,sendBefore,immediateOnly=false) {
     if (!validSubscription(sub)) throw new Error('invalid push destination');
     const audience = new URL(sub.endpoint).origin;
     let auth = jwt.get(audience);
@@ -69,11 +82,18 @@ export function createPorts(identity,request=boundedRequest) {
       auth = { headers,renew:Date.now()+3600000 };
       jwt.set(audience,auth);
     }
+    // A daytime claim may reach Guangzhou late, and Apple can hold an offline
+    // phone's payload. Neither should extend an ordinary notification into quiet hours.
+    if (typeof immediateOnly !== 'boolean' || ((immediateOnly || sendBefore !== undefined) && !Number.isSafeInteger(sendBefore)))
+      throw new Error('invalid push expiry');
+    const remaining = sendBefore === undefined ? 3600_000 : sendBefore-Date.now();
+    if (remaining <= 0) return { status:0 };
     const { headers,body } = webpush.generateRequestDetails(sub,JSON.stringify(payload),{
-      TTL:3600,urgency:'high',topic,headers:auth.headers,
+      TTL:immediateOnly ? 0 : Math.min(3600,Math.floor(remaining/1000)),urgency:'high',topic,headers:auth.headers,
     });
     const sentAt = Date.now();
-    const response = await request(sub.endpoint,{ method:'POST',headers,body,maxBytes:4096 });
+    if (sendBefore !== undefined && sentAt >= sendBefore) return { status:0 };
+    const response = await request(sub.endpoint,{ method:'POST',headers,body,maxBytes:4096,sendBefore });
     const receivedAt = Date.now();
     const raw = response.headers['retry-after'];
     const wait = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw)*1000 : Date.parse(raw)-Date.now();
@@ -106,15 +126,16 @@ export function createPorts(identity,request=boundedRequest) {
       return sendPush(sub,{ type },topic);
     },
     async assistantClaim(challenge) {
-      return jsonSuccess(await machinePost('assistant-claim',{ challenge },100000));
+      return jsonSuccess(await machinePost('assistant-claim',{ challenge,protocol:2 },100000));
     },
     async assistantReceipt(receipt) {
       if (jsonSuccess(await machinePost('assistant-receipt',receipt,4096))?.ok !== true)
         throw new Error('missing assistant receipt acknowledgement');
     },
-    async assistantPush({ subscription, taskId, id, message }) {
-      if (!deliveryIdPattern.test(id) || !taskIdPattern.test(taskId)) throw new Error('invalid assistant notification');
-      return sendPush(subscription,{ type:'assistant', id, taskId, message },id);
+    async assistantPush(job) {
+      if (!deliveryIdPattern.test(job.id) || !validAssistantTarget(job)) throw new Error('invalid assistant notification');
+      const target = job.target === 'housebot' ? {target:'housebot'} : {taskId:job.taskId};
+      return sendPush(job.subscription,{ type:'assistant',id:job.id,...target,message:job.message },job.id,job.sendBefore,job.immediateOnly);
     },
   };
 }

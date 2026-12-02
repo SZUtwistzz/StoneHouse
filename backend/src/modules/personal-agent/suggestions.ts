@@ -8,6 +8,7 @@ import { insertProposal, proposalReadable, type ProposalView } from '../ai/assis
 import type { CommitResult, DryRunResult } from '../ai/tools.js';
 import { Delegation, type ReviewDecision } from './protocol.js';
 import { ensureAssignment, findAssignment, type AssignmentOptions } from './store.js';
+import { enqueueBoardNotice } from './quiet.js';
 
 type Instruction =
   | { kind: 'assignment'; body: ReturnType<typeof Delegation.parse>; options: AssignmentOptions }
@@ -45,10 +46,15 @@ function offer(ctx: AppContext, owner: string, key: string, input: Instruction, 
   const proposal = insertProposal(ctx, owner, preview(ctx, owner, input), refs, 'background');
   ctx.db.run('INSERT INTO personal_agent_suggestions(owner_id,logical_key,proposal_id) VALUES(?,?,?)', [owner, key, proposal.id]);
   ctx.events.record(owner, 'assistant.updated', 'proposal', proposal.id);
+  return proposal.id;
 }
 
 export function suggestAssignment(ctx: AppContext, owner: string, body: ReturnType<typeof Delegation.parse>, options: AssignmentOptions, refs?: SourceRef[]) {
-  offer(ctx, owner, options.key, { kind: 'assignment', body, options }, refs);
+  ctx.db.tx(() => {
+    const proposal = offer(ctx, owner, options.key, { kind: 'assignment', body, options }, refs);
+    if (proposal && (options.origin === 'habit' || options.origin === 'period'))
+      enqueueBoardNotice(ctx,owner,proposal,'suggestion',options.key);
+  });
 }
 
 export function suggestPreference(ctx: AppContext, owner: string, action: Extract<ReviewDecision['actions'][number], { kind: 'preference' }>, refs?: SourceRef[]) {

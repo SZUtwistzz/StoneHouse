@@ -10,6 +10,7 @@ import { redactSecrets, redactValues } from '../ai/redact-secrets.js';
 import { indexSources, retainedRevision, retentionStatus, type RetainedRevisionRow } from '../ai/source-retention.js';
 import { sourceStatus, type SourceRef } from '../ai/source-access.js';
 import { getTaskRow, patchTask } from '../tasks/service.js';
+import { recordDreamFeedback } from './dream-evidence.js';
 import { enqueueNotice, findAssignment, notifyChange, publish, type Assignment } from './store.js';
 import { candidateMaterialProof, candidateMaterialRefs } from './materials-runs.js';
 import { mergeMaterialRefs } from './materials-access.js';
@@ -359,6 +360,7 @@ export function resolveCandidate(
     if (action === 'confirm') {
       saveCandidate(ctx, a, row);
     } else {
+      recordDreamFeedback(ctx, owner, taskId, 'cancel');
       ctx.db.run("UPDATE personal_agent_tasks SET reason='已取消此次保存。' WHERE owner_id=? AND task_id=?", [
         owner,
         taskId,

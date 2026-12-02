@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -46,12 +46,17 @@ describe('独立进程共用工作台数据库', () => {
   });
 });
 
-it('进程心跳只更新私有临时文件，已有正文和符号链接保持完好', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'sh-assistant-heartbeat-'));
-  const marker = join(dir, 'stone-house-assistant-heartbeat');
-  const other = join(dir, 'other');
-  const run = (file: string) =>
-    spawnSync(process.execPath, ['--import', 'tsx', 'src/cli/personal-agent.ts', '--once'], {
+describe('进程心跳只更新私有临时文件', () => {
+  let dir: string, marker: string, other: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'sh-assistant-heartbeat-'));
+    marker = join(dir, 'stone-house-assistant-heartbeat');
+    other = join(dir, 'other');
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  function run(file: string) {
+    const child = spawnSync(process.execPath, ['--import', 'tsx', 'src/cli/personal-agent.ts', '--once'], {
       cwd: new URL('../', import.meta.url),
       env: {
         PATH: process.env.PATH,
@@ -62,22 +67,32 @@ it('进程心跳只更新私有临时文件，已有正文和符号链接保持�
         STONE_HOUSE_ASSISTANT_HEARTBEAT: file,
       },
       timeout: 10_000,
-    }).status;
-  try {
+    });
+    expect(child.error).toBeUndefined();
+    return child.status;
+  }
+
+  it('首次运行创建仅本人可读写的心跳文件', () => {
     expect(run(marker)).toBe(0);
     expect(statSync(marker).mode & 0o777).toBe(0o600);
-    writeFileSync(marker, 'existing');
+  });
+  it('拒绝续期带有正文的心跳文件，并保留原内容', () => {
+    writeFileSync(marker, 'existing', { mode: 0o600 });
     expect(run(marker)).toBe(1);
     expect(readFileSync(marker, 'utf8')).toBe('existing');
-    rmSync(marker);
+  });
+  it('遇到符号链接时拒绝续期，保留目标正文', () => {
     writeFileSync(other, 'preserved');
     symlinkSync(other, marker);
     expect(run(marker)).toBe(1);
+    expect(readFileSync(other, 'utf8')).toBe('preserved');
+  });
+  it('忽略指定目录内的其他文件，即使原心跳路径为符号链接', () => {
+    writeFileSync(other, 'preserved');
+    symlinkSync(other, marker);
     expect(run(other)).toBe(0);
     expect(readFileSync(other, 'utf8')).toBe('preserved');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
 });
 
 it('调度成功后生成进程心跳，覆盖无所有者、未配置模型和暂停，读库失败时停止续期', async () => {

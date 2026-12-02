@@ -53,6 +53,10 @@ import { registerMessagingRoutes } from './modules/messaging/routes.js';
 import { registerMessagingJobs } from './modules/messaging/service.js';
 import { installMaterialsIngress, materialsMigration, materialsPrivacyMigration, materialsMetadataMigration, registerMaterialsRoutes } from './modules/personal-agent/materials.js';
 import { housebotConsent } from './platform/db/migrations/housebot-consent.js';
+import { housebotDreamingMigration } from './platform/db/migrations/housebot-dreaming.js';
+import { housebotWatchdogMigration } from './platform/db/migrations/housebot-watchdog.js';
+import { housebotQuietMigration } from './platform/db/migrations/housebot-quiet.js';
+import { housebotDayMigration } from './platform/db/migrations/housebot-day.js';
 import { housebotAsyncMigration } from './platform/db/migrations/housebot-async.js';
 import { housebotReadGrantsMigration } from './platform/db/migrations/housebot-read-grants.js';
 import { housebotDeliveryMigration } from './platform/db/migrations/housebot-delivery.js';
@@ -60,6 +64,7 @@ import { housebotRuntimeMigration } from './platform/db/migrations/housebot-runt
 import { cleanSourceDerivatives } from './modules/ai/source-cleanup.js';
 import { assistantConversationMigration } from './modules/ai/conversations.js';
 import { assistantClarificationMigration, housebotMigration, personalAgentMigration } from './modules/personal-agent/schema.js';
+import { registerAssistantDay } from './modules/personal-agent/day-routes.js';
 import { registerPersonalAgentRoutes } from './modules/personal-agent/routes.js';
 import { registerTaskRoutes } from './modules/tasks/routes.js';
 import { taskModelPrivacyMigration } from './modules/tasks/model-privacy.js';
@@ -146,6 +151,7 @@ export interface AppDeps {
   model?: ModelClient;
   deepseekFetch?: typeof fetch;
   mail?: MailGateway;
+  assistantMailReader?: Pick<MailGateway, 'readBody'>;
   googleClient?: () => GoogleClient | null;
 }
 
@@ -258,7 +264,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   migrate(db, [...migrations, mailAuthorizationMigration, feishuAccountMigration, {
     id: 'owner_second_factor',
     sql: 'ALTER TABLE owners ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT -1; ALTER TABLE sessions ADD COLUMN second_factor_verified INTEGER NOT NULL DEFAULT 0;',
-  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration, proxyQualityMigration, feishuOauthCallbackMigration, footprintsMigration, bookingMailMigration, footprintsV3Migration, modelBudgetMigration, personalAgentMigration, assistantClarificationMigration, taskModelPrivacyMigration, materialsMigration, materialsPrivacyMigration, materialsMetadataMigration, assistantPushMigration, housebotMigration, assistantConversationMigration, housebotRuntimeMigration, housebotReadGrantsMigration, housebotDeliveryMigration, housebotConsent, housebotAsyncMigration]);
+  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration, proxyQualityMigration, feishuOauthCallbackMigration, footprintsMigration, bookingMailMigration, footprintsV3Migration, modelBudgetMigration, personalAgentMigration, assistantClarificationMigration, taskModelPrivacyMigration, materialsMigration, materialsPrivacyMigration, materialsMetadataMigration, assistantPushMigration, housebotMigration, assistantConversationMigration, housebotRuntimeMigration, housebotReadGrantsMigration, housebotDeliveryMigration, housebotConsent, housebotAsyncMigration, housebotDayMigration, housebotDreamingMigration, housebotWatchdogMigration, housebotQuietMigration]);
 
   if (deps.chatDatabasePath && !deps.assistantWorker) {
     try {
@@ -302,6 +308,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
     feishuConfig: deps.feishuConfig ?? (() => null),
     feishuCallbackUrl,
     mail: deps.mail ?? null,
+    assistantMailReader: deps.assistantMailReader,
     changke: deps.changke ?? null,
     mailReads: new ActiveMailReads(),
     googleClient: deps.googleClient ?? (() => null),
@@ -391,6 +398,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   registerMessagingJobs(ctx);
   registerTaskRoutes(app, ctx);
   registerPersonalAgentRoutes(app, ctx);
+  registerAssistantDay(app, ctx);
   registerMaterialsRoutes(app, ctx);
   registerInboxRoutes(app, ctx);
   registerMailRoutes(app, ctx);

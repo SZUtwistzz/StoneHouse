@@ -102,6 +102,8 @@ it('invalidates the former candidate when an amendment is confirmed and delivers
 
 it('keeps a paid in-flight review result while a reader refreshes an expired, conflicting preview', async () => {
   app = await makeApp();
+  // This fixture jumps past 04:00 and counts every provider request made by the independent Critic.
+  expect((await app.send('PATCH', '/v1/assistant/day-settings', { dreamingEnabled: false })).status).toBe(200);
   app.ctx.config.ai.deepseekApiKey = 'local-synthetic-fixture';
   let signalStart!: () => void;
   const started = new Promise<void>(resolve => { signalStart = resolve; });

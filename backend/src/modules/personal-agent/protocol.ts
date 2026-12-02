@@ -11,6 +11,33 @@ export const taskId = z.string().min(1).max(100);
 const title = z.string().trim().min(1).max(200);
 const instruction = z.string().trim().min(1).max(5000);
 const key = z.string().trim().min(1).max(120);
+export const WatchEvent = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('mail.received'), connectionId: taskId,
+    sender: z.email().max(254).optional(), threadId: taskId.optional() })
+    .refine(w => !!w.sender || !!w.threadId, '请选择发件人或该邮件线程中的一封原邮件。'),
+  z.strictObject({ kind: z.literal('message.received'), connectionId: taskId, conversationId: taskId,
+    sender: z.string().trim().min(1).max(120).optional() }),
+  z.strictObject({ kind: z.literal('assistant.material.ready'), fileId: taskId.optional() }),
+  z.strictObject({ kind: z.literal('assignment.updated'), assignmentId: taskId }),
+  z.strictObject({ kind: z.literal('timetable.imported'), courseId: taskId }),
+  z.strictObject({ kind: z.literal('homelab.event'), fingerprint: z.string().trim().min(1).max(240) }),
+]);
+export type WatchEvent = z.infer<typeof WatchEvent>;
+const TimeoutAction = z.enum(['draft_followup', 'notify']);
+export type TimeoutAction = z.infer<typeof TimeoutAction>;
+const watchFields = { watchEvent: WatchEvent.optional(), timeoutAt: epoch.optional(), timeoutAction: TimeoutAction.optional() };
+function validTimeout(w: {watchEvent?: WatchEvent; timeoutAt?: number; timeoutAction?: TimeoutAction}) {
+  return (w.timeoutAt === undefined && w.timeoutAction === undefined) ||
+    (w.watchEvent !== undefined && w.timeoutAt !== undefined && w.timeoutAction !== undefined);
+}
+export interface WatchWake {
+  kind: 'event' | 'timeout';
+  watchEvent: WatchEvent;
+  eventSeq: number;
+  sourceRefs: SourceRef[];
+  timeoutAction?: TimeoutAction;
+  evidence?: { data: unknown; citations: {label: string; href: string}[]; sourceRefs?: SourceRef[] };
+}
 export const State = z.enum(['queued', 'running', 'waiting', 'done', 'skipped', 'paused', 'suggested', 'dismissed']);
 export const Kind = z.enum(['once', 'standing', 'period', 'suggestion']);
 export type State = z.infer<typeof State>;
@@ -72,7 +99,8 @@ export const ExecutionDecisionSchema = z.discriminatedUnion('kind', [
     nextCheckAt: epoch,
     needsOwner: z.boolean().optional(),
     workingNotes: z.string().trim().max(6000).optional(),
-  }),
+    ...watchFields,
+  }).refine(validTimeout, '请同时指定关注的事件、超时时刻和超时动作。'),
   z.object({
     kind: z.literal('action'),
     tool: z.string().min(1).max(80),
@@ -113,6 +141,7 @@ export interface ReviewInput {
   reason: 'events' | 'review';
 }
 export interface ExecutionInput {
+  watchdog?: WatchWake;
   assertActive?: () => void;
   audit?: RunAudit;
   now: number;
@@ -132,7 +161,9 @@ export const Delegation = z.object({
   taskId: taskId.optional(),
   cadence: Cadence.optional(),
   firstAt: epoch.optional(),
-});
+  ...watchFields,
+}).refine(validTimeout, '请同时指定关注的事件、超时时刻和超时动作。')
+  .refine(w => !w.cadence || !w.watchEvent, '请给具体的一次委托设置等待条件。');
 export const AssignmentAction = z.enum(['accept', 'dismiss', 'pause', 'resume', 'retry', 'prioritize']);
 const boardTask = z.object({ taskId, title, kind: Kind, state: State, origin: Origin, priority: z.int() });
 const boardItem = z.object({ taskId, title, label: z.string() });
@@ -176,6 +207,7 @@ export const AssignmentView = z.object({
       status: z.enum(['pending', 'committed', 'cancelled', 'expired', 'undone']),
       tier: z.enum(['L1', 'L2']),
       auditId: taskId.nullable(),
+      copyableDraft: z.boolean().optional(),
       diff: z.array(z.object({ label: z.string(), before: z.string().nullable(), after: z.string().nullable() })),
     }),
   ),

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { AppContext } from '../../context.js';
+import { memorySourceStatus } from '../personal-agent/memory.js';
 import { MAIL_WINDOW } from '../mail/store.js';
 import { chatRows, feishuConversationGrant } from './chat-reader.js';
 
@@ -13,7 +14,9 @@ export type SourceKind =
   | 'place'
   | 'track'
   | 'health'
-  | 'hour';
+  | 'hour'
+  | 'memory'
+  | 'dream_source';
 export interface SourceRef {
   ownerId: string;
   kind: SourceKind;
@@ -26,7 +29,11 @@ export interface SourceRef {
 export const visibleMessage =
   "m.text<>'' AND m.text<>'消息已撤回' AND m.text<>'你撤回了一条消息' AND m.text<>m.author_name||' 撤回了一条消息'";
 const tables = { journal: 'journal_entries', trip: 'footprint_trips', place: 'footprint_places' } as const;
-export const canReadAccount = "can_read=1 AND status NOT IN ('disconnected','needs_reauth','unverified')";
+export function readableAccount(alias: 'a'|'c'|'') {
+  const column = alias ? alias + '.' : '';
+  return column + "can_read=1 AND " + column + "status NOT IN ('disconnected','needs_reauth','unverified')";
+}
+export const canReadAccount = readableAccount('');
 export const collectionAuthorization = `COALESCE((SELECT group_concat(binding,'|') FROM
   (SELECT s.provider || ':' || a.external_id || ':' || a.granted_at || ':' || s.target_id || ':' || s.entry_id AS binding
    FROM saved_members s JOIN saved_accounts a USING(owner_id,provider)
@@ -53,6 +60,7 @@ export function sourceStatus(
   ref: SourceRef,
 ): 'readable' | 'revoked' | 'unavailable' {
   if (ref.ownerId !== ownerId) return 'revoked';
+  if (ref.kind === 'memory' || ref.kind === 'dream_source') return memorySourceStatus(ctx, ownerId, ref);
   const { kind, id } = ref;
   let row: { generation: string } | undefined;
   if (kind === 'email') {

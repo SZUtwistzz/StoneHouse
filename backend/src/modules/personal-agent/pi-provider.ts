@@ -9,7 +9,7 @@ import type { AppContext } from '../../context.js';
 import type { RunAudit } from './run-audit.js';
 import { ModelUnavailableError } from '../../connectors/ai/model.js';
 import { lookupAnthropicPricing, lookupDeepSeekPricing } from '../../connectors/ai/pricing.js';
-import { ownerBudgetHasRoom, reserveModelUsage, settleModelUsage } from '../ai/model-budget.js';
+import { closeModelObservation, ownerBudgetHasRoom, reserveModelUsage, settleModelUsage } from '../ai/model-budget.js';
 import { loadAiPrefsRow, resolveDeepSeekConnection } from '../ai/model-resolver.js';
 
 export interface PiProvider {
@@ -210,6 +210,7 @@ export function meteredStream(
       },
       {
         onResult: (message) => {
+          closeModelObservation(ctx, hold.id);
           if (!message) return;
           const u = message.usage;
           const known = u.totalTokens > 0;

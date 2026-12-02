@@ -6,6 +6,7 @@ export interface PebbleSignals {
   now: number;
   sending: boolean;
   running: boolean;
+  activity?: 'idle' | 'dreaming' | 'urgent';
   deliveries: number;
   /** Beijing hour, 0–23. */
   hour: number;
@@ -48,6 +49,8 @@ export function resolvePose(s: PebbleSignals): PebblePose {
   if (since(s.now, s.pokeAt) < FLINCH_MS) return { ...base, arms: folders ? 'hold' : 'rest', body: 'flinch', face: 'surprised' };
   if (since(s.now, s.completedAt) < HOP_MS) return { ...base, arms: holding, body: 'hop', face: 'happy', stars: true };
   if (since(s.now, s.yawnAt) < YAWN_MS) return { ...base, arms: holding, body: 'yawn', face: 'yawn' };
+  if (s.activity === 'urgent') return { ...base, arms: holding, body: 'look', face: 'surprised' };
+  if (s.activity === 'dreaming' && !s.sending) return { ...base, arms: holding, body: 'doze', face: 'closed', zzz: true };
   const idle = s.now - s.lastInteraction;
   if (isNight(s.hour) && idle > DOZE_AFTER_MS && !s.sending) return { ...base, arms: folders ? 'hold' : 'rest', body: 'doze', face: 'closed', zzz: true };
   if (s.sending) return { ...base, arms: holding, body: 'breathe', face: 'typing' };

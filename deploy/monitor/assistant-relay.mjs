@@ -2,7 +2,11 @@ import { randomBytes } from 'node:crypto';
 import { validSubscription } from './monitor.mjs';
 
 export const deliveryIdPattern = /^[a-f0-9]{32}$/;
-export const taskIdPattern = /^[A-Za-z0-9_-]{1,96}$/;
+const taskIdPattern = /^[A-Za-z0-9_-]{1,96}$/;
+export function validAssistantTarget(job) {
+  if (job.target === 'housebot') return job.taskId === undefined;
+  return job.target === undefined && typeof job.taskId === 'string' && taskIdPattern.test(job.taskId);
+}
 
 // The Singapore queue owns retries and device consent. Keeping the Apple acknowledgement on
 // disk here closes the "Apple accepted, tunnel disconnected" window across process restarts.
@@ -24,7 +28,7 @@ export class AssistantRelay {
   }
 
   async deliver(job) {
-    if (!job || !deliveryIdPattern.test(job.id) || !taskIdPattern.test(job.taskId) ||
+    if (!job || !deliveryIdPattern.test(job.id) || !validAssistantTarget(job) ||
         typeof job.lease !== 'string' || !/^[a-f0-9-]{36}$/.test(job.lease) || !validSubscription(job.subscription)) return;
     let receipt = this.db.prepare('SELECT status,received_at FROM assistant_push_receipts WHERE id=?').get(job.id);
     let retryMs;

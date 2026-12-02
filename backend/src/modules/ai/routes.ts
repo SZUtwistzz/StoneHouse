@@ -180,7 +180,7 @@ export function registerAiRoutes(app: FastifyInstance, ctx: AppContext): void {
       params: z.object({ id: z.string() }),
       response: { 200: ProposalViewSchema, ...errorResponses },
     },
-    handler: async (req) => cancelProposal(ctx, req.ownerId, req.params.id),
+    handler: async (req) => cancelProposal(ctx, req.ownerId, req.params.id, true),
   });
 
   r.get('/v1/assistant/suggestions', {

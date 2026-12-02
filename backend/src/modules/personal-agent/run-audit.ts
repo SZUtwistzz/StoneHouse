@@ -42,7 +42,7 @@ export function runFailure(err: unknown) {
 
 type Counters = { input: number | null; output: number | null; cacheRead: number | null; cacheWrite: number | null };
 export type RunTrigger =
-  'events' | 'review' | 'waiting' | 'lease_recovery' | 'revision' | 'period' | 'delegated' | 'discovery' | 'retry';
+  'events' | 'review' | 'waiting' | 'watch_event' | 'watch_timeout' | 'lease_recovery' | 'revision' | 'period' | 'delegated' | 'discovery' | 'retry';
 /** Only its methods cross the driver boundary. JSON serialization exposes no application context. */
 export class RunAudit {
   readonly #ctx: AppContext;
@@ -63,7 +63,7 @@ export class RunAudit {
     ctx.db.tx(() => {
       ctx.db.run(
         `UPDATE personal_agent_runs SET status='interrupted',error_code='LEASE_ENDED',finished_at=?,
-        latency_ms=MAX(0,?-started_at) WHERE owner_id=? AND task_id IS ? AND status='running'
+        latency_ms=MAX(0,?-started_at) WHERE owner_id=? AND task_id IS ? AND status='running' AND mode IN ('review','execute')
         AND NOT EXISTS(SELECT 1 FROM personal_agent_tasks t WHERE t.lease_id=personal_agent_runs.id)
         AND NOT EXISTS(SELECT 1 FROM personal_agent_owners o WHERE o.lease_id=personal_agent_runs.id)`,
         [start, start, owner, task],

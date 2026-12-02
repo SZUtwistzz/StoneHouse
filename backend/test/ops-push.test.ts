@@ -184,13 +184,14 @@ it('fans out only to opted-in devices, fences lost leases, and records Apple acc
   const call = (method:'PUT'|'DELETE'|'POST', path:string, headers:typeof owner, payload:Record<string, unknown>) =>
     app.inject({method,url:root+path,headers:{...headers,'idempotency-key':randomUUID()},payload});
   const claim = async () => {
-    const response = await call('POST','assistant-claim',machine,{challenge});
+    const response = await call('POST','assistant-claim',machine,{challenge,protocol:2});
     expect(response.statusCode).toBe(200);
     expect(response.json().challenge).toBe(challenge);
     return response.json().deliveries as Array<{id:string;lease:string;taskId:string;message:string;subscription:typeof device}>;
   };
   const second = {...device,endpoint:endpoint+'-other'};
   try {
+    ctx.clock.pin(Date.parse('2026-12-03T13:40:00+08:00'));
     ctx.db.run("INSERT INTO owners(id,display_name,password_hash,created_at) VALUES('owner','test','unused',0)");
     ctx.db.run("INSERT INTO sessions(id,owner_id,token_hash,kind,device_name,created_at,last_seen_at,second_factor_verified) VALUES('session','owner',?,'device','test',0,0,1)",[sha256(session)]);
     const delegated = await app.inject({method:'POST',url:'/v1/assistant/tasks',headers:{...owner,'idempotency-key':randomUUID()},
@@ -198,7 +199,7 @@ it('fans out only to opted-in devices, fences lost leases, and records Apple acc
     expect(delegated.statusCode).toBe(201);
     const taskId = delegated.json().taskId;
     const publish = (id:string, message:string) => ctx.db.run(
-      'INSERT INTO personal_agent_outbox(id,owner_id,task_id,message,created_at) VALUES(?,?,?,?,?)',[id,'owner',taskId,message,Date.now()]);
+      'INSERT INTO personal_agent_outbox(id,owner_id,task_id,message,created_at) VALUES(?,?,?,?,?)',[id,'owner',taskId,message,ctx.clock.now()]);
     const deliveredAt = (id:string) => ctx.db.get<{delivered_at:number|null}>('SELECT delivered_at FROM personal_agent_outbox WHERE id=?',[id])!.delivered_at;
     expect((await call('PUT','subscription',owner,device)).statusCode).toBe(200);
     publish('before-consent','原待办的成果已修订。');

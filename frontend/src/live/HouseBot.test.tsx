@@ -1,10 +1,11 @@
-import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from '../App';
 import { clearResourceCache } from './api';
 
-function openWorkbench(phone = false, showSignals = false) {
+function openWorkbench(phone = false, showSignals = false, urgent = false) {
   let answer = '';
+  let dailyReads = 0;
   const question = { taskId: 'tsk_lab', title: '实验准备清单', label: '周报用哪一份材料？', kind: 'question' };
   const alert = { taskId: 'tsk_bill', title: '14:00 的课改到 N205', label: '14:00 的课改到 N205', kind: 'discovery' };
   let look = { color: 'clay', expression: 'smile', accessories: [] };
@@ -16,6 +17,9 @@ function openWorkbench(phone = false, showSignals = false) {
   vi.stubGlobal('fetch', async (path: string, init: RequestInit = {}) => {
     if (path === '/v1/auth/session') return Response.json({ owner: { id: 'owner', displayName: '测试用户' } });
     if (path === '/v1/health') return Response.json({ now: '2026-11-19T13:40:00+08:00' });
+    if (path === '/v1/assistant/morning-report?window=24h') return Response.json({summary:'整理 1 次 · 交付 4 份 · 静音 3 条',sleepLabel:'23 小时',costLabel:++dailyReads === 1 ? '8 分' : '7 分'});
+    if (path === '/v1/assistant/morning-report') return Response.json({ summary:'整理 1 次 · 交付 2 份 · 静音 3 条',
+      sleepLabel:'8 小时 15 分钟（97.06%）',costLabel:'3 分',activity:urgent?'urgent':'idle',unknownMs:0 });
     if (path === '/v1/settings') {
       if (init.method === 'PATCH') look = JSON.parse(String(init.body)).housebot;
       return Response.json({ appearance: 'light', readerFontSize: 17, housebot: look });
@@ -47,6 +51,25 @@ function openWorkbench(phone = false, showSignals = false) {
   render(<App />);
   return acknowledgements;
 }
+it('opens the compact night report and preserves the folder action during an urgent reminder', async () => {
+  const timers = vi.spyOn(window, 'setInterval');
+  onTestFinished(() => timers.mockRestore());
+  openWorkbench(false,false,true);
+  const sidebar = await screen.findByRole('complementary',{name:'主导航'});
+  fireEvent.click(within(sidebar).getByRole('button',{name:'HouseBot'}));
+  const summary = await screen.findByRole('button',{name:/晨间简报.*交付 2 份/},{timeout:5000});
+  expect(summary).toHaveAttribute('aria-expanded','false');
+  fireEvent.click(summary);
+  expect(await screen.findByText('8 小时 15 分钟（97.06%）')).toBeVisible();
+  expect(screen.getByText('3 分')).toBeVisible();
+  fireEvent.click(screen.getByRole('button',{name:'过去 24 小时'}));
+  expect(await screen.findByText('8 分')).toBeVisible();
+  // One minute later a charge falls out of the rolling window without a new SSE event.
+  act(() => { for (const [callback, ms] of timers.mock.calls) if (ms === 60_000 && typeof callback === 'function') callback(); });
+  expect(await screen.findByText('7 分')).toBeVisible();
+  expect(screen.getByRole('button',{name:'接过小石手里的成品，2 份成品'})).toBeVisible();
+  expect(screen.getByRole('img',{name:/紧急提醒/})).toBeVisible();
+});
 afterEach(() => { cleanup(); clearResourceCache(); vi.unstubAllGlobals(); sessionStorage.clear(); localStorage.clear(); });
 
 it('opens HouseBot inside the existing shell and receives only the original record actually viewed in the desktop pane', async () => {

@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { HouseBotFigure, type Look } from '../HouseBotAppearance';
+import { HouseBotFigure, type Look, type NightActivity } from '../HouseBotAppearance';
 
 export type PebbleMode = 'stage' | 'perch';
 
@@ -10,13 +10,14 @@ export interface PebbleProps {
   look: Look;
   deliveries: number;
   working: boolean;
+  activity?: NightActivity;
   onReceive: () => void;
 }
 
 /** 小石 as the original still sprite (no canvas, or while the animated figure loads). */
-export function PebbleSprite({ host, mode, look, deliveries, working, onReceive }: PebbleProps) {
+export function PebbleSprite({ host, mode, look, deliveries, working, activity, onReceive }: PebbleProps) {
   if (!host) return null;
-  const figure = <HouseBotFigure look={look} count={deliveries} working={working} />;
+  const figure = <HouseBotFigure look={look} count={deliveries} working={working} activity={activity} />;
   return createPortal(deliveries
     ? <button type="button" className={'pebble-sprite pebble-hit is-' + mode} onClick={onReceive}
       aria-label={'接过小石手里的成品，' + deliveries + ' 份成品'}>{figure}</button>
