@@ -840,6 +840,17 @@ export function sendOverlandBatch({ payload, token, workbenchPort = 5175 }) {
   });
 }
 
+/** Forward one daily total using the phone's health-scoped bearer. */
+export function sendDailySteps({ payload, token, workbenchPort = 5175 }) {
+  const endpoint = new URL('http://127.0.0.1:5175/v1/ingest/health');
+  endpoint.port = workbenchPort;
+  return postPrivateJson({
+    endpoint: endpoint.href,
+    hostHeader: 'localhost:5175', token, payload, label: 'Apple Health',
+    confirmReceipt: json => json?.ok === true && json.accepted === 1,
+  });
+}
+
 export function sendSamples({ endpoint, hostHeader, token, payload, timeoutMs = 8000 }) {
   let normalized;
   try {

@@ -12,6 +12,7 @@
     {
       "profile": "iphone",
       "locations": false,
+      "health": false,
       "peerIp": "100.64.0.30",
       "peerId": "REPLACE_WITH_IPHONE_STABLE_ID"
     }

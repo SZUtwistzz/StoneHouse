@@ -3,7 +3,7 @@ import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { isPublicWorkbenchHost, loadToken, sendHeartbeat, sendOverlandBatch } from './collector.mjs';
+import { isPublicWorkbenchHost, loadToken, sendDailySteps, sendHeartbeat, sendOverlandBatch } from './collector.mjs';
 
 const exec = promisify(execFile);
 const modelFields = ['cpuModel', 'gpuModel'];
@@ -14,6 +14,7 @@ const appStatuses = new Set(['up', 'degraded', 'down']);
 const MAX_BODY_BYTES = 16384;
 const MAX_LOCATION_BYTES = 2 * 1024 * 1024;
 const LOCATION_PATH = '/v1/ingest/locations';
+const HEALTH_PATH = '/v1/ingest/health';
 
 const windows = { key: 'windows-desktop', name: 'Windows 主机', kind: 'desktop' };
 const iphone = { key: 'iphone-18-pro', name: 'iPhone 18 Pro', kind: 'phone' };
@@ -116,6 +117,14 @@ export function parseSnapshot(body, now, device = windows, { allowEmpty = false 
   return { ...clean, device, at: now.toISOString() };
 }
 
+function isDailyStepPayload(payload) {
+  if (!Array.isArray(payload?.days) || payload.days.length !== 1 || Object.keys(payload).length !== 1) return false;
+  const [day] = payload.days;
+  return typeof day?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day.date)
+    && Number.isSafeInteger(day.steps) && day.steps >= 0 && day.steps <= 200_000
+    && Object.keys(day).length === 2;
+}
+
 function buildPeerRoutes(peers) {
   const routes = [];
   for (const peer of peers) {
@@ -124,6 +133,9 @@ function buildPeerRoutes(peers) {
     if (isIphone) {
       if (peer.profile === 'iphone' && peer.locations === true) {
         routes.push({ method: 'POST', url: LOCATION_PATH, kind: 'locations', peer });
+      }
+      if (peer.profile === 'iphone' && peer.health === true) {
+        routes.push({ method: 'POST', url: HEALTH_PATH, kind: 'health', peer });
       }
       if (peer.iphoneScript) {
         routes.push({ method: 'GET', url: '/iphone.py', kind: 'download', peer, device, script: peer.iphoneScript });
@@ -141,29 +153,33 @@ export function multiPeerReceiver(peers, forward, { workbenchPort = 5175 } = {})
   const routes = buildPeerRoutes(peers);
   const server = http.createServer({ requestTimeout: 10000, headersTimeout: 5000 }, async (req, res) => {
     const end = status => res.writeHead(status, { 'Cache-Control': 'no-store' }).end();
+    const sendReceipt = receipt => res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json' })
+      .end(JSON.stringify(receipt));
     const path = (req.url ?? '').split('?')[0];
-    if (path === LOCATION_PATH && (req.url !== path || isPublicWorkbenchHost(req.headers.host))) return end(404);
+    if ((path === LOCATION_PATH || path === HEALTH_PATH) && (req.url !== path || isPublicWorkbenchHost(req.headers.host))) return end(404);
     const candidates = routes.filter(r => r.method === req.method && r.url === path);
     if (!candidates.length) return end(404);
     const matched = candidates.find(r => req.socket.remoteAddress === r.peer.peerIp);
     if (!matched) return end(403);
     const locations = matched.kind === 'locations';
+    const health = matched.kind === 'health';
+    const ingest = locations || health;
     try {
       if (!await matched.peer.isPaired(req.socket.remoteAddress)) return end(403);
       if (matched.kind === 'download') {
         res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
         return res.end(matched.script);
       }
-      const token = locations ? /^Bearer (shi_[\w-]+)$/.exec(req.headers.authorization ?? '')?.[1] : undefined;
-      if (locations && !token) return end(401);
+      const token = ingest ? /^Bearer (shi_[\w-]+)$/.exec(req.headers.authorization ?? '')?.[1] : undefined;
+      if (ingest && !token) return end(401);
       const limit = locations ? MAX_LOCATION_BYTES : MAX_BODY_BYTES;
       const rawLength = req.headers['content-length'];
       const length = rawLength == null ? 0 : Number(rawLength);
       if (!Number.isInteger(length) || length < 0 || length > limit) return end(413);
-      const chunkedBatch = locations && rawLength == null && req.headers['transfer-encoding'] === 'chunked';
-      if (!matched.allowEmpty && length < 2 && !chunkedBatch) return end(413);
+      const chunkedIngest = ingest && rawLength == null && req.headers['transfer-encoding'] === 'chunked';
+      if (!matched.allowEmpty && length < 2 && !chunkedIngest) return end(413);
       const contentType = req.headers['content-type']?.split(';')[0].trim();
-      if ((locations || length > 0) && contentType !== 'application/json') return end(415);
+      if ((ingest || length > 0) && contentType !== 'application/json') return end(415);
       const chunks = [];
       let totalBytes = 0;
       for await (const chunk of req) {
@@ -174,21 +190,25 @@ export function multiPeerReceiver(peers, forward, { workbenchPort = 5175 } = {})
       let payload;
       try {
         const body = Buffer.concat(chunks).toString('utf8');
-        payload = locations ? JSON.parse(body) : parseSnapshot(body, new Date(), matched.device, { allowEmpty: matched.allowEmpty });
+        payload = ingest ? JSON.parse(body) : parseSnapshot(body, new Date(), matched.device, { allowEmpty: matched.allowEmpty });
       } catch {
         return end(400);
       }
       if (locations) {
         if (!Array.isArray(payload?.locations)) return end(400);
         const { accepted } = await sendOverlandBatch({ payload, token, workbenchPort });
-        res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ result: 'ok', accepted }));
+        return sendReceipt({ result: 'ok', accepted });
+      }
+      if (health) {
+        if (!isDailyStepPayload(payload)) return end(400);
+        const { ok, accepted } = await sendDailySteps({ payload, token, workbenchPort });
+        return sendReceipt({ ok, accepted });
       }
       const receipt = await forward(payload);
       const expectedAccepted = 1 + (payload.apps?.length ?? 0);
       end(receipt.status === 200 && receipt.accepted === expectedAccepted ? 204 : 502);
     } catch (error) {
-      end(locations && [400, 401, 403, 413, 415, 429].includes(error?.status) ? error.status : 502);
+      end(ingest && [400, 401, 403, 413, 415, 429].includes(error?.status) ? error.status : 502);
     }
   });
   server.setTimeout(12000, socket => socket.destroy());
@@ -227,6 +247,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
         peerIp: p.peerIp,
         isPaired: makeWhois(p.peerId),
         locations: p.locations === true,
+        health: p.health === true,
         device: p.device,
         iphoneScript: p.profile === 'iphone' ? renderIphoneScript() : undefined,
       };
@@ -242,6 +263,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       peerIp: config.peerIp,
       isPaired: makeWhois(config.peerId),
       locations: config.locations === true,
+      health: config.health === true,
       iphoneScript: isIphone ? renderIphoneScript() : undefined,
     }];
   }
