@@ -78,6 +78,14 @@ type Row = { id: string; title: string; updated_at: number };
 type Turn = History[number] & { id: string; response_json: string | null; retention_json:string|null; answered_at:number|null; request_key:string|null; };
 const turnColumns = 'id,role,text,response_json,retention_json,answered_at,request_key';
 
+/** A reply whose sources are gone keeps only its dated conclusion. The process trace keeps its step titles and
+ * timings, which carry no source text, and loses the model's reasoning, which may. */
+function withdrawn(stored: AssistantTurnResponse, reply: string): AssistantTurnResponse {
+  const { activity, ...rest } = stored;
+  return { ...rest, reply, citations:[], proposals:[], executedActions:[], blocked:null,
+    ...(activity && { activity: { ...activity, thinking: null } }) };
+}
+
 function projectTurn(ctx: AppContext, owner: string, turn: Turn, observe?: (refs:SourceRef[])=>void) {
   const stored = turn.response_json ? JSON.parse(turn.response_json) as AssistantTurnResponse : undefined;
   const retention: Retention | undefined = turn.retention_json ? JSON.parse(turn.retention_json) : undefined;
@@ -88,7 +96,7 @@ function projectTurn(ctx: AppContext, owner: string, turn: Turn, observe?: (refs
   }
   // Historical imports do not have a reliable response date or a separately retained private conclusion.
   const text = turn.role==='assistant' ? datedConclusion(retention?.conclusion ?? null,turn.answered_at) : undisclosed;
-  const response:AssistantTurnResponse|undefined = stored && { ...stored,reply:text,citations:[],proposals:[],executedActions:[],blocked:null };
+  const response:AssistantTurnResponse|undefined = stored && withdrawn(stored,text);
   if (retention && !retention.retired && retentionStatus(ctx,owner,retention.refs)==='revoked') {
     const json = response ? JSON.stringify(response) : null;
     ctx.db.run('UPDATE assistant_conversation_turns SET text=?,response_json=?,retention_json=? WHERE owner_id=? AND id=?',
@@ -110,7 +118,7 @@ export function refreshRetainedReceipt(ctx:AppContext,owner:string,key:string) {
   if (!receipt) return;
   const stored = record ? projectTurn(ctx,owner,record).response : undefined;
   const fallback = !stored && JSON.parse(receipt.response_body) as AssistantTurnResponse | undefined;
-  const projected = stored ?? (fallback && { ...fallback, reply:datedConclusion(null,null),citations:[],proposals:[],executedActions:[],blocked:null });
+  const projected = stored ?? (fallback && withdrawn(fallback,datedConclusion(null,null)));
   if (projected) ctx.db.run('UPDATE idempotency_keys SET response_body=? WHERE owner_id=? AND key=?',[JSON.stringify(redactValues(projected)),owner,key]);
 }
 const undisclosed = '这条消息含有受保护的信息。';

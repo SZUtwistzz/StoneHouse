@@ -218,12 +218,13 @@ body.is-resizing .ai-panel--docked { transition: none; }
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.ai-reply { font-size: var(--text-body); line-height: 1.7; overflow-wrap: anywhere; }
-.ai-reply--streaming { white-space: pre-wrap; }
-.ai-reply p, .ai-reply ul, .ai-reply ol { margin: 0 0 10px; }
+.ai-reply { min-width: 0; font-size: var(--text-body); line-height: 1.75; overflow-wrap: anywhere; }
+.ai-reply p, .ai-reply ul, .ai-reply ol { margin: 0 0 12px; }
 .ai-reply > :last-child { margin-bottom: 0; }
-.ai-reply ul, .ai-reply ol { padding-left: 20px; }
-.ai-reply li + li { margin-top: 4px; }
+.ai-reply ul, .ai-reply ol { padding-left: 1.4em; }
+.ai-reply li + li { margin-top: 6px; }
+.ai-reply li::marker { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.ai-reply strong { font-weight: 600; }
 .ai-reply code { font-family: var(--font-mono); font-size: 0.9em; padding: 1px 5px; border-radius: 5px; background: var(--bg-subtle); }
 .ai-reply a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
 .ai-msg.is-failed .ai-reply { display: flex; gap: 8px; color: var(--status-danger); }
@@ -305,12 +306,28 @@ body.is-resizing .ai-panel--docked { transition: none; }
   transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 .ai-source-chip:hover { background: var(--bg-selected); color: var(--text-primary); }
-.ai-latency { font-size: var(--text-micro); color: var(--text-muted); }
+.ai-latency { font-size: var(--text-micro); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
-/* Waiting */
-.ai-waiting { display: flex; align-items: center; gap: 10px; font-size: 14px; }
-.ai-waiting-text { color: var(--text-secondary); }
+/* Under each reply: copy and time, surfacing on hover so reading stays quiet. Touch screens keep it lightly visible. */
+.ai-msg-actions { display: flex; align-items: center; gap: 6px; min-height: 28px; margin: -4px 0 0 -6px; opacity: 0; transition: opacity var(--dur-fast) var(--ease-out); }
+/* The newest reply keeps its bar; :last-child would miss it when a hidden file picker follows the list. */
+.ai-msg:hover .ai-msg-actions, .ai-msg-actions:focus-within, .ai-msg:nth-last-child(1 of .ai-msg) .ai-msg-actions { opacity: 1; }
+@media (hover: none) { .ai-msg-actions { opacity: 0.72; } }
+
+/* Back to the latest line: offered only once the owner has scrolled up to read. */
+.ai-jump-wrap { position: relative; z-index: 3; display: flex; justify-content: center; height: 0; }
+.ai-jump {
+  position: absolute; bottom: 10px; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 14px;
+  border: 1px solid var(--border-hairline); border-radius: var(--radius-pill); background: var(--bg-raised); box-shadow: var(--shadow-sm);
+  color: var(--text-secondary); font: inherit; font-size: var(--text-small); cursor: pointer;
+  animation: ai-jump-in var(--dur) var(--ease-out);
+  transition: color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+.ai-jump:hover { border-color: var(--border-strong); color: var(--text-primary); }
+@keyframes ai-jump-in { from { opacity: 0; translate: 0 4px; } to { opacity: 1; translate: 0 0; } }
 @media (prefers-reduced-motion: reduce) {
+  .ai-jump { animation: none; }
+  .ai-msg-actions { transition: none; }
 }
 
 /* ---------- Composer ---------- */
@@ -394,6 +411,8 @@ body.is-resizing .ai-panel--docked { transition: none; }
   .ai-context-chip button { width: 44px; height: 44px; flex-shrink: 0; }
   .ai-suggestion { min-height: 48px; }
   .ai-receipt a, .ai-receipt-undo { min-height: 44px; display: inline-flex; align-items: center; }
+  .ai-jump { min-height: 44px; }
+  .ai-msg-actions { margin-top: -8px; }
 }
 
 /* ---------- Settings › AI 助手 (PR-2c) ---------- */

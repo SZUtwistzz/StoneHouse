@@ -4,9 +4,11 @@ import type { OutgoingTurn, TurnResponse } from './assistantChatState';
 
 const streamPath = '/v1/ai/assistant/turn/stream';
 type TurnEvent = paths[typeof streamPath]['post']['responses'][200]['content']['text/event-stream'];
-type Update = Extract<TurnEvent, { type: 'progress' | 'delta' }>;
+/** Everything before the receipt: progress lines, thinking, process steps and answer text. */
+export type TurnUpdate = Extract<TurnEvent, { type: 'progress' | 'delta' | 'thinking' | 'tool_start' | 'tool_end' }>;
+const updates = new Set<string>(['progress', 'delta', 'thinking', 'tool_start', 'tool_end']);
 
-export async function streamAssistantTurn(request: OutgoingTurn, signal: AbortSignal, update: (event: Update) => void): Promise<TurnResponse> {
+export async function streamAssistantTurn(request: OutgoingTurn, signal: AbortSignal, update: (event: TurnUpdate) => void): Promise<TurnResponse> {
   let response: Response;
   try {
     response = await fetch(streamPath, { method: 'POST', credentials: 'same-origin', cache: 'no-store', signal,
@@ -45,7 +47,7 @@ export async function streamAssistantTurn(request: OutgoingTurn, signal: AbortSi
           return event.response;
         }
         if (event.type === 'error') throw apiResponseError(streamPath, event.status, event);
-        if (event.type === 'progress' || event.type === 'delta') update(event);
+        if (updates.has(event.type)) update(event as TurnUpdate);
       }
       if (pending.length > 512_000) break;
     }

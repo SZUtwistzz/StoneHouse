@@ -1,0 +1,107 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { applyTurnUpdate, AssistantActivityTrace, liveTurn } from './AssistantActivityTrace';
+import { AssistantMarkdown } from './assistantMarkdown';
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+const record = {
+  thinkingMs: 2400,
+  thinking: '先看课表，再核对账本。',
+  steps: [
+    { id: 's1', title: '核对课表', status: 'done' as const, durationMs: 180, summary: '找到 2 节课' },
+    { id: 's2', title: '读取近期账本', status: 'done' as const, durationMs: 320, summary: '找到 12 笔' },
+  ],
+};
+
+it('folds the live stream into steps and settles running steps when the answer starts', () => {
+  let turn = liveTurn(1000);
+  turn = applyTurnUpdate(turn, { type: 'thinking', phase: 'plan', text: '先看课表。' }, 1100);
+  turn = applyTurnUpdate(turn, { type: 'tool_start', stepId: 's1', title: '核对课表', status: 'running' }, 1200);
+  expect(turn.steps).toEqual([{ id: 's1', title: '核对课表', status: 'running', startedAt: 1200 }]);
+  turn = applyTurnUpdate(turn, { type: 'tool_end', stepId: 's1', title: '核对课表', status: 'done', durationMs: 90, summary: null }, 1300);
+  turn = applyTurnUpdate(turn, { type: 'tool_end', stepId: 's1', title: '核对课表', status: 'done', durationMs: 90, summary: '找到 2 节课' }, 1400);
+  turn = applyTurnUpdate(turn, { type: 'tool_start', stepId: 's2', title: '读取近期账本', status: 'running' }, 1500);
+  turn = applyTurnUpdate(turn, { type: 'thinking', phase: 'compose', text: '整理一下。' }, 1600);
+  turn = applyTurnUpdate(turn, { type: 'delta', text: '今天' }, 1700);
+  expect(turn.thinking).toBe('先看课表。\n\n整理一下。');
+  expect(turn.answerAt).toBe(1700);
+  expect(turn.steps).toEqual([
+    { id: 's1', title: '核对课表', status: 'done', startedAt: 1200, durationMs: 90, summary: '找到 2 节课' },
+    { id: 's2', title: '读取近期账本', status: 'done', startedAt: 1500, durationMs: 200 },
+  ]);
+});
+
+it('stays open with a live timer while thinking, and names the step that is running', () => {
+  const turn = applyTurnUpdate(liveTurn(Date.now() - 1800), { type: 'tool_start', stepId: 's1', title: '检索已授权邮件', status: 'running' }, Date.now());
+  render(<AssistantActivityTrace live={turn} />);
+  const head = screen.getByRole('button', { name: /正在检索已授权邮件/ });
+  expect(head).toHaveAttribute('aria-expanded', 'true');
+  expect(document.getElementById(head.getAttribute('aria-controls')!)).toBeTruthy();
+  expect(head.textContent).toMatch(/1\.\d 秒/);
+  expect(screen.getByRole('status').textContent).toBe('小石正在检索已授权邮件');
+  expect(screen.getByRole('list', { name: '查阅过程' }).querySelector('.is-running')).toBeTruthy();
+});
+
+it('mounts a fresh reply open, folds it to one line, and opens again on request', () => {
+  vi.useFakeTimers();
+  render(<AssistantActivityTrace record={record} settleAt={Date.now() + 900} />);
+  const head = screen.getByRole('button', { name: /已思考 2\.4 秒 · 查阅了 2 项来源/ });
+  expect(head).toHaveAttribute('aria-expanded', 'true');
+  act(() => { vi.advanceTimersByTime(950); });
+  expect(head).toHaveAttribute('aria-expanded', 'false');
+  const panel = document.getElementById(head.getAttribute('aria-controls')!)!;
+  expect(panel).toHaveAttribute('inert');
+  fireEvent.click(head);
+  expect(head).toHaveAttribute('aria-expanded', 'true');
+  expect(panel).not.toHaveAttribute('inert');
+  expect(screen.getByText('先看课表，再核对账本。')).toBeTruthy();
+  expect(screen.getByText('找到 12 笔')).toBeTruthy();
+  expect(screen.getByText('0.3 秒')).toBeTruthy();
+});
+
+it('leaves out step times too short to mean anything', () => {
+  render(<AssistantActivityTrace record={{ thinkingMs: 900, thinking: null, steps: [{ id: 'q', title: '召回长期记忆', status: 'done', durationMs: 40, summary: '已召回 1 条经验' }] }} />);
+  fireEvent.click(screen.getByRole('button', { name: /已思考/ }));
+  expect(screen.getByText('已召回 1 条经验')).toBeTruthy();
+  expect(document.querySelector('.ai-trace-step-time')).toBeNull();
+});
+
+it('shows nothing for an older reply without a trace, and a reloaded reply starts folded', () => {
+  const { container, rerender } = render(<AssistantActivityTrace record={{ thinkingMs: 300, thinking: null, steps: [] }} />);
+  expect(container.innerHTML).toBe('');
+  rerender(<AssistantActivityTrace record={record} />);
+  expect(screen.getByRole('button', { name: /已思考/ })).toHaveAttribute('aria-expanded', 'false');
+});
+
+it('renders streaming Markdown without flashing open markers, and closes the same way at the end', () => {
+  const view = (text: string, streaming?: boolean) => render(<MemoryRouter><div className="ai-reply"><AssistantMarkdown text={text} streaming={streaming} /></div></MemoryRouter>);
+  const live = view('## 今天\n\n记得带上 **实验报', true);
+  expect(live.container.textContent).not.toContain('**');
+  expect(live.container.querySelector('h3')?.textContent).toBe('今天');
+  expect(live.container.querySelector('.ai-caret')).toBeTruthy();
+  live.unmount();
+
+  const fenced = view('看这段：\n\n```js\nconst a = 1;', true);
+  expect(fenced.container.querySelector('pre code')?.textContent).toBe('const a = 1;');
+  expect(screen.getByRole('button', { name: '复制代码' })).toBeTruthy();
+  fenced.unmount();
+
+  const done = view('记得带上 **实验报告**。\n\n| 课程 | 教室 |\n| --- | --- |\n| 计算机网络 | N203 |\n\n> 老师改了截止时间');
+  expect(done.container.querySelector('strong')?.textContent).toBe('实验报告');
+  expect(done.container.querySelector('.ai-caret')).toBeNull();
+  expect(screen.getByRole('columnheader', { name: '课程' })).toBeTruthy();
+  expect(screen.getByRole('cell', { name: 'N203' })).toBeTruthy();
+  expect(done.container.querySelector('blockquote')?.textContent).toBe('老师改了截止时间');
+  expect(done.container.innerHTML).not.toContain('<script');
+});
+
+it('copies a code block without leaving the reply', async () => {
+  const writeText = vi.fn(async () => {});
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+  render(<MemoryRouter><AssistantMarkdown text={'```\nnpm test\n```'} /></MemoryRouter>);
+  fireEvent.click(screen.getByRole('button', { name: '复制代码' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '已复制' })).toBeTruthy());
+  expect(writeText).toHaveBeenCalledWith('npm test');
+  vi.unstubAllGlobals();
+});

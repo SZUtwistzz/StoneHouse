@@ -317,7 +317,7 @@ export default function Pebble2D(props: Pebble2DProps) {
       const lifting = state.lifted || state.y < -0.5;
       const pose = resolvePose({ now: t, sending: p.sending, running: p.running, activity: p.activity, deliveries: p.deliveries, hour: debugHour ?? p.hour,
         lastInteraction: ev.lastInteraction, pokeAt: ev.pokeAt, completedAt: ev.completedAt, yawnAt: ev.yawnAt, handoverAt: ev.handoverAt,
-        lifted: lifting, walking: !!walk });
+        lifted: lifting, walking: !!walk, phase: p.signals?.current.phase });
       if (pose.body !== body) { body = pose.body; bodySince = t; }
       const busy = pose.body !== 'breathe' || pose.smoke || particles.length > 0 || t - pointer.at < 1200 || Math.abs(state.squash) > 0.002;
       const fps = reduced ? 0 : pose.body === 'doze' ? 12 : busy ? (phone ? 30 : 60) : mode === 'perch' ? 15 : phone ? 15 : 24;

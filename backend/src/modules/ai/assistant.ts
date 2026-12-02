@@ -4,14 +4,15 @@ import { createHash } from 'node:crypto';
 import { protectedAssistantText } from './assistant-privacy.js';
 import { redactSecrets, redactValues } from './redact-secrets.js';
 import { sourceStatus,type SourceRef } from './source-access.js';
-import { RunAudit, runFailure } from '../personal-agent/run-audit.js';
+import { runFailure } from '../personal-agent/run-audit.js';
 import { recallMemory } from '../personal-agent/memory.js';
 import { preferences } from '../personal-agent/store.js';
 import type { AssignmentCommand } from './chat-tools.js';
 import { ownerClause } from './chat-intent.js';
 import { commitAssignmentCommands, applyAssignmentCommands, focusedAssignment } from './assignment-commands.js';
 import { z } from 'zod';
-import { ChatUpdateSchema, type ChatUpdate } from './chat-events.js';
+import { AssistantActivitySchema, ChatUpdateSchema, type ChatUpdate } from './chat-events.js';
+import { ActivityAudit, TurnActivity } from './chat-activity.js';
 import type { AppContext } from '../../context.js';
 import { ModelUnavailableError } from '../../connectors/ai/model.js';
 import { configuredResearchUrls, PublicSources } from './public-sources.js';
@@ -164,6 +165,8 @@ export const AssistantTurnResponseSchema = z.object({
     outputTokens: z.number().int().nullable(),
     latencyMs: z.number().int(),
   }),
+  /** Optional, redacted process trace: thinking time, model reasoning and Chinese step titles. Older turns omit it. */
+  activity: AssistantActivitySchema.optional(),
 });
 export type AssistantTurnResponse = z.infer<typeof AssistantTurnResponseSchema>;
 export const AssistantTurnEventSchema = z.discriminatedUnion('type', [
@@ -935,8 +938,12 @@ export async function runAssistantTurn(
   if (loadPrefsRow(ctx, ownerId).enabled !== 1)
     throw new AppError(403, 'ASSISTANT_DISABLED', 'AI 助手当前已关闭，可在「设置 → AI 助手」中重新开启。');
 
-  const audit = new RunAudit(ctx, newId('par'), Date.now, ownerId, null, 'chat');
+  const audit = new ActivityAudit(ctx, newId('par'), Date.now, ownerId, null, 'chat');
   const start = Date.now();
+  const activity = new TurnActivity(start, Date.now, scope.emit, () => {
+    try { scope.assertCurrent(); return true; } catch { return false; }
+  });
+  audit.observe(name => activity.toolStarted(name));
   const hardBlock = checkHardBlockedIntent(input.message);
   let engine: AssistantTurnResponse['engine'] = 'local';
   let model: string | null = null;
@@ -972,7 +979,9 @@ export async function runAssistantTurn(
     const focus = input.focusTaskId ? focusedAssignment(ctx, ownerId, input.focusTaskId) : undefined;
     scope.observeSources(focus?.sourceRefs ?? []);
     const recalling = /之前|上次|先前|上回|以前|还记得|聊过|讨论过|提过|问过|谈过/.test(input.message);
-    const related = recalling ? scope.related(input.message) : [];
+    const related = !recalling ? [] : provider
+      ? activity.instant('翻阅以往对话', () => scope.related(input.message), turns => turns.length, n => `找到 ${n} 条相关记录`)
+      : scope.related(input.message);
     if (!provider) return finish(() => {
       const commands = localAssignment(input.message, input.focusTaskId);
       if (commands) return withProposals(applyAssignmentCommands(ctx, ownerId, commands, input.history, input.focusTaskId));
@@ -987,10 +996,11 @@ export async function runAssistantTurn(
       now: ctx.clock.now(), message: input.message, route,
       history: [...input.history, ...related],
       focus: focus ? { id: focus.id, title: focus.title, state: focus.state, instruction: focus.instruction, result: focus.result } : undefined,
-      preferences: [...recallMemory(ctx, ownerId, input.message), ...preferences(ctx, ownerId)],
+      preferences: [...activity.instant('召回长期记忆', () => recallMemory(ctx, ownerId, input.message), items => items.length,
+        n => `已召回 ${n} 条经验`), ...preferences(ctx, ownerId)],
       assertActive: scope.assertCurrent, currentSources: scope.currentSources, observeSources: scope.observeSources,
-      related: scope.related, audit, emit: scope.emit,
-    }, signal, provider).catch(error => {
+      related: scope.related, audit, emit: activity.wrapEmit(scope.emit),
+    }, signal, activity.wrapProvider(provider)).catch(error => {
       if (timeout.aborted && !scope.signal?.aborted) throw new ModelUnavailableError('TIMEOUT', '模型本轮未完成');
       throw error;
     });
@@ -1001,7 +1011,7 @@ export async function runAssistantTurn(
         : { reply: decision.writes.length ? '请核对变更预览后确认。' : decision.refused
             ? '请告诉我你想调整的具体记录。' : decision.reply || '已完成处理。', citations: [] };
       const response = withProposals(command, decision.writes, decision.citations);
-      return { ...response, engine, model, usage: usage() };
+      return { ...response, engine, model, usage: usage(), activity: activity.finish(ctx, ownerId, response.proposals.length) };
     });
   } catch (error) {
     const interrupted = scope.signal?.aborted;
@@ -1011,7 +1021,7 @@ export async function runAssistantTurn(
     const message = modelFailureMessages[code] ?? '模型暂时不可用，请稍后重试。';
     return scope.complete(() => ({
       ...localReply(message, [{ label: '检查 AI 助手设置', href: '/settings' }]),
-      engine, model, usage: usage(),
+      engine, model, usage: usage(), activity: activity.finish(ctx, ownerId, 0),
       blocked: code === 'MONTHLY_BUDGET_EXCEEDED'
         ? { code, reason: '本月剩余预算不足以覆盖这次请求', guidance: '可在设置中调整 AI 月度预算。' } : null,
     }));

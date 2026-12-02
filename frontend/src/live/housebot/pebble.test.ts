@@ -93,6 +93,15 @@ describe('小石 behaviour', () => {
     expect(resolvePose({ ...calm, hour:4, deliveries:2, activity:'urgent' })).toMatchObject({body:'look',face:'surprised',folders:2});
   });
 
+  it('follows the conversation: ponders, rummages for sources, writes, then holds up a preview', () => {
+    expect(resolvePose({ ...calm, sending: true, phase: 'thinking' })).toMatchObject({ body: 'look', face: 'rest', smoke: true });
+    expect(resolvePose({ ...calm, sending: true, phase: 'tool' })).toMatchObject({ arms: 'rummage', face: 'typing' });
+    expect(resolvePose({ ...calm, sending: true, phase: 'tool', deliveries: 1 }).arms).toBe('hold');
+    expect(resolvePose({ ...calm, sending: true, phase: 'reply' })).toMatchObject({ body: 'breathe', face: 'typing' });
+    expect(resolvePose({ ...calm, phase: 'preview' })).toMatchObject({ arms: 'hold', face: 'smile', smoke: false });
+    expect(resolvePose({ ...calm, phase: 'preview', pokeAt: calm.now - 10 }).body).toBe('flinch');
+  });
+
   it('lets a poke win briefly, then settles; a new delivery earns a hop', () => {
     expect(resolvePose({ ...calm, pokeAt: calm.now - 10, sending: true })).toMatchObject({ body: 'flinch', face: 'surprised' });
     expect(resolvePose({ ...calm, pokeAt: calm.now - FLINCH_MS - 1 }).body).toBe('breathe');
