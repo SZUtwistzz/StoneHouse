@@ -300,29 +300,32 @@ export function readPersonal(ctx: AppContext, ownerId: string, q: Query, exactId
   return page;
 }
 
+const personalLinks: [RegExp, (m: RegExpExecArray) => [Query, string | undefined]][] = [
+  [/^\/email\/([\w-]+)$/, (m) => [{ domain: 'email' }, m[1]]],
+  [
+    /^\/messages\/([\w-]+)(?:\?highlightMessage=([\w-]+))?$/,
+    (m) => [{ domain: m[2] ? 'messages' : 'conversations', conversationId: m[1] }, m[2] ?? m[1]],
+  ],
+  [/^\/collection\/(?:article|video|link)\/([\w-]+)$/, (m) => [{ domain: 'collections' }, m[1]]],
+  [/^\/journal\/([\w-]+)\/edit$/, (m) => [{ domain: 'journal' }, m[1]]],
+  [
+    /^\/footprints\?(trip|place|date)=([\w-]+)$/,
+    (m) => [{ domain: m[1] === 'trip' ? 'trips' : m[1] === 'place' ? 'places' : 'tracks' }, m[2]],
+  ],
+  [
+    /^\/health\?record=([\w%-]+)$/,
+    (m) => {
+      const id = decodeURIComponent(m[1]!);
+      return [{ domain: id.split('/').length === 3 ? 'hourly_health' : 'health' }, id];
+    },
+  ],
+];
+export const personalHref = (href: string) => personalLinks.some(([pattern]) => pattern.test(href));
+
 export function personalRecord(ctx: AppContext, owner: string, href: string): Evidence | undefined {
-  let m: RegExpExecArray | null;
-  if ((m = /^\/email\/([\w-]+)$/.exec(href))) return readPersonal(ctx, owner, { domain: 'email' }, m[1]);
-  if ((m = /^\/messages\/([\w-]+)(?:\?highlightMessage=([\w-]+))?$/.exec(href)))
-    return readPersonal(
-      ctx,
-      owner,
-      { domain: m[2] ? 'messages' : 'conversations', conversationId: m[1] },
-      m[2] ?? m[1],
-    );
-  if ((m = /^\/collection\/(?:article|video|link)\/([\w-]+)$/.exec(href)))
-    return readPersonal(ctx, owner, { domain: 'collections' }, m[1]);
-  if ((m = /^\/journal\/([\w-]+)\/edit$/.exec(href))) return readPersonal(ctx, owner, { domain: 'journal' }, m[1]);
-  if ((m = /^\/footprints\?(trip|place|date)=([\w-]+)$/.exec(href)))
-    return readPersonal(
-      ctx,
-      owner,
-      { domain: m[1] === 'trip' ? 'trips' : m[1] === 'place' ? 'places' : 'tracks' },
-      m[2],
-    );
-  if ((m = /^\/health\?record=([\w%-]+)$/.exec(href))) {
-    const id = decodeURIComponent(m[1]!);
-    return readPersonal(ctx, owner, { domain: id.split('/').length === 3 ? 'hourly_health' : 'health' }, id);
+  for (const [pattern, target] of personalLinks) {
+    const match = pattern.exec(href);
+    if (match) return readPersonal(ctx, owner, ...target(match));
   }
 }
 

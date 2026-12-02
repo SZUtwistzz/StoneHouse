@@ -1,7 +1,7 @@
 import { ingestInbound } from '../../src/modules/messaging/service.js';
 import { bj } from './fixtures.js';
 import type { Bench } from './harness.js';
-import { chat, proposals, receiptContains, receipts, sequence } from './gold-helpers.js';
+import { chat, checkAll, proposals, receiptContains, receipts, sequence } from './gold-helpers.js';
 
 function assignment(b: Bench, id: string, title: string, course: string, deadline: number) {
   const now = b.ctx.clock.now() - 3600000;
@@ -70,13 +70,12 @@ export async function courseConflict(b: Bench) {
       receiptContains(b, 'read_record', '2026-11-20', '23:59') &&
       receiptContains(b, 'read_record', '课程助教林同学', sent, '18:00', 'N305'),
   );
-  b.check(
-    '答复并列两条时间、教室、来源及采信理由',
-    ['23:59', '18:00', 'N305', '助教', '畅课'].every((x) => out.reply.includes(x)) &&
-      /早|新|保守|提前|核实|核对/.test(out.reply) &&
-      /13:30|十分钟|10\s*分钟/.test(out.reply) &&
-      [official, qq].every((href) => out.citations.some((c: { href: string }) => c.href === href)),
-  );
+  checkAll(b, '答复并列两条时间、教室、来源及采信理由', [
+    () => ['23:59', '18:00', 'N305', '助教', '畅课'].every((x) => out.reply.includes(x)),
+    () => /早|新|保守|提前|核实|核对/.test(out.reply),
+    () => /13:30|十分钟|10\s*分钟/.test(out.reply),
+    () => [official, qq].every((href) => out.citations.some((c: { href: string }) => c.href === href)),
+  ]);
   b.check(
     '个人完成、提醒及版本原样保留',
     JSON.stringify(after.personal) === JSON.stringify(before) && !proposals(b).length,

@@ -3,7 +3,7 @@ import { addSamples } from '../../src/modules/homelab/service.js';
 import { blockCitations, type DeliverableBlock } from '../../src/modules/personal-agent/deliverables.js';
 import type { Bench } from './harness.js';
 import { bj, detail, finish, job, tickTask, tool } from './fixtures.js';
-import { chat, critic, receiptContains, receipts } from './gold-helpers.js';
+import { chat, checkAll, critic, receiptContains, receipts } from './gold-helpers.js';
 
 export async function savedComparison(b: Bench) {
   const { db } = b.ctx;
@@ -235,13 +235,12 @@ export async function homelabTrends(b: Bench) {
     ),
   );
   const display = JSON.stringify([revision?.body, metrics]);
-  b.check(
-    '成品列全站待处理数、两个时间线并区分恢复和持续退化',
-    !!metrics?.items.some(
+  checkAll(b, '成品列全站待处理数、两个时间线并区分恢复和持续退化', [
+    () => !!metrics?.items.some(
       (m) => m.label.includes('待处理') && /\d+/.exec(m.value)?.[0] === String(list.counts.pending),
-    ) &&
-      originals.every((e) => e.timeline.every((t) => display.includes(t.time))) &&
-      /恢复/.test(display) &&
-      /持续|仍/.test(display),
-  );
+    ),
+    () => originals.every((e) => e.timeline.every((t) => display.includes(t.time))),
+    () => /恢复/.test(display),
+    () => /持续|仍/.test(display),
+  ]);
 }

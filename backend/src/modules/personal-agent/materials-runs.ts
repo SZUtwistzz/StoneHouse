@@ -433,7 +433,7 @@ export async function candidateMaterialProof(ctx: AppContext, owner: string, tas
     };
     const excerpt = truncated ? head + '\n［中间省略 ' + coverage.omittedCharacters + ' 字］\n' + tail : cleaned;
     const sourceRefs = materialRefs(ctx, owner, runId, 'material');
-    return { runId, sha256: row.output_sha256, size: bytes.length, format, excerpt, coverage, sourceRefs };
+    return { runId, name: row.name, sha256: row.output_sha256, size: bytes.length, format, excerpt, coverage, sourceRefs };
   } catch (err) {
     if (err instanceof AppError || err instanceof TypeError) return null;
     throw err;

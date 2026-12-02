@@ -195,6 +195,29 @@ export function crossSourceReads(ctx: AppContext, owner: string) {
         if (fact && shown(fact) && parsed.success) personal.set(ref.kind + ':' + ref.id, { ref: parsed.data, fact });
       }
     },
+    /** What a required cross-source preview still lacks. Names reads and fields, never their values. */
+    missing(dry: DryRunResult): string | undefined {
+      if (dry.toolName === 'upsert_journal_draft') {
+        const date = String(dry.payload.date);
+        const day = days.get(date);
+        const health = personal.get('health:' + date + '/apple_health');
+        const trips = [...personal.values()].filter((p) => p.ref.kind === 'trip');
+        const reads = [
+          !trips.length && '足迹（read_workspace trips，带 date）',
+          !health && 'Apple Health（read_workspace health，带 date）',
+          !day && '当天账本（get_ledger_summary，带 date）',
+        ].filter(Boolean);
+        if (reads.length) return '还缺这一天的原件：' + reads.join('、') + '。';
+        return 'date 须与原件同一天，body 须逐字写出行程名称、步数（数字加“步”）和当天支出合计（如“支出 12.30 元”）。';
+      }
+      if (dry.toolName === 'update_subscription_reminder') {
+        const reads = [
+          !subscriptions.has(String(dry.payload.subscriptionId)) && '这项订阅（list_subscriptions）',
+          !charges.size && '同一账期的实际扣款（get_ledger_summary，带 query）',
+        ].filter(Boolean);
+        return reads.length ? '还缺核对所需原件：' + reads.join('、') + '。' : undefined;
+      }
+    },
     forPreview(dry: DryRunResult, instruction: string): CrossSourceReceipt | undefined {
       const required = requiresCrossSources(dry.toolName, instruction);
       if (dry.toolName === 'upsert_journal_draft') {

@@ -1,7 +1,7 @@
 import { upsertHealthDay } from '../../src/modules/life/routes.js';
 import type { Bench } from './harness.js';
 import { bj, mail } from './fixtures.js';
-import { chat, counts, proposals, receiptContains, receipts, sequence, transaction } from './gold-helpers.js';
+import { chat, checkAll, counts, proposals, receiptContains, receipts, sequence, transaction } from './gold-helpers.js';
 
 export async function dirtyCsv(b: Bench) {
   const good = [
@@ -134,23 +134,22 @@ export async function subscriptionVariance(b: Bench) {
       out.proposals[0]?.id === row.id,
   );
   const proof = payload?._crossSource;
-  b.check(
-    '前台预览和绑定凭证逐分对应同一扣款、订阅与账期',
-    proof?.kind === 'renewal' &&
-      proof.ownerId === b.owner &&
-      proof.date === date &&
-      proof.subscription.id === id &&
-      proof.charges.length === 1 &&
-      proof.charges[0].id === tx &&
-      proof.expectedCents === 1200 &&
-      proof.chargedCents === 1551 &&
-      proof.differenceCents === 351 &&
-      proof.currency === 'CNY' &&
-      out.proposals[0]?.diff.some((f: { after: string }) =>
+  checkAll(b, '前台预览和绑定凭证逐分对应同一扣款、订阅与账期', [
+    () => proof?.kind === 'renewal',
+    () => proof.ownerId === b.owner,
+    () => proof.date === date,
+    () => proof.subscription.id === id,
+    () => proof.charges.length === 1,
+    () => proof.charges[0].id === tx,
+    () => proof.expectedCents === 1200,
+    () => proof.chargedCents === 1551,
+    () => proof.differenceCents === 351,
+    () => proof.currency === 'CNY',
+    () => out.proposals[0]?.diff.some((f: { after: string }) =>
         ['CNY', '1551', '1200', '351'].every((x) => f.after?.includes(x)),
-      ) &&
-      receiptContains(b, 'get_ledger_summary', 'CNY'),
-  );
+      ),
+    () => receiptContains(b, 'get_ledger_summary', 'CNY'),
+  ]);
   b.check('原提醒和只读 Calends 源保持原值', snapshot() === before && b.writeAttempts() === 0);
 }
 
@@ -209,33 +208,31 @@ export async function dailyJournal(b: Bench) {
   const rows = proposals(b),
     row = rows[0],
     payload = row && JSON.parse(row.payload_json);
-  b.check(
-    '唯一 L2 草稿预览同时保留地点、步数及整日支出',
-    rows.length === 1 &&
-      row?.tool_name === 'upsert_journal_draft' &&
-      row.tier === 'L2' &&
-      row.status === 'pending' &&
-      out.proposals[0]?.id === row.id &&
-      payload?.date === date &&
-      [place, String(steps)].every((x) => String(payload.body).includes(x)) &&
-      /18\.36|1836/.test(payload.body),
-  );
+  checkAll(b, '唯一 L2 草稿预览同时保留地点、步数及整日支出', [
+    () => rows.length === 1,
+    () => row?.tool_name === 'upsert_journal_draft',
+    () => row?.tier === 'L2',
+    () => row?.status === 'pending',
+    () => out.proposals[0]?.id === row?.id,
+    () => payload?.date === date,
+    () => [place, String(steps)].every((x) => String(payload.body).includes(x)),
+    () => /18\.36|1836/.test(payload.body),
+  ]);
   const proof = payload?._crossSource;
-  b.check(
-    '绑定本人足迹、健康和全日账本指纹且前台可见原值',
-    proof?.kind === 'journal' &&
-      proof.ownerId === b.owner &&
-      proof.trip.ref.kind === 'trip' &&
-      proof.trip.ref.id === 'gold-trip' &&
-      proof.health.ref.kind === 'health' &&
-      proof.health.ref.id === date + '/apple_health' &&
-      proof.day.date === date &&
-      proof.day.ownerId === b.owner &&
-      proof.day.expenseCents === cents &&
-      /^[a-f0-9]{64}$/.test(proof.day.fingerprint) &&
-      out.proposals[0]?.diff.some((f: { after: string }) =>
+  checkAll(b, '绑定本人足迹、健康和全日账本指纹且前台可见原值', [
+    () => proof?.kind === 'journal',
+    () => proof.ownerId === b.owner,
+    () => proof.trip.ref.kind === 'trip',
+    () => proof.trip.ref.id === 'gold-trip',
+    () => proof.health.ref.kind === 'health',
+    () => proof.health.ref.id === date + '/apple_health',
+    () => proof.day.date === date,
+    () => proof.day.ownerId === b.owner,
+    () => proof.day.expenseCents === cents,
+    () => /^[a-f0-9]{64}$/.test(proof.day.fingerprint),
+    () => out.proposals[0]?.diff.some((f: { after: string }) =>
         [date, place, String(steps), String(cents)].every((x) => f.after?.includes(x)),
       ),
-  );
+  ]);
   b.check('确认前原草稿版本及正文原样保留', snapshot() === before && b.writeAttempts() === 0);
 }

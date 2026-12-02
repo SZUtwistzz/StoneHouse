@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { AppContext } from '../../context.js';
-import { pageFields, personalDomains, personalRecord, readPersonal } from '../ai/personal-reads.js';
+import { pageFields, personalDomains, personalHref, personalRecord, readPersonal } from '../ai/personal-reads.js';
 import { canReadAccount,readableCollection,type SourceRef } from '../ai/source-access.js';
 import { eventDetail, eventSummary, getEventRow, type EventRow } from '../homelab/service.js';
 import { readMailBody } from '../mail/sync.js';
@@ -296,7 +296,8 @@ export function readWorkspace(ctx: AppContext, ownerId: string, args: z.infer<ty
     case 'ledger': {
       const { data, ledgerDay } = runReadTool(ctx, ownerId, 'get_ledger_summary', { date: args.date, month: args.month, query: args.query });
       if (args.date && !ledgerDay) return { data, citations: [] };
-      const { month, expenseCents, incomeCents, categories, incomeCategories, transactionCount, recentTransactions } = data as {
+      const { month, expenseCents, incomeCents, categories, incomeCategories, transactionCount, transactionsMatched, recentTransactions } = data as {
+        transactionsMatched: number;
         month: string;
         expenseCents: number;
         incomeCents: number;
@@ -327,7 +328,7 @@ export function readWorkspace(ctx: AppContext, ownerId: string, args: z.infer<ty
       return {
         ledgerDay,
         data: { ...(args.date ? { date: args.date, status: 'readable', incomeCategories } : {}),
-          month, expenseCents, incomeCents, categories, transactionCount, items },
+          month, expenseCents, incomeCents, categories, transactionCount, transactionsShown: items.length, transactionsMatched, items },
         citations: [page('账单汇总', '/ledger'), ...items.map((i) => page(i.title, i.href))],
       };
     }
@@ -385,7 +386,7 @@ export function readWorkspace(ctx: AppContext, ownerId: string, args: z.infer<ty
         return { id, title, service, metric, status, statusLabel, timeLabel, href };
       }) : summary.events;
       return {
-        data: { devices: summary.devices, firingCount, note: 'firingCount 是全站待处理数。events 只列部分事件，条数无需与它对账。', events },
+        data: { devices: summary.devices, firingCount, events, eventsShown: events.length },
         citations: [page('Homelab 设备', '/devices'), ...events.map(e => page(e.title, e.href))],
       };
     }
@@ -400,8 +401,30 @@ export function readWorkspace(ctx: AppContext, ownerId: string, args: z.infer<ty
   }
 }
 
+// One table decides which workbench links open as an original, for both the reader and the receipts that advertise them.
+const RECORD = /^\/(?:assignments|courses|tasks|collection\/(?:article|video)|portfolio|ledger)\/([\w-]+)(?:\/edit)?$/;
+const EVENT = /^\/events\/([\w-]+)$/;
+export const opensRecord = (href: string) => RECORD.test(href) || EVENT.test(href) || personalHref(href);
+
+/** Which arguments each domain applies. Others are accepted by the shared schema and reported back as ignored. */
+const used: Partial<Record<z.infer<typeof WorkspaceQuery>['domain'], string[]>> = {
+  today: [], calendar: ['date', 'view', 'query'], search: ['query', 'limit', 'offset', 'cursor'], tasks: ['query'], campus: ['query'],
+  inbox: [], communications: [], portfolio: ['query'], life: [], ledger: ['date', 'month', 'query'], finance: ['month'],
+  subscriptions: ['month', 'query'], homelab: ['query'], connections: [],
+  email: ['accountId', 'threadId', 'unread', 'sender', 'from', 'to', 'date', 'query', 'limit', 'offset'],
+  conversations: ['accountId', 'query', 'limit', 'offset'], messages: ['accountId', 'conversationId', 'query', 'limit', 'offset'],
+  collections: ['query', 'limit', 'offset'], journal: ['date', 'query', 'limit', 'offset'],
+  trips: ['date', 'query', 'limit', 'offset'], places: ['query', 'limit', 'offset'],
+  tracks: ['date', 'limit', 'offset'], health: ['date', 'limit', 'offset'], hourly_health: ['date', 'limit', 'offset'],
+};
+export function ignoredArguments(args: z.infer<typeof WorkspaceQuery>) {
+  const accepted = used[args.domain] ?? [];
+  const ignored = Object.entries(args).flatMap(([k, v]) => k === 'domain' || v === undefined || accepted.includes(k) ? [] : [k]);
+  return ignored.length ? { ignoredArgs: ignored, acceptedArgs: accepted } : undefined;
+}
+
 export function readEvidenceRecord(ctx: AppContext, ownerId: string, href: string): Evidence {
-  const eventId = /^\/events\/([\w-]+)$/.exec(href)?.[1];
+  const eventId = EVENT.exec(href)?.[1];
   if (eventId) {
     const event = eventDetail(ctx, getEventRow(ctx, ownerId, eventId));
     const { title, status, startedAt, recoveredAt, timeline, trend } = event;
@@ -409,8 +432,7 @@ export function readEvidenceRecord(ctx: AppContext, ownerId: string, href: strin
   }
   const personal = personalRecord(ctx, ownerId, href);
   if (personal) return personal;
-  const match =
-    /^\/(?:assignments|courses|tasks|collection\/(?:article|video)|portfolio|ledger)\/([\w-]+)(?:\/edit)?$/.exec(href);
+  const match = RECORD.exec(href);
   if (!match) throw Error('该来源没有更多可向模型展示的资料');
   const id = match[1]!;
   let title: string;

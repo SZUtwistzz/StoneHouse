@@ -323,6 +323,7 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
       const byCat = new Map<string, number>();
       for (const t of exp) byCat.set(t.category, (byCat.get(t.category) ?? 0) + t.amount_cents);
       const matched = rows.filter((t) => (!category || t.category === category) && (!query || t.title.toLowerCase().includes(query) || t.note.toLowerCase().includes(query) || t.category.toLowerCase().includes(query)));
+      const shownLimit = date ? matched.length : 15;
       // Hash every member, including transactions outside the displayed sample. This receipt stays server-side.
       const ledgerDay = date ? { ownerId, date, expenseCents: totalExp,
         fingerprint: createHash('sha256').update(JSON.stringify(rows)).digest('hex') } : undefined;
@@ -343,7 +344,10 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
           incomeLabel: yuanLabel(totalInc),
           transactionCount: rows.length,
           categories: [...byCat].sort((a, b) => b[1] - a[1]).map(([c, cents]) => ({ category: c, cents, label: yuanLabel(cents) })),
-          recentTransactions: matched.slice(0, 15).map((t) => ({
+          // A single day is always complete. Longer ranges show the latest rows and say how many matched.
+          transactionsShown: Math.min(matched.length, shownLimit),
+          transactionsMatched: matched.length,
+          recentTransactions: matched.slice(0, shownLimit).map((t) => ({
             id: t.id,
             type: t.type,
             title: t.title,

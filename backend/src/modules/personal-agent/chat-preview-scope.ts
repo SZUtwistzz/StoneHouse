@@ -23,29 +23,37 @@ const toolHints = [
   ['update_subscription_reminder', /(?:订阅|续费).{0,18}提醒|提醒.{0,18}(?:订阅|续费)/],
 ] as const;
 
-function transactionMatches(text: string, args: Record<string, unknown>) {
+/** Names the field that departs from the owner's clause, without repeating any value. */
+function transactionProblem(text: string, args: Record<string, unknown>) {
   const type = /收入|工资|收款|退款|奖金|到账/.test(text) ? 'income' : 'expense';
   const title = typeof args.title === 'string' ? args.title.trim() : '';
-  if (!title || !matchKey('', text).includes(matchKey('', title)) || args.type !== type) return false;
+  if (!title || !matchKey('', text).includes(matchKey('', title))) return 'title 须逐字取自该分句';
+  if (args.type !== type) return 'type 与该分句的收支方向不符';
   const amounts = [
     ...text
       .replace(/(?<=\d)[,，](?=\d{3}(?:\D|$))/g, '')
       .matchAll(/(?:[¥￥]\s*(\d+(?:\.\d{1,2})?)|(\d+(?:\.\d{1,2})?)\s*(?:元|块))/g),
   ];
-  if (amounts.length !== 1 || Number(amounts[0]![1] ?? amounts[0]![2]) !== args.amountYuan) return false;
+  if (amounts.length !== 1 || Number(amounts[0]![1] ?? amounts[0]![2]) !== args.amountYuan)
+    return 'amountYuan 须等于该分句唯一的金额';
   if (
     typeof args.category === 'string' &&
     !text.includes(args.category) &&
     classify({ type, source: 'manual', title }).category !== args.category
   )
-    return false;
-  return [args.account, args.note, args.occurredAt].every((v) => typeof v !== 'string' || text.includes(v));
+    return 'category 不在该分句里，请省略';
+  const extra = (['account', 'note', 'occurredAt'] as const).filter((f) => {
+    const value = args[f];
+    return typeof value === 'string' && !text.includes(value);
+  });
+  return extra.length ? extra.join('、') + ' 不在该分句里，请省略' : undefined;
 }
-function matchesTarget(name: string, text: string, args: Record<string, unknown>) {
-  if (name === 'create_transaction') return transactionMatches(text, args);
-  if (name === 'create_task') return typeof args.title === 'string' && text.includes(args.title);
-  if (name === 'create_footprint') return typeof args.place === 'string' && text.includes(args.place);
-  return typeof args.target !== 'string' || text.includes(args.target);
+function targetProblem(name: string, text: string, args: Record<string, unknown>) {
+  if (name === 'create_transaction') return transactionProblem(text, args);
+  const field = name === 'create_task' ? 'title' : name === 'create_footprint' ? 'place' : 'target';
+  const value = args[field];
+  if (typeof value === 'string' ? text.includes(value) : field === 'target') return;
+  return field === 'target' ? 'target 不在该分句里，当前委托请省略' : field + ' 须逐字取自该分句';
 }
 
 function offsetInClause(text: string): number | null | undefined {
@@ -128,22 +136,35 @@ export function chatPreviewScope(message: string) {
     get complete() {
       return accepted.size > 0 && (clauses.length < 2 || accepted.size === clauses.length);
     },
+    /** Tools whose own clause the owner gave but which have no preview yet. */
+    get uncovered() {
+      return clauses.length < 2 ? [] : clauses.flatMap((c) => (c.tool && !accepted.has(c.text) && !/[吗？?]$/.test(c.text) ? [c.tool] : []));
+    },
     prepare(name: string, quote: string, args: Record<string, unknown>) {
       let key: string,
         text = quote;
       let ownerSpan: (typeof clauses)[number] | undefined;
       if (clauses.length >= 2) {
-        const matches = clauses.filter(
+        const quotedSpans = clauses.filter(
           (clause) =>
             (clause.tool === name || (!clause.tool && quote === clause.text)) &&
             (quote.includes(clause.text) || clause.text.includes(quote)) &&
-            ownerClause(message, clause.text) &&
-            matchesTarget(name, clause.text, args),
+            ownerClause(message, clause.text),
         );
-        if (matches.length !== 1) return 'mismatch';
+        const matches = quotedSpans.filter((clause) => !targetProblem(name, clause.text, args));
+        if (matches.length !== 1)
+          return {
+            problem:
+              matches.length > 1 || quotedSpans.length > 1
+                ? 'clause 同时覆盖了多个授权分句，请分别引用'
+                : quotedSpans[0]
+                  ? targetProblem(name, quotedSpans[0].text, args)!
+                  : 'clause 须逐字引用与这个工具对应的那一个授权分句',
+          };
         ownerSpan = matches[0]!;
         // Assignment and skill tools have their own preview path and no standard dry-run diff.
-        if (!ownerSpan.tool && (name.endsWith('_assignment') || name === 'promote_to_skill')) return 'mismatch';
+        if (!ownerSpan.tool && (name.endsWith('_assignment') || name === 'promote_to_skill'))
+          return { problem: '该分句没有授权这类操作' };
         key = text = ownerSpan.text;
       } else key = JSON.stringify([name, name.endsWith('_assignment') ? quote : '', args]);
       if (accepted.has(key)) return;

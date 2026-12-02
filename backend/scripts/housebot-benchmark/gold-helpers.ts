@@ -64,3 +64,10 @@ export function proposals(b: Bench) {
 export function critic(b: Bench) {
   if (b.mode === 'scripted') b.model.on('housebot_critic', () => ({ issues: [] }));
 }
+
+/** One check made of several conditions, evaluated in order like `&&`. A failure records which condition stopped it. */
+export function checkAll(b: Bench, label: string, conditions: (() => unknown)[]) {
+  const missed = conditions.find((holds) => !holds());
+  if (missed) b.metric('未满足：' + label, String(missed).replace(/\s+/g, ' ').slice(0, 300));
+  b.check(label, !missed);
+}

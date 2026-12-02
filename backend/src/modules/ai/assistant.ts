@@ -967,6 +967,7 @@ export async function runAssistantTurn(
     try { scope.assertCurrent(); return true; } catch { return false; }
   });
   audit.observe(name => activity.toolStarted(name));
+  activity.guard.trust(input.message);
   const hardBlock = checkHardBlockedIntent(input.message);
   let engine: AssistantTurnResponse['engine'] = 'local';
   let model: string | null = null;
@@ -1013,7 +1014,7 @@ export async function runAssistantTurn(
     });
     const timeout = AbortSignal.timeout(Math.min(105_000, Math.max(15_000, ctx.config.ai.timeoutMs * 5)));
     const signal = scope.signal ? AbortSignal.any([scope.signal, timeout]) : timeout;
-    const route = input.route && /^\/[\w./%-]*$/.test(input.route) && !protectedAssistantText(ctx, ownerId, input.route)
+    const route = input.route && /^\/[\w./%-]*(?:\?highlightMessage=[\w-]+)?$/.test(input.route) && !protectedAssistantText(ctx, ownerId, input.route)
       ? input.route : undefined;
     const decision = await runPiChat(ctx, ownerId, {
       now: ctx.clock.now(), message: input.message, route, skillScope: scope.skillScope,
@@ -1022,6 +1023,7 @@ export async function runAssistantTurn(
       preferences: [...activity.instant('召回长期记忆', () => recallMemory(ctx, ownerId, input.message), items => items.length,
         n => `已召回 ${n} 条经验`), ...preferences(ctx, ownerId)],
       assertActive: scope.assertCurrent, currentSources: scope.currentSources, observeSources: scope.observeSources,
+      observeText: (text, trusted) => trusted ? activity.guard.trust(text) : activity.guard.observe(text),
       related: scope.related, audit, emit: activity.wrapEmit(scope.emit),
     }, signal, activity.wrapProvider(provider)).catch(error => {
       if (timeout.aborted && !scope.signal?.aborted) throw new ModelUnavailableError('TIMEOUT', '模型本轮未完成');

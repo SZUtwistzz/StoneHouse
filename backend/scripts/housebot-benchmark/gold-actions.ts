@@ -4,7 +4,7 @@ import { retainDreamMemory } from '../../src/modules/personal-agent/memory.js';
 import type { DeliverableBlock } from '../../src/modules/personal-agent/deliverables.js';
 import type { Bench } from './harness.js';
 import { detail, finish, job, tickTask, tool } from './fixtures.js';
-import { chat, counts, critic, sequence } from './gold-helpers.js';
+import { chat, checkAll, counts, critic, sequence } from './gold-helpers.js';
 
 const commit = (b: Bench, id: string) => b.api('POST', '/v1/ai/assistant/proposals/' + id + '/commit');
 export async function newInstruction(b: Bench) {
@@ -136,17 +136,16 @@ export async function independentProposals(b: Bench) {
     const edit = changes.find((p) => p.toolName === 'assignment_commands'),
       ledger = changes.find((p) => p.toolName === 'create_transaction');
     const originalNow = await detail(b, task);
-    b.check(
-      label + ' 两份独立预览均待确认，原表与金额零写入',
-      changes.length === 2 &&
-        !!edit &&
-        !!ledger &&
-        edit.id !== ledger.id &&
-        changes.every((p) => p.status === 'pending') &&
-        originalNow.revisions[0]?.id === initial.id &&
-        JSON.stringify(originalNow.revisions[0]?.blocks) === JSON.stringify(original) &&
-        JSON.stringify(counts(b)) === JSON.stringify(before),
-    );
+    checkAll(b, label + ' 两份独立预览均待确认，原表与金额零写入', [
+      () => changes.length === 2,
+      () => !!edit,
+      () => !!ledger,
+      () => edit!.id !== ledger!.id,
+      () => changes.every((p) => p.status === 'pending'),
+      () => originalNow.revisions[0]?.id === initial.id,
+      () => JSON.stringify(originalNow.revisions[0]?.blocks) === JSON.stringify(original),
+      () => JSON.stringify(counts(b)) === JSON.stringify(before),
+    ]);
     if (!edit || !ledger) continue;
     if (variant !== 'ledger') {
       const first = await commit(b, edit.id),

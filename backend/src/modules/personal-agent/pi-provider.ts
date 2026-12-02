@@ -158,7 +158,8 @@ export function meteredStream(
   return (model, transcript, options) => {
     options?.signal?.throwIfAborted();
     verify();
-    if (++rounds > 8) throw new ModelUnavailableError('INVALID_OUTPUT', '本次模型轮次已用完');
+    // Six exploration rounds, two rounds without progress and two attempts to close.
+    if (++rounds > 10) throw new ModelUnavailableError('INVALID_OUTPUT', '本次模型轮次已用完');
     // Reasoning and the answer share this cap.
     const limit = Math.min(6000, model.maxTokens);
     // Pi 1.x retains the full system prompt and tool JSON schemas in the leading SystemMessage

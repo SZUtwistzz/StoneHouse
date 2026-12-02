@@ -102,6 +102,32 @@ export const DeliverableBlocks = z.array(DeliverableBlock).min(1).max(12)
   }, '交付块过大或核对事项标识重复。')
   .describe(deliverableGuide);
 
+/** Review rules shared by the writer, the independent critic and the repair pass. */
+export const REVIEW_STANDARD =
+  '只核对主人明确要求的交付，以及草稿实际作出的主张、数字、引用和附件。任务没有要求的背景、格式和措辞不算问题。主人在任务里口述的内容以任务原文为准，不需要另附来源。入口或列表链接可作导航，有直接证据的结论以该证据为准。列表只列部分记录时以回执里的总数字段为准。正文与块里的每个数值、时刻和推算都要能由所附来源直接得到，推算写明起止点，得不到就不写。';
+
+// A revision can keep a stored block by position instead of rewriting it.
+const KeepBlock = z.strictObject({
+  type: z.literal('keep'),
+  block: z.int().min(0).max(11).describe('lastBlocks 中从 0 开始的序号，原样沿用这个块。'),
+  columns: z.array(z.int().min(0).max(7)).min(1).max(8).optional().describe('表格只保留这些从 0 开始的列，其余列删除。'),
+});
+export const RevisionBlocks = z.array(z.union([DeliverableBlock, KeepBlock])).min(1).max(12)
+  .describe('没有改动的块逐个写成 {"type":"keep","block":序号}，删列写出保留的 columns。只重写真正改动的块。' + deliverableGuide);
+
+/** Expand kept blocks from the stored revision. Throws when a reference does not exist. */
+export function expandKeptBlocks(blocks: z.infer<typeof RevisionBlocks>, previous: readonly DeliverableBlock[]): DeliverableBlock[] {
+  return blocks.map(block => {
+    if (block.type !== 'keep') return block;
+    const kept = previous[block.block];
+    if (!kept) throw new Error('keep.block');
+    if (!block.columns) return kept;
+    const { columns } = block;
+    if (kept.type !== 'table' || columns.some(i => i >= kept.columns.length)) throw new Error('keep.columns');
+    return { ...kept, columns: columns.map(i => kept.columns[i]!), rows: kept.rows.map(row => columns.map(i => row[i]!)) };
+  });
+}
+
 export function checklistItemIds(blocks?: DeliverableBlock[]) {
   return blocks?.flatMap(block => block.type === 'checklist' ? block.items.map(item => item.itemId) : []) ?? [];
 }
