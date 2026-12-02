@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowUpRight, Check, CheckSquare, ChevronRight, Plus, Square
 import { ApiError, type Get, useResource, write } from './api';
 import { Filter, LoadNotice, PageTitle, type Task, useListLocation, useReturnTo, useWorkbenchAction } from './WorkbenchShared';
 import { toBeijingParts } from '../utils/dateTime';
-import { Badge, DateTimePicker, EmptyState, type PickerPreset } from '../components/ui';
+import { Badge, DateTimePicker, EmptyState, Select, type PickerPreset } from '../components/ui';
 import { addDays, nextWeekday } from '../utils/dateLabel';
 import { useServerNow } from './clock';
 import { AssistantTask, DelegateForm } from './AssistantTasks';
@@ -185,8 +185,8 @@ function TaskForm({ existing, unavailable, receiptView }: { existing: Task | nul
           <DateTimePicker id="task-due" label="截止时间" value={fields.due} now={now} presets={DUE_PRESETS} clearable defaultTime="23:59" placeholder="未设截止"
             onChange={due => setFields(f => ({ ...f, due }))} /></div>
         <div className="field"><label className="field-label" htmlFor="task-reminder">提醒</label>
-          <select className="select" id="task-reminder" value={fields.reminder} onChange={e => setFields({ ...fields, reminder: e.target.value })}>
-            {Array.from(reminders, ([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
+          <Select id="task-reminder" label="提醒" value={fields.reminder} onChange={reminder => setFields({ ...fields, reminder })}
+            options={Array.from(reminders, ([value, label]) => ({ value, label }))} /></div>
         {base?.source && <div className="field"><span className="field-label">来源消息 / 原文</span>
           <button type="button" className="btn" onClick={() => navigate(base.source!.href)}>{base.source.label} <ArrowUpRight size={15} /></button></div>}
         <div className="field"><label className="field-label" htmlFor="task-notes">备注</label>

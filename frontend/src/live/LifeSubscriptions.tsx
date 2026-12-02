@@ -6,7 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApiError, useResource, write, type Get } from './api';
 import { ActionLink, ErrorText, Field, Heading, Result, useCreate, useSubmit } from './LifeUI';
 import { calendsUrl, type CalendsStatus } from './CalendsConnection';
-import { Badge, Button, DatePicker, EmptyState, IconButton, Segmented, SourceLine, type PickerPreset } from '../components/ui';
+import { Badge, Button, DatePicker, EmptyState, IconButton, Segmented, Select, SourceLine, type PickerPreset } from '../components/ui';
 import { addMonths } from '../utils/dateLabel';
 import { useServerNow } from './clock';
 
@@ -71,7 +71,8 @@ function SubForm({ existing, onDone }: { existing?: Sub; onDone: (s: Sub) => voi
       <Field title="订阅名称"><input className="input" required value={name} maxLength={60} onChange={e => setName(e.target.value)} /></Field>
       <Field title="分类"><input className="input" value={category} maxLength={30} placeholder="例如影音会员" onChange={e => setCategory(e.target.value)} /></Field>
       <Field title="金额（元）"><input className="input" type="number" required min=".01" step=".01" max="100000" value={price} onChange={e => setPrice(e.target.value)} /></Field>
-      <Field title="周期"><select className="select" value={cycle} onChange={e => setCycle(e.target.value as Sub['cycle'])}><option value="monthly">每月</option><option value="yearly">每年</option></select></Field>
+      <Field title="周期"><Select<Sub['cycle']> ariaLabel="周期" value={cycle} onChange={setCycle}
+        options={[{ value: 'monthly', label: '每月' }, { value: 'yearly', label: '每年' }]} /></Field>
       <Field title="下次续费日期"><DatePicker value={date} today={today} presets={RENEWAL_PRESETS} onChange={setDate} /></Field>
     </div>
     <ErrorText text={submit.error} /><button className="btn btn-primary" disabled={submit.busy}>保存订阅记录</button></form>;

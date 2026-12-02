@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { paths } from '../../../contracts/api-types';
-import { Badge, Button, Section, Skeleton, Surface } from '../components/ui';
+import { Badge, Button, Checkbox, Section, Skeleton, Surface } from '../components/ui';
 import { toBeijingParts } from '../utils/dateTime';
 import { ApiError, invalidate, read, useLocalSimulation, useOwnerId, useResource, write, type Get } from './api';
 import { useWorkbenchAction } from './WorkbenchShared';
@@ -197,8 +197,7 @@ function SavedAccount({ source, current, notify }: { source: Source; current: bo
     {panel === 'authorize' && <>
       <p>{provider === 'zhihu' ? '将使用私有工作台配置的知乎身份连接。' : '继续后会前往平台选择账号并授权读取。'}所选清单中的收藏会保存到私有工作台。</p>
       {account && <p>继续使用原账号会保留已选清单。换用其他账号后需要重新选择清单。{cleanupNote}</p>}
-      {paid && <label className="chat-consent"><input type="checkbox" checked={consent} disabled={busy}
-        onChange={e => setConsent(e.target.checked)} />我同意{name}可能对查询清单和自动同步计费</label>}
+      {paid && <Checkbox checked={consent} disabled={busy} onChange={setConsent}>我同意{name}可能对查询清单和自动同步计费</Checkbox>}
       <div className="records-row"><Button variant="primary" disabled={disabled || (paid && !consent)} onClick={authorize}>确认连接</Button>
         <Button disabled={busy} onClick={() => open(null)}>取消</Button></div>
     </>}
@@ -207,8 +206,8 @@ function SavedAccount({ source, current, notify }: { source: Source; current: bo
       {choices && <fieldset className="records-stack"><legend>选择要自动同步的清单</legend>
         {provider === 'zhihu' && discoveryLimit && <p className="records-meta">系统从前 {discoveryLimit} 个收藏夹中查找公开收藏夹。之前选过的也会列出。</p>}
         {choices.length === 0 && <p>此账号暂无可选清单。</p>}
-        {choices.map(t => <label className="chat-consent" key={t.id}><input type="checkbox" checked={selected.includes(t.id)}
-          disabled={disabled} onChange={e => setSelected(e.target.checked ? [...selected, t.id] : selected.filter(id => id !== t.id))} />{t.name}</label>)}
+        {choices.map(t => <Checkbox key={t.id} checked={selected.includes(t.id)} disabled={disabled}
+          onChange={on => setSelected(on ? [...selected, t.id] : selected.filter(id => id !== t.id))}>{t.name}</Checkbox>)}
       </fieldset>}
       {choices && removed && <p>{cleanupNote}</p>}
       <div className="records-row">{choices && <Button variant="primary" disabled={disabled || !hasChanges} onClick={save}>保存选择</Button>}

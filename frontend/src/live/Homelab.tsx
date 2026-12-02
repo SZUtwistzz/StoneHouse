@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { useOwnerId, useResource, write, type Get } from './api';
 import { toBeijingParts } from '../utils/dateTime';
 import { ActionLink, ErrorText, Heading, Result, useSubmit } from './LifeUI';
-import { EmptyState, Presence, Section, Segmented, Skeleton, SourceLine, StatTile, relativeTime } from '../components/ui';
+import { Disclosure, EmptyState, Presence, relativeTime, Section, Segmented, Skeleton, SourceLine, StatTile } from '../components/ui';
 import { GlobeCard, NodeSheet, QualityCard, RouteList, RouteSheet, ServiceList, type Overview } from '../components/routes';
 import { AppSheet, AppTable, DeviceChart, DeviceGlyph, DeviceTable, Meter, NetworkMap, appSummaryLine, isAttentionApp, isTrend, level, nodesByDevice, ordered, orderedApps, percentOf, profileOf, summaryLine } from '../components/homelab';
 import type React from 'react';
@@ -48,7 +48,7 @@ function Status({ label, good }: { label: string; good: boolean }) {
 
 /** L-源 detail folded at the bottom of a detail view (§6.3). */
 function SourceDetails({ children }: { children: React.ReactNode }) {
-  return <details className="records-source-details"><summary>来源详情</summary><div className="records-meta">{children}</div></details>;
+  return <Disclosure className="records-source-details" summary="来源详情"><div className="records-meta">{children}</div></Disclosure>;
 }
 
 export function DevicesPage() {

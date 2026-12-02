@@ -120,8 +120,6 @@ a.records-flat:hover::before, a.records-flat:hover + .records-flat::before { dis
 .records-timeline li { position: relative; padding: 4px 0 12px; }
 .records-timeline li::before { content: ''; position: absolute; left: -18px; top: 9px; width: 9px; height: 9px; border-radius: 50%; background: var(--bg-main); border: 1.6px solid var(--text-muted); }
 .records-timeline li:first-child::before { border-color: var(--accent); background: var(--accent); }
-.records-source-details summary { cursor: pointer; width: fit-content; padding: 6px 0; font-size: 13px; color: var(--text-secondary); }
-.records-source-details[open] summary { margin-bottom: 4px; }
 .records-event { position: relative; padding: 12px 12px; border: none; border-radius: var(--radius-md); background: transparent; transition: background var(--dur-fast) var(--ease-out); }
 .records-event::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 0; height: 1px; background: var(--border-hairline); }
 .records-event:hover { background: var(--bg-hover); }

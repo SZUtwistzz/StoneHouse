@@ -235,9 +235,10 @@ try {
   await until(async () => (await board(desktop)).tasks.find(t => t.taskId === reviewTask)?.state === 'done', 'saved draft on desktop');
   assert.equal(service.ctx.db.get('SELECT COUNT(*) AS n FROM personal_agent_revisions WHERE task_id=?', [reviewTask]).n, 1);
   desktop.go('/settings');
-  const appearance = await until(() => desktop.doc.querySelector('select option[value=dark]')?.parentElement, 'appearance setting');
-  appearance.value = 'dark';
-  appearance.dispatchEvent(new desktop.doc.defaultView.Event('change', { bubbles: true }));
+  const appearance = await until(() => desktop.doc.querySelector('button[role="combobox"][aria-label="外观"]'), 'appearance setting');
+  appearance.click();
+  const dark = await until(() => [...desktop.doc.querySelectorAll('[role="option"]')].find(option => option.textContent.includes('深色')), 'appearance options');
+  dark.click();
   await until(() => mobile.doc.documentElement.dataset.theme === 'dark', 'cross-client preference');
   (await until(() => desktop.button('退出登录'), 'account settings')).click();
   await until(() => desktop.button('进入模拟工作台'), 'logged out first client');

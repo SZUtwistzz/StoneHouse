@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import type { paths } from '../../../contracts/api-types';
 import { ApiError, actionKey, invalidate, write } from './api';
-import { Badge, Button, IconButton, type BadgeTone } from '../components/ui';
+import { Badge, Button, Checkbox, Disclosure, IconButton, type BadgeTone } from '../components/ui';
 import { centsLabel } from '../components/viz/geometry';
 import type { BillFile } from './billZip';
 import './BillImport.css';
@@ -423,16 +423,13 @@ function BillCard({ item, busy, onPassword, onChoose, onRetry, onDiscard, onPick
         {reconciliation?.summaryLabel ?? '文件头未包含官方收支汇总，请核对预览明细后确认'}</p>}
       {p.skipped.map(s => <p className="bill-import-meta" key={s.reason}>{s.reason} · {s.count} 笔</p>)}
       {p.status === 'previewed' && <>
-        {(p.sample.length > 0 || !reconciliation?.hasOfficialSummary) && <details className="bill-import-details" open={mismatch} onToggle={e => { if (e.currentTarget.open) onInspect(); }}>
-          <summary onClick={onInspect}>查看明细（{p.sample.length > 0 ? `前 ${p.sample.length} 笔` : '0 笔'}）</summary>
+        {(p.sample.length > 0 || !reconciliation?.hasOfficialSummary) && <SampleFold key={String(mismatch)} open={mismatch} onInspect={onInspect}
+          summary={`查看明细（${p.sample.length > 0 ? `前 ${p.sample.length} 笔` : '0 笔'}）`}>
           {p.sample.length ? <ul>{p.sample.map((t, i) => <li key={i}>{t.title} · {t.category} · {t.amountLabel}{t.duplicate && ' · 重复'}</li>)}</ul> : <p>这份账单没有可入账的明细。</p>}
-        </details>}
+        </SampleFold>}
         <div className="bill-import-item-actions">
-          <label className="bill-import-check">
-            <input type="checkbox" checked={item.picked} disabled={busy || mismatch || (!matched && !item.inspected) || item.stage !== 'ready'}
-              onChange={e => onPick(e.target.checked)} />
-            <span>选入本次导入</span>
-          </label>
+          <Checkbox checked={item.picked} disabled={busy || mismatch || (!matched && !item.inspected) || item.stage !== 'ready'}
+            onChange={onPick}>选入本次导入</Checkbox>
           <Button size="sm" variant="ghost" disabled={busy || item.stage !== 'ready'} onClick={onDiscard}>放弃导入</Button>
         </div>
         {!matched && !mismatch && !item.inspected && <p className="bill-import-meta">这份账单没有官方汇总，展开明细核对后才能选入。</p>}
@@ -440,4 +437,10 @@ function BillCard({ item, busy, onPassword, onChoose, onRetry, onDiscard, onPick
     </>}
     {item.error && <p role="alert" className="records-error">{item.error}</p>}
   </li>;
+}
+
+/** The preview's sample rows. Starts open when totals do not reconcile; opening it, by hand or on a mismatch, counts as inspecting. */
+function SampleFold({ open, onInspect, summary, children }: { open: boolean; onInspect: () => void; summary: string; children: ReactNode }) {
+  useEffect(() => { if (open) onInspect(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return <Disclosure className="bill-import-details" summary={summary} defaultOpen={open} onOpenChange={next => { if (next) onInspect(); }}>{children}</Disclosure>;
 }

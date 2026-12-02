@@ -2,7 +2,7 @@ import { BackgroundPreviews } from './BusinessPreview';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAssistant } from '../components/assistant';
-import { Badge, Button, DateTimePicker, ListGroup, ListRow, Section } from '../components/ui';
+import { Badge, Button, DateTimePicker, Disclosure, ListGroup, ListRow, Section, Select } from '../components/ui';
 import { beijingDateTimeLabel } from '../utils/dateTime';
 import { ApiError, type Get, invalidate, useResource, write } from './api';
 import { AssistantMarkdown } from './assistantMarkdown';
@@ -54,9 +54,8 @@ export function DelegateForm({ existing, onCancel }: { existing?: Task; onCancel
       <label className="field"><span className="field-label">希望助手做什么</span>
         <textarea className="textarea" required maxLength={5000} rows={3} value={instruction} onChange={e => setInstruction(e.target.value)} /></label>
       <label className="field"><span className="field-label">重复</span>
-        <select className="select" value={unit} onChange={e => setUnit(e.target.value as Unit | '')}>
-          <option value="">只做一次</option><option value="day">按天</option><option value="week">按周</option><option value="month">按月</option>
-        </select></label>
+        <Select<Unit | ''> ariaLabel="重复" value={unit} onChange={setUnit}
+          options={[{ value: '', label: '只做一次' }, { value: 'day', label: '按天' }, { value: 'week', label: '按周' }, { value: 'month', label: '按月' }]} /></label>
       {unit && <label className="field"><span className="field-label">间隔（{unitLabel[unit]}）</span>
         <input className="input" type="number" min="1" max="365" step="1" required value={every} onChange={e => setEvery(e.target.value)} /></label>}
       <div className="field"><span className="field-label">{unit ? '首次处理时间' : '开始时间'}</span>
@@ -80,7 +79,7 @@ function MaterialRun({ id }: { id: string }) {
       ? <a className="btn" href={run.artifact.downloadHref} download={run.artifact.name}>下载 {run.artifact.name}</a>
       : <p className="wb-meta">{run.name} · 生成失败{run.errorCode && ' · ' + run.errorCode}
         {run.diagnostic && <> · {run.diagnostic.type}{run.diagnostic.line !== null && ' · 第 ' + run.diagnostic.line + ' 行'} · {run.diagnostic.message}</>}</p>}
-    <details><summary>查看生成记录</summary>
+    <Disclosure summary="查看生成记录">
       <p className="wb-meta">{run.engine} · {beijingDateTimeLabel(run.createdAt)}</p>
       {!!run.inputs.length && <ListGroup label="输入文件">{run.inputs.map(file => <ListRow key={file.id} title={file.name} subtitle={'SHA-256 · ' + file.sha256}
         to={taskPath(file.taskId)} actions={<a className="btn btn-sm" href={file.downloadHref} download={file.name}>下载原件</a>} />)}</ListGroup>}
@@ -92,7 +91,7 @@ function MaterialRun({ id }: { id: string }) {
         ? <a href={rerun.artifact.downloadHref} download={rerun.artifact.name}>下载重新生成的 {rerun.artifact.name}</a>
         : '重新生成失败'}</p>}
       {action.error && <p className="wb-error" role="alert">{action.error}</p>}
-    </details>
+    </Disclosure>
   </div>;
 }
 
@@ -147,10 +146,8 @@ function RevisionHistory({ revisions, base, received }: { revisions: Assignment[
   const receipt = useVisibleReceipt(received !== undefined && revision.number > received ? base + '/received' : null, revision.id);
   return <div className="assistant-revisions">
     <div className="wb-actions"><h3>交付成果</h3>
-      {revisions.length > 1 && <select aria-label="成果版本" className="select" value={revision.id === latest.id ? '' : revision.id} onChange={e => setSelected(e.target.value)}>
-        <option value="">最新 · 第 {latest.number} 版</option>
-        {revisions.filter(r => r.id !== latest.id).map(r => <option key={r.id} value={r.id}>第 {r.number} 版</option>)}
-      </select>}</div>
+      {revisions.length > 1 && <Select ariaLabel="成果版本" value={revision.id === latest.id ? '' : revision.id} onChange={setSelected}
+        options={[{ value: '', label: `最新 · 第 ${latest.number} 版` }, ...revisions.filter(r => r.id !== latest.id).map(r => ({ value: r.id, label: `第 ${r.number} 版` }))]} />}</div>
     <p className="wb-meta">第 {revision.number} 版 · {beijingDateTimeLabel(revision.createdAt)}</p>
     <div ref={receipt} className="ai-markdown"><AssistantMarkdown text={revision.body} /></div>
     {revision.citations.length > 0 && <div className="ai-sources"><span>来源</span>{revision.citations.map((citation, index) =>
@@ -167,7 +164,7 @@ function CandidateDraft({ draft, base, onDecision }: {draft: NonNullable<Assignm
   const decide = (choice:'confirm'|'cancel') => void action.run(draft.id + ':' + draft.version + ':' + choice,
     key => write('POST',base+'/candidates/'+encodeURIComponent(draft.id),{action:choice,version:draft.version},{key}),onDecision);
   return <section className="ai-proposal" aria-label="候选草稿"><h3>草稿</h3><Badge>{labels[draft.status]}</Badge>
-    {draft.previousBody && <details><summary>当前成果</summary><AssistantMarkdown text={draft.previousBody} /></details>}
+    {draft.previousBody && <Disclosure summary="当前成果"><AssistantMarkdown text={draft.previousBody} /></Disclosure>}
     <div className="ai-markdown"><AssistantMarkdown text={draft.body} /></div>
     {draft.citations.length > 0 && <div className="ai-sources">{draft.citations.map((item,i) => item.href.startsWith('/')
       ? <Link key={i} to={item.href}>{item.label}</Link> : <a key={i} href={item.href} target="_blank" rel="noreferrer">{item.label}</a>)}</div>}

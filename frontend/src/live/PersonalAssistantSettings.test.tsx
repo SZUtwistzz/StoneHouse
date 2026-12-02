@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom';
 import { LiveContext } from './api';
 import { PersonalAssistantSettings } from './PersonalAssistantSettings';
+import { chooseOption } from '../test/pickers';
 
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 
@@ -36,7 +37,7 @@ it('pauses background work, forgets a preference and manages a private device fi
   await waitFor(()=>expect(screen.queryByText('上午处理课程')).not.toBeInTheDocument());
   fireEvent.click(screen.getByText('项目与课程文件夹'));
   fireEvent.change(screen.getByLabelText('文件夹名称'),{target:{value:'课程资料'}});
-  fireEvent.change(screen.getByLabelText('用途'),{target:{value:'course'}});
+  chooseOption(screen.getByRole('combobox',{name:'用途'}),'课程');
   fireEvent.click(screen.getByRole('button',{name:'授权文件夹'}));
   const code = await screen.findByLabelText('一次性授权码');
   expect(code).toHaveValue(token);expect(code).toHaveAttribute('type','password');

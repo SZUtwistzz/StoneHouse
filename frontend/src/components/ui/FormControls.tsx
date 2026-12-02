@@ -1,22 +1,31 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
-import { Checkbox as BaseCheckbox } from '@base-ui/react/checkbox';
 import { Collapsible } from '@base-ui/react/collapsible';
 import { ChevronRight } from 'lucide-react';
 
-/** Ink checkbox with a drawn tick, in place of `<input type="checkbox">`. The whole row is the click target. */
-export function Checkbox({ checked, onChange, children, disabled, id, name, className = '' }: {
-  checked: boolean; onChange: (checked: boolean) => void; children: ReactNode;
-  disabled?: boolean; id?: string; name?: string; className?: string;
+/**
+ * Ink checkbox with a drawn tick: a restyled native `<input type="checkbox">`, so labels, `disabled`, forms and
+ * keyboard behave exactly like the platform. The whole row is the click target. Pass `ariaLabel` when the
+ * accessible name should differ from the visible text (or there is no visible text).
+ */
+export function Checkbox({ checked, onChange, children, disabled, id, name, ariaLabel, title, className = '' }: {
+  checked: boolean; onChange: (checked: boolean) => void; children?: ReactNode;
+  disabled?: boolean; id?: string; name?: string; ariaLabel?: string; title?: string; className?: string;
 }) {
-  return <label className={`ui-check${disabled ? ' is-disabled' : ''}${className ? ' ' + className : ''}`}>
-    <BaseCheckbox.Root className="ui-check-box" checked={checked} onCheckedChange={next => onChange(next)}
-      disabled={disabled} id={id} name={name}>
-      <BaseCheckbox.Indicator className="ui-check-mark" keepMounted>
-        <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 6.3 5 8.6 9.6 3.6" /></svg>
-      </BaseCheckbox.Indicator>
-    </BaseCheckbox.Root>
-    <span className="ui-check-label">{children}</span>
+  return <label className={`ui-check${disabled ? ' is-disabled' : ''}${className ? ' ' + className : ''}`} title={title}>
+    <CheckboxBox checked={checked} onChange={onChange} disabled={disabled} id={id} name={name} ariaLabel={ariaLabel} />
+    {children != null && <span className="ui-check-label">{children}</span>}
   </label>;
+}
+
+/** Just the box, for a row that lays out its own `<label>` (several columns beside the box). */
+export function CheckboxBox({ checked, onChange, disabled, id, name, ariaLabel }: {
+  checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean; id?: string; name?: string; ariaLabel?: string;
+}) {
+  return <span className="ui-check-box">
+    <input type="checkbox" className="ui-check-input" checked={checked} disabled={disabled} id={id} name={name}
+      aria-label={ariaLabel} onChange={event => onChange(event.target.checked)} />
+    <svg className="ui-check-mark" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 6.3 5 8.6 9.6 3.6" /></svg>
+  </span>;
 }
 
 /** A section that opens and closes under a plain-language trigger, in place of a bare `<details>`. */

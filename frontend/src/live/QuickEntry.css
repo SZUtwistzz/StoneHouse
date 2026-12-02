@@ -61,8 +61,6 @@
 .qe-field { display: flex; align-items: center; gap: 10px; font-size: var(--text-small); color: var(--text-secondary); }
 .qe-field .input { flex: 1; min-width: 0; }
 
-.qe-more summary { cursor: pointer; font-size: var(--text-small); color: var(--text-secondary); width: fit-content; }
-.qe-more summary:hover { color: var(--text-primary); }
 .qe-more .textarea { margin-top: 8px; width: 100%; min-height: 72px; }
 .qe-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; padding-top: 4px; }
 

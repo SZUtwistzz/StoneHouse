@@ -432,23 +432,27 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
 .ui-select-hint { font-size: var(--text-micro); color: var(--text-muted); white-space: nowrap; }
 
 /* ---------- Checkbox: ink box, drawn tick ---------- */
-.ui-check { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: var(--text-small); color: var(--text-primary); cursor: pointer; user-select: none; }
+.ui-check { display: inline-flex; align-items: flex-start; gap: 8px; min-height: 32px; padding: 6px 0; font-size: var(--text-small); line-height: 20px; color: var(--text-primary); cursor: pointer; user-select: none; }
 .ui-check.is-disabled { color: var(--text-muted); cursor: not-allowed; }
-.ui-check-box {
-  position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-  width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--border-strong); background: var(--bg-raised);
-  color: var(--btn-primary-fg); cursor: inherit;
-  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+.ui-check-box { position: relative; display: inline-flex; flex-shrink: 0; width: 16px; height: 16px; }
+.ui-check .ui-check-box { margin-top: 2px; }
+.ui-check-input {
+  appearance: none; -webkit-appearance: none; margin: 0; width: 16px; height: 16px; flex-shrink: 0;
+  border-radius: 4px; border: 1.5px solid var(--border-strong); background: var(--bg-raised); cursor: inherit;
+  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out), transform 80ms var(--ease-out);
 }
-.ui-check:hover .ui-check-box[data-unchecked]:not([data-disabled]) { border-color: var(--field-border-focus); }
-.ui-check-box[data-checked] { background: var(--btn-primary-bg); border-color: var(--btn-primary-bg); }
-.ui-check-box[data-disabled] { opacity: 0.5; }
-.ui-check-box:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bg-raised), 0 0 0 4px var(--focus-outline); }
-.ui-check:active .ui-check-box:not([data-disabled]) { transform: scale(0.92); }
-.ui-check-mark { display: inline-flex; }
-.ui-check-mark svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ui-check:hover .ui-check-input:not(:checked):not(:disabled) { border-color: var(--field-border-focus); }
+.ui-check-input:checked { background: var(--btn-primary-bg); border-color: var(--btn-primary-bg); }
+.ui-check-input:disabled { opacity: 0.5; }
+.ui-check-input:focus-visible { outline: none; border-radius: 4px; box-shadow: 0 0 0 2px var(--bg-raised), 0 0 0 4px var(--focus-outline); }
+.ui-check:active .ui-check-input:not(:disabled) { transform: scale(0.92); }
+.ui-check-mark {
+  position: absolute; left: 2px; top: 2px; pointer-events: none;
+  fill: none; stroke: var(--btn-primary-fg); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
 .ui-check-mark path { stroke-dasharray: 12; stroke-dashoffset: 12; transition: stroke-dashoffset 140ms var(--ease-out); }
-.ui-check-mark[data-checked] path { stroke-dashoffset: 0; }
+.ui-check-input:checked + .ui-check-mark path { stroke-dashoffset: 0; }
 
 /* ---------- Disclosure: a quiet trigger and a panel that eases open ---------- */
 .ui-disclosure-trigger {
@@ -534,7 +538,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
   .ui-drawer.ui-select-pop { padding: 0 16px calc(16px + env(safe-area-inset-bottom)); }
   .ui-drawer .ui-select-list { max-height: 60dvh; }
   .ui-drawer .ui-select-option { min-height: 44px; font-size: 15px; }
-  .ui-check { min-height: 44px; font-size: 15px; }
+  .ui-check { min-height: 44px; padding: 10px 0; font-size: 15px; line-height: 24px; }
+  .ui-check .ui-check-box { margin-top: 4px; }
   .ui-disclosure-trigger { min-height: 44px; }
   .ui-chip { height: 36px; padding: 0 14px; }
   .ui-form-card { padding: 18px 16px 16px; }

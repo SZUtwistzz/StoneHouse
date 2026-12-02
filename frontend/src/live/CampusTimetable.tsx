@@ -3,7 +3,7 @@ import { FileSpreadsheet, Upload } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { actionKey, type Get, useLocalSimulation, useResource, write } from './api';
 import { CampusBack, CampusHeader, CampusPending, beijingTime, useCampusAction } from './CampusShared';
-import { DatePicker, Page } from '../components/ui';
+import { DatePicker, Page, Select } from '../components/ui';
 import { isoWeekday } from '../utils/dateLabel';
 import { SzuImageImport } from './SzuImageImport';
 import { peekTimetableFile, releaseTimetableFile } from './importHandoff';
@@ -32,8 +32,8 @@ function TermSetup({ reload }: { reload: () => void }) {
     <h2>设置学期</h2><p className="campus-muted">课表中的单双周和日期，以第一教学周的周一为基准。</p>
     <label>学期名称<input className="input" required value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder="例如 2026 秋季" /></label>
     <label>第一教学周周一<DatePicker value={monday} onChange={setMonday} allow={d => isoWeekday(d) === 1} placeholder="选择一个周一" ariaLabel="第一教学周周一" /></label>
-    <label>校历每周从哪天开始<select className="input" value={weekStartsOn} onChange={e => setWeekStartsOn(e.target.value === 'sunday' ? 'sunday' : 'monday')}>
-      <option value="monday">星期一</option><option value="sunday">星期日（深圳大学）</option></select></label>
+    <label>校历每周从哪天开始<Select ariaLabel="校历每周从哪天开始" value={weekStartsOn} onChange={setWeekStartsOn}
+      options={[{ value: 'monday', label: '星期一' }, { value: 'sunday', label: '星期日（深圳大学）' }]} /></label>
     <label>教学周数<input className="input" required type="number" min={1} max={30} value={count || ''} onChange={e => setCount(Number(e.target.value))} /></label>
     <button disabled={action.pending || !name.trim() || !monday} className="btn btn-primary">保存学期</button>
     {action.notice && <p role="status">{action.notice}</p>}

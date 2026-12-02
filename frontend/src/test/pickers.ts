@@ -32,3 +32,9 @@ export function pickDateTime(trigger: HTMLElement, value: string) {
 }
 
 export const pickerByLabel = (label: string | RegExp) => screen.getByLabelText(label) as HTMLElement;
+
+/** Opens a Select (combobox) and clicks the option with this label. */
+export function chooseOption(trigger: HTMLElement, label: string | RegExp) {
+  if (trigger.getAttribute('aria-expanded') !== 'true') fireEvent.click(trigger);
+  fireEvent.click(within(panelOf(trigger)).getByRole('option', { name: label }));
+}

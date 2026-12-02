@@ -44,6 +44,7 @@ it('飞书授权需先确认组织允许，取消后焦点回到添加入口', a
   expect(await within(form).findByText(/新加坡.*30 天/)).toBeInTheDocument();
   expect(within(form).getByText(/限流.*延迟/)).toBeVisible();
   expect(within(form).getByText(/撤销授权.*同步.*回复/)).toBeVisible();
+  fireEvent.click(within(form).getByRole('button', { name: '查看应用与组织配置' }));
   expect(within(form).getByText(/20027/)).toHaveTextContent('im:message.send_as_user');
   const consent = within(form).getByRole('checkbox');
   const authorize = within(form).getByRole('button', { name: '授权读取和本人发送' });

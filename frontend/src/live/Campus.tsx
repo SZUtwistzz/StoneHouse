@@ -1,6 +1,6 @@
 import { BookOpen, GraduationCap, School } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
-import { Badge, Page, SourceLine } from '../components/ui';
+import { Badge, Checkbox, Disclosure, Page, Select, SourceLine } from '../components/ui';
 import { type Get, useLocalSimulation, useResource, write } from './api';
 import { CampusBack, CampusHeader, CampusPending, beijingTime, useCampusAction } from './CampusShared';
 import { AssignmentRow, LiveAssignmentsPage, assignmentStatusTone } from './CampusAssignments';
@@ -30,10 +30,10 @@ function Coverage({ source }: { source: Source | null }) {
     <div className="campus-source-line"><strong>{source.displayName}</strong><Badge tone={source.status === 'ok' ? 'ok' : 'warn'}>{source.statusLabel}</Badge>
       <span className="campus-muted">最近更新 {source.lastSuccessLabel || '尚无记录'}</span></div>
     <CoverageIssues source={source} />
-    <details className="campus-advanced"><summary>高级</summary>
+    <Disclosure className="campus-advanced" summary="高级">
       <p className="campus-muted">{source.coverage?.label || source.readScope} · {source.replyScope}{source.demo && ' · 演示来源'}</p>
       {source.note && <p className="campus-muted">{source.note}</p>}
-    </details>
+    </Disclosure>
   </div>;
 }
 
@@ -41,11 +41,10 @@ function MinutesSelect({ value, label, id, pending, change, options }: {
   value: number | null; label: string; id: string; pending: boolean; change: (value: number | null) => void; options: number[];
 }) {
   const minutes = [...new Set([...options, ...(value === null ? [] : [value])])].sort((a,b) => a-b);
-  return <select id={id} className="select" value={value ?? ''} disabled={pending}
-    onChange={event => change(event.target.value === '' ? null : Number(event.target.value))}>
-    <option value="">不提醒</option>
-    {minutes.map(m => <option key={m} value={m}>{value === m ? label : m === 0 ? '准时提醒' : m === 1440 ? '提前 1 天' : m % 60 === 0 ? `提前 ${m / 60} 小时` : `提前 ${m} 分钟`}</option>)}
-  </select>;
+  return <Select id={id} value={value === null ? '' : String(value)} disabled={pending}
+    onChange={next => change(next === '' ? null : Number(next))}
+    options={[{ value: '', label: '不提醒' }, ...minutes.map(m => ({ value: String(m),
+      label: value === m ? label : m === 0 ? '准时提醒' : m === 1440 ? '提前 1 天' : m % 60 === 0 ? `提前 ${m / 60} 小时` : `提前 ${m} 分钟` }))]} />;
 }
 
 export function LiveAssignmentDetailPage() {
@@ -87,13 +86,13 @@ export function LiveAssignmentDetailPage() {
     {action.notice && <p role="status" className="campus-notice">{action.notice}</p>}
     <div className="two-col campus-sections"><section className="campus-panel"><h2>作业内容</h2><p className="campus-prose">{item.description || '来源未提供作业说明。'}</p>
       {!!item.attachments.length && <div><h3>原文附件</h3>{item.attachments.map((file,i) => <p key={i} className="campus-muted">{file.name} · {file.size}</p>)}</div>}
-      <label className="campus-toggle"><input type="checkbox" checked={item.personal.handled} disabled={action.pending}
-        onChange={e => void save({ handled: e.target.checked })} /><strong>个人已处理</strong></label>
+      <Checkbox checked={item.personal.handled} disabled={action.pending}
+        onChange={on => void save({ handled: on })}>个人已处理</Checkbox>
     </section><section className="campus-panel"><h2>课程信息</h2><strong>{item.course.name}</strong>
       {item.sourceUrl && <a className="btn" href={item.sourceUrl} target="_blank" rel="noreferrer">查看畅课原文</a>}
       {item.course.id && <Link className="btn" to={'/courses/' + item.course.id} state={{ returnTo: item.href }}>打开课程详情</Link>}
-      {!!item.deadlineHistory.length && <details><summary>截止变更记录（{item.deadlineHistory.length}）</summary>{item.deadlineHistory.map((h,i) =>
-        <p key={i} className="campus-muted">{h.previousLabel} → {h.newLabel} · {h.detectedLabel || beijingTime(h.detectedAt)}</p>)}</details>}
+      {!!item.deadlineHistory.length && <Disclosure summary={<>截止变更记录（{item.deadlineHistory.length}）</>}>{item.deadlineHistory.map((h,i) =>
+        <p key={i} className="campus-muted">{h.previousLabel} → {h.newLabel} · {h.detectedLabel || beijingTime(h.detectedAt)}</p>)}</Disclosure>}
     </section></div>
   </Page>;
 }
@@ -147,7 +146,7 @@ export function LiveCampusAccountPage() {
       <section className="campus-panel"><h2>课表</h2>
         {data.timetable.lastImport ? <div className="campus-stack"><div className="campus-source-line"><strong>{data.timetable.lastImport.fileName}</strong>
           <span className="campus-muted">导入于 {beijingTime(data.timetable.lastImport.confirmedAt)}</span></div><p>{data.timetable.lastImport.headline}</p></div> : <p>暂无已确认的导入记录。</p>}
-        <details className="campus-advanced"><summary>高级</summary><p className="campus-muted">{data.timetable.note}</p></details>
+        <Disclosure className="campus-advanced" summary="高级"><p className="campus-muted">{data.timetable.note}</p></Disclosure>
         <div className="campus-actions"><Link className="btn btn-primary" to="/campus/import">导入课表</Link><Link className="btn" to="/calendar">查看日程</Link></div>
       </section>
     </div>}
