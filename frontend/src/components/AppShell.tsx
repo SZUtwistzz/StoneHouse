@@ -408,7 +408,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
       { key: 'search', label: '搜索', icon: Search, onClick: (e) => openSearchFromControl(e) },
       { key: 'today', label: '今天', icon: Sun, onClick: () => navigate('/today') },
       { key: 'calendar', label: '日程', icon: CalendarDays, onClick: () => navigate('/calendar') },
-      { key: 'inbox', label: '收件箱', icon: Inbox, onClick: () => navigate('/inbox'), badge: pendingInboxCount ?? '…', badgeTitle: `当前待分拣 ${pendingInboxCount ?? '…'} 条` },
+      { key: 'inbox', label: '收件箱', icon: Inbox, onClick: () => navigate('/inbox'), badge: pendingInboxCount || undefined, badgeTitle: `当前待分拣 ${pendingInboxCount} 条` },
       ...(live ? [{ key: 'housebot', label: 'HouseBot', icon: HouseBotMark, onClick: () => navigate('/housebot'),
         badge: pendingDecisions || undefined, badgeTitle: `${pendingDecisions} 件等你决定` }] : []),
       { key: 'messages', label: '消息', icon: MessageCircle, onClick: () => navigate('/messages'), badge: unreadThreadsCount > 0 ? unreadThreadsCount : undefined, badgeTitle: `未读会话 ${unreadThreadsCount} 个` },

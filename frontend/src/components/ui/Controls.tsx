@@ -75,7 +75,7 @@ export function Segmented<T extends string>({ options, value, onChange, label, s
         className={selected ? 'is-selected' : ''} onClick={() => onChange(option.value)}>
         {selected && <m.span layoutId={thumb} className="ui-segmented-thumb" transition={SPRING} aria-hidden="true" />}
         <span className="ui-segmented-label">{option.label}</span>
-        {option.count !== undefined && <span className="ui-segmented-count">{option.count}</span>}
+        {option.count !== undefined && <>{' '}<span className="ui-segmented-count">{option.count}</span></>}
         {option.alert && <span className="ui-segmented-alert" role="img" aria-label={option.alertLabel ?? '有异常'} />}
       </button>;
     })}

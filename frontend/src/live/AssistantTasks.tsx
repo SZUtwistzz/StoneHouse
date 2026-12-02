@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAssistant } from '../components/assistant';
-import { Badge, Button, DateTimePicker, Disclosure, ListGroup, ListRow, Section, Select } from '../components/ui';
+import { Badge, Button, DateTimePicker, Disclosure, ListGroup, ListRow, Section, Select, InlineAlert } from '../components/ui';
 import { beijingDateTimeLabel } from '../utils/dateTime';
 import { ApiError, type Get, invalidate, useResource, write } from './api';
 import { AssistantMarkdown } from './assistantMarkdown';
@@ -64,7 +64,7 @@ export function DelegateForm({ existing, onCancel }: { existing?: Task; onCancel
       <div className="field"><span className="field-label">{unit ? '首次处理时间' : '开始时间'}</span>
         <DateTimePicker label={unit ? '首次处理时间' : '开始时间'} value={firstAt} onChange={setFirstAt} clearable now={now} placeholder="立即开始" /></div>
       <p className="wb-meta">{unit ? '每期会生成一条待办，保留各期成果。' : '成果会写回这条待办。'}</p>
-      {action.error && <p className="wb-error" role="alert">{action.error}</p>}
+      {action.error && <InlineAlert>{action.error}</InlineAlert>}
       <div className="wb-actions"><Button type="submit" variant="primary" busy={action.busy}>开始委托</Button>
         {onCancel && <Button onClick={onCancel}>取消委托</Button>}</div>
     </fieldset>
@@ -93,7 +93,7 @@ function MaterialRun({ id }: { id: string }) {
       {rerun && <p role="status">{rerun.artifact
         ? <a href={rerun.artifact.downloadHref} download={rerun.artifact.name}>下载重新生成的 {rerun.artifact.name}</a>
         : '重新生成失败'}</p>}
-      {action.error && <p className="wb-error" role="alert">{action.error}</p>}
+      {action.error && <InlineAlert>{action.error}</InlineAlert>}
     </Disclosure>
   </div>;
 }
@@ -188,7 +188,7 @@ function CandidateDraft({ draft, base, onDecision }: {draft: NonNullable<Assignm
     <p className="wb-meta assistant-draft-state">待办状态　{draft.before} → {draft.after}</p>
     <div className="wb-actions">{canConfirm && <Button variant="primary" busy={action.busy} onClick={() => decide('confirm')}>{draft.issues.length ? '确认按此稿保存' : '确认保存'}</Button>}
       <Button disabled={action.busy} onClick={() => decide('cancel')}>取消保存</Button></div>
-    {action.error && <p role="alert" className="wb-error">{action.error}</p>}
+    {action.error && <InlineAlert>{action.error}</InlineAlert>}
   </section>;
 }
 
@@ -227,7 +227,7 @@ function Clarification({ base, question, onAnswered }: { base: string; question:
     <label className="field"><span className="field-label">补充回答</span>
       <textarea className="textarea" maxLength={2000} required value={answer} disabled={change.busy} onChange={e => setAnswer(e.target.value)} /></label>
     <Button type="submit" variant="primary" busy={change.busy} disabled={!answer.trim()}>提交补充</Button>
-    {change.error && <p className="wb-error" role="alert">{change.error}</p>}
+    {change.error && <InlineAlert>{change.error}</InlineAlert>}
   </form>;
 }
 
@@ -280,6 +280,6 @@ export function AssistantTask({ task, preview = false, receiptView, decisionOnly
       <ListRow key={child.id} title={child.title} to={taskPath(child.id)} subtitle={child.periodAt !== null && beijingDateTimeLabel(child.periodAt)} meta={<Badge>{assignmentStateLabel[child.state]}</Badge>} />)}</ListGroup></div>}
     {choices.length > 0 && <div className="wb-actions">{choices.filter(choice => !decisionOnly || choice === 'accept' || choice === 'dismiss').map(choice =>
       <Button key={choice} disabled={action.busy} onClick={() => change(choice)}>{choice === 'accept' && a.kind === 'once' ? '让助手接手' : actionLabel[choice]}</Button>)}</div>}
-    {action.error && <p className="wb-error" role="alert">{action.error}</p>}
+    {action.error && <InlineAlert>{action.error}</InlineAlert>}
   </Section>;
 }

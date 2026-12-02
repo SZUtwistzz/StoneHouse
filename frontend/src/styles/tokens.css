@@ -8,6 +8,9 @@
   --bg-selected-warm: #F5EAE3;
   --bg-card-accent: #F7ECE5;
   --bg-hover: #F1EFE7;
+  /* Initials avatars on 今天: quiet pastel grounds, deepened (not inverted) in dark. */
+  --avatar-violet-bg: #E4DDF1; --avatar-violet-fg: #5E5377;
+  --avatar-rose-bg: #EEDADA; --avatar-rose-fg: #7D5151;
 
   /* Borders & Dividers */
   --border: #E8E5DC;
@@ -213,6 +216,7 @@ a {
   color-scheme: dark;
   --bg-main: #262422; --bg-surface: #302d29; --bg-sidebar: #211f1d; --bg-subtle: #34312c;
   --bg-selected: #403c36; --bg-selected-warm: #48362e; --bg-card-accent: #49362e; --bg-hover: #3a3631;
+  --avatar-violet-bg: #3B3548; --avatar-violet-fg: #D2C7E8; --avatar-rose-bg: #483332; --avatar-rose-fg: #E6C1BE;
   --border: #514b43; --border-strong: #71675e; --text-primary: #f1ece4; --text-secondary: #cdc4b9;
   --text-muted: #aea498; --accent-text: #f4ab8d; --accent-soft: #4c352b; --accent-soft-hover: #553b30;
   --status-ok: #9bc89f; --status-ok-bg: #25392c; --status-warn: #e6b488; --status-warn-bg: #463628;

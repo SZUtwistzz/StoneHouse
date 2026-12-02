@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { CalendarClock, ChevronDown, Wallet } from 'lucide-react';
 import { useResource, write, type Get } from './api';
-import { Button, DateTimePicker, Disclosure, Segmented, Sheet, Skeleton, type PickerPreset } from '../components/ui';
+import { Button, DateTimePicker, Disclosure, Segmented, Sheet, Skeleton, type PickerPreset, InlineAlert } from '../components/ui';
 import { addDays, humanDateTime } from '../utils/dateLabel';
 import { SubIcon } from '../components/viz/charts';
 import { categorySlot } from '../components/viz/geometry';
@@ -37,7 +37,7 @@ export function QuickEntrySheet({ txId, onClose, onSaved }: { txId?: string; onC
   return <Sheet title={txId ? '编辑账单' : '记一笔'} onClose={onClose}>
     {ready
       ? <QuickEntryForm key={txId ?? 'new'} cats={cats.data!} presets={presets.data} tx={tx.data ?? undefined} now={clock.data!.now} onClose={onClose} onSaved={onSaved} />
-      : error ? <p role="alert" className="records-error">{error}</p> : <Skeleton lines={4} />}
+      : error ? <InlineAlert>{error}</InlineAlert> : <Skeleton lines={4} />}
   </Sheet>;
 }
 
@@ -155,7 +155,7 @@ function QuickEntryForm({ cats, presets, tx, now, onClose, onSaved }: {
   if (similar) return <div className="qe-similar" role="status">
     <p>已记住：以后「{similar.label}」都归为<strong>{similar.category}</strong>。</p>
     <p className="qe-muted">还有 {similar.count} 笔同一商户的记录不是{similar.category}，要一起改吗？金额不会变。</p>
-    {error && <p role="alert" className="records-error">{error}</p>}
+    {error && <InlineAlert>{error}</InlineAlert>}
     <div className="qe-actions">
       <Button variant="ghost" disabled={busy} onClick={() => onSaved(similar.tx, false)}>先不用</Button>
       <Button variant="primary" busy={busy} onClick={() => void applyToSimilar()}>一起改 {similar.count} 笔</Button>
@@ -226,7 +226,7 @@ function QuickEntryForm({ cats, presets, tx, now, onClose, onSaved }: {
       <textarea className="textarea" value={note} maxLength={500} aria-label="备注" onChange={e => setNote(e.target.value)} />
     </Disclosure>
 
-    {error && error !== '还差金额' && <p role="alert" className="records-error">{error}</p>}
+    {error && error !== '还差金额' && <InlineAlert>{error}</InlineAlert>}
     <div className="qe-actions">
       {editing
         ? <Button variant="ghost" onClick={onClose}>取消</Button>

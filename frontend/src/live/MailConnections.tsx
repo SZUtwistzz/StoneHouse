@@ -3,7 +3,7 @@ import { ExternalLink, Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ApiError, type Get, useLocalSimulation, useOwnerId, useResource, write } from './api';
 import { useWorkbenchAction } from './WorkbenchShared';
-import { Select, Skeleton } from '../components/ui';
+import { Select, Skeleton, InlineAlert } from '../components/ui';
 
 type Connection = Get<'/v1/connections/{id}'>;
 type Setup = Get<'/v1/mail/setup'>;
@@ -165,7 +165,7 @@ export function MailConnectionForm({ editor, close }: { editor: MailEditor; clos
         <label>客户端授权码<input className="input" type="password" ref={code} required disabled={action.busy} maxLength={256} autoComplete="off"
           placeholder="输入邮箱生成的授权码" /></label>
       </>}
-      {feedback && <p className="wb-error" role="alert">{feedback}</p>}
+      {feedback && <InlineAlert>{feedback}</InlineAlert>}
       <div className="wb-actions">{(provider !== 'gmail' || setup.data.googleConfigured) &&
         <button className="btn btn-primary" disabled={action.busy || !!setup.error}>
           {action.busy ? (provider === 'gmail' ? '正在前往 Google…' : '正在验证…') : provider === 'gmail' ? '前往 Google 授权' : '验证并连接'}

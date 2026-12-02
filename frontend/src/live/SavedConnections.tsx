@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { paths } from '../../../contracts/api-types';
-import { Badge, Button, Checkbox, Section, Skeleton, Surface } from '../components/ui';
+import { Badge, Button, Checkbox, Section, Skeleton, Surface, InlineAlert } from '../components/ui';
 import { toBeijingParts } from '../utils/dateTime';
 import { ApiError, invalidate, read, useLocalSimulation, useOwnerId, useResource, write, type Get } from './api';
 import { useWorkbenchAction } from './WorkbenchShared';
@@ -218,6 +218,6 @@ function SavedAccount({ source, current, notify }: { source: Source; current: bo
     {panel === 'disconnect' && <><p>断开后将停止从{name}同步收藏。{cleanupNote}</p>
       <div className="records-row"><Button variant="danger" disabled={disabled} onClick={disconnect}>确认断开</Button>
         <Button disabled={busy} onClick={() => open(null)}>取消</Button></div></>}
-    {error && panel && <p role="alert" className="records-error">{error}</p>}
+    {error && panel && <InlineAlert>{error}</InlineAlert>}
   </Surface>;
 }

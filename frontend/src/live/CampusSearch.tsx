@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { type Get, useResource } from './api';
 import { CampusHeader, CampusPending } from './CampusShared';
 import { useAssistant } from '../components/assistant';
-import { Kbd, Page } from '../components/ui';
+import { Kbd, Page, Segmented } from '../components/ui';
 import { modLabel } from '../components/shortcuts';
 
 type Result = Get<'/v1/search'>;
@@ -44,11 +44,9 @@ function SearchBody({ state, change, open, ask }: {
     {ask && query && <button type="button" className="search-ask" onClick={() => ask(query)}>
       <Sparkles size={15} aria-hidden="true" /><span className="search-ask-label">问助手：“{query}”</span><Kbd>{modLabel('↵')}</Kbd>
     </button>}
-    <div className="campus-choices">{(Object.keys(types) as (keyof typeof types)[]).map(key =>
-      <button key={key} className={'filter-chip ' + (key === type ? 'active-soft' : '')} aria-pressed={key === type}
-        onClick={() => change({ ...state, type: key, selected: '' })}>{types[key]}
-        {data && <span className="tabular">{key === 'all' ? data.total : data.groups.find(g => g.type === key)?.items.length ?? 0}</span>}
-      </button>)}</div>
+    <Segmented label="结果类型" value={type} onChange={key => change({ ...state, type: key, selected: '' })}
+      options={(Object.keys(types) as SearchType[]).map(key => ({ value: key, label: types[key],
+        count: data ? (key === 'all' ? data.total : data.groups.find(g => g.type === key)?.items.length ?? 0) : undefined }))} />
     {!query ? <p className="campus-muted">输入关键词以查找来源记录。</p> :
     (!data || result.error) ? <CampusPending {...result} /> :
     hits.length === 0 ? <section className="card-subtle campus-panel" aria-live="polite"><h2>无匹配结果</h2><p>搜索内容「{q}」{type !== 'all' && ' · ' + types[type]}</p>
