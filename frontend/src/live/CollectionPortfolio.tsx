@@ -184,7 +184,7 @@ export function LiveProjectNewPage() {
       <div className="ui-form-actions"><Link className="btn" to="/portfolio">取消</Link>
         <button className="btn btn-primary" disabled={!name.trim()}>保存</button></div>
     </fieldset></form>
-    <Disclosure className="portfolio-github" summary={simulation ? '从 GitHub 模拟仓库挑选' : '从 GitHub 公开仓库挑选'}>
+    <Disclosure summary={simulation ? '从 GitHub 模拟仓库挑选' : '从 GitHub 公开仓库挑选'}>
       <GithubCandidates /></Disclosure>
   </div>;
 }

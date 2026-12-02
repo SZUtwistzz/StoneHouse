@@ -5,6 +5,7 @@ import type { paths } from '../../../contracts/api-types';
 import { toBeijingParts } from '../utils/dateTime';
 import { ApiError, useOwnerId, write, type Get } from './api';
 import { useWorkbenchAction } from './WorkbenchShared';
+import { Checkbox, Disclosure } from '../components/ui';
 
 type Connection = Get<'/v1/connections/{id}'>;
 type StartOauth = paths['/v1/chat/oauth/feishu/start']['post'];
@@ -130,7 +131,7 @@ export function FeishuConnectionForm({ editor, setup, close }: {
       <p>消息在新加坡加密保存，从飞书原始消息时间起最多保留 30 天。真实聊天的外部 AI 处理已关闭。</p>
       <p>飞书限流时，新消息可能延迟。撤销授权后，同步和本人回复会停止，已有缓存按原期限清理。</p>
       <p className="wb-meta">取得本人发送权限后，回复会发到原会话，飞书会为你的消息添加「应用代发」标识。</p>
-      {canAuthorize ? <details className="card-subtle chat-config"><summary>查看应用与组织配置</summary><div className="mail-config">{guidance}</div></details> : <div className="card-subtle mail-config">
+      {canAuthorize ? <Disclosure className="card-subtle chat-config" summary="查看应用与组织配置"><div className="mail-config">{guidance}</div></Disclosure> : <div className="card-subtle mail-config">
         {setup.loading && <p role="status">正在检查飞书配置…</p>}
         {setup.error && <p role="alert">暂时无法检查飞书配置。</p>}
         {setup.data && !setup.data.appConfigured && <p>飞书应用尚未配置。请由部署管理员在服务器配置应用 ID 和密钥。</p>}
@@ -141,7 +142,7 @@ export function FeishuConnectionForm({ editor, setup, close }: {
       {canAuthorize && <>
         <p id="feishu-read-only-help" className="wb-meta">仅授权读取会同步你获准读取的消息。本人发送权限获批后，请在连接管理中点「重新授权」，再选择「授权读取和本人发送」。</p>
         {!sendConfigured && <p className="wb-meta" role="status">当前服务器飞书应用配置仅启用了只读权限（未包含 <code>im:message</code> 与 <code>im:message.send_as_user</code>）。如需本人发送，请先更新服务器飞书配置后再重新授权。</p>}
-        <label className="chat-consent"><input type="checkbox" checked={consent} disabled={busy} onChange={e => setConsent(e.target.checked)} />我已确认组织允许飞书消息在新加坡处理和存储</label>
+        <Checkbox checked={consent} disabled={busy} onChange={setConsent}>我已确认组织允许飞书消息在新加坡处理和存储</Checkbox>
       </>}
       {action.error && <p className="wb-error" role="alert">{startErrorCode === 'FEISHU_READ_SCOPE_UNAVAILABLE'
         ? '当前飞书应用缺少会话读取权限。请管理员核对单聊或群聊的读取权限，再重新授权。'
@@ -190,12 +191,11 @@ export function FeishuAccountDetails({ connection, grant, setupError, reload }: 
     {connection.status !== 'disconnected' && defaultPlaceholderName && <p>飞书个人资料尚未设置姓名，修改后重新授权即可同步显示。</p>}
     {connection.status !== 'disconnected' && <p>{replySummary}</p>}
     {setupError && <p role="alert">暂时无法核对授权范围。<button type="button" className="btn btn-sm" onClick={reload}>重新核对权限</button></p>}
-    {!!grant?.missingScopes.length && <details className="chat-missing-scopes">
-      <summary>缺少权限（{grant.missingScopes.length}）</summary>
+    {!!grant?.missingScopes.length && <Disclosure className="chat-missing-scopes" summary={<>缺少权限（{grant.missingScopes.length}）</>}>
       <ul>{grant.missingScopes.map(scope => <li key={scope}><code>{scope}</code></li>)}</ul>
       <p>请管理员调整权限或应用可用范围，再重新授权。</p>
       <div className="chat-guides"><Guide href={historyGuide}>会话读取权限</Guide><Guide href={sendGuide}>本人回复权限</Guide></div>
-    </details>}
+    </Disclosure>}
   </>;
 }
 

@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { makeApp } from '../../../backend/test/helpers';
 import { LiveContext } from '../live/api';
 import { JournalPage, JournalEditPage, LedgerPage, TransactionDetailPage, SubscriptionsPage, RenewalPage, FootprintsPage, HealthPage } from '../live/Life';
-import { pickDate, pickDateTime } from './pickers';
+import { chooseOption, pickDate, pickDateTime } from './pickers';
 import { AlertsPage, AppsPage, DeviceDetailPage, DevicesPage, EventDetailPage, RoutesPage, TailscalePage } from '../live/Homelab';
 
 let server;
@@ -273,10 +273,10 @@ describe('生活、资产与告警的本地接口联调', () => {
 
     fireEvent.click(within(screen.getByRole('group', { name: '链路' })).getByRole('link', { name: /VPS 直出/ }));
     const sheet = await screen.findByRole('dialog');
-    const pick = await within(sheet).findByLabelText('VPS · 洛杉矶 的到期日来自');
-    await waitFor(() => expect(within(pick).getAllByRole('option').length).toBeGreaterThan(1));
-    const cloud = within(pick).getByRole('option', { name: /云存储/ });
-    fireEvent.change(pick, { target: { value: cloud.value } });
+    fireEvent.click(await within(sheet).findByRole('button', { name: '到期日设置' }));
+    const pick = await within(sheet).findByRole('combobox', { name: 'VPS · 洛杉矶 的到期日来自' });
+    await waitFor(() => expect(pick).toBeEnabled());
+    chooseOption(pick, /云存储/);
     await waitFor(() => expect(writes.map(w => `${w.method} ${w.path} ${w.headers['If-Match']}`)).toEqual(['PUT /v1/homelab/proxy/services/vps-lax/subscription "0"']));
     expect(await within(sheet).findByRole('link', { name: '11 月 25 日到期' })).toHaveAttribute('href', expect.stringContaining('/subscriptions/'));
   });

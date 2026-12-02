@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { type Get, useOwnerId, useResource, write } from './api';
 import { AiAssistantSettings } from './AiAssistant';
 import { OutageNotifications, pushOrigin } from './OutageNotifications';
-import { Page, PageHeader, Section, Skeleton } from '../components/ui';
+import { Page, PageHeader, Section, Select, Skeleton } from '../components/ui';
 
 export { Appearance } from './WorkbenchChrome';
 
@@ -50,12 +50,12 @@ export function LiveSettingsPage() {
           {settings.loading && <Skeleton label="正在读取偏好…" lines={2} variant="text" />}
           {settings.error && <p role="alert">{settings.error} <button className="btn" onClick={settings.reload}>重新读取</button></p>}
           {settings.data && <div className="settings-fields settings-rows">
-            <label className="settings-row">外观<select className="input" disabled={busy} value={settings.data.appearance} onChange={e => void save(() => write('PATCH', '/v1/settings', { appearance: e.target.value }))}>
-              <option value="light">浅色</option><option value="dark">深色</option><option value="system">跟随系统</option>
-            </select></label>
-            <label className="settings-row">阅读字号<select className="input" disabled={busy} value={settings.data.readerFontSize} onChange={e => void save(() => write('PATCH','/v1/settings',{readerFontSize:Number(e.target.value)}))}>
-              {Array.from({length:13},(_,i) => <option key={i} value={i+14}>{i+14} px</option>)}
-            </select></label>
+            <label className="settings-row">外观<Select ariaLabel="外观" disabled={busy} value={settings.data.appearance}
+              options={[{ value: 'light', label: '浅色' }, { value: 'dark', label: '深色' }, { value: 'system', label: '跟随系统' }]}
+              onChange={appearance => void save(() => write('PATCH', '/v1/settings', { appearance }))} /></label>
+            <label className="settings-row">阅读字号<Select ariaLabel="阅读字号" disabled={busy} value={String(settings.data.readerFontSize)}
+              options={Array.from({ length: 13 }, (_, i) => ({ value: String(i + 14), label: `${i + 14} px` }))}
+              onChange={size => void save(() => write('PATCH', '/v1/settings', { readerFontSize: Number(size) }))} /></label>
           </div>}
         </Section>
 

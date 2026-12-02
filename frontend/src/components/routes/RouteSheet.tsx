@@ -4,7 +4,7 @@ import { useResource, write, type Get } from '../../live/api';
 import { ErrorText, Result, useSubmit } from '../../live/LifeUI';
 import { DeviceChart } from '../homelab/DeviceChart';
 import { Meter } from '../homelab/marks';
-import { Section, Segmented, Sheet, SourceLine } from '../ui';
+import { Disclosure, Section, Segmented, Select, Sheet, SourceLine } from '../ui';
 import { CheckList, ScoreRing } from './QualityCard';
 
 type RouteDetail = Get<'/v1/homelab/proxy/routes/{key}'>;
@@ -73,10 +73,8 @@ function SubscriptionLink({ service }: { service: Service }) {
   });
   return <label className="field rt-link-field">
     <span className="field-label">{service.name} 的到期日来自</span>
-    <select value={service.link.subscriptionId ?? ''} disabled={busy || !subs.data} onChange={e => save(e.target.value)}>
-      <option value="">不关联订阅</option>
-      {subs.data?.items.map(s => <option key={s.id} value={s.id}>{s.name} · {s.nextRenewalLabel}</option>)}
-    </select>
+    <Select ariaLabel={`${service.name} 的到期日来自`} value={service.link.subscriptionId ?? ''} disabled={busy || !subs.data} onChange={save}
+      options={[{ value: '', label: '不关联订阅' }, ...(subs.data?.items.map(s => ({ value: s.id, label: `${s.name} · ${s.nextRenewalLabel}` })) ?? [])]} />
     {error && <ErrorText text={error} />}
   </label>;
 }
@@ -123,10 +121,9 @@ export function RouteSheet({ routeKey, close }: { routeKey: string; close: () =>
 
       {r.services.length > 0 && <Section title="途经服务">
         <div className="rt-facts">{r.services.map(s => <ServiceFacts key={s.key} service={s} />)}</div>
-        <details className="records-source-details">
-          <summary>到期日设置</summary>
+        <Disclosure className="records-source-details" summary="到期日设置">
           {r.services.map(s => <SubscriptionLink key={s.key} service={s} />)}
-        </details>
+        </Disclosure>
       </Section>}
 
       {r.events.length > 0 && <Section title="相关事件">

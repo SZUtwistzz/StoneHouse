@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { bellSource, calendarSource, parseSzuCards, toSzuCalendar, type ImportTerm } from './szuTimetable';
 import { matchSzuCards, readSzuPng } from './szuPng';
+import { Disclosure } from '../components/ui';
 
 /** Safari and Chromium may flatten adjacent cells in their text/plain clipboard.
  * Read only cell text from the inert clipboard fragment, never insert its markup. */
@@ -54,8 +55,8 @@ export function SzuImageImport({ file, term, disabled, onCalendar }: {
   if (readError) return <p role="alert">{readError}</p>;
   if (!png) return <p role="status">正在本机读取 PNG…</p>;
   return <div className="campus-panel">
-    <details className="szu-original"><summary>查看原图 · {png.boxes.length} 张课程卡</summary>
-      <img src={png.source} alt="教务系统下载的原始周课表" /></details>
+    <Disclosure className="szu-original" summary={<>查看原图 · {png.boxes.length} 张课程卡</>}>
+      <img src={png.source} alt="教务系统下载的原始周课表" /></Disclosure>
     <label htmlFor="szu-cards">教务课表原文</label>
     <p id="szu-paste-help" className="campus-muted">复制同一张桌面课表，从「节次/星期」选到最后一张课程卡，也可对照原图逐卡填写。每张卡按课名[教学班]、教师、排课信息分行。缺少教师或教室可留空。</p>
     <textarea id="szu-cards" className="input" rows={6} aria-describedby="szu-paste-help" disabled={disabled}

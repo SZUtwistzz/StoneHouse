@@ -55,12 +55,8 @@
 .msg-connections { max-width: 1000px; }
 .msg-connection-toolbar, .chat-guides { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 .msg-connection-toolbar { gap: 8px; }
-.chat-setup .chat-consent { display: flex; align-items: center; min-height: 44px; font-weight: 500; cursor: pointer; }
-.chat-consent input[type='checkbox'] { width: 18px; height: 18px; flex: 0 0 auto; accent-color: var(--accent-text); }
 .chat-scope-lines { display: grid; gap: 2px; }
 .chat-missing-scopes { margin-top: 4px; }
-.chat-missing-scopes summary, .chat-config summary { color: var(--accent-text); cursor: pointer; }
-.chat-config[open] > summary { margin-bottom: 8px; }
 .chat-missing-scopes ul { margin: 4px 0; padding-left: 1.5rem; }
 .chat-missing-scopes code { overflow-wrap: anywhere; }
 .msg-reply-target { display: flex; justify-content: space-between; align-items: center; gap: 4px 10px; flex-wrap: wrap; margin-bottom: 4px; }
@@ -122,7 +118,7 @@
 .mail-setup form { gap: 14px; }
 .mail-setup p, .mail-confirm p { margin: 0; line-height: 1.6; }
 .mail-setup label { font-weight: 550; }
-.mail-setup input, .mail-setup select { min-width: 0; width: 100%; font-size: 16px; }
+.mail-setup input { min-width: 0; width: 100%; font-size: 16px; }
 .mail-setup code { overflow-wrap: anywhere; user-select: all; }
 .mail-guide, .mail-feedback a { display: inline-flex; align-items: center; gap: 4px; }
 .mail-guide { color: var(--accent-text); text-decoration: underline; }
@@ -131,7 +127,6 @@
 @media (max-width: 899px) {
   .mail-setup .input, .wb-detail .btn { min-height: 44px; }
   .msg-connections .page-header { flex-wrap: wrap; }
-  .chat-missing-scopes summary, .chat-config summary { align-content: center; min-height: 44px; }
   .msg-connection-unavailable dl { display: none; }
 }
 .msg-connection small { overflow-wrap: anywhere; }

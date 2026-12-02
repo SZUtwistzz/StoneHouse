@@ -5,6 +5,7 @@ import { LiveContext, invalidate } from './api';
 import { LiveMailList, LiveMailThread } from './WorkbenchMail';
 import { LiveConnections } from './Messaging';
 import { LiveSearchPage } from './CampusSearch';
+import { chooseOption } from '../test/pickers';
 
 /** PR-10 follow-up: connection actions sit behind each row's "···" disclosure; open any collapsed ones first. */
 async function openActions(scope: { findAllByRole: typeof screen.findAllByRole } = screen) {
@@ -122,10 +123,10 @@ it('opens an IMAP form, explains authority and shows Gmail setup when needed', a
   show('/connections');
   fireEvent.click(await screen.findByRole('button', { name: '添加邮箱' }));
   expect(await screen.findByText('npm --prefix backend run mail:google')).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText('邮箱服务'), { target: { value: 'szu_exmail' } });
+  chooseOption(screen.getByRole('combobox', { name: '邮箱服务' }), '深大学生邮箱');
   expect(screen.getByPlaceholderText('学号@mails.szu.edu.cn')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /深大学生邮箱官方/ })).toHaveAttribute('href','https://www1.szu.edu.cn/nc/view.asp?id=632');
-  fireEvent.change(screen.getByLabelText('邮箱服务'), { target: { value: 'qqmail' } });
+  chooseOption(screen.getByRole('combobox', { name: '邮箱服务' }), 'QQ 邮箱');
   expect(screen.getByRole('link', { name: /QQ 邮箱官方/ })).toHaveAttribute('href', 'https://help.mail.qq.com/detail/106/985');
   expect(screen.getByText(/授权码可能同时允许发信/)).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('邮箱地址'), { target: { value: 'reader@qq.com' } });
@@ -183,7 +184,7 @@ it('retains the provider management link after a refresh and explains an unreada
   expect(await screen.findByRole('link', {name:'前往邮箱管理授权'})).toHaveAttribute('href', 'https://mail.qq.com/');
   fireEvent.click(screen.getByRole('button', {name:'添加邮箱'}));
   expect(await screen.findByText(/重新导入客户端 JSON/)).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText('邮箱服务'), {target:{value:'netease'}});
+  chooseOption(screen.getByRole('combobox', { name: '邮箱服务' }), '网易 163 邮箱');
   expect(screen.getByLabelText('客户端授权码')).toBeInTheDocument();
 });
 
@@ -340,7 +341,7 @@ it('shows NetEase 163 setup, Singapore volume/risk disclosure, and sanitized tem
   });
   show('/connections');
   fireEvent.click(await screen.findByRole('button', { name: '添加邮箱' }));
-  fireEvent.change(await screen.findByLabelText('邮箱服务'), { target: { value: 'netease' } });
+  chooseOption(await screen.findByRole('combobox', { name: '邮箱服务' }), '网易 163 邮箱');
   expect(screen.getByPlaceholderText('name@163.com')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /网易 163 邮箱官方指南/ })).toHaveAttribute(
     'href',

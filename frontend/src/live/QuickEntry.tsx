@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { CalendarClock, ChevronDown, Wallet } from 'lucide-react';
 import { useResource, write, type Get } from './api';
-import { Button, DateTimePicker, Segmented, Sheet, Skeleton, type PickerPreset } from '../components/ui';
+import { Button, DateTimePicker, Disclosure, Segmented, Sheet, Skeleton, type PickerPreset } from '../components/ui';
 import { addDays, humanDateTime } from '../utils/dateLabel';
 import { SubIcon } from '../components/viz/charts';
 import { categorySlot } from '../components/viz/geometry';
@@ -222,10 +222,9 @@ function QuickEntryForm({ cats, presets, tx, now, onClose, onSaved }: {
       }}>{r.title} <span className="tabular">{r.amountLabel.replace(/\.00$/, '')}</span></button>)}
     </div>}
 
-    <details className="qe-more" open={!!note || undefined}>
-      <summary>备注</summary>
+    <Disclosure className="qe-more" summary="备注" defaultOpen={!!note}>
       <textarea className="textarea" value={note} maxLength={500} aria-label="备注" onChange={e => setNote(e.target.value)} />
-    </details>
+    </Disclosure>
 
     {error && error !== '还差金额' && <p role="alert" className="records-error">{error}</p>}
     <div className="qe-actions">

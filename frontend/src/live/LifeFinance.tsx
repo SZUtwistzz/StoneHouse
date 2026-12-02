@@ -3,7 +3,7 @@ import { FileUp, Receipt, X } from 'lucide-react';
 import { Link, useLocation, useMatch, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useResource, write, type Get } from './api';
 import { ActionLink, Heading, Result } from './LifeUI';
-import { Button, EmptyState, IconButton, PeriodPicker, Presence, Segmented, Sheet, periodContaining, type PeriodKind, type PeriodValue } from '../components/ui';
+import { Button, CheckboxBox, EmptyState, IconButton, PeriodPicker, Presence, Segmented, Sheet, periodContaining, type PeriodKind, type PeriodValue } from '../components/ui';
 import { useBillImport, type LedgerView } from './BillImport';
 import { QuickEntrySheet } from './QuickEntry';
 import { Amount, BubblePack, ChipFilter, MonthBars, StreamChart, SubIcon, type BarDatum, type PackItem } from '../components/viz/charts';
@@ -133,7 +133,7 @@ function ReclassifyHint() {
       <p className="viz-card-sub">按新的分类，这些自动归类的账单会换到更合适的类别。你手动改过的不会动，金额也不会变。</p>
       <ul className="viz-reclass">{p.groups.map(g => <li key={g.key}>
         <label>
-          <input type="checkbox" checked={!skip.has(g.key)} onChange={e => setSkip(prev => { const n = new Set(prev); if (e.target.checked) n.delete(g.key); else n.add(g.key); return n; })} />
+          <CheckboxBox checked={!skip.has(g.key)} onChange={on => setSkip(prev => { const n = new Set(prev); if (on) n.delete(g.key); else n.add(g.key); return n; })} />
           <span className="viz-reclass-name">{g.label}<span className="viz-meta">{g.count} 笔 · {compact(g.amountLabel)}</span></span>
           <span className="viz-reclass-move"><span>{g.from}</span><span aria-label="改为">→</span>
             <SubIcon name={g.to} slot={categorySlot(g.to)} size="sm" /><strong>{g.to}</strong></span>

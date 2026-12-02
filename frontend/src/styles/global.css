@@ -1103,7 +1103,6 @@
 
 .settings-fields { display: grid; gap: 16px; margin-top: 20px; }
 .settings-fields label { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.settings-fields label select { width: auto; }
 
 .outage-notifications { gap: 10px; }
 .outage-notifications h2 { margin: 0; font-size: 16px; font-weight: 600; }
@@ -1189,7 +1188,7 @@
 .settings-row:last-child { border-bottom: none; }
 .settings-row > span:first-child { display: flex; flex-direction: column; gap: 2px; }
 .settings-row small { font-size: var(--text-small); color: var(--text-secondary); }
-.settings-row select { width: auto; }
+.settings-row .ui-select { width: auto; min-width: 148px; }
 .settings-value { color: var(--text-secondary); text-align: right; }
 .settings-notifications .card { border: none; padding: 0; background: none; }
 .more-page .more-section .ui-row-leading { color: var(--text-secondary); }

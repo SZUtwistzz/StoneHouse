@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ApiError, useResource, write, type Get } from './api';
 import { beijingTime } from './CampusShared';
 import { useWorkbenchAction } from './WorkbenchShared';
-import { Skeleton } from '../components/ui';
+import { Checkbox, Disclosure, Skeleton } from '../components/ui';
 
 const path = '/v1/campus/changke';
 const headings = {
@@ -45,11 +45,11 @@ function CourseList({ courses }: { courses: ReturnType<typeof useResource<Course
   const items = courses.data.items;
   return <>
     {courses.error && <p role="alert">课程名单暂时无法更新，显示上次读取的名单。 <button className="btn" onClick={courses.reload}>重读课程名单</button></p>}
-    {items.length > 0 ? <details className="changke-courses"><summary>本学期课程（{items.length} 门）</summary>
+    {items.length > 0 ? <Disclosure className="changke-courses" summary={<>本学期课程（{items.length} 门）</>}>
       <ul>{items.map(course => <li key={course.externalCourseId}><CourseName course={course} />
         {course.status === 'failed' && <small className="campus-muted">{course.lastSuccessAt ? '本次未更新 · 缓存于 ' + beijingTime(course.lastSuccessAt) : '本次未更新 · 暂无缓存'}</small>}
       </li>)}</ul>
-    </details> : <p className="campus-muted">暂无已同步的课程。</p>}
+    </Disclosure> : <p className="campus-muted">暂无已同步的课程。</p>}
   </>;
 }
 
@@ -205,7 +205,7 @@ function Settings({ snapshot, source, reload, readError }: { snapshot: Setup; so
       <p>学校要求额外验证时，请用手机按学校提示完成。可随时在此断开连接并移除保存的凭据。</p>
       <label className="field-label">深大统一身份认证账号<input ref={username} className="input" name="account" autoCapitalize="none" spellCheck={false} autoComplete="off" disabled={disabled} required /></label>
       <label className="field-label">深大统一身份认证密码<input className="input" name="password" type="password" autoComplete="off" disabled={disabled} required /></label>
-      <label className="changke-consent"><input type="checkbox" checked={consent} disabled={disabled} onChange={e => setConsent(e.target.checked)} />我同意在新加坡加密保存账号和密码并开启后台同步</label>
+      <Checkbox checked={consent} disabled={disabled} onChange={setConsent}>我同意在新加坡加密保存账号和密码并开启后台同步</Checkbox>
       <div className="campus-actions"><button className="btn btn-primary" disabled={!consent || disabled}>保存并开始同步</button>
         <button type="button" className="btn" disabled={action.busy} onClick={close}>取消</button></div>
     </form> : mode === 'disconnect' ? <div className="card-subtle campus-stack" role="group" aria-label="确认断开深大畅课"

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useResource, write } from './api';
 import { SourceBackLink, ResourceStatus, SourceLink, collectionPath, useCollectionOrigin, useMutation, type Collection } from './CollectionShared';
+import { Disclosure, Select } from '../components/ui';
 
 type Position = Pick<NonNullable<Collection['readingPosition']>, 'blockIndex' | 'blockOffset' | 'progress'>;
 type Block = Collection['blocks'][number];
@@ -163,13 +164,12 @@ function Reader({ item }: { item: Collection }) {
       {saving && <small role="status">正在保存阅读位置</small>}
     </div>
     {saveError && <p role="alert">{saveError} <button type="button" className="btn" onClick={() => void flush()}>重试保存位置</button></p>}
-    <details><summary>阅读设置与目录</summary>
-      <label className="field">正文字号 <select className="select" value={fontSize} onChange={e => setFontSize(Number(e.target.value))}>
-        {[15, 17, 20, 24].map(size => <option key={size} value={size}>{size} px</option>)}
-      </select></label>
+    <Disclosure summary="阅读设置与目录">
+      <label className="field">正文字号 <Select ariaLabel="正文字号" value={String(fontSize)} onChange={size => setFontSize(Number(size))}
+        options={[15, 17, 20, 24].map(size => ({ value: String(size), label: `${size} px` }))} /></label>
       <div className="collection-actions">{item.blocks.map((block, index) => block.type === 'heading' &&
         <button type="button" key={index} className="btn btn-sm" onClick={() => jump({ blockIndex: index, blockOffset: 0, progress: index / item.blocks.length }, true)}>{block.text}</button>)}</div>
-    </details>
+    </Disclosure>
     <article ref={article} aria-label="文章正文" style={{ fontSize }}>{item.blocks.map((block, index) =>
       <div key={index}><ContentBlock block={block} /></div>)}</article>
   </>;

@@ -3,7 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { write } from '../../live/api';
 import { ErrorText, useSubmit } from '../../live/LifeUI';
 import { useTween } from '../viz/charts';
-import { Button, SourceLine } from '../ui';
+import { Button, Disclosure, SourceLine } from '../ui';
 import type { Overview } from './FlightMap';
 import { MUTED, chainColor, type Grade } from './palette';
 
@@ -111,10 +111,9 @@ export function QualityCard({ current, request, stale, onOpen }: { current: Over
     </div>
     <div className="rt-quality-dims">
       <DimensionBars quality={current.quality} />
-      <details className="rt-checks-fold">
-        <summary>展开全部检测（{current.quality.checkCount} 项）</summary>
+      <Disclosure className="rt-checks-fold" summary={<>展开全部检测（{current.quality.checkCount} 项）</>}>
         <CheckList quality={current.quality} />
-      </details>
+      </Disclosure>
     </div>
   </section>;
 }

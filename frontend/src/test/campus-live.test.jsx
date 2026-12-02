@@ -10,6 +10,7 @@ import { LiveTodayPage } from '../pages/TodayPage';
 import { LiveAssignmentsPage, LiveAssignmentDetailPage, LiveSearchPage, LiveCampusImportPage, LiveCampusAccountPage } from '../live/Campus';
 import { pickDate } from './pickers';
 import { LiveCalendarPage } from '../live/calendar/Calendar';
+import { chooseOption } from './pickers';
 
 let backend;
 beforeEach(async () => {
@@ -46,8 +47,8 @@ describe('校园界面与 Fastify、SQLite 联调', () => {
     fireEvent.click(document.querySelector('[data-mobile-sub-id]'));
     fireEvent.click(await screen.findByRole('button', {name: /老师改期至 13:50/}));
     await screen.findByText('11 月 19 日 13:50', {selector: 'strong'});
-    fireEvent.change(screen.getByLabelText(/个人提醒/), {target: {value: '30'}});
-    await waitFor(() => expect(screen.getByLabelText(/个人提醒/)).toHaveValue('30'));
+    chooseOption(screen.getByRole('combobox', {name: /个人提醒/}), '提前 30 分钟');
+    await waitFor(() => expect(screen.getByRole('combobox', {name: /个人提醒/})).toHaveTextContent(/30 分钟/));
     fireEvent.click(screen.getByRole('checkbox', {name: '个人已处理'}));
     await waitFor(() => expect(screen.getByRole('checkbox')).toBeChecked());
     expect(screen.getByText('待提交')).toBeInTheDocument();
@@ -59,7 +60,7 @@ describe('校园界面与 Fastify、SQLite 联调', () => {
     await waitFor(() => expect(screen.getByRole('button', {name: /数据库实验三/})).toHaveTextContent('13:50'));
     fireEvent.click(screen.getByRole('link', {name: '打开结果'}));
     await screen.findByRole('heading', {name:'数据库实验三'});
-    expect(screen.getByLabelText(/个人提醒/)).toHaveValue('30');
+    expect(screen.getByRole('combobox', {name: /个人提醒/})).toHaveTextContent(/30 分钟/);
     fireEvent.click(screen.getByRole('button', {name: /恢复源截止 23:59/}));
     await screen.findByText('11 月 19 日 23:59', {selector:'strong'});
     fireEvent.click(screen.getByRole('link', {name: '今天'}));
@@ -80,11 +81,11 @@ describe('校园界面与 Fastify、SQLite 联调', () => {
     expect(other.status).toBe(200);
     fireEvent.click(screen.getByRole('checkbox'));
     await screen.findByText(/内容已在其他设备更新/);
-    await waitFor(() => expect(screen.getByLabelText(/个人提醒/)).toHaveValue('10'));
+    await waitFor(() => expect(screen.getByRole('combobox', {name: /个人提醒/})).toHaveTextContent(/10 分钟/));
     expect(screen.getByRole('checkbox')).not.toBeChecked();
     fireEvent.click(screen.getByRole('checkbox'));
     await waitFor(() => expect(screen.getByRole('checkbox')).toBeChecked());
-    expect(screen.getByLabelText(/个人提醒/)).toHaveValue('10');
+    expect(screen.getByRole('combobox', {name: /个人提醒/})).toHaveTextContent(/10 分钟/);
   });
   it('首次设置以周一为准，损坏文件可重新选择，确认前课表为空', async () => {
     await backend.close();

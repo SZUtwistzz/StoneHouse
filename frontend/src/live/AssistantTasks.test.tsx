@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from '../App';
 import { clearResourceCache } from './api';
+import { chooseOption } from '../test/pickers';
 
 type Revision = { id: string; number: number; body: string; citations: {label:string;href:string}[]; runIds:string[]; createdAt:number };
 const title = '每周课程材料';
@@ -106,7 +107,7 @@ it('returns from expired phone login to the same task and renders new revisions,
   expect(screen.getByRole('link',{name:'下载原件'})).toHaveAttribute('href','/v1/assistant/materials/in_test/download');
   fireEvent.click(screen.getByRole('button',{name:'用原始输入重新生成'}));
   expect(await screen.findByRole('link',{name:'下载重新生成的 资料清单.md'})).toBeVisible();
-  fireEvent.change(screen.getByLabelText('成果版本'),{target:{value:'r1'}});
+  chooseOption(screen.getByRole('combobox',{name:'成果版本'}),'第 1 版');
   expect(await screen.findByText('首版清单')).toBeVisible();
   expect(screen.queryByText('已补全课程目录。')).not.toBeInTheDocument();
 });
@@ -139,7 +140,7 @@ it('creates a recurring assignment from the ordinary Tasks entry and goes direct
   fireEvent.click(await screen.findByRole('button',{name:'交给助手'}));
   fireEvent.change(await screen.findByLabelText('待办标题'),{target:{value:title}});
   fireEvent.change(screen.getByLabelText('希望助手做什么'),{target:{value:'整理本周课程资料'}});
-  fireEvent.change(screen.getByLabelText('重复'),{target:{value:'week'}});
+  chooseOption(screen.getByRole('combobox',{name:'重复'}),'按周');
   fireEvent.change(screen.getByLabelText('间隔（周）'),{target:{value:'2'}});
   fireEvent.click(screen.getByRole('button',{name:'开始委托'}));
   await waitFor(()=>expect(window.location.pathname).toBe(taskPath));

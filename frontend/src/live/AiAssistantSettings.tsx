@@ -3,7 +3,7 @@ import type { ProposalItem } from './assistantChatState';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { type Get, useResource, write } from './api';
-import { Badge, Button, ListGroup, ListRow, Section, Skeleton } from '../components/ui';
+import { Badge, Button, Checkbox, ListGroup, ListRow, Section, Select, Skeleton } from '../components/ui';
 import './AiAssistant.css';
 import { PersonalAssistantSettings } from './PersonalAssistantSettings';
 
@@ -11,6 +11,12 @@ import { PersonalAssistantSettings } from './PersonalAssistantSettings';
 
 type AssistantPrefs = Get<'/v1/ai/assistant/prefs'>;
 type AuditList = Get<'/v1/ai/assistant/audit'>;
+
+const MODEL_OPTIONS = [
+  { value: 'deepseek-flash', label: 'deepseek-flash（DeepSeek V4.1 Flash，推荐）' },
+  { value: 'deepseek-v4-pro', label: 'deepseek-v4-pro（DeepSeek V4 Pro）' },
+  { value: 'deepseek-chat', label: 'deepseek-chat（兼容别名）' },
+];
 
 const CAPABILITIES = [
   { name: '直接回答', tier: 'L0', what: '查课程、作业、账本、订阅和待办，不改任何数据。' },
@@ -97,15 +103,10 @@ export function AiAssistantSettings() {
 
       {p && (
         <>
-          <label className="ai-settings-toggle">
-            <input
-              type="checkbox"
-              checked={p.enabled}
-              disabled={busy}
-              onChange={(e) => void savePatch({ enabled: e.target.checked }, e.target.checked ? '已开启 AI 助手。' : '已关闭 AI 助手入口。')}
-            />
-            <span>启用 AI 助手（顶栏入口与 ⌘J）</span>
-          </label>
+          <Checkbox checked={p.enabled} disabled={busy}
+            onChange={on => void savePatch({ enabled: on }, on ? '已开启 AI 助手。' : '已关闭 AI 助手入口。')}>
+            启用 AI 助手（顶栏入口与 ⌘J）
+          </Checkbox>
 
           <div className="ai-settings-block">
             <h3 className="ai-settings-subhead">模型与费用</h3>
@@ -123,11 +124,7 @@ export function AiAssistantSettings() {
               </label>
               <label className="field">
                 <span className="field-label">模型</span>
-                <select className="input" value={modelInput || p.model} disabled={busy} onChange={(e) => setModelInput(e.target.value)}>
-                  <option value="deepseek-flash">deepseek-flash（DeepSeek V4.1 Flash，推荐）</option>
-                  <option value="deepseek-v4-pro">deepseek-v4-pro（DeepSeek V4 Pro）</option>
-                  <option value="deepseek-chat">deepseek-chat（兼容别名）</option>
-                </select>
+                <Select ariaLabel="模型" value={modelInput || p.model} disabled={busy} onChange={setModelInput} options={MODEL_OPTIONS} />
               </label>
               <label className="field">
                 <span className="field-label">每月费用上限（元，0 表示不限）</span>

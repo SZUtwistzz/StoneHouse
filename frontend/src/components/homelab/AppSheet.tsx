@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useResource, type Get } from '../../live/api';
 import { ActionLink, Result } from '../../live/LifeUI';
-import { Section, Segmented, Sheet, relativeTime } from '../ui';
+import { Disclosure, relativeTime, Section, Segmented, Sheet } from '../ui';
 import { DeviceChart } from './DeviceChart';
 import {
   appStatusSub,
@@ -59,10 +59,9 @@ function LatencySnapshot({ app }: { app: AppDetail }) {
 
 function SourceFold({ children }: { children: ReactNode }) {
   return (
-    <details className="records-source-details">
-      <summary>来源详情</summary>
+    <Disclosure className="records-source-details" summary="来源详情">
       <div className="records-meta">{children}</div>
-    </details>
+    </Disclosure>
   );
 }
 

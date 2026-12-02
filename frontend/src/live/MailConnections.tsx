@@ -3,7 +3,7 @@ import { ExternalLink, Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ApiError, type Get, useLocalSimulation, useOwnerId, useResource, write } from './api';
 import { useWorkbenchAction } from './WorkbenchShared';
-import { Skeleton } from '../components/ui';
+import { Select, Skeleton } from '../components/ui';
 
 type Connection = Get<'/v1/connections/{id}'>;
 type Setup = Get<'/v1/mail/setup'>;
@@ -139,9 +139,8 @@ export function MailConnectionForm({ editor, close }: { editor: MailEditor; clos
       <p>首次使用请在项目目录创建本机登录账号 <code>npm --prefix backend run mail:setup</code>。</p>
       <p>启动服务 <code>npm --prefix backend run mail:start</code>。{simulation && <a className="btn btn-sm" href="http://127.0.0.1:5174/connections">打开本机邮箱工作台</a>}</p></div>}
     {setup.data?.enabled && <form method="post" autoComplete="off" onSubmit={submit}>
-      <label>邮箱服务<select className="input" disabled={!!initial || action.busy} value={provider} onChange={e => changeProvider(e.target.value as Provider)}>
-        {Object.entries(providers).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </select></label>
+      <label>邮箱服务<Select<Provider> ariaLabel="邮箱服务" disabled={!!initial || action.busy} value={provider} onChange={changeProvider}
+        options={(Object.entries(providers) as Array<[Provider, string]>).map(([value, label]) => ({ value, label }))} /></label>
       <p className="wb-meta">同步最近 30 天收件箱的主题、发件人和摘要，打开邮件时读取正文。已读状态只保存在工作台。</p>
       {provider === 'gmail' ? <>
         {cloud && <p className="wb-meta">此工作台在新加坡读取 Gmail。邮件及搜索索引保存在服务器加密卷，系统盘备份保留 3 天。Google 授予整箱只读权限。Stone House 遵守 <a href="https://developers.google.com/workspace/workspace-api-user-data-developer-policy" target="_blank" rel="noreferrer">Google 用户数据政策及有限使用要求</a>。</p>}

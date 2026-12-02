@@ -7,7 +7,7 @@ import {
   useMutation, useRequestKey, type Category, type Collection, type CollectionList,
 } from './CollectionShared';
 import type { paths } from '../../../contracts/api-types';
-import { Chip, ChipGroup, EmptyState, Select, type SelectOption } from '../components/ui';
+import { Chip, ChipGroup, Disclosure, EmptyState, Select, type SelectOption } from '../components/ui';
 import './Collections.css';
 import { CollectionOverview } from './CollectionOverview';
 
@@ -251,15 +251,13 @@ export function LiveCollectionPage() {
           next.delete('selected'); setParams(next, { replace: true });
         }} />
       </ChipGroup>
-      <details className="collection-filter-panel"><summary>形式与来源{format || platform ? " · 已筛选" : ""}</summary><div className="collection-actions collection-filters">
-        <label>内容形式 <select className="select" value={format} onChange={e => update('format', e.target.value)}>
-          <option value="">全部形式</option>{list.data.facets.formats.map(f => <option key={f.format} value={f.format}>{f.label}（{f.count}）</option>)}
-        </select></label>
-        <label>来源 <select className="select" value={platform} onChange={e => update('platform', e.target.value)}>
-          <option value="">全部来源</option>{list.data.facets.sources.map(s => <option key={s.platform} value={s.platform}>{s.name}（{s.count}）</option>)}
-        </select></label>
+      <Disclosure className="collection-filter-panel" summary={<>形式与来源{format || platform ? " · 已筛选" : ""}</>}><div className="collection-actions collection-filters">
+        <label>内容形式 <Select ariaLabel="内容形式" value={format} onChange={next => update('format', next)}
+          options={[{ value: '', label: '全部形式' }, ...list.data.facets.formats.map(f => ({ value: f.format, label: `${f.label}（${f.count}）` }))]} /></label>
+        <label>来源 <Select ariaLabel="来源" value={platform} onChange={next => update('platform', next)}
+          options={[{ value: '', label: '全部来源' }, ...list.data.facets.sources.map(s => ({ value: s.platform, label: `${s.name}（${s.count}）` }))]} /></label>
         <Link className="btn mobile-only" to="/collection/categories" state={state()}><Tag size={15} />管理分类</Link>
-      </div></details>
+      </div></Disclosure>
       {!selected ? <EmptyState title="这里是空的" description="当前筛选下没有收藏。"
         action={params.size > 0 ? <button className="btn btn-sm" onClick={() => setParams({}, { replace: true })}>清除筛选</button> : undefined} /> :
       <div className="two-col-divided">

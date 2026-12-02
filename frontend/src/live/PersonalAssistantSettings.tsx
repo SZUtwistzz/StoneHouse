@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Badge, Button, ListGroup, ListRow } from '../components/ui';
+import { Badge, Button, Checkbox, Disclosure, ListGroup, ListRow, Select } from '../components/ui';
 import { type Get, useResource, write } from './api';
 import { LoadNotice, useWorkbenchAction } from './WorkbenchShared';
 import { HouseBotDaySettings } from './HouseBotDaySettings';
@@ -22,9 +22,9 @@ export function PersonalAssistantSettings() {
     <h3 className="ai-settings-subhead">后台助手</h3>
     <LoadNotice {...status} />
     {data && typeof data.enabled === 'boolean' && <>
-      <label className="ai-settings-toggle"><input type="checkbox" checked={data.enabled} disabled={change.busy}
-        onChange={e => { const enabled = e.target.checked; void change.run('worker:' + enabled, key =>
-          write('PATCH','/v1/assistant/status',{ enabled },{ key })); }} /><span>持续查看工作台并处理委托</span></label>
+      <Checkbox checked={data.enabled} disabled={change.busy}
+        onChange={enabled => { void change.run('worker:' + enabled, key =>
+          write('PATCH','/v1/assistant/status',{ enabled },{ key })); }}>持续查看工作台并处理委托</Checkbox>
       <p className="ai-settings-note">后台助手与对话共用模型和本月预算。它会参考你访问的工作区和重复出现的习惯，长期委托建议由你决定是否接受。模型只使用与委托相关的材料片段。</p>
       <p><Badge>{statusLabel[data.state]}</Badge></p>
       {data.lastWorkerAt && <p className="ai-settings-note">上次运行 · {beijingDateTimeLabel(data.lastWorkerAt)}</p>}
@@ -69,7 +69,7 @@ function FileGrants() {
       setCreated(result); setLabel(''); setCopied(false); setCopyError(false);
     });
   };
-  return <details className="assistant-file-grants"><summary>项目与课程文件夹</summary>
+  return <Disclosure className="assistant-file-grants" summary="项目与课程文件夹">
     <p className="ai-settings-note">在自己的电脑上选择文件夹并持续跟踪更新。助手按任务读取所需文件，取用的版本保存在工作台，可供后续委托复用。撤销授权后停止读取新版本。</p>
     <LoadNotice {...grants} />
     {Array.isArray(grants.data?.items) && <>
@@ -82,8 +82,8 @@ function FileGrants() {
       <form onSubmit={submit} className="ai-settings-fields">
         <label className="field"><span className="field-label">文件夹名称</span><input className="input" value={label} maxLength={100} required
           onChange={e => setLabel(e.target.value)} /></label>
-        <label className="field"><span className="field-label">用途</span><select className="input" value={kind} onChange={e => setKind(e.target.value as typeof kind)}>
-          <option value="project">项目</option><option value="course">课程</option></select></label>
+        <label className="field"><span className="field-label">用途</span><Select ariaLabel="用途" value={kind} onChange={setKind}
+          options={[{ value: 'project', label: '项目' }, { value: 'course', label: '课程' }]} /></label>
         <div className="ai-settings-actions"><Button type="submit" disabled={!label.trim() || !!created} busy={change.busy}>授权文件夹</Button></div>
       </form>
       {created && !created.token && <p role="status">此次授权已创建。授权码只在首次创建时显示，请撤销该授权后重新创建。<Button onClick={() => setCreated(null)}>关闭</Button></p>}
@@ -94,10 +94,10 @@ function FileGrants() {
             {copied ? '已复制授权码' : '复制授权码'}</Button>
           {copyError && <p role="status">请在授权码框中选择全部并复制。</p>}
         <p>在 macOS 或 Windows 安装登录时自动启动的文件监听</p><pre>{'node deploy/assistant-files/watch.mjs install ' + created.id}</pre>
-        <details><summary>仅在当前终端运行</summary><pre>{'node deploy/assistant-files/watch.mjs watch ' + created.id}</pre></details>
+        <Disclosure summary="仅在当前终端运行"><pre>{'node deploy/assistant-files/watch.mjs watch ' + created.id}</pre></Disclosure>
         <Button onClick={() => setCreated(null)}>完成并隐藏授权码</Button>
       </div>}
     </>}
     {change.error && <p role="alert" className="ai-settings-error">{change.error}</p>}
-  </details>;
+  </Disclosure>;
 }
