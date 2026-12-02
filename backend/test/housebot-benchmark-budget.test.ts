@@ -36,6 +36,28 @@ it('requires credentials for the selected Anthropic model even if another provid
   expect(realConfig).toThrow('凭据');
 });
 
+it('persists the configured Anthropic provider and model in ai_assistant_prefs during real-mode preflight', async () => {
+  vi.stubEnv('AI_PROVIDER', 'anthropic');
+  vi.stubEnv('AI_MODEL', 'claude-sonnet-5-5');
+  vi.stubEnv('ANTHROPIC_API_KEY', 'inert-anthropic-placeholder');
+  vi.stubEnv('DEEPSEEK_API_KEY', '');
+  const requests = vi.fn<typeof fetch>();
+  vi.stubGlobal('fetch', requests);
+  const run = await openBench('real', 50e6, 0);
+  try {
+    expect(run.modelId).toBe('claude-sonnet-5-5');
+    expect(
+      run.b.ctx.db.get('SELECT provider,model FROM ai_assistant_prefs WHERE owner_id=?', [run.b.owner]),
+    ).toEqual({
+      provider: 'anthropic',
+      model: 'claude-sonnet-5-5',
+    });
+    expect(requests).not.toHaveBeenCalled();
+  } finally {
+    await run.close();
+  }
+});
+
 it('preflight exercises the cross-month ceiling offline and rolls back every simulated charge', async () => {
   const requests = transport();
   const run = await openBench('real', 50e6, 0);

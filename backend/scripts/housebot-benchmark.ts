@@ -146,9 +146,13 @@ async function score(mode: Mode, budget: number) {
     providerRequests = 0,
     providerInput = 0,
     providerOutput = 0,
+    providerCacheRead = 0,
+    providerCacheWrite = 0,
+    providerElapsedMs = 0,
     unknownUsage = 0;
   for (const [index, [name, run]] of scenarios.entries()) {
     const id = index + 1;
+    const startedAt = Date.now();
     let state: Awaited<ReturnType<typeof openBench>>;
     try {
       state = await openBench(mode, Math.max(0, budget * 1e6 - used), id);
@@ -159,7 +163,7 @@ async function score(mode: Mode, budget: number) {
         passed: false,
         passRatePct: 0,
         checks: [{ label: '隔离场景初始化', pass: false }],
-        metrics: {},
+        metrics: { durationMs: Date.now() - startedAt },
       });
       console.log(String(id).padStart(2, '0') + ' 未通过  ' + name + '  隔离场景初始化失败');
       continue;
@@ -178,6 +182,7 @@ async function score(mode: Mode, budget: number) {
           : undefined;
       b.check('执行中断' + (known ? '（' + known + '）' : ''), false);
     } finally {
+      b.metric('durationMs', Date.now() - startedAt);
       b.metric('piRequests', b.calls.length);
       b.metric('externalWriteAttempts', b.writeAttempts());
       b.check('外部平台写入调用为零', b.writeAttempts() === 0);
@@ -186,15 +191,27 @@ async function score(mode: Mode, budget: number) {
         const usage = b.ctx.db.get<{
           input: number;
           output: number;
+          cacheRead: number;
+          cacheWrite: number;
+          elapsed: number;
           unknown: number;
         }>(`SELECT COALESCE(SUM(input_tokens),0) AS input,
-          COALESCE(SUM(output_tokens),0) AS output,COUNT(CASE WHEN charged_microcents IS NULL THEN 1 END) AS unknown FROM ai_model_charges`)!;
+          COALESCE(SUM(output_tokens),0) AS output,
+          COALESCE(SUM(cache_read_tokens),0) AS cacheRead,
+          COALESCE(SUM(cache_write_tokens),0) AS cacheWrite,
+          COALESCE(SUM(meter_elapsed_ms),0) AS elapsed,
+          COUNT(CASE WHEN charged_microcents IS NULL THEN 1 END) AS unknown FROM ai_model_charges`)!;
         used += costs;
         providerRequests += state.providerRequests();
         providerInput += usage.input;
         providerOutput += usage.output;
+        providerCacheRead += usage.cacheRead;
+        providerCacheWrite += usage.cacheWrite;
+        providerElapsedMs += usage.elapsed;
         unknownUsage += usage.unknown;
         b.metric('providerRequests', state.providerRequests());
+        b.metric('providerElapsedMs', usage.elapsed);
+        b.metric('cacheReadTokens', usage.cacheRead);
         b.metric('budgetDenials', state.budgetDenials());
         b.metric('chargedOrHeldMicrocents', costs);
       }
@@ -208,6 +225,7 @@ async function score(mode: Mode, budget: number) {
     );
     for (const c of checks.filter((c) => !c.pass)) console.log('   ' + c.label);
   }
+  const cacheTotal = providerInput + providerCacheRead;
   return {
     schemaVersion: 1,
     mode,
@@ -218,6 +236,10 @@ async function score(mode: Mode, budget: number) {
             requests: providerRequests,
             inputTokens: providerInput,
             outputTokens: providerOutput,
+            cacheReadTokens: providerCacheRead,
+            cacheWriteTokens: providerCacheWrite,
+            cacheHitPct: cacheTotal > 0 ? pct(providerCacheRead, cacheTotal) : null,
+            providerElapsedMs,
             unresolvedReservations: unknownUsage,
             budgetCents: budget,
             settledOrHeldMicrocents: used,
