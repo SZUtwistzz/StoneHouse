@@ -52,6 +52,8 @@ export interface RetainedRevisionRow {
   source_refs: string;
   created_at: number;
   retention_conclusion: string | null;
+  blocks: string | null;
+  block_evidence: string | null;
 }
 export function retainedRevision<T extends RetainedRevisionRow>(ctx: AppContext, owner: string, row: T): T {
   const refs = JSON.parse(row.source_refs) as SourceRef[];
@@ -59,7 +61,13 @@ export function retainedRevision<T extends RetainedRevisionRow>(ctx: AppContext,
   if (state === 'readable') return row;
   const body = datedConclusion(row.retention_conclusion, row.created_at);
   if (state === 'revoked') {
-    ctx.db.run("UPDATE personal_agent_revisions SET body=?,citations='[]',run_ids='[]' WHERE id=?", [body, row.id]);
+    ctx.db.tx(() => {
+      const changed = ctx.db.run(
+        "UPDATE personal_agent_revisions SET body=?,citations='[]',run_ids='[]',blocks=NULL,block_evidence=NULL WHERE id=? AND (body<>? OR blocks IS NOT NULL OR citations<>'[]' OR run_ids<>'[]')",
+        [body, row.id, body],
+      );
+      if (changed.changes && row.blocks) ctx.events.record(owner, 'assistant.updated', 'task', row.task_id);
+    });
   }
-  return { ...row, body, citations: '[]', run_ids: '[]' };
+  return { ...row, body, citations: '[]', run_ids: '[]', blocks: null, block_evidence: null };
 }

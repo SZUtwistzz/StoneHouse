@@ -14,7 +14,9 @@ import { recordDreamFeedback } from './dream-evidence.js';
 import { createTask, getTaskRow, patchTask } from '../tasks/service.js';
 import type { z } from 'zod';
 import { indexSources, retainedRevision, retentionStatus, type RetainedRevisionRow } from '../ai/source-retention.js';
-import { redactSecrets } from '../ai/redact-secrets.js';
+import { redactSecrets, redactValues } from '../ai/redact-secrets.js';
+import { blockCitations, DeliverableBlocks, readBlocks } from './deliverables.js';
+import { checkedItems } from './checklist.js';
 import { candidateView, cancelCandidateForAmendment, hasCancelledCandidate } from './candidates.js';
 import { Delegation } from './protocol.js';
 import type {
@@ -147,6 +149,8 @@ export function assignmentContext(ctx: AppContext, row: Assignment, includeWorki
   const t = getTaskRow(ctx, row.owner_id, row.task_id);
   const stored = ctx.db.get<RetainedRevisionRow>('SELECT * FROM personal_agent_revisions WHERE task_id=? ORDER BY number DESC LIMIT 1', [row.task_id]);
   const last = stored && retainedRevision(ctx,row.owner_id,stored);
+  const lastBlocks = readBlocks(last?.blocks);
+  const citations = last ? [...JSON.parse(last.citations) as { label: string; href: string }[], ...blockCitations(lastBlocks)] : [];
   const ownerResearch = row.origin==='user' || (row.origin==='period' && row.parent_id &&
     findAssignment(ctx,row.owner_id,row.parent_id)?.origin==='user');
   const instruction = [
@@ -174,7 +178,13 @@ export function assignmentContext(ctx: AppContext, row: Assignment, includeWorki
         ? row.logical_key.replace(/^(?:discovery|habit):/, '')
         : undefined,
     priorResultRefs: last && retentionStatus(ctx,row.owner_id,JSON.parse(last.source_refs))==='readable' ? JSON.parse(last.source_refs) : [],
-    priorSources: last ? (JSON.parse(last.citations) as { href: string }[]).map((c) => c.href) : [],
+    priorSources: citations.map(c => c.href),
+    ...(last && lastBlocks && includeWorkingNotes && row.revision_instruction && {
+      lastBlocks,
+      priorCitations: citations,
+      priorRunIds: JSON.parse(last.run_ids),
+      priorEvidence: last.block_evidence ? JSON.parse(last.block_evidence) : undefined,
+    }),
     // An explicit edit can target the final paragraph. Keep ordinary background reviews bounded.
     lastResult: last?.body.slice(0, row.revision_instruction ? 40000 : 2000) ?? null,
   };
@@ -335,6 +345,7 @@ export function assignmentDetail(ctx: AppContext, ownerId: string, id: string): 
       id: r.id,
       number: r.number,
       body: r.body,
+      blocks: readBlocks(r.blocks),
       citations: JSON.parse(r.citations),
       runIds: JSON.parse(r.run_ids),
       createdAt: r.created_at,
@@ -359,6 +370,7 @@ export function assignmentDetail(ctx: AppContext, ownerId: string, id: string): 
     actions: taskEffects(ctx, ownerId, id),
     candidate: candidateView(ctx,ownerId,id),
     revisions,
+    checkedItemIds: checkedItems(ctx, id, revisions),
   };
 }
 export function clarifyAssignment(ctx: AppContext, ownerId: string, id: string, answer: string): void {
@@ -502,8 +514,9 @@ export function amendAssignment(ctx: AppContext, ownerId: string, id: string, in
 export const enqueueNotice = enqueueTaskNotice;
 export function publish(ctx: AppContext, a: Assignment, output: Extract<ExecutionDecision, { kind: 'deliver' }>, watchApproved = false): void {
   const id = a.task_id;
+  const blocks = output.blocks && DeliverableBlocks.parse(redactValues(output.blocks));
   const hash = createHash('sha256')
-    .update(JSON.stringify([output.body, output.citations, output.runIds]))
+    .update(JSON.stringify([output.body, output.citations, output.runIds, ...(blocks ? [blocks] : [])]))
     .digest('hex');
   const prev = ctx.db.get<{ digest: string; number: number }>(
     'SELECT digest,number FROM personal_agent_revisions WHERE task_id=? ORDER BY number DESC LIMIT 1',
@@ -512,8 +525,8 @@ export function publish(ctx: AppContext, a: Assignment, output: Extract<Executio
   if (prev?.digest !== hash) {
     const revision = newId('rev');
     ctx.db.run(
-      `INSERT INTO personal_agent_revisions(id,task_id,number,body,citations,run_ids,digest,created_at,changes_next_action,source_refs,retention_conclusion)
-       VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO personal_agent_revisions(id,task_id,number,body,citations,run_ids,digest,created_at,changes_next_action,source_refs,retention_conclusion,blocks,block_evidence)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       [
         revision,
         id,
@@ -526,6 +539,8 @@ export function publish(ctx: AppContext, a: Assignment, output: Extract<Executio
         output.changesNextAction === true,
         JSON.stringify(output.sourceRefs ?? []),
         output.retentionConclusion,
+        blocks ? JSON.stringify(blocks) : null,
+        blocks && output.evidence?.length ? JSON.stringify(redactValues(output.evidence)) : null,
       ],
     );
     indexSources(ctx,a.owner_id,'revision',revision,output.sourceRefs ?? []);

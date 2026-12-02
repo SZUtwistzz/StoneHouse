@@ -20955,6 +20955,8 @@ export interface paths {
                                     after: string;
                                     previousBody: string | null;
                                     body: string;
+                                    /** @description 简单短答只写 body。多源对比用 table + callout；账本、订阅、健康或设备趋势用 metrics + chart；实验准备或改期应急用 diff + checklist。块内只用纯文本和结构化引用，禁止 HTML、SVG、脚本、Markdown 链接和未查证的链接。保持同一核对事项的 itemId，不填写勾选状态。 */
+                                    blocks?: components["schemas"]["DeliverableBlock"][];
                                     issues: string[];
                                     citations: {
                                         label: string;
@@ -20966,6 +20968,8 @@ export interface paths {
                                     id: string;
                                     number: number;
                                     body: string;
+                                    /** @description 简单短答只写 body。多源对比用 table + callout；账本、订阅、健康或设备趋势用 metrics + chart；实验准备或改期应急用 diff + checklist。块内只用纯文本和结构化引用，禁止 HTML、SVG、脚本、Markdown 链接和未查证的链接。保持同一核对事项的 itemId，不填写勾选状态。 */
+                                    blocks?: components["schemas"]["DeliverableBlock"][];
                                     citations: {
                                         label: string;
                                         href: string;
@@ -20973,6 +20977,7 @@ export interface paths {
                                     runIds: string[];
                                     createdAt: number;
                                 }[];
+                                checkedItemIds?: string[];
                             } | null;
                         };
                     };
@@ -21187,6 +21192,261 @@ export interface paths {
             };
         };
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/tasks/{id}/checklist/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 设置已交付核对事项的个人勾选状态 */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    itemId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        revisionId: string;
+                        checked: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            checked: boolean;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                412: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Default Response */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                message: string;
+                                retryable: boolean;
+                                nextAction: {
+                                    /** @enum {string} */
+                                    kind: "none" | "retry" | "retry_later" | "refresh" | "reconcile" | "open_connection" | "reauthorize" | "login" | "fix_input" | "use_new_idempotency_key";
+                                    href?: string;
+                                    label?: string;
+                                };
+                                requestId: string;
+                                details?: unknown;
+                            };
+                        };
+                    };
+                };
+            };
+        };
         post?: never;
         delete?: never;
         options?: never;
@@ -73129,7 +73389,186 @@ export interface paths {
 }
 export type webhooks = Record<string, never>;
 export interface components {
-    schemas: never;
+    schemas: {
+        DeliverableBlockInput: {
+            /** @constant */
+            type: "metrics";
+            title?: string;
+            items: {
+                label: string;
+                /** @description 已核实的格式化数值，包含适用的单位。 */
+                value: string;
+                delta?: string;
+                note?: string;
+                citation?: {
+                    label: string;
+                    /** @description 逐字使用实际读取的站内或公开 HTTPS 来源链接。 */
+                    href: string;
+                };
+            }[];
+        } | {
+            /** @constant */
+            type: "table";
+            title?: string;
+            columns: {
+                label: string;
+                /** @enum {string} */
+                align?: "left" | "center" | "right";
+            }[];
+            rows: (string | "")[][];
+            /** @description 从 0 开始的行索引。 */
+            highlightRows?: number[];
+            citation?: {
+                label: string;
+                /** @description 逐字使用实际读取的站内或公开 HTTPS 来源链接。 */
+                href: string;
+            };
+        } | {
+            /** @constant */
+            type: "checklist";
+            title?: string;
+            items: {
+                /** @description 在同一条委托内唯一。同一事项沿用旧版标识，新事项使用新标识。 */
+                itemId: string;
+                text: string;
+                /** @description 截止时刻的 Unix 毫秒。 */
+                dueAt?: number;
+                citation?: {
+                    label: string;
+                    /** @description 逐字使用实际读取的站内或公开 HTTPS 来源链接。 */
+                    href: string;
+                };
+            }[];
+        } | {
+            /** @constant */
+            type: "chart";
+            title?: string;
+            /** @enum {string} */
+            chartType: "bar" | "line";
+            unit?: string;
+            points: {
+                label: string;
+                value: number;
+            }[];
+            citation?: {
+                label: string;
+                /** @description 逐字使用实际读取的站内或公开 HTTPS 来源链接。 */
+                href: string;
+            };
+        } | {
+            /** @constant */
+            type: "diff";
+            title?: string;
+            before: string;
+            after: string;
+            citation?: {
+                label: string;
+                /** @description 逐字使用实际读取的站内或公开 HTTPS 来源链接。 */
+                href: string;
+            };
+        } | {
+            /** @constant */
+            type: "callout";
+            title?: string;
+            /** @enum {string} */
+            tone: "info" | "warning" | "assumption";
+            text: string;
+            citation?: {
+                label: string;
+                /** @description 逐字使用实际读取的站内或公开 HTTPS 来源链接。 */
+                href: string;
+            };
+        };
+        DeliverableBlock: {
+            /** @constant */
+            type: "metrics";
+            title?: string;
+            items: {
+                label: string;
+                /** @description 已核实的格式化数值，包含适用的单位。 */
+                value: string;
+                delta?: string;
+                note?: string;
+                citation?: {
+                    label: string;
+                    /** @description 逐字使用实际读取的站内或公开 HTTPS 来源链接。 */
+                    href: string;
+                };
+            }[];
+        } | {
+            /** @constant */
+            type: "table";
+            title?: string;
+            columns: {
+                label: string;
+                /** @enum {string} */
+                align?: "left" | "center" | "right";
+            }[];
+            rows: (string | "")[][];
+            /** @description 从 0 开始的行索引。 */
+            highlightRows?: number[];
+            citation?: {
+                label: string;
+                /** @description 逐字使用实际读取的站内或公开 HTTPS 来源链接。 */
+                href: string;
+            };
+        } | {
+            /** @constant */
+            type: "checklist";
+            title?: string;
+            items: {
+                /** @description 在同一条委托内唯一。同一事项沿用旧版标识，新事项使用新标识。 */
+                itemId: string;
+                text: string;
+                /** @description 截止时刻的 Unix 毫秒。 */
+                dueAt?: number;
+                citation?: {
+                    label: string;
+                    /** @description 逐字使用实际读取的站内或公开 HTTPS 来源链接。 */
+                    href: string;
+                };
+            }[];
+        } | {
+            /** @constant */
+            type: "chart";
+            title?: string;
+            /** @enum {string} */
+            chartType: "bar" | "line";
+            unit?: string;
+            points: {
+                label: string;
+                value: number;
+            }[];
+            citation?: {
+                label: string;
+                /** @description 逐字使用实际读取的站内或公开 HTTPS 来源链接。 */
+                href: string;
+            };
+        } | {
+            /** @constant */
+            type: "diff";
+            title?: string;
+            before: string;
+            after: string;
+            citation?: {
+                label: string;
+                /** @description 逐字使用实际读取的站内或公开 HTTPS 来源链接。 */
+                href: string;
+            };
+        } | {
+            /** @constant */
+            type: "callout";
+            title?: string;
+            /** @enum {string} */
+            tone: "info" | "warning" | "assumption";
+            text: string;
+            citation?: {
+                label: string;
+                /** @description 逐字使用实际读取的站内或公开 HTTPS 来源链接。 */
+                href: string;
+            };
+        };
+    };
     responses: never;
     parameters: never;
     requestBodies: never;

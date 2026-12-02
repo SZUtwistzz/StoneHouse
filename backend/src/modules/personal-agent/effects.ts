@@ -119,6 +119,7 @@ function watchPreview(ctx: AppContext, owner: string, task: string, seq: number,
 }
 
 export function requestWatchResult(ctx: AppContext,a: Assignment,result: Delivery) {
+  if (result.blocks) throw Errors.validation('守候的确认预览只使用正文。');
   const eventSeq = a.watch_event_seq!;
   const decision = {kind:'action' as const,tool:'watch_result',reason:'等待本人确认。',args:{eventSeq},sourceRefs:result.sourceRefs};
   const copyableDraft = eventSeq < 0 && a.timeout_action === 'draft_followup';

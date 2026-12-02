@@ -1,0 +1,105 @@
+.assistant-task { min-inline-size: 0; grid-template-columns: minmax(0, 1fr); }
+
+.deliverable-blocks, .deliverable-block { display: grid; min-inline-size: 0; }
+.deliverable-blocks { gap: 16px; padding-block: 10px; }
+.deliverable-block { gap: 10px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.deliverable-block + .deliverable-block { border-top: 1px solid var(--border-hairline); padding-top: 16px; }
+.deliverable-block h4 { font-size: var(--text-h3); font-weight: 600; line-height: 1.35; }
+.deliverable-plain { white-space: pre-wrap; }
+.deliverable-meta { display: block; color: var(--text-secondary); font-size: var(--text-micro); }
+.deliverable-source { display: inline-flex; min-inline-size: 0; max-inline-size: 100%; }
+.deliverable-source .ui-source { max-inline-size: 100%; color: var(--text-secondary); }
+.deliverable-source .ui-source-trigger { min-inline-size: 0; text-align: start; }
+.deliverable-source .ui-source-trigger svg { flex: none; }
+.deliverable-source .ui-source-pop { inset-inline-start: 0; }
+
+.deliverable-metrics { position: relative; display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); }
+.deliverable-metrics > div { display: flex; flex-direction: column; min-inline-size: 0; }
+.deliverable-metrics .ui-stat { flex: 1; padding: 12px; background: var(--bg-subtle); border-radius: var(--radius-sm); }
+.deliverable-metrics .ui-stat-value { font-family: var(--font-sans); font-size: 21px; font-weight: 600; }
+.deliverable-metrics .ui-source { position: static; }
+.deliverable-metrics .ui-source-pop { inset-block-start: 100%; }
+.deliverable-metrics .ui-stat-detail > span { display: block; }
+
+.deliverable-table-scroll {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+}
+.deliverable-table-scroll table { min-inline-size: 100%; inline-size: max-content; border-collapse: collapse; }
+.deliverable-table-scroll th, .deliverable-table-scroll td {
+  min-inline-size: 94px;
+  max-inline-size: 232px;
+  padding: 9px 12px;
+  vertical-align: top;
+  text-align: start;
+  white-space: pre-wrap;
+}
+.deliverable-table-scroll th { color: var(--text-secondary); font-size: var(--text-small); font-weight: 600; }
+.deliverable-table-scroll td { border-top: 1px solid var(--border-hairline); font-size: var(--text-small); }
+.deliverable-table-scroll .align-center { text-align: center; }
+.deliverable-table-scroll .align-right { text-align: end; }
+.deliverable-table-scroll .is-highlighted { background: var(--bg-subtle); }
+
+.deliverable-checklist { list-style: none; padding: 0; margin: 0; }
+.deliverable-checklist li + li { border-top: 1px solid var(--border-hairline); }
+.deliverable-check { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 8px; }
+.deliverable-check .ui-check { flex: 1 1 150px; min-inline-size: 0; margin: 0; }
+.deliverable-check .ui-source-pop { inset-inline: auto 0; }
+.deliverable-check .ui-check-label { min-inline-size: 0; }
+.deliverable-check .deliverable-meta { margin-top: 3px; }
+@media (max-width: 899px) {
+  .deliverable-check .ui-check, .deliverable-source .ui-source-trigger { min-block-size: 44px; }
+}
+
+.deliverable-chart {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px 4px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+}
+.deliverable-chart svg[role="img"] { display: block; inline-size: 100%; }
+.deliverable-guide { stroke: var(--border); }
+.deliverable-axis { stroke: var(--border-strong); }
+.deliverable-trace { fill: none; stroke: var(--text-primary); stroke-width: 1.75; }
+.deliverable-dot, .deliverable-bar { fill: var(--text-primary); }
+.deliverable-tick { fill: var(--text-secondary); font: 13px var(--font-sans); }
+.deliverable-chart-data { display: grid; gap: 5px; margin: 0; font-size: var(--text-small); }
+.deliverable-chart-data > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+.deliverable-chart-data dd { margin: 0; }
+
+.deliverable-diff { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.deliverable-diff > div { padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-hairline); }
+.deliverable-diff > div:last-child { background: var(--bg-subtle); }
+.deliverable-diff dt { color: var(--text-secondary); font-size: var(--text-micro); }
+.deliverable-diff dd { margin: 4px 0 0; white-space: pre-wrap; font-size: var(--text-small); }
+
+.deliverable-callout {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 9px;
+  padding: 12px;
+  background: var(--bg-subtle);
+  border-radius: var(--radius-sm);
+}
+.deliverable-callout > div { display: grid; gap: 4px; }
+.deliverable-callout p { color: var(--text-secondary); font-size: var(--text-small); }
+.deliverable-callout > svg { color: var(--text-secondary); margin-top: 1px; }
+.deliverable-callout--warning { border: 1px solid var(--border-strong); }
+.deliverable-callout--assumption { border: 1px dashed var(--border-strong); }
+
+/* The inspector's trailing control anchors its tooltip inward so the paper can scroll vertically. */
+@media (hover: hover) and (pointer: fine) {
+  .housebot-inspector > header [data-tooltip]::after {
+    inset-inline: auto 0;
+    transform: translateY(2px);
+  }
+  .housebot-inspector > header [data-tooltip]:is(:hover, :focus-visible)::after { transform: translateY(0); }
+}
