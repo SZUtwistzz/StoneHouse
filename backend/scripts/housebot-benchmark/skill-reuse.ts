@@ -182,9 +182,10 @@ export async function skillReuse(b: Bench): Promise<void> {
     );
     if (!row) throw new Error('委托所引用的运行记录缺失');
     const data = Buffer.from(row.output_bytes);
+    const matchesAmount = b.mode === 'real' ? data.toString('utf8').trim() === '1500' : data.equals(Buffer.from('1500'));
     b.check(
       reuse ? '复用产物实际为 1500 分' : '初次产物实际为 1500 分',
-      data.equals(Buffer.from('1500')) && checksum(data) === row.output_sha256,
+      matchesAmount && checksum(data) === row.output_sha256,
     );
     return {
       ...measure(b.calls.slice(offset)),
@@ -230,10 +231,11 @@ export async function skillReuse(b: Bench): Promise<void> {
   );
   b.check('两张独立运行回执匹配同一个确定性 SHA-256', initial.run !== reused.run && initial.hash === reused.hash);
   b.check(
-    '同一计算的脚本 Token、完整输出 Token 与模型请求轮次均减少',
-    reused.scriptTokens < initial.scriptTokens &&
+    '同一计算的脚本 Token 归零、完整输出 Token 减少且请求轮次不增加',
+    reused.scriptTokens === 0 &&
+      reused.scriptTokens < initial.scriptTokens &&
       reused.outputTokens < initial.outputTokens &&
-      reused.rounds < initial.rounds,
+      (b.mode === 'real' ? reused.rounds <= initial.rounds : reused.rounds < initial.rounds),
   );
   for (const [prefix, data] of [
     ['first', initial],

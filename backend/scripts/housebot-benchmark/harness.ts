@@ -195,12 +195,14 @@ export async function openBench(mode: Mode, remaining: number, id: number) {
       });
       // The fixture has no user data or encrypted owner key. Mirror only model settings from the environment.
       const modelName =
-        cfg.ai.deepseekApiKey && cfg.ai.provider === 'deepseek' && process.env.AI_MODEL
+        cfg.ai.provider === 'anthropic'
           ? cfg.ai.model
-          : DEFAULT_DEEPSEEK_MODEL;
+          : cfg.ai.deepseekApiKey && process.env.AI_MODEL
+            ? cfg.ai.model
+            : DEFAULT_DEEPSEEK_MODEL;
       ctx.db.run(
         `INSERT INTO ai_assistant_prefs(owner_id,enabled,provider,model,base_url,auto_execute_modules,monthly_budget_cents,history_retention_days,updated_at)
-        VALUES(?,1,?,?,?,'[]',?,30,0) ON CONFLICT(owner_id) DO UPDATE SET model=excluded.model,base_url=excluded.base_url,
+        VALUES(?,1,?,?,?,'[]',?,30,0) ON CONFLICT(owner_id) DO UPDATE SET provider=excluded.provider,model=excluded.model,base_url=excluded.base_url,
         monthly_budget_cents=excluded.monthly_budget_cents`,
         [owner, cfg.ai.provider, modelName, cfg.ai.deepseekBaseUrl ?? '', Math.max(1, Math.ceil(remaining / 1e6))],
       );

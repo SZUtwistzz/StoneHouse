@@ -28,12 +28,18 @@ function blocks(amount: number, revised = false): DeliverableBlock[] {
   ];
 }
 
+function parseYuanCell(cell: string | undefined): number {
+  if (!cell) return Number.NaN;
+  const cleaned = cell.trim().replace(/^[¥￥]\s*/, '').replace(/\s*元$/, '').replaceAll(',', '');
+  return /^-?\d+(?:\.\d+)?$/.test(cleaned) ? Number(cleaned) : Number.NaN;
+}
+
 function valuesAgree(data: DeliverableBlock[], cents: number) {
   if (!Array.isArray(data)) return false;
   const table = data.find((block) => block.type === 'table');
   const chart = data.find((block) => block.type === 'chart');
   return (
-    Math.round(Number(table?.rows[0]?.[1]) * 100) === cents &&
+    Math.round(parseYuanCell(table?.rows[0]?.[1]) * 100) === cents &&
     Math.round(Number(chart?.points[0]?.value) * 100) === cents
   );
 }
