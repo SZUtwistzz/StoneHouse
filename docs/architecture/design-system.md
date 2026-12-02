@@ -59,6 +59,8 @@ Stone House 的界面辨识度来自三件事：**衬线标题与阅读排版**�
 
 ### 2.2 三列应用外壳与全局快捷键协议
 - **三列非模态外壳**（[AppShell.tsx](../../frontend/src/components/AppShell.tsx)）：桌面窗口 $\ge 1180\text{px}$ 时采用 `可折叠侧栏 (56px/展开) | 主内容区 | 右侧停靠式 AI 助手面板 (360–560px 可拖拽)`，打开助手并点击引用跳转原记录时**不关闭面板**，支持边看原文边追问；窄窗口与 `/messages` 宽度不足时自动切换为轻遮罩覆盖抽屉，iPhone 端采用 `92dvh` 底部可下滑弹层。
+- **侧栏结构**：第一行就是「今天」，搜索只在顶栏（`搜索 ⌘K`）。主工作区依次为今天、日程、收件箱、HouseBot、消息、邮箱、待办、畅课作业，下面是「个人」「资产」两组和可折叠的「Homelab」组。Homelab 默认收起，偏好存于 `stonehouse.ui.sidebar.homelab.collapsed`；有未处理告警或正在看 Homelab 的某一页时自动展开，此时点组头仍可收起，直到告警或所在页面变化。收起时组头显示待处理告警数，正在看的那一页留在原位不收；56px 图标条里组头是一道细线加 chevron，悬停提示「展开 / 收起 Homelab」。
+- **「今天」紧急卡**：桌面时间轴上的下一件事与手机首卡都是浮起的纸面（`--bg-raised` 加极淡暖色细边 `--today-next-edge` 与 `--shadow-sm`），不再铺暖粉底；陶土橙只落在时间轴圆点、卡内左侧 3px 圆头色条和倒计时上。
 - **唯一全局快捷键注册表**（[shortcuts.ts](../../frontend/src/components/shortcuts.ts)）：
   - `⌘K`（Windows `Ctrl+K`）：仅打开全局搜索面板（[SearchPalette.tsx](../../frontend/src/live/SearchPalette.tsx)）：柔焦遮罩上一张无标题栏的纸面，顶部是一体化大字号输入框（右侧清空、整页打开、`Esc`），下面是按类型分组的结果和有结果时才出现的类型分段；`↑` `↓` 移动高亮（读屏经 `aria-activedescendant` 听到当前项），`↵` 打开，`⌘↵` 把查询词交给 AI 助手，底部一条按键提示；新结果返回前旧结果原位变淡，列表不塌陷。iPhone 上为整屏面板，「取消」关闭；
   - `⌘J`（Windows `Ctrl+J`）：开关右侧停靠式 AI 助手面板；

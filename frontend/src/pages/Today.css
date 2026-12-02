@@ -63,13 +63,21 @@
 }
 .today-entry:hover { background: var(--bg-hover); }
 .today-slot.is-next .today-entry {
+  position: relative;
   gap: 8px;
   margin-bottom: 18px;
-  padding: 20px 22px;
-  background: var(--bg-card-accent);
-  border: 1px solid var(--accent-soft-hover);
+  padding: 20px 22px 20px 26px;
+  background: var(--bg-raised);
+  border: 1px solid var(--today-next-edge);
+  box-shadow: var(--shadow-sm);
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur) var(--ease-out);
 }
-.today-slot.is-next .today-entry:hover { background: var(--accent-soft); }
+.today-slot.is-next .today-entry:hover { background: var(--bg-raised); border-color: var(--today-next-edge-hover); box-shadow: var(--shadow-sm), 0 10px 24px -14px rgba(31, 30, 27, 0.22); }
+/* The next thing is a sheet of paper lifted off the page; its only terracotta is a thin round-capped rule on the left,
+   the timeline dot and the countdown, so light stays airy and dark doesn't turn muddy. */
+.today-slot.is-next .today-entry::before, .today-hero::before {
+  content: ''; position: absolute; left: 11px; top: 18px; bottom: 18px; width: 3px; border-radius: 3px; background: var(--accent);
+}
 .today-entry-flags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 2px; }
 .today-entry-title { font-size: 17px; font-weight: 600; line-height: 1.35; }
 .today-slot.is-next .today-entry-title { font-family: var(--font-serif); font-size: 26px; font-weight: 500; line-height: 1.25; }
@@ -124,22 +132,23 @@
 
 /* Phone */
 .today-hero {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 12px;
   width: 100%;
   margin-bottom: 32px;
-  padding: 18px;
-  border: 1px solid var(--accent-soft-hover);
+  padding: 18px 18px 18px 24px;
+  border: 1px solid var(--today-next-edge);
   border-radius: var(--radius-lg);
-  background: var(--bg-card-accent);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-sm);
   color: var(--text-primary);
   text-align: left;
 }
 .today-hero-flag { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--accent-text); }
-.today-hero-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .today-hero-body { display: flex; align-items: center; gap: 16px; }
-.today-hero-time { padding-right: 16px; border-right: 1px solid var(--accent-soft-hover); font-size: 32px; font-weight: 600; line-height: 1; }
+.today-hero-time { padding-right: 16px; border-right: 1px solid var(--border-hairline); font-size: 32px; font-weight: 600; line-height: 1; }
 .today-hero-text { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .today-hero-title { font-family: var(--font-serif); font-size: 21px; font-weight: 500; line-height: 1.3; }
 

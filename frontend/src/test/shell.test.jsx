@@ -42,6 +42,36 @@ it('collapses the sidebar with ⌘\\, keeps item names for assistive tech and re
   } finally { await wb.close(); }
 });
 
+it('sidebar starts at 今天, keeps 畅课作业 with the main pages and folds Homelab without hiding alerts or the open page', async () => {
+  const { wb } = await signedIn();
+  try {
+    const nav = screen.getByRole('complementary', { name: '主导航' });
+    expect(within(nav).queryByRole('button', { name: '搜索' })).toBeNull();
+    expect(within(nav).getByRole('button', { name: '畅课作业' })).toBeInTheDocument();
+    const toggle = within(nav).getByRole('button', { name: 'Homelab' });
+    const devices = within(nav).getByRole('button', { name: '设备概览' });
+    // Pending alerts hold the folded-by-default group open.
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'true'));
+    expect(devices.closest('.nav-fold')).toHaveClass('is-shown');
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(localStorage.getItem('stonehouse.ui.sidebar.homelab.collapsed')).toBe('1');
+    expect(devices.closest('.nav-fold')).not.toHaveClass('is-shown');
+    expect(devices.closest('.nav-fold')).toHaveAttribute('inert');
+    expect(within(toggle).getByTitle(/待处理告警/)).toBeInTheDocument();
+
+    // The open Homelab page stays in the folded group.
+    fireEvent.click(toggle);
+    fireEvent.click(devices);
+    await waitFor(() => expect(devices).toHaveAttribute('aria-current', 'page'));
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(devices.closest('.nav-fold')).toHaveClass('is-shown');
+    expect(within(nav).getByRole('button', { name: '应用' }).closest('.nav-fold')).not.toHaveClass('is-shown');
+  } finally { await wb.close(); }
+});
+
 it('account menu changes appearance through the existing settings request and signs out', async () => {
   const { wb, writes } = await signedIn();
   try {

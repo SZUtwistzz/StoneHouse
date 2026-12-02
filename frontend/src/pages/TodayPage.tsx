@@ -233,7 +233,6 @@ function TodayLayout({ scheduleItems, heroItem, dateLabel, timeLabel, replyTarge
           <button type="button" data-mobile-hero-id={heroItem.id} className="today-hero" onClick={() => goFromToday(heroItem.href)}>
             {heroItem.urgencyBadge && (
               <span className="today-hero-flag">
-                <span className="today-hero-dot" aria-hidden="true" />
                 <span>{heroItem.urgencyBadge}</span>
                 {heroItem.deadlineAdjusted && <Badge tone="accent">截止已调整</Badge>}
               </span>

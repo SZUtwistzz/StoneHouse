@@ -12,6 +12,7 @@ import {
   CheckSquare,
   ChevronDown,
   ChevronLeft,
+  ChevronRight,
   Compass,
   CreditCard,
   FolderKanban,
@@ -55,6 +56,9 @@ import { APPEARANCE_KEY } from './theme';
 import { useOwnerProfile } from '../live/ownerProfile';
 
 const SIDEBAR_KEY = 'stonehouse.ui.sidebar.collapsed';
+/** Homelab is a quiet, foldable group: folded unless the owner opened it, an alert is waiting, or one of its pages is open. */
+const HOMELAB_KEY = 'stonehouse.ui.sidebar.homelab.collapsed';
+const HOMELAB_NAV = new Set(['devices', 'apps', 'routes', 'tailscale', 'events']);
 const APPEARANCES = [
   { value: 'light', label: '浅色', icon: SunMedium },
   { value: 'dark', label: '深色', icon: Moon },
@@ -346,6 +350,23 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
   const unreadThreadsCount = live ? remoteChrome.data?.badges?.unreadConversations ?? 0 : conversations.filter((c) => c.unreadCount > 0).length;
   const pendingInboxCount = live ? remoteChrome.data?.badges?.pendingInbox : inbox.filter((i) => i.status === 'pending').length;
   const pendingDecisions = remoteChrome.data?.badges?.pendingAssistantDecisions ?? 0;
+
+  // Homelab group: the stored preference (folded by default) gives way while an alert waits or a Homelab page is open.
+  // A click while it is held open that way wins until that reason changes; every click also becomes the stored preference.
+  const homelabActive = HOMELAB_NAV.has(meta.desktopNav);
+  const homelabReason = `${homelabActive}:${pendingAlertCount > 0}`;
+  const [homelabFolded, setHomelabFolded] = useState(() => {
+    try { return localStorage.getItem(HOMELAB_KEY) !== '0'; } catch { return true; }
+  });
+  const [homelabPick, setHomelabPick] = useState<{ reason: string; open: boolean } | null>(null);
+  const homelabOpen = homelabPick?.reason === homelabReason ? homelabPick.open
+    : homelabActive || pendingAlertCount > 0 || !homelabFolded;
+  const toggleHomelab = () => {
+    const open = !homelabOpen;
+    setHomelabPick({ reason: homelabReason, open });
+    setHomelabFolded(!open);
+    try { localStorage.setItem(HOMELAB_KEY, open ? '0' : '1'); } catch { /* preference only */ }
+  };
   // The message list and live conversation each own their mobile header.
   const hideOuterMobileHeader = location.pathname === '/messages' ||
     (live && location.pathname.startsWith('/messages/') && location.pathname !== '/messages/alerts');
@@ -403,9 +424,8 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
     ? 'inbox'
     : location.state?.returnTo === '/housebot' ? 'housebot' : mobileOriginTab || meta.defaultMobileTab;
 
-  const navGroups: Array<{ title?: string; items: Array<{ key: string; label: string; icon: React.ComponentType<{ size?: number; strokeWidth?: number }>; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void; badge?: React.ReactNode; badgeTitle?: string }> }> = [
+  const navGroups: Array<{ title?: string; fold?: boolean; items: Array<{ key: string; label: string; icon: React.ComponentType<{ size?: number; strokeWidth?: number }>; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void; badge?: React.ReactNode; badgeTitle?: string }> }> = [
     { items: [
-      { key: 'search', label: '搜索', icon: Search, onClick: (e) => openSearchFromControl(e) },
       { key: 'today', label: '今天', icon: Sun, onClick: () => navigate('/today') },
       { key: 'calendar', label: '日程', icon: CalendarDays, onClick: () => navigate('/calendar') },
       { key: 'inbox', label: '收件箱', icon: Inbox, onClick: () => navigate('/inbox'), badge: pendingInboxCount || undefined, badgeTitle: `当前待分拣 ${pendingInboxCount} 条` },
@@ -414,8 +434,6 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
       { key: 'messages', label: '消息', icon: MessageCircle, onClick: () => navigate('/messages'), badge: unreadThreadsCount > 0 ? unreadThreadsCount : undefined, badgeTitle: `未读会话 ${unreadThreadsCount} 个` },
       { key: 'email', label: '邮箱', icon: Mail, onClick: () => navigate('/email') },
       { key: 'tasks', label: '待办', icon: CheckSquare, onClick: () => navigate('/tasks') },
-    ] },
-    { title: '校园', items: [
       { key: 'assignments', label: '畅课作业', icon: BookOpen, onClick: () => navigate('/assignments') },
     ] },
     { title: '个人', items: [
@@ -428,7 +446,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
       { key: 'ledger', label: '账本', icon: Receipt, onClick: () => navigate('/ledger') },
       { key: 'subscriptions', label: '订阅', icon: CreditCard, onClick: () => navigate('/subscriptions') },
     ] },
-    { title: 'Homelab', items: [
+    { title: 'Homelab', fold: true, items: [
       { key: 'devices', label: '设备概览', icon: Server, onClick: () => navigate('/devices') },
       { key: 'apps', label: '应用', icon: LayoutGrid, onClick: () => navigate('/apps') },
       { key: 'routes', label: '路由与代理', icon: Share2, onClick: () => navigate('/routes') },
@@ -502,33 +520,51 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
         </div>
 
         <nav className="sidebar-scroll">
-          {navGroups.map((group) => (
-            <React.Fragment key={group.title ?? 'main'}>
+          {navGroups.map((group) => {
+            const open = !group.fold || homelabOpen;
+            const navButton = (item: typeof group.items[number]) => <button
+              key={item.key}
+              type="button"
+              className={`nav-item ${meta.desktopNav === item.key ? 'active' : ''}`}
+              aria-current={meta.desktopNav === item.key ? 'page' : undefined}
+              data-tooltip={collapsed ? item.label : undefined} data-tooltip-side="right"
+              onMouseEnter={live ? () => prefetchNavChunk(item.key) : undefined}
+              onFocus={live ? () => prefetchNavChunk(item.key) : undefined}
+              onClick={item.onClick}
+            >
+              <span className="nav-item-left">
+                <span className="nav-item-icon">
+                  <item.icon size={16} strokeWidth={1.6} />
+                </span>
+                <span className="nav-item-label">{item.label}</span>
+              </span>
+              {item.badge !== undefined && item.badge !== null && (
+                <span className="nav-badge" title={item.badgeTitle}>{item.badge}</span>
+              )}
+            </button>;
+            if (!group.fold) return <React.Fragment key={group.title ?? 'main'}>
               {group.title && <div className="sidebar-section-label">{group.title}</div>}
-              {group.items.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  className={`nav-item ${meta.desktopNav === item.key ? 'active' : ''}`}
-                  aria-current={meta.desktopNav === item.key ? 'page' : undefined}
-                  data-tooltip={collapsed ? item.label : undefined} data-tooltip-side="right"
-                  onMouseEnter={live ? () => prefetchNavChunk(item.key) : undefined}
-                  onFocus={live ? () => prefetchNavChunk(item.key) : undefined}
-                  onClick={item.onClick}
-                >
-                  <span className="nav-item-left">
-                    <span className="nav-item-icon">
-                      <item.icon size={16} strokeWidth={1.6} />
-                    </span>
-                    <span className="nav-item-label">{item.label}</span>
-                  </span>
-                  {item.badge !== undefined && item.badge !== null && (
-                    <span className="nav-badge" title={item.badgeTitle}>{item.badge}</span>
-                  )}
-                </button>
-              ))}
-            </React.Fragment>
-          ))}
+              {group.items.map(navButton)}
+            </React.Fragment>;
+            // Folded: every row folds away in place except the open page, which stays so the rail never loses it.
+            return <React.Fragment key={group.title}>
+              <button type="button" className="sidebar-section-toggle" aria-expanded={open} aria-controls="sidebar-fold-homelab"
+                data-tooltip={collapsed ? `${open ? '收起' : '展开'} ${group.title}` : undefined} data-tooltip-side="right"
+                onClick={toggleHomelab}>
+                <span className="sidebar-section-name">{group.title}</span>
+                <ChevronRight className="sidebar-section-chevron" size={13} strokeWidth={2} aria-hidden="true" />
+                {!open && pendingAlertCount > 0 && <span className="nav-badge" title={`待处理告警 ${pendingAlertCount} 条`}>{pendingAlertCount}</span>}
+              </button>
+              <div id="sidebar-fold-homelab" className="sidebar-fold">
+                {group.items.map(item => {
+                  const shown = open || meta.desktopNav === item.key;
+                  return <div key={item.key} className={'nav-fold' + (shown ? ' is-shown' : '')} inert={!shown}>
+                    <div className="nav-fold-inner">{navButton(item)}</div>
+                  </div>;
+                })}
+              </div>
+            </React.Fragment>;
+          })}
         </nav>
 
         <div className="sidebar-footer">
