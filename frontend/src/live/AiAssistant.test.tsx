@@ -303,3 +303,68 @@ it('shows a plain-language block when a step must be done by the owner', async (
   expect(screen.getByText('请在消息页由你本人发送。')).toBeTruthy();
   expect(screen.queryByText(/安全拦截|L3/)).toBeNull();
 });
+
+it('shows thinking and steps while a reply streams, folds them when it lands, and only pulls to the latest line on request', async () => {
+  const encoder = new TextEncoder();
+  let push!: (event: object) => void;
+  let end!: () => void;
+  const reply = {
+    reply: '今天有 **2 节课**。', engine: 'deepseek', model: 'deepseek-flash', tierUsed: 'L0', citations: [], proposals: [],
+    executedActions: [], blocked: null, usage: { inputTokens: 10, outputTokens: 10, latencyMs: 2600 },
+    activity: { thinkingMs: 2400, thinking: '先看课表。', steps: [{ id: 's1', title: '核对课表', status: 'done', durationMs: 120, summary: '找到 2 节课' }] },
+  };
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+    if (path === '/v1/ai/assistant/prefs') return json(basePrefs);
+    if (path !== '/v1/ai/assistant/turn/stream') return json({});
+    return new Response(new ReadableStream<Uint8Array>({ start(controller) {
+      push = event => controller.enqueue(encoder.encode('data: ' + JSON.stringify(event) + '\n\n'));
+      end = () => controller.close();
+    } }), { headers: { 'content-type': 'text/event-stream' } });
+  }));
+  render(<Shell />);
+  fireEvent.click(await screen.findByRole('button', { name: '打开 Stone House AI 助手' }));
+  const input = await screen.findByRole('textbox', { name: '向助手提问' });
+  fireEvent.change(input, { target: { value: '今天有什么课？' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await waitFor(() => expect(push).toBeTypeOf('function'));
+
+  await act(async () => {
+    push({ type: 'thinking', phase: 'plan', text: '先看课表。' });
+    push({ type: 'progress', label: '正在核对课表' });
+    push({ type: 'tool_start', stepId: 's1', title: '核对课表', status: 'running' });
+  });
+  const live = await screen.findByRole('button', { name: /正在核对课表/ });
+  expect(live).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByText('先看课表。')).toBeTruthy();
+
+  await act(async () => {
+    push({ type: 'tool_end', stepId: 's1', title: '核对课表', status: 'done', durationMs: 120, summary: '找到 2 节课' });
+    push({ type: 'delta', text: '今天有 **2 节' });
+  });
+  // Streaming text is already Markdown: no raw markers and no pre-wrap block that would reflow at the end.
+  const log = screen.getByRole('log', { name: '对话记录' });
+  await waitFor(() => expect(log.querySelector('.ai-caret')).toBeTruthy());
+  expect(log.textContent).toContain('今天有 2 节');
+  expect(log.textContent).not.toContain('**');
+
+  // Reading back stops the pull and offers a way down.
+  Object.defineProperties(log, { scrollHeight: { configurable: true, value: 2000 }, clientHeight: { configurable: true, value: 400 } });
+  log.scrollTop = 600;
+  fireEvent.scroll(log);
+  const jump = await screen.findByRole('button', { name: '回到底部' });
+  await act(async () => { push({ type: 'delta', text: '课**。' }); });
+  expect(log.scrollTop).toBe(600);
+
+  await act(async () => { push({ type: 'final', response: reply }); end(); });
+  await screen.findByText('2 节课', { selector: 'strong' });
+  const settled = screen.getByRole('button', { name: /已思考 2\.4 秒 · 查阅了 1 项来源/ });
+  await waitFor(() => expect(settled).toHaveAttribute('aria-expanded', 'false'), { timeout: 2000 });
+  fireEvent.click(settled);
+  expect(settled).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: '复制全文' })).toBeTruthy();
+  expect(screen.getByText('用时 2.6 秒')).toBeTruthy();
+
+  fireEvent.click(jump);
+  expect(log.scrollTop).toBe(2000);
+  expect(screen.queryByRole('button', { name: '回到底部' })).toBeNull();
+});

@@ -63507,6 +63507,18 @@ export interface paths {
                                 outputTokens: number | null;
                                 latencyMs: number;
                             };
+                            activity?: {
+                                thinkingMs: number;
+                                thinking: string | null;
+                                steps: {
+                                    id: string;
+                                    title: string;
+                                    /** @enum {string} */
+                                    status: "done" | "error";
+                                    durationMs: number;
+                                    summary: string | null;
+                                }[];
+                            };
                         };
                     };
                 };
@@ -63736,7 +63748,7 @@ export interface paths {
         put?: never;
         /**
          * 流式助手对话，共用单轮回执与幂等键
-         * @description 每个 SSE 帧的 event 与 data.type 对应。progress 表示安全的查询进度，delta 追加临时正文。只有 final 保存完整回复；断开后用相同幂等键重试整个轮次。
+         * @description 每个 SSE 帧的 event 与 data.type 对应。progress 表示安全的查询进度，delta 追加临时正文。thinking 在读完工具结果后的整理阶段发出 compose 标记，模型真实输出推理时以 text 追加脱敏片段；首轮规划随流开始，不另发标记。tool_start 与 tool_end 以 stepId 描述一个中文步骤（不含工具名、参数或原文），同一 stepId 的 tool_end 可再次发送以补充结果摘要。只有 final 保存完整回复及可选的 activity；断开后用相同幂等键重试整个轮次，中断的轮次不保存任何过程。
          */
         post: {
             parameters: {
@@ -63776,6 +63788,28 @@ export interface paths {
                             /** @enum {string} */
                             type: "delta";
                             text: string;
+                        } | {
+                            /** @enum {string} */
+                            type: "thinking";
+                            /** @enum {string} */
+                            phase: "plan" | "compose";
+                            text?: string;
+                        } | {
+                            /** @enum {string} */
+                            type: "tool_start";
+                            stepId: string;
+                            title: string;
+                            /** @enum {string} */
+                            status: "running";
+                        } | {
+                            /** @enum {string} */
+                            type: "tool_end";
+                            stepId: string;
+                            title: string;
+                            /** @enum {string} */
+                            status: "done" | "error";
+                            durationMs: number;
+                            summary: string | null;
                         } | {
                             /** @enum {string} */
                             type: "final";
@@ -63837,6 +63871,18 @@ export interface paths {
                                     inputTokens: number | null;
                                     outputTokens: number | null;
                                     latencyMs: number;
+                                };
+                                activity?: {
+                                    thinkingMs: number;
+                                    thinking: string | null;
+                                    steps: {
+                                        id: string;
+                                        title: string;
+                                        /** @enum {string} */
+                                        status: "done" | "error";
+                                        durationMs: number;
+                                        summary: string | null;
+                                    }[];
                                 };
                             };
                         } | {
@@ -64405,6 +64451,18 @@ export interface paths {
                                         inputTokens: number | null;
                                         outputTokens: number | null;
                                         latencyMs: number;
+                                    };
+                                    activity?: {
+                                        thinkingMs: number;
+                                        thinking: string | null;
+                                        steps: {
+                                            id: string;
+                                            title: string;
+                                            /** @enum {string} */
+                                            status: "done" | "error";
+                                            durationMs: number;
+                                            summary: string | null;
+                                        }[];
                                     };
                                 };
                             }[];

@@ -2,10 +2,10 @@ import { BackgroundPreviews } from './BusinessPreview';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowUp, Check, CornerDownRight, FileUp, History, PanelRightClose, Paperclip, Settings2, Square, SquarePen, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, Check, Copy, CornerDownRight, FileUp, History, PanelRightClose, Paperclip, Settings2, Square, SquarePen, X } from 'lucide-react';
 import { actionKey, ApiError, type Get, useLive, useOwnerId, useResource, write } from './api';
 import { PANEL_MAX, PANEL_MIN, useAssistant } from '../components/assistant';
-import { Badge, Button, IconButton, Presence, Skeleton, Spinner } from '../components/ui';
+import { Badge, Button, IconButton, Presence, Skeleton } from '../components/ui';
 import { greeting } from '../utils/greeting';
 import { AssistantMarkdown } from './assistantMarkdown';
 import { useBillImport } from './BillImport';
@@ -15,6 +15,7 @@ import { HomePrompts, useHomeImport } from './AiAssistantHome';
 import { HouseBotHistoryRail } from './HouseBotHistoryRail';
 import { handOffTimetableFile } from './importHandoff';
 import { streamAssistantTurn } from './assistantStream';
+import { applyTurnUpdate, AssistantActivityTrace, liveTurn, type LiveTurn } from './AssistantActivityTrace';
 import { conversationPath, loadChat, rememberConversation, replyEntry, saveChat, withDraft,
   type AuditItem, type ChatEntry, type ConversationDetail, type OutgoingTurn, type ProposalItem } from './assistantChatState';
 import './AiAssistant.css';
@@ -87,7 +88,11 @@ export const AiAssistant: React.FC = () => {
   const [contextHidden, setContextHidden] = useState(false);
   const [about, setAbout] = useState<string | null>(null);
   const [announce, setAnnounce] = useState('');
-  const [streaming, setStreaming] = useState({ text: '', progress: '' });
+  const [streaming, setStreaming] = useState<LiveTurn | null>(null);
+  // Until this moment the newest reply's process line stays open, then folds once in view. A deadline rather than
+  // an id, because the saved conversation reloads right after the reply and replaces the local entry.
+  const [settleAt, setSettleAt] = useState(0);
+  const [awayFromLatest, setAwayFromLatest] = useState(false);
   const active = useRef(true);
   const inFlight = useRef<AbortController | null>(null);
   const stickToLatest = useRef(true);
@@ -138,7 +143,7 @@ export const AiAssistant: React.FC = () => {
     const expire = () => {
       active.current = false;
       inFlight.current?.abort();
-      setStreaming({ text: '', progress: '' });
+      setStreaming(null);
       setEntries([]); setDrafts({}); setOutgoing(null); setShowHistory(false); setSending?.(false);
     };
     window.addEventListener('stonehouse-session-expired', expire);
@@ -175,6 +180,17 @@ export const AiAssistant: React.FC = () => {
   useEffect(() => {
     if (stickToLatest.current && listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
   }, [entries, sending, outgoing, streaming, home?.node, open, bills.items]);
+
+  // 小石 follows the conversation: thinking, looking things up, writing, then holding a preview to confirm.
+  const latestPending = entries.at(-1)?.proposals?.some(proposal => proposal.status === 'pending') ?? false;
+  useEffect(() => {
+    if (!home || !shell) return;
+    const phase = !streaming ? (latestPending ? 'preview' : null)
+      : streaming.answerAt !== null ? 'reply'
+      : streaming.steps.some(step => step.status === 'running') ? 'tool' : 'thinking';
+    shell.homeSignals.current.phase = phase;
+  }, [home, shell, streaming, latestPending]);
+  useEffect(() => () => { if (shell) shell.homeSignals.current.phase = null; }, [shell]);
 
   // An explicit panel close releases files. Leaving home can hand the same import to the panel on another page.
   useEffect(() => {
@@ -230,6 +246,8 @@ export const AiAssistant: React.FC = () => {
     const controller = new AbortController();
     inFlight.current = controller;
     stickToLatest.current = true;
+    setAwayFromLatest(false);
+    setStreaming(liveTurn(Date.now()));
     setOutgoing(request);
     setSending?.(true);
     setSendError('');
@@ -237,8 +255,8 @@ export const AiAssistant: React.FC = () => {
     try {
       const res = await streamAssistantTurn(request, controller.signal, event => {
         if (!active.current) return;
-        setStreaming(previous => event.type === 'progress' ? { text: '', progress: event.label }
-          : { text: previous.text + event.text, progress: '' });
+        const now = Date.now();
+        setStreaming(previous => previous && applyTurnUpdate(previous, event, now));
       });
       if (!active.current) return;
       if (res.conversationId && res.conversationId !== conversationId) {
@@ -249,6 +267,7 @@ export const AiAssistant: React.FC = () => {
         setDrafts(previous => withDraft(withDraft(previous, '', ''), id, previous[''] ?? ''));
       }
       setEntries(previous => [...previous, { id: 'u-' + request.key, role: 'user', text: request.body.message }, replyEntry('a-' + request.key, res)]);
+      setSettleAt(Date.now() + 900);
       setOutgoing(null);
       setAnnounce('小石已回复');
     } catch (err) {
@@ -264,7 +283,7 @@ export const AiAssistant: React.FC = () => {
     } finally {
       inFlight.current = null;
       if (active.current) {
-        setStreaming({ text: '', progress: '' });
+        setStreaming(null);
         setSending?.(false);
       }
     }
@@ -363,8 +382,19 @@ export const AiAssistant: React.FC = () => {
     });
   }
 
+  function jumpToLatest() {
+    const el = listRef.current;
+    stickToLatest.current = true;
+    setAwayFromLatest(false);
+    if (!el) return;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight, behavior: reduce ? 'auto' : 'smooth' });
+    else el.scrollTop = el.scrollHeight;
+  }
+
   function switchConversation(id: string | null) {
     stickToLatest.current = true;
+    setAwayFromLatest(false);
     rememberConversation(ownerId, id);
     setConversationId(id); setEntries([]); setOutgoing(null); setSendError(''); setCardError({}); setAbout(null);
     bills.reset();
@@ -423,7 +453,12 @@ export const AiAssistant: React.FC = () => {
       </div>}
 
       <div className={`ai-messages${emptyHome ? ' is-empty' : ''}`} ref={listRef} role="log" aria-label="对话记录" aria-live="off"
-        onScroll={event => { const el = event.currentTarget; stickToLatest.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 48; }}>
+        onScroll={event => {
+          const el = event.currentTarget;
+          // Follow the reply only while the owner is at the latest line; reading back stops the pull.
+          stickToLatest.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 48;
+          setAwayFromLatest(!stickToLatest.current);
+        }}>
         {loadingThread && <Skeleton lines={2} label="正在读取对话" />}
         {detail.error && detail.apiError?.status !== 404 && <p role="alert" className="ai-card-error">暂时无法读取这段对话。 <Button size="sm" onClick={detail.reload}>重试</Button></p>}
         {entries.length === 0 && !home && !bills.active && !outgoing && !loadingThread && !detail.error ? (
@@ -446,6 +481,8 @@ export const AiAssistant: React.FC = () => {
           const doneProposals = new Set(executed.map((a) => a.proposalId).filter(Boolean));
           return (
             <div key={entry.id} className={`ai-msg ai-msg--${entry.role}${entry.failed ? ' is-failed' : ''}`}>
+              {entry.role === 'assistant' && entry.activity && <AssistantActivityTrace record={entry.activity}
+                settleAt={entry === entries.at(-1) ? settleAt : undefined} />}
               {entry.role === 'user'
                 ? <div className="ai-user-text">{entry.text}</div>
                 : <div className="ai-reply">
@@ -526,9 +563,11 @@ export const AiAssistant: React.FC = () => {
                   ))}
                 </div>
               )}
-              {entry.role === 'assistant' && typeof entry.latencyMs === 'number' && entry.latencyMs >= 100 && (
-                <span className="ai-latency">用时 {(entry.latencyMs / 1000).toFixed(1)} 秒</span>
-              )}
+              {entry.role === 'assistant' && !entry.failed && <div className="ai-msg-actions">
+                <CopyReply text={entry.text} />
+                {typeof entry.latencyMs === 'number' && entry.latencyMs >= 100 &&
+                  <span className="ai-latency">用时 {(entry.latencyMs / 1000).toFixed(1)} 秒</span>}
+              </div>}
             </div>
           );
         })}
@@ -537,14 +576,16 @@ export const AiAssistant: React.FC = () => {
           <span className="ai-card-error">{sendError}</span><Button size="sm" onClick={() => void postTurn(outgoing)}>重试</Button>
         </div>}
         {bills.view}
-        {sending && streaming.text && <div className="ai-msg ai-msg--assistant">
-          <div className="ai-reply ai-reply--streaming">{streaming.text}</div>
-        </div>}
-        {sending && !streaming.text && <div className={home && !streaming.progress ? 'sr-only' : 'ai-waiting'} role="status">
-          <Spinner size="sm" />
-          <span className="ai-waiting-text">{streaming.progress || '小石正在回复…'}</span>
+        {sending && streaming && <div className="ai-msg ai-msg--assistant is-streaming" aria-busy="true">
+          <AssistantActivityTrace live={streaming} />
+          {streaming.text && <div className="ai-reply"><AssistantMarkdown text={streaming.text} streaming onNavigate={followLink} /></div>}
         </div>}
       </div>
+      {awayFromLatest && (entries.length > 0 || sending) && <div className="ai-jump-wrap">
+        <button type="button" className="ai-jump" onClick={jumpToLatest}>
+          <ArrowDown size={14} aria-hidden="true" />回到底部
+        </button>
+      </div>}
       <div className="sr-only" aria-live="polite">{announce}</div>
 
       {!home && <div className="ai-tools">
@@ -640,6 +681,20 @@ export const AiAssistant: React.FC = () => {
     </div>
   );
 };
+
+/** Copy a whole reply as written. The button confirms for a moment, then returns. */
+function CopyReply({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return <IconButton size="sm" icon={copied ? Check : Copy} label={copied ? '已复制' : '复制全文'} onClick={() => {
+    void navigator.clipboard?.writeText(text).then(() => {
+      setCopied(true);
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setCopied(false), 1600);
+    }).catch(() => {});
+  }} />;
+}
 
 /** Left-edge drag handle (desktop docked): 360–560px, arrow keys adjust by 20px. */
 function ResizeHandle() {

@@ -151,7 +151,15 @@ button.pebble-sprite:hover .housebot-figure { translate: 0 -2px; }
 .housebot-perch-news { display: flex; align-items: center; gap: 8px; padding: 2px 0 10px; }
 .housebot-home.is-perched .ai-home-slot,
 .housebot-home.is-perched .ai-home-chat { flex: 1; min-height: 0; }
-.housebot-home.is-perched .ai-home-chat .ai-messages { flex: 1 1 auto; max-height: none; padding-bottom: 80px; }
+.housebot-home.is-perched .ai-home-chat .ai-messages { flex: 1 1 auto; max-height: none; gap: 28px; padding: 20px 4px 84px; }
+/* The composer floats on the paper: replies scroll beneath a soft fade instead of stopping at a hard edge.
+   The fade is as tall as 小石 on the perch, so lines passing behind it dissolve instead of colliding. */
+.housebot-home.is-perched .ai-home-chat .ai-composer { position: relative; }
+.housebot-home.is-perched .ai-home-chat .ai-composer::before {
+  content: ''; position: absolute; inset: auto 0 100% 0; height: 64px; pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--bg-main));
+}
+.housebot-home.is-perched .ai-jump-wrap { margin-bottom: 4px; }
 .housebot-home.is-stage .ai-home-slot { flex: 0 0 auto; }
 
 /* ---------- Original record ---------- */

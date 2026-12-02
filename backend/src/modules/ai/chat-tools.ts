@@ -67,21 +67,48 @@ export const chatReadArgs = {
 const writes = Object.entries(chatWriteArgs).map(([name, schema]) => [name, schema.extend({ clause: z.string().min(1).max(4000) })] as const);
 export const chatWrites = new Map(writes);
 
-const domains: Record<string, string> = {
-  today: '正在核对今天的安排', calendar: '正在核对日程', campus: '正在核对课表',
-  email: '正在查看近期邮件', messages: '正在查看消息', conversations: '正在查找会话',
-  tasks: '正在查看待办', subscriptions: '正在核对订阅', ledger: '正在核对账单',
+/** [progress line, step title, counted noun]. The title is what the owner reads in the process timeline. */
+type Step = readonly [progress: string, title: string, noun?: string];
+const domains: Record<string, Step> = {
+  today: ['正在核对今天的安排', '查阅今天日程'], calendar: ['正在核对日程', '查阅日程'], campus: ['正在核对课表', '核对课表', '节课'],
+  email: ['正在查看近期邮件', '检索已授权邮件', '封'], messages: ['正在查看消息', '查看近期消息', '条'],
+  conversations: ['正在查找会话', '查找会话', '个'], tasks: ['正在查看待办', '查看待办'],
+  subscriptions: ['正在核对订阅', '核对订阅'], ledger: ['正在核对账单', '读取近期账本', '笔'],
+  finance: ['正在核对账单', '读取近期账本', '笔'], search: ['正在检索工作台', '检索工作台'],
+  inbox: ['正在查看收件箱', '查看收件箱'], homelab: ['正在查看设备状态', '查看设备状态'],
+  portfolio: ['正在查看作品集', '查看作品集'], life: ['正在查看生活记录', '查看近期生活记录'],
 };
-const labels: Record<string, string> = {
-  read_record: '正在核对原件', search_public_web: '正在查找公开资料', read_public_page: '正在核对公开资料',
-  search_assistant_history: '正在翻阅以往对话', list_authorized_files: '正在查看材料目录',
-  list_materials: '正在查看材料目录', inspect_material: '正在核对材料', run_script: '正在计算',
-  list_inbox: '正在查看收件箱', list_subscriptions: '正在核对订阅', get_today_overview: '正在核对今天的安排',
+const labels: Record<string, Step> = {
+  read_record: ['正在核对原件', '核对原件'], search_public_web: ['正在查找公开资料', '查找公开资料', '条'],
+  read_public_page: ['正在核对公开资料', '阅读公开网页'], search_assistant_history: ['正在翻阅以往对话', '翻阅以往对话', '段'],
+  list_authorized_files: ['正在查看材料目录', '查看材料目录', '份'], list_materials: ['正在查看材料目录', '查看材料目录', '份'],
+  inspect_material: ['正在核对材料', '核对材料'], run_script: ['正在计算', '运行沙箱计算'], rerun_script: ['正在计算', '运行沙箱计算'],
+  list_inbox: ['正在查看收件箱', '查看收件箱'], list_subscriptions: ['正在核对订阅', '核对订阅'],
+  get_today_overview: ['正在核对今天的安排', '查阅今天日程'], list_tasks: ['正在查看待办', '查看待办'],
+  get_ledger_summary: ['正在核对账单', '读取近期账本', '笔'], search_collections: ['正在查找收藏', '检索收藏'],
+  get_homelab_status: ['正在查看设备状态', '查看设备状态'], get_life_recent: ['正在查看生活记录', '查看近期生活记录'],
 };
+const preview: Step = ['正在整理变更预览', '准备修改预览'];
+const fallback: Step = ['正在核对相关资料', '核对相关资料'];
+
+function chatStep(name: string, args: unknown): Step | null {
+  if (name === 'retain_conclusion') return null;
+  if (chatWrites.has(name) || name.endsWith('_assignment')) return preview;
+  const domain = name === 'read_workspace' && args && typeof args === 'object' && 'domain' in args && typeof args.domain === 'string' ? args.domain : '';
+  return (Object.hasOwn(domains, domain) && domains[domain]) || (Object.hasOwn(labels, name) && labels[name]) || fallback;
+}
 
 export function chatProgress(name: string, args: unknown) {
-  if (name === 'retain_conclusion') return null;
-  if (chatWrites.has(name) || name.endsWith('_assignment')) return '正在整理变更预览';
-  const domain = name === 'read_workspace' && args && typeof args === 'object' && 'domain' in args && typeof args.domain === 'string' ? args.domain : '';
-  return (Object.hasOwn(domains, domain) && domains[domain]) || (Object.hasOwn(labels, name) && labels[name]) || '正在核对相关资料';
+  return chatStep(name, args)?.[0] ?? null;
 }
+
+/** The timeline title for a tool that just started. Workspace reads are told apart by the progress line
+ * the same call produced, since only that line carries the domain. Hidden bookkeeping returns null. */
+export function chatStepTitle(name: string, progress: string | null): { title: string; noun?: string } | null {
+  const step = name === 'read_workspace'
+    ? Object.values(domains).find(entry => entry[0] === progress) ?? fallback
+    : chatStep(name, {});
+  return step && { title: step[1], noun: step[2] };
+}
+
+export const isPreviewTool = (name: string) => chatWrites.has(name) || name.endsWith('_assignment');

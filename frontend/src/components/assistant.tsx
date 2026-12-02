@@ -51,7 +51,10 @@ export interface HomeChatState {
 export interface HomeSignals {
   focused: boolean;
   typingAt: number;
+  /** Where the open reply is: thinking, looking things up, writing, or waiting on a preview to confirm. */
+  phase?: ConversationPhase;
 }
+export type ConversationPhase = 'thinking' | 'tool' | 'reply' | 'preview' | null;
 
 interface AssistantState {
   available: boolean;

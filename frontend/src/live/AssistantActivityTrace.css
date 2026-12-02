@@ -1,0 +1,74 @@
+/* What 小石 thought and looked up: one quiet line that opens onto an ink rail of steps. Shared by HouseBot and ⌘J. */
+.ai-trace { display: flex; flex-direction: column; align-self: stretch; min-width: 0; color: var(--text-secondary); font-size: var(--text-small); }
+
+.ai-trace-head {
+  display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; max-width: 100%; min-height: 28px;
+  margin-left: -6px; padding: 2px 8px 2px 6px; border: 0; border-radius: var(--radius-sm); background: none;
+  color: inherit; font: inherit; line-height: 1.4; text-align: left; cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.ai-trace-head:hover { background: var(--bg-hover); color: var(--text-primary); }
+.ai-trace-label { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.ai-trace-time { flex-shrink: 0; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.ai-trace-chevron { flex-shrink: 0; color: var(--text-muted); transition: rotate var(--dur) var(--ease-out); }
+.ai-trace.is-open .ai-trace-chevron { rotate: 90deg; }
+
+/* The mark is a small ink seed: it breathes while 小石 is thinking and is gone once the answer begins. */
+.ai-trace-mark { display: none; flex-shrink: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--text-secondary); }
+.ai-trace.is-waiting .ai-trace-mark { display: block; animation: ai-trace-breathe 1.6s var(--ease-out) infinite; }
+@keyframes ai-trace-breathe { 0%, 100% { opacity: 0.35; scale: 0.85; } 50% { opacity: 1; scale: 1; } }
+
+/* Height eases open on a grid track, so long steps or reasoning never jump the reply below. */
+.ai-trace-body { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--dur) var(--ease-out), opacity var(--dur) var(--ease-out); }
+.ai-trace.is-open .ai-trace-body { grid-template-rows: 1fr; opacity: 1; }
+.ai-trace-inner { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: hidden; }
+.ai-trace.is-open .ai-trace-inner { padding: 8px 0 2px; }
+
+.ai-trace-thinking {
+  max-height: 16.5em; overflow-y: auto; padding: 10px 12px; border-radius: var(--radius-md); background: var(--bg-subtle);
+  color: var(--text-secondary); font-size: var(--text-small); line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+/* While it streams, only the newest lines show, fading in from above. */
+.ai-trace.is-waiting .ai-trace-thinking {
+  max-height: 6.6em; overflow: hidden;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 2.2em);
+}
+
+/* The rail: a hairline from step to step, each step settling into a small ink tick. */
+.ai-trace-steps { position: relative; display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.ai-trace-step { position: relative; display: flex; align-items: baseline; gap: 10px; min-height: 26px; padding: 3px 0 3px 22px; }
+.ai-trace-step::before {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 5px; width: 1px; background: var(--border-hairline);
+  transform-origin: top; animation: ai-trace-draw var(--dur) var(--ease-out);
+}
+.ai-trace-step:first-child::before { top: 13px; }
+.ai-trace-step:last-child::before { bottom: calc(100% - 13px); }
+.ai-trace-step:only-child::before { display: none; }
+@keyframes ai-trace-draw { from { scale: 1 0; } to { scale: 1 1; } }
+.ai-trace-dot {
+  position: absolute; top: 8px; left: 0; display: grid; place-items: center; width: 11px; height: 11px;
+  border: 1px solid var(--border-strong); border-radius: 50%; background: var(--bg-main); color: var(--bg-main);
+}
+.ai-trace-step.is-running .ai-trace-dot { animation: ai-trace-ring 1.4s var(--ease-out) infinite; }
+@keyframes ai-trace-ring { 0%, 100% { box-shadow: 0 0 0 0 var(--bg-hover); } 50% { box-shadow: 0 0 0 3px var(--bg-selected); } }
+.ai-trace-step.is-done .ai-trace-dot { border-color: var(--text-muted); background: var(--text-muted); }
+.ai-trace-step.is-error .ai-trace-dot { border-color: var(--status-danger); background: var(--bg-main); color: var(--status-danger); }
+.ai-trace-step-title { min-width: 0; color: var(--text-secondary); overflow-wrap: anywhere; }
+.ai-trace-step.is-running .ai-trace-step-title { color: var(--text-primary); }
+.ai-trace-step-meta {
+  display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 8px; margin-left: auto; padding-left: 8px;
+  color: var(--text-muted); font-size: var(--text-micro); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+
+@media (max-width: 899px) {
+  .ai-trace-head { min-height: 44px; }
+  .ai-trace-step { min-height: 30px; }
+  .ai-trace-step-meta { white-space: normal; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-trace-body, .ai-trace-chevron, .ai-trace-head { transition: none; }
+  .ai-trace.is-waiting .ai-trace-mark, .ai-trace-step.is-running .ai-trace-dot, .ai-trace-step::before { animation: none; }
+  .ai-trace.is-waiting .ai-trace-mark { opacity: 0.7; }
+}

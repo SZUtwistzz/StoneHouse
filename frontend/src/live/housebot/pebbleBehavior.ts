@@ -19,6 +19,8 @@ export interface PebbleSignals {
   lifted?: boolean;
   /** Taking a few steps on the stage. */
   walking?: boolean;
+  /** The conversation's own rhythm, from the composer. */
+  phase?: 'thinking' | 'tool' | 'reply' | 'preview' | null;
 }
 
 export type Arms = 'rest' | 'hold' | 'rummage' | 'offer';
@@ -53,7 +55,10 @@ export function resolvePose(s: PebbleSignals): PebblePose {
   if (s.activity === 'dreaming' && !s.sending) return { ...base, arms: holding, body: 'doze', face: 'closed', zzz: true };
   const idle = s.now - s.lastInteraction;
   if (isNight(s.hour) && idle > DOZE_AFTER_MS && !s.sending) return { ...base, arms: folders ? 'hold' : 'rest', body: 'doze', face: 'closed', zzz: true };
+  if (s.sending && s.phase === 'thinking') return { ...base, arms: holding, body: 'look', face: 'rest' };
+  if (s.sending && s.phase === 'tool') return { ...base, arms: folders ? 'hold' : 'rummage', body: 'breathe', face: 'typing' };
   if (s.sending) return { ...base, arms: holding, body: 'breathe', face: 'typing' };
+  if (s.phase === 'preview' && !s.running) return { ...base, arms: 'hold', body: 'breathe', face: 'smile' };
   if (s.walking && !folders && !s.running) return { ...base, arms: 'rest', body: 'walk', face: 'rest' };
   if (idle >= IDLE_ACT_MS && idle % IDLE_ACT_MS < IDLE_ACT_LENGTH && !folders && !s.running)
     return Math.floor(idle / IDLE_ACT_MS) % 2

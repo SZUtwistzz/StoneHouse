@@ -16,6 +16,8 @@ export interface ChatEntry {
   executedActions?: AuditItem[];
   blocked?: TurnResponse['blocked'];
   latencyMs?: number;
+  /** The redacted thinking time and steps for this reply, when the server kept them. */
+  activity?: TurnResponse['activity'];
   failed?: boolean;
 }
 
@@ -87,7 +89,8 @@ export function purgeAssistantConversations() {
 
 export function replyEntry(id: string, response: TurnResponse): ChatEntry {
   return { id, role: 'assistant', text: response.reply, tierUsed: response.tierUsed, citations: response.citations,
-    proposals: response.proposals, executedActions: response.executedActions, blocked: response.blocked, latencyMs: response.usage?.latencyMs };
+    proposals: response.proposals, executedActions: response.executedActions, blocked: response.blocked, latencyMs: response.usage?.latencyMs,
+    ...(response.activity && { activity: response.activity }) };
 }
 
 export function withDraft(drafts: Record<string, string>, key: string, value: string) {
