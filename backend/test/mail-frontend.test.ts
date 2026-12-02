@@ -282,3 +282,48 @@ it('serves static portfolio projects publicly with trailing-slash redirect, rela
     rmSync(dist, { recursive: true, force: true });
   }
 });
+
+it('serves static /housebot/* artwork and frame manifests while keeping /housebot on the SPA shell', async () => {
+  const dist = mkdtempSync(join(tmpdir(), 'stone-house-housebot-'));
+  const app = Fastify();
+  try {
+    mkdirSync(join(dist, 'housebot', 'rig'), { recursive: true });
+    mkdirSync(join(dist, 'housebot', 'frames'), { recursive: true });
+    const index = '<html><title>Stone House</title></html>';
+    writeFileSync(join(dist, 'index.html'), index);
+    writeFileSync(join(dist, 'housebot', 'house.webp'), Buffer.from([0x52, 0x49, 0x46, 0x46]));
+    writeFileSync(join(dist, 'housebot', 'rig', 'atlas.webp'), Buffer.from([0x52, 0x49, 0x46, 0x46, 0x01]));
+    writeFileSync(join(dist, 'housebot', 'frames', 'manifest.json'), '{"version":1}');
+    writeFileSync(join(dist, 'housebot', 'evil.js'), 'alert(1)');
+    serveMailFrontend(app, dist);
+
+    const spa = await app.inject('/housebot');
+    expect(spa.statusCode).toBe(200);
+    expect(spa.body).toBe(index);
+    expect(spa.headers['content-type']).toContain('text/html');
+
+    const navIcon = await app.inject('/housebot/house.webp');
+    expect(navIcon.statusCode).toBe(200);
+    expect(navIcon.headers['content-type']).toContain('image/webp');
+    expect(navIcon.headers['cache-control']).toBe(noStore);
+    expect([...navIcon.rawPayload]).toEqual([0x52, 0x49, 0x46, 0x46]);
+
+    const atlas = await app.inject('/housebot/rig/atlas.webp');
+    expect(atlas.statusCode).toBe(200);
+    expect(atlas.headers['content-type']).toContain('image/webp');
+
+    const manifest = await app.inject('/housebot/frames/manifest.json');
+    expect(manifest.statusCode).toBe(200);
+    expect(manifest.headers['content-type']).toContain('application/json');
+    expect(manifest.body).toBe('{"version":1}');
+
+    for (const bad of ['/housebot/missing.webp', '/housebot/evil.js', '/housebot/..%2findex.html', '/housebot/.hidden.webp', '/housebot/rig']) {
+      const res = await app.inject(bad);
+      expect(res.statusCode).toBe(404);
+      expect(res.body).not.toBe(index);
+    }
+  } finally {
+    await app.close();
+    rmSync(dist, { recursive: true, force: true });
+  }
+});
