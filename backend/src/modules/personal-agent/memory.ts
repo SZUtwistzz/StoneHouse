@@ -162,6 +162,7 @@ export function forgetMemory(ctx: AppContext, owner: string, id: string): boolea
     for (const hash of [row.topic_hash, row.evidence_hash])
       ctx.db.run('INSERT OR IGNORE INTO personal_agent_forgotten VALUES(?,?)', [owner, hash]);
     ctx.db.run('DELETE FROM personal_agent_memory WHERE owner_id=? AND id=?', [owner, id]);
+    ctx.events.record(owner, 'assistant.memory.forgotten', 'memory', id);
     return true;
   });
 }

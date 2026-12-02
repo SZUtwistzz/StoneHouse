@@ -21,7 +21,7 @@ import {
 } from './materials-schema.js';
 
 const dependencies = createRequire(import.meta.url)('../../../package.json').dependencies as Record<string, string>;
-const engine =
+export const materialEngine =
   'quickjs-emscripten@' +
   dependencies['quickjs-emscripten'] +
   '/release-sync/materials-v1 (unpdf ' +
@@ -47,9 +47,11 @@ type RunRow = {
   error_code: string | null;
   diagnostic: string | null;
   created_at: number;
+  skill_id: string | null;
+  skill_version: number | null;
 };
 const columns =
-  'id,task_id,name,script,params,inputs,engine,rerun_of,artifact_id,output_sha256,output_size,error_code,diagnostic,created_at';
+  'id,task_id,name,script,params,inputs,engine,rerun_of,artifact_id,output_sha256,output_size,error_code,diagnostic,created_at,skill_id,skill_version';
 function view(row: RunRow): MaterialRun {
   return {
     id: row.id,
@@ -76,14 +78,18 @@ function view(row: RunRow): MaterialRun {
   };
 }
 
-export function materialRun(ctx: AppContext, owner: string, id: string) {
+function materialRecord(ctx: AppContext, owner: string, id: string) {
   materialRefs(ctx, owner, id, 'material');
   const row = ctx.db.get<RunRow>('SELECT ' + columns + ' FROM agent_material_runs WHERE owner_id=? AND id=?', [
     owner,
     id,
   ]);
   if (!row) throw Errors.notFound('脚本记录');
-  return view(row);
+  return row;
+}
+
+export function materialRun(ctx: AppContext, owner: string, id: string) {
+  return view(materialRecord(ctx, owner, id));
 }
 
 export function assertDeliveryRuns(ctx: AppContext, owner: string, task: string, ids: string[]): void {
@@ -143,6 +149,28 @@ export async function previewMaterialScript(spec: ScriptSpec, previews: { id: st
   return { text: redactSecrets(result.contents).slice(0, 8_000) };
 }
 
+export function canonicalMaterialParams(params: Record<string, unknown>) {
+  return JSON.stringify(params, (_key, value: unknown) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+    return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  });
+}
+
+export function materialFingerprint(
+  owner: string, task: string, engine: string, script: string, name: string, params: string,
+  inputs: Input[], rerunOf: string | null, attempt: string, refs: SourceRef[], skill?: { id: string; version: number },
+) {
+  return checksum(JSON.stringify([
+    owner, task, engine, script, name, params, inputs, rerunOf, attempt,
+    ...(refs.length ? [refs] : []), ...(skill ? [['skill', skill.id, skill.version]] : []),
+  ]));
+}
+
+export function activeSkillChat(ctx: AppContext, owner: string, scope: string) {
+  return !!ctx.db.get(`SELECT 1 FROM personal_agent_runs WHERE owner_id=? AND mode='chat' AND status='running'
+    AND finished_at IS NULL AND (skill_scope=? OR id=?)`, [owner, scope, scope]);
+}
+
 const inFlight = new WeakMap<AppContext, Map<string, Promise<MaterialRun>>>();
 async function run(
   ctx: AppContext,
@@ -153,13 +181,16 @@ async function run(
   attempt: string,
   assertActive?: () => void,
   observedRefs: SourceRef[] = [],
+  skill?: { id: string; version: number; checkAuthorization: () => void },
 ) {
-  const assignment = assignedTask(ctx, owner, task);
+  const scope = () => skill && activeSkillChat(ctx, owner, task) ? { lease_id: null } : assignedTask(ctx, owner, task);
+  const assignment = scope();
   // An explicit owner replay has an idempotency key. Automatic tools are bound
   // to the worker lease that actually started this calculation.
   const lease = attempt ? null : assignment.lease_id;
   function checkLease() {
     assertActive?.();
+    skill?.checkAuthorization();
     if (
       lease &&
       !ctx.db.get(
@@ -174,10 +205,7 @@ async function run(
   }
   checkLease();
   const spec = ScriptSpec.parse(input);
-  const params = JSON.stringify(spec.params, (_key, value: unknown) => {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
-    return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
-  });
+  const params = canonicalMaterialParams(spec.params);
   if (Buffer.byteLength(params) > 32_768) throw new AppError(422, 'SCRIPT_PARAMS_LIMIT', '脚本参数超出上限');
   const records = spec.inputIds.map((id) => inputInfo(ctx, owner, id));
   const refs = mergeMaterialRefs([...observedRefs, ...records.flatMap((row) => row.refs)]);
@@ -185,20 +213,7 @@ async function run(
   assertMaterialRefs(ctx, owner, refs);
   if (inputs.reduce((sum, item) => sum + item.size, 0) > TOTAL_INPUT_BYTES)
     throw new AppError(422, 'SCRIPT_INPUT_LIMIT', '所选输入超过运行上限');
-  const fingerprint = checksum(
-    JSON.stringify([
-      owner,
-      task,
-      engine,
-      spec.script,
-      spec.name,
-      params,
-      inputs,
-      rerunOf,
-      attempt,
-      ...(refs.length ? [refs] : []),
-    ]),
-  );
+  const fingerprint = materialFingerprint(owner, task, materialEngine, spec.script, spec.name, params, inputs, rerunOf, attempt, refs, skill);
   const existing = () =>
     ctx.db.get<RunRow>(
       'SELECT ' + columns + ' FROM agent_material_runs WHERE owner_id=? AND task_id=? AND fingerprint=?',
@@ -239,14 +254,14 @@ async function run(
     return ctx.db.tx(() => {
       checkLease();
       assertMaterialRefs(ctx, owner, refs);
-      assignedTask(ctx, owner, task);
+      scope();
       const other = existing();
       if (other) return materialRun(ctx, owner, other.id);
       const id = newId('run');
       if (!refs.length) reviewMaterialNames(ctx, owner, [spec.name]);
       ctx.db.run(
         `INSERT INTO agent_material_runs(id,owner_id,task_id,fingerprint,name,script,params,inputs,engine,rerun_of,
-        artifact_id,output_sha256,output_size,output_bytes,error_code,diagnostic,source_refs,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        artifact_id,output_sha256,output_size,output_bytes,error_code,diagnostic,source_refs,created_at,skill_id,skill_version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         [
           id,
           owner,
@@ -256,7 +271,7 @@ async function run(
           spec.script,
           params,
           JSON.stringify(inputs),
-          engine,
+          materialEngine,
           rerunOf,
           output ? newId('art') : null,
           output && checksum(output),
@@ -266,8 +281,17 @@ async function run(
           'diagnostic' in result && result.diagnostic ? JSON.stringify(result.diagnostic) : null,
           JSON.stringify(refs),
           ctx.clock.now(),
+          skill?.id,
+          skill?.version,
         ],
       );
+      if (skill && output) {
+        const counted = ctx.db.run(
+          `UPDATE personal_agent_skills SET usage_count=usage_count+1,last_used_at=?
+           WHERE owner_id=? AND id=? AND version=? AND disabled=0`, [ctx.clock.now(), owner, skill.id, skill.version],
+        );
+        if (!counted.changes) throw Errors.versionConflict({});
+      }
       indexSources(ctx, owner, 'material', id, refs);
       for (const ref of new Set(spec.inputIds))
         ctx.db.run('INSERT INTO agent_run_inputs(run_id,input_id) VALUES(?,?)', [id, ref]);
@@ -306,6 +330,24 @@ export async function executeMaterialScript(
   return modelRun(ctx, owner, await run(ctx, owner, task, spec, null, '', assertActive, observedRefs));
 }
 
+/** Only the stored-skill caller may bind an active chat audit as its receipt scope. */
+export async function executeSkillMaterial(
+  ctx: AppContext, owner: string, scope: string, input: { params: Record<string, unknown>; inputIds: string[] },
+  skill: { id: string; version: number }, checkAuthorization: () => void, refs: SourceRef[], assertActive?: () => void,
+  replay?: { priorId: string; attempt: string },
+) {
+  const saved = ctx.db.get<{name: string; script: string}>(
+    'SELECT output_name AS name,script FROM personal_agent_skills WHERE owner_id=? AND id=? AND version=? AND disabled=0',
+    [owner, skill.id, skill.version],
+  );
+  if (!saved) throw Errors.versionConflict({});
+  const spec = { ...saved, params: input.params, inputIds: input.inputIds };
+  const result = await run(ctx, owner, scope, spec, replay?.priorId ?? null, replay?.attempt ?? '', assertActive, refs, { ...skill, checkAuthorization });
+  assertActive?.();
+  checkAuthorization();
+  return replay?.attempt ? result : modelRun(ctx, owner, result);
+}
+
 export async function rerunMaterialScript(
   ctx: AppContext,
   owner: string,
@@ -315,8 +357,15 @@ export async function rerunMaterialScript(
   assertActive?: () => void,
   observedRefs: SourceRef[] = [],
 ) {
-  const prior = materialRun(ctx, owner, priorId);
-  if (prior.engine !== engine) throw Errors.conflict('SCRIPT_ENGINE_CHANGED', '复跑需要原记录所用的引擎');
+  const stored = materialRecord(ctx, owner, priorId);
+  const prior = view(stored);
+  if (prior.engine !== materialEngine) throw Errors.conflict('SCRIPT_ENGINE_CHANGED', '复跑需要原记录所用的引擎');
+  const refs = mergeMaterialRefs([...observedRefs, ...materialRefs(ctx, owner, priorId, 'material')]);
+  if (stored.skill_id !== null || stored.skill_version !== null) {
+    if (!stored.skill_id || !stored.skill_version) throw Errors.conflict('SKILL_RUN_INVALID', '技能运行记录不完整');
+    const { rerunPersonalSkill } = await import('./skills.js');
+    return rerunPersonalSkill(ctx, owner, targetTask, prior, stored.skill_id, stored.skill_version, attempt, assertActive, refs);
+  }
   const result = await run(
     ctx,
     owner,
@@ -325,7 +374,7 @@ export async function rerunMaterialScript(
     priorId,
     attempt,
     assertActive,
-    [...observedRefs, ...materialRefs(ctx, owner, priorId, 'material')],
+    refs,
   );
   // Manual owner replays use the authenticated HTTP idempotency key. Automatic
   // replays can reference an original manifest by ID without exposing its raw names.

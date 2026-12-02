@@ -29,6 +29,7 @@ import {
   ownerState,
   preferences,
 } from './store.js';
+import { registerSkillRoutes } from './skill-routes.js';
 import { resolveEffect } from './effects.js';
 
 const result = z.object({ taskId, href: z.string() });
@@ -69,6 +70,7 @@ async function status(ctx: AppContext, ownerId: string): Promise<z.infer<typeof 
 }
 
 export function registerPersonalAgentRoutes(app: FastifyInstance, ctx: AppContext): void {
+  registerSkillRoutes(app, ctx);
   const r = app.withTypeProvider<ZodTypeProvider>(),
     tags = ['assistant'];
   r.get('/v1/assistant/housebot', {

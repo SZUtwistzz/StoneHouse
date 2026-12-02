@@ -23,7 +23,8 @@
     "seed:finance-showcase": "tsx scripts/seed-finance-showcase.ts",
     "seed:collection-showcase": "tsx scripts/seed-collection-showcase.ts",
     "assistant:worker": "tsx --env-file-if-exists=.env.local src/cli/personal-agent.ts",
-    "assistant:acceptance": "tsx --env-file-if-exists=.env.local scripts/assistant-acceptance.ts"
+    "assistant:acceptance": "tsx --env-file-if-exists=.env.local scripts/assistant-acceptance.ts",
+    "housebot:bench": "tsx scripts/housebot-benchmark.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.5.0",
@@ -32,6 +33,7 @@
     "@fastify/cookie": "^11.1.5",
     "@fastify/swagger": "^9.9.5",
     "@mozilla/readability": "0.6.0",
+    "ajv": "8.20.0",
     "fastify": "^5.12.8",
     "fastify-type-provider-zod": "^7.0.0",
     "fflate": "0.8.3",
@@ -49,7 +51,9 @@
   "devDependencies": {
     "@types/node": "^24.19.2",
     "@types/qrcode": "1.5.6",
+    "gpt-tokenizer": "4.1.2",
     "openapi-typescript": "^7.13.0",
+    "pino": "10.4.0",
     "qrcode": "1.5.4",
     "tsx": "^4.23.15",
     "typescript": "~5.9",

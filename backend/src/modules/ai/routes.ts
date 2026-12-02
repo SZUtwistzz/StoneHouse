@@ -1,3 +1,4 @@
+import { promotionTool } from '../personal-agent/skill-proposals.js';
 import { refreshSuggestion } from '../personal-agent/suggestions.js';
 import { dryRunWriteTool } from './tools.js';
 import { SubscriptionCorrection } from '../ledger/subscriptions.js';
@@ -34,6 +35,9 @@ import {
   AssistantTurnResponseSchema,
   AssistantTurnEventSchema,
   ProposalViewSchema,
+  getProposal,
+  getCommittedProposal,
+  type ProposalView,
   cancelProposal,
   renewProposal,
   commitProposal,
@@ -231,30 +235,52 @@ export function registerAiRoutes(app: FastifyInstance, ctx: AppContext): void {
     handler: async req => deleteAssistantConversation(ctx, req.ownerId, req.params.id),
   });
 
+  // Skill previews contain complete source. Keep only their identity in retry receipts and
+  // recheck the source authorization on replay, including after a temporary storage outage.
+  function retainSkillReceipt<T extends ProposalView | ReturnType<typeof commitProposal>>(req: FastifyRequest, response: T): T {
+    const preview: ProposalView = 'toolName' in response ? response : response.proposal;
+    if (preview.toolName === promotionTool && req.idem && !req.idem.replayed) {
+      req.idem.settle(200, JSON.stringify({skillProposalId: preview.id, committed: 'proposal' in response}));
+    }
+    return response;
+  }
+  const proposalReplay = {replaySuccess(req: FastifyRequest, reply: FastifyReply, raw: string) {
+    reply.header('idempotent-replayed', 'true');
+    const saved = JSON.parse(raw);
+    if (typeof saved.skillProposalId === 'string') {
+      return reply.send(saved.committed ? getCommittedProposal(ctx, req.ownerId, saved.skillProposalId)
+        : getProposal(ctx, req.ownerId, saved.skillProposalId));
+    }
+    return reply.type('application/json; charset=utf-8').serializer((body: unknown) => body as string).send(raw);
+  }};
+
   r.post('/v1/ai/assistant/proposals/:id/commit', {
+    config: proposalReplay,
     schema: {
       tags: ['ai'],
       summary: '确认执行变更提案（带版本乐观锁检查，冲突返回 412，执行后写入可撤销审计记录）',
       params: z.object({ id: z.string() }),
       response: { 200: z.object({ proposal: ProposalViewSchema, action: ActionAuditSchema }), ...errorResponses },
     },
-    handler: async (req) => commitProposal(ctx, req.ownerId, req.params.id),
+    handler: async (req) => retainSkillReceipt(req, commitProposal(ctx, req.ownerId, req.params.id)),
   });
 
   r.post('/v1/ai/assistant/proposals/:id/preview', {
+    config: proposalReplay,
     schema: { tags: ['ai'], summary: '基于当前值重新预览，替换原提案', params: z.object({ id: z.string() }),
       response: { 200: ProposalViewSchema, ...errorResponses } },
-    handler: async req => renewProposal(ctx, req.ownerId, req.params.id),
+    handler: async req => retainSkillReceipt(req, renewProposal(ctx, req.ownerId, req.params.id)),
   });
 
   r.post('/v1/ai/assistant/proposals/:id/cancel', {
+    config: proposalReplay,
     schema: {
       tags: ['ai'],
       summary: '取消待确认的变更提案',
       params: z.object({ id: z.string() }),
       response: { 200: ProposalViewSchema, ...errorResponses },
     },
-    handler: async (req) => cancelProposal(ctx, req.ownerId, req.params.id, true),
+    handler: async (req) => retainSkillReceipt(req, cancelProposal(ctx, req.ownerId, req.params.id, true)),
   });
 
   r.get('/v1/assistant/suggestions', {

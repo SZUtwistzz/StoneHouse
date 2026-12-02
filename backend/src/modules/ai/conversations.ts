@@ -75,8 +75,8 @@ export const assistantChatMigration: Migration = {
 type Input = z.infer<typeof AssistantTurnInputSchema>;
 type History = Input['history'];
 type Row = { id: string; title: string; updated_at: number };
-type Turn = History[number] & { id: string; response_json: string | null; retention_json:string|null; answered_at:number|null; request_key:string|null; };
-const turnColumns = 'id,role,text,response_json,retention_json,answered_at,request_key';
+type Turn = History[number] & { id: string; conversation_id: string; response_json: string | null; retention_json:string|null; answered_at:number|null; request_key:string|null; };
+const turnColumns = 'id,conversation_id,role,text,response_json,retention_json,answered_at,request_key';
 
 /** A reply whose sources are gone keeps only its dated conclusion. The process trace keeps its step titles and
  * timings, which carry no source text, and loses the model's reasoning, which may. */
@@ -99,10 +99,12 @@ function projectTurn(ctx: AppContext, owner: string, turn: Turn, observe?: (refs
   const response:AssistantTurnResponse|undefined = stored && withdrawn(stored,text);
   if (retention && !retention.retired && retentionStatus(ctx,owner,retention.refs)==='revoked') {
     const json = response ? JSON.stringify(response) : null;
-    ctx.db.run('UPDATE assistant_conversation_turns SET text=?,response_json=?,retention_json=? WHERE owner_id=? AND id=?',
+    const updated = ctx.db.run('UPDATE assistant_conversation_turns SET text=?,response_json=?,retention_json=? WHERE owner_id=? AND id=?',
       [text,json,JSON.stringify({...retention,retired:true}),owner,turn.id]);
     if (turn.request_key && json) ctx.db.run("UPDATE idempotency_keys SET response_body=? WHERE owner_id=? AND key=? AND route='/v1/ai/assistant/turn' AND status_code=200",
       [json,owner,turn.request_key]);
+    if (updated.changes && turn.role === 'assistant')
+      ctx.events.record(owner, 'assistant.conversation.updated', 'assistant_conversation', turn.conversation_id);
   }
   return {id:turn.id,role:turn.role,text,...(response && {response})};
 }
@@ -306,6 +308,7 @@ export async function retainedAssistantTurn(ctx: AppContext, ownerId: string, in
   }
   const focusTaskId = input.focusTaskId ?? (input.conversationId ? conversationFocus(ctx, ownerId, id, input.message) : undefined);
   return runAssistantTurn(ctx, ownerId, { ...input, focusTaskId, history }, {
+    skillScope: 'chat_' + sha256(JSON.stringify([ownerId, requestKey, digest])),
     signal: options?.signal,
     emit: options?.emit,
     complete,

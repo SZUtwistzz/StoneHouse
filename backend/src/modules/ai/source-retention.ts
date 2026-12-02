@@ -30,7 +30,7 @@ export function datedConclusion(conclusion: string | null, answeredAt: number | 
 export function indexSources(
   ctx: AppContext,
   owner: string,
-  target: 'material' | 'snapshot' | 'turn' | 'revision' | 'candidate' | 'assignment' | 'preference' | 'memory' | 'dream_feedback' | 'dream_source',
+  target: 'skill' | 'skill_preview' | 'material' | 'snapshot' | 'turn' | 'revision' | 'candidate' | 'assignment' | 'preference' | 'memory' | 'dream_feedback' | 'dream_source',
   id: string,
   refs: SourceRef[],
 ) {
