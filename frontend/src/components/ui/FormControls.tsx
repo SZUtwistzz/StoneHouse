@@ -2,30 +2,45 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { Collapsible } from '@base-ui/react/collapsible';
 import { ChevronRight } from 'lucide-react';
 
+type BoxProps = {
+  checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean; id?: string; name?: string; ariaLabel?: string;
+};
+
 /**
  * Ink checkbox with a drawn tick: a restyled native `<input type="checkbox">`, so labels, `disabled`, forms and
  * keyboard behave exactly like the platform. The whole row is the click target. Pass `ariaLabel` when the
  * accessible name should differ from the visible text (or there is no visible text).
  */
-export function Checkbox({ checked, onChange, children, disabled, id, name, ariaLabel, title, className = '' }: {
-  checked: boolean; onChange: (checked: boolean) => void; children?: ReactNode;
-  disabled?: boolean; id?: string; name?: string; ariaLabel?: string; title?: string; className?: string;
+export function Checkbox({ checked, onChange, children, disabled, id, name, ariaLabel, title, className = '' }: BoxProps & {
+  children?: ReactNode; title?: string; className?: string;
 }) {
   return <label className={`ui-check${disabled ? ' is-disabled' : ''}${className ? ' ' + className : ''}`} title={title}>
-    <CheckboxBox checked={checked} onChange={onChange} disabled={disabled} id={id} name={name} ariaLabel={ariaLabel} />
+    <span className="ui-check-box"><BoxInput checked={checked} onChange={onChange} disabled={disabled} id={id} name={name} ariaLabel={ariaLabel} /></span>
     {children != null && <span className="ui-check-label">{children}</span>}
   </label>;
 }
 
-/** Just the box, for a row that lays out its own `<label>` (several columns beside the box). */
-export function CheckboxBox({ checked, onChange, disabled, id, name, ariaLabel }: {
-  checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean; id?: string; name?: string; ariaLabel?: string;
+/**
+ * Just the box, for a row that lays out its own text beside it. Inside a caller's `<label>` it is a plain span;
+ * `standalone` (a task or assignment row with no label around it) makes the box its own label with an invisible
+ * 44pt hit area on phones. `size="md"` is the list-row box; `tooltip` names the action on hover.
+ */
+export function CheckboxBox({ size = 'sm', standalone = false, tooltip, className = '', ...box }: BoxProps & {
+  size?: 'sm' | 'md'; standalone?: boolean; tooltip?: string; className?: string;
 }) {
-  return <span className="ui-check-box">
+  const Tag = standalone ? 'label' : 'span';
+  return <Tag className={`ui-check-box ui-check-box--${size}${standalone ? ' is-standalone' : ''}${box.disabled ? ' is-disabled' : ''}${className ? ' ' + className : ''}`}
+    data-tooltip={tooltip}>
+    <BoxInput {...box} />
+  </Tag>;
+}
+
+function BoxInput({ checked, onChange, disabled, id, name, ariaLabel }: BoxProps) {
+  return <>
     <input type="checkbox" className="ui-check-input" checked={checked} disabled={disabled} id={id} name={name}
       aria-label={ariaLabel} onChange={event => onChange(event.target.checked)} />
-    <svg className="ui-check-mark" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 6.3 5 8.6 9.6 3.6" /></svg>
-  </span>;
+    <svg className="ui-check-mark" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.3 5 8.6 9.6 3.6" /></svg>
+  </>;
 }
 
 /** A section that opens and closes under a plain-language trigger, in place of a bare `<details>`. */

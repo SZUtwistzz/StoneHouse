@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, ArrowUpRight, Globe, Plus } from 'lucide-react';
 import { getOrderedShowcaseProjects, SHOWCASE_CATEGORY_LABEL } from '../data/showcaseProjects';
 import { useLocalSimulation, useResource, write, type Get } from './api';
 import { SourceBackLink, ResourceStatus, SourceLink, projectPath, useMutation, useRequestKey, type Project } from './CollectionShared';
-import { Checkbox, Disclosure, EmptyState, Select, type SelectOption } from '../components/ui';
+import { Checkbox, Disclosure, EmptyState, InlineAlert, Select, type SelectOption } from '../components/ui';
 
 function HostedShowcaseSection() {
   const hosted = getOrderedShowcaseProjects();
@@ -70,7 +70,7 @@ export function LivePortfolioPage() {
     <div className="collection-actions">{openPublic}<button className="btn" onClick={() => setParams(preview ? {} : { view: 'preview' })}>
       {preview ? '返回管理' : '展示预览'}</button>{!preview && add}</div></header>
     <HostedShowcaseSection />
-    {change.error && <p role="alert">{change.error}</p>}
+    {change.error && !change.conflict && <p role="alert">{change.error}</p>}
     {preview && !items.length && <p>暂无可展示作品</p>}
     <div className="collection-stack portfolio-list">{items.map((project, index) => <section className="ui-surface portfolio-item" key={project.id}>
       <h2><Link to={project.href} state={{ preview }}>{project.name}</Link></h2>
@@ -228,11 +228,8 @@ function ProjectEditor({ initial, done }: { initial: Project; done: () => void }
     <div className="collection-actions"><Checkbox checked={draft.pinned} onChange={on => set('pinned', on)}>置顶</Checkbox>
       <Checkbox checked={draft.hidden} onChange={on => set('hidden', on)}>隐藏</Checkbox></div>
     {base.needsReview && <Checkbox checked={draft.reviewed} onChange={on => set('reviewed', on)}>已复核作品，并解除旧仓库关联</Checkbox>}
-    {change.error && <p role="alert">{change.error}</p>}
-    {change.conflict && <div className="card-subtle collection-conflict"><strong>另一处刚改过这条作品</strong>
-      <p className="collection-conflict-hint">你改过的字段会保留，其余采用下面的最新内容。</p><p>{change.conflict.name} · {change.conflict.groupLabel}</p>
-      <p>{[change.conflict.summary, change.conflict.role, change.conflict.problem, change.conflict.contribution, change.conflict.outcome].filter(Boolean).join(' · ')}</p>
-      <button className="btn" type="button" onClick={() => {
+    {change.error && !change.conflict && <p role="alert">{change.error}</p>}
+    {change.conflict && <InlineAlert tone="warn" title="另一处刚改过这条作品" action={<button className="btn btn-sm" type="button" onClick={() => {
         const latest = change.conflict!;
         const old = projectFields(base);
         const merged = { ...projectFields(latest) };
@@ -242,7 +239,9 @@ function ProjectEditor({ initial, done }: { initial: Project; done: () => void }
         setBase(latest);
         setDraft(merged);
         change.clearConflict();
-      }}>合并更改</button></div>}
+      }}>合并更改</button>}>
+      <p>你改过的字段会保留，其余采用下面的最新内容。</p><p>{change.conflict.name} · {change.conflict.groupLabel}</p>
+      <p>{[change.conflict.summary, change.conflict.role, change.conflict.problem, change.conflict.contribution, change.conflict.outcome].filter(Boolean).join(' · ')}</p></InlineAlert>}
     <div className="ui-form-actions"><button className="btn" type="button" onClick={done}>取消</button>
       <button className="btn btn-primary" disabled={!draft.name.trim() || !!change.conflict}>保存修改</button></div>
   </fieldset></form>;
@@ -275,7 +274,7 @@ export function LiveProjectDetailPage() {
               await write('DELETE', projectPath(item.id)); navigate('/portfolio', { replace: true });
             });
           }}>删除作品</button></>}</div>
-      </>}{change.error && <p role="alert">{change.error}</p>}
+      </>}{change.error && !change.conflict && <p role="alert">{change.error}</p>}
     </>}
   </div>;
 }

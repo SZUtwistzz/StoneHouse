@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowUpRight, Check, CheckSquare, ChevronRight, Plus, Square, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, CheckSquare, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { ApiError, type Get, useResource, write } from './api';
 import { Filter, LoadNotice, PageTitle, type Task, useListLocation, useReturnTo, useWorkbenchAction } from './WorkbenchShared';
 import { toBeijingParts } from '../utils/dateTime';
-import { Badge, DateTimePicker, EmptyState, Select, type PickerPreset } from '../components/ui';
+import { Badge, CheckboxBox, DateTimePicker, InlineAlert, EmptyState, Select, type PickerPreset } from '../components/ui';
 import { addDays, nextWeekday } from '../utils/dateLabel';
 import { useServerNow } from './clock';
 import { AssistantTask, DelegateForm } from './AssistantTasks';
@@ -40,9 +40,8 @@ export function LiveTasks() {
     {tasks.data && items.length === 0 && <EmptyState title="这里是空的" description="当前分组暂无待办。" />}
     {items.length > 0 && <div className="two-col-divided"><div className="wb-stack">{items.map(task =>
       <div key={task.id} className={'wb-row' + (task.id === selected?.id ? ' wb-selected' : '')}>
-        <button className="touch-target-btn" role="checkbox" aria-label={'切换完成状态：' + task.title} aria-checked={task.completed} disabled={blocked} onClick={() => toggle(task)}>
-          {task.completed ? <Check size={19} /> : <Square size={19} />}
-        </button>
+        <CheckboxBox standalone size="md" className="wb-check" checked={task.completed} ariaLabel={'切换完成状态：' + task.title}
+          disabled={blocked} onChange={() => toggle(task)} />
         <button className="wb-copy" aria-pressed={task.id === selected?.id} onClick={() => list.select(task.id)}>
           <strong>{task.title}</strong><span className="wb-meta">{task.due.label ?? '未设截止'}{task.source && ' · ' + task.source.label}</span>
         </button>
@@ -172,11 +171,11 @@ function TaskForm({ existing, unavailable, receiptView }: { existing: Task | nul
       <button className="btn" disabled={blocked} onClick={remove}>确认删除</button>
     </div></div>}
     {action.error && <div role="alert" className="wb-error">{action.error}</div>}
-    {conflict && <div className="card-subtle" role="alert"><strong>这条待办已更新</strong>
+    {conflict && <InlineAlert tone="warn" title="这条待办已更新" action={<>
+      <button className="btn btn-sm" onClick={() => acceptLatest(false)}>采用最新版本</button>
+      {changed && <button className="btn btn-sm" onClick={() => acceptLatest(true)}>合并并保留我的修改</button>}</>}>
       <p>{conflict.title} · {conflict.due.fullLabel ?? '未设截止'} · {conflict.reminderLabel} · {conflict.completed ? '已完成' : '未完成'}</p>
-      {conflict.notes && <p className="wb-body">{conflict.notes}</p>}<div className="wb-actions">
-      <button className="btn" onClick={() => acceptLatest(false)}>采用最新版本</button>
-      {changed && <button className="btn" onClick={() => acceptLatest(true)}>合并并保留我的修改</button>}</div></div>}
+      {conflict.notes && <p className="wb-body">{conflict.notes}</p>}</InlineAlert>}
     <form className="card" onSubmit={save}>
       <fieldset className="wb-tasks-1" disabled={action.busy || unavailable}>
         <div className="field"><label className="field-label" htmlFor="task-title">待办标题</label>

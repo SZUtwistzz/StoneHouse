@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BookOpen, Check, ChevronRight, ExternalLink, Layers } from 'lucide-react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { Badge, EmptyState, Page, PageHeader, Progress, Segmented, SourceLine, type BadgeTone, type SegmentOption } from '../components/ui';
+import { Badge, CheckboxBox, Disclosure, EmptyState, Page, PageHeader, Progress, Segmented, SourceLine, type BadgeTone, type SegmentOption } from '../components/ui';
 import { ApiError, type Get, useResource, write } from './api';
 import { CampusPending, beijingTime } from './CampusShared';
 
@@ -95,18 +95,16 @@ export function AssignmentRow({
 
   return (
     <div className={rowClass}>
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={item.personal.handled}
-        aria-label={item.personal.handled ? `取消标记「${item.title}」为个人已处理` : `标记「${item.title}」为个人已处理`}
-        data-tooltip={item.personal.handled ? '取消个人已处理' : '标记个人已处理'}
-        className={'asg-check' + (item.personal.handled ? ' is-checked' : '')}
+      <CheckboxBox
+        standalone
+        size="md"
+        className="asg-check"
+        checked={item.personal.handled}
+        ariaLabel={item.personal.handled ? `取消标记「${item.title}」为个人已处理` : `标记「${item.title}」为个人已处理`}
+        tooltip={item.personal.handled ? '取消个人已处理' : '标记个人已处理'}
         disabled={busy}
-        onClick={() => void toggleHandled()}
-      >
-        {item.personal.handled && <Check size={12} strokeWidth={2.5} aria-hidden="true" />}
-      </button>
+        onChange={() => void toggleHandled()}
+      />
 
       <div className="asg-row-body">
         <Link to={item.href} state={{ returnTo }} className="asg-row-link" aria-current={selected ? 'true' : undefined}>
@@ -611,11 +609,8 @@ export function LiveAssignmentsPage() {
                     <p className="asg-all-clear">当前没有待提交的作业，以下为已提交与历史记录。</p>
                   )}
                   {grouped.history.length > 0 && (
-                    <details className="asg-history" open={!hasActivePending}>
-                      <summary className="asg-history-summary">
-                        <span>已提交与历史</span>
-                        <span className="tabular asg-group-count">{grouped.history.length}</span>
-                      </summary>
+                    <Disclosure key={String(hasActivePending)} className="asg-history" defaultOpen={!hasActivePending}
+                      summary={<span className="asg-history-summary">已提交与历史<span className="tabular asg-group-count">{grouped.history.length}</span></span>}>
                       <div className="asg-list">
                         {grouped.history.map(item => (
                           <AssignmentRow
@@ -626,7 +621,7 @@ export function LiveAssignmentsPage() {
                           />
                         ))}
                       </div>
-                    </details>
+                    </Disclosure>
                   )}
                 </div>
               ) : (

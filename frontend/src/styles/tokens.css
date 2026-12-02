@@ -119,6 +119,9 @@
   --btn-disabled-fg: #A4A097;
   --bar-track: rgba(31, 30, 27, 0.07);
   --bar-inset: inset 0 1px 1px rgba(31, 30, 27, 0.06);
+  /* Skeleton: a warm tint of ink on paper, and the light that sweeps across it. */
+  --skeleton-base: rgba(31, 30, 27, 0.08);
+  --skeleton-sheen: rgba(255, 253, 247, 0.78);
 
   /* 日程 palette: plain tinted blocks (no rule, no border). dot = legend / chip / month dot,
      bg / hover = block fill, fg = title, sub = time and place; fg and sub stay ≥ 4.5:1 on bg, hover and
@@ -223,6 +226,7 @@ a {
   --btn-primary-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.5);
   --btn-disabled-bg: #34312C; --btn-disabled-fg: #7E776D;
   --bar-track: rgba(241, 236, 228, 0.10); --bar-inset: inset 0 1px 1px rgba(0, 0, 0, 0.25);
+  --skeleton-base: rgba(241, 236, 228, 0.085); --skeleton-sheen: rgba(241, 236, 228, 0.075);
   --cal-course-dot: #D2C7B8; --cal-course-bg: #3E3830; --cal-course-hover: #49423A; --cal-course-fg: #F1ECE4; --cal-course-sub: #D2C7B8;
   --cal-none-dot: #8C8C89; --cal-none-bg: #333435; --cal-none-hover: #3D3E40; --cal-none-fg: #E4E4E2; --cal-none-sub: #BDBDBA;
   --cal-c0-dot: #8FB0D4; --cal-c0-bg: #2B3A4D; --cal-c0-hover: #33455B; --cal-c0-fg: #DCE7F4; --cal-c0-sub: #A9C0DB;

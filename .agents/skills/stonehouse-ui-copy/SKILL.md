@@ -17,9 +17,9 @@ description: Stone House 前端视觉、基础组件库、快捷键注册与三�
   - `--font-serif`：仅用于页面 H1/H2、「今天」问候、登录字标、文章阅读器正文、日记无框编辑器（macOS/iOS 走系统宋体-简，非 Apple 平台经 `styles/serif-cjk.ts` 异步分片加载，禁止把大体积中文字体打入首屏 CSS）。
   - `--font-sans` + `tabular-nums`：控件、列表元信息、金额、日期与统计指标。
 - **组件强制复用**：
-  - 一律使用 `frontend/src/components/ui/`（`Page`、`PageHeader`、`Section`、`Surface`、`ListRow`、`ListGroup`、`Button`、`IconButton`、`Badge`、`Segmented`、`EmptyState`、`Skeleton`、`SourceLine`、`Menu`、`Kbd`、`Tooltip`、`StatTile`、`Select`、`Checkbox`、`Disclosure`、`Chip`/`ChipGroup`、`Spinner`、`Progress`、`Meter`）与 `styles/tokens.css`、`styles/ui.css`。
+  - 一律使用 `frontend/src/components/ui/`（`Page`、`PageHeader`、`Section`、`Surface`、`ListRow`、`ListGroup`、`Button`、`IconButton`、`Badge`、`Segmented`、`EmptyState`、`Skeleton`、`SourceLine`、`Menu`、`Kbd`、`Tooltip`、`StatTile`、`Select`、`Checkbox`、`Disclosure`、`Chip`/`ChipGroup`、`Spinner`、`ThinkingMark`、`InlineAlert`、`Progress`、`Meter`）与 `styles/tokens.css`、`styles/ui.css`。
   - **禁止**新造页面方言 CSS，**禁止**随意添加 `style={{}}` 内联样式；列表优先用细线 `ListRow`，少套带框卡片。
-  - **禁止**再写原生 `<select>`、裸 `<details>` 与 `type="checkbox"`，改用 `Select` / `Disclosure` / `Checkbox`；进度与用量条用 `Progress` / `Meter`，加载态用 `Skeleton` / `Spinner`，不写裸「正在读取…」文字；输入框聚焦用墨色环（`--focus-ring`），不再用陶土橙。
+  - **禁止**再写原生 `<select>`、裸 `<details>` 与 `type="checkbox"`，改用 `Select` / `Disclosure` / `Checkbox`；进度与用量条用 `Progress` / `Meter`，加载态用 `Skeleton` / `Spinner`，不写裸「正在读取…」文字；错误与冲突提示用 `InlineAlert`；输入框聚焦用墨色环（`--focus-ring`），不再用陶土橙。
 
 ## 2. 交互、快捷键与无障碍底线
 

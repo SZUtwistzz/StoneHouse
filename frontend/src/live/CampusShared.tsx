@@ -3,7 +3,7 @@ import type { LucideIcon } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { ApiError } from './api';
 import { toBeijingParts } from '../utils/dateTime';
-import { PageHeader, Skeleton } from '../components/ui';
+import { InlineAlert, PageHeader, Skeleton } from '../components/ui';
 import './Campus.css';
 
 /** Page header for campus/search pages; wraps PageHeader (no icon box). `icon` is kept for callers. */
@@ -14,9 +14,7 @@ export function CampusHeader({ title, subtitle, children }: { title: string; ico
 /** Loading → skeleton (keeps a readable status); failure → one line plus retry. */
 export function CampusPending({ error, reload }: { error: string | null; reload: () => void }) {
   if (!error) return <Skeleton lines={3} />;
-  return <div className="card-subtle campus-panel" role="alert">
-    {error} <button className="btn" onClick={reload}>重新读取</button>
-  </div>;
+  return <InlineAlert onRetry={reload}>{error}</InlineAlert>;
 }
 
 export function useCampusAction(reload?: () => void) {

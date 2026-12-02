@@ -154,17 +154,16 @@ describe('校园界面与 Fastify、SQLite 联调', () => {
     expect(rail).toHaveTextContent('软件工程');
     expect(rail).toHaveTextContent('机器学习');
 
-    // All-courses view surfaces upcoming pending items and folds submitted history inside <details>.
+    // All-courses view surfaces upcoming pending items and folds submitted history under a closed disclosure.
     expect(screen.getByRole('heading', { name: '待提交 · 即将截止' })).toBeInTheDocument();
-    const historyDetails = document.querySelector('details.asg-history');
-    expect(historyDetails).not.toBeNull();
-    expect(historyDetails).not.toHaveAttribute('open');
+    const historyToggle = screen.getByRole('button', { name: /已提交与历史/ });
+    expect(historyToggle).toHaveAttribute('aria-expanded', 'false');
 
     // Inline toggle of personal handled updates SQLite without altering Changke source status.
     const dbCheck = screen.getByRole('checkbox', { name: /标记「数据库实验三」为个人已处理/ });
-    expect(dbCheck).toHaveAttribute('aria-checked', 'false');
+    expect(dbCheck).not.toBeChecked();
     fireEvent.click(dbCheck);
-    await waitFor(() => expect(screen.getByRole('checkbox', { name: /取消标记「数据库实验三」为个人已处理/ })).toHaveAttribute('aria-checked', 'true'));
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: /取消标记「数据库实验三」为个人已处理/ })).toBeChecked());
     const reloaded = (await backend.get('/v1/campus/assignments?externalCourseId=lms-db')).body.items[0];
     expect(reloaded.personal.handled).toBe(true);
     expect(reloaded.platformStatus).toBe('pending');

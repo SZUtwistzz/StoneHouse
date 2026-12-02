@@ -11,7 +11,7 @@ import { DraftSession, PrivateDrafts, bufferKey, errorMessage, loadBuffer, type 
 import { AddMailButton, MailAccountActions, MailCallbackNotice, MailConnectionForm, mailFilterLabel, mailProviderName, supportsMail, type MailEditor } from './MailConnections';
 import { AddFeishuButton, ChatCallbackNotice, FeishuAccountActions, FeishuAccountDetails, FeishuConnectionForm, FeishuReadScope, FeishuReplyScope, officialFeishuConversation, type ChatEditor, type ChatSetup } from './ChatConnections';
 import { AssistantHeaderButton } from '../components/assistant';
-import { Badge, EmptyState, PageHeader, Segmented, Skeleton, SourceLine } from '../components/ui';
+import { Badge, EmptyState, InlineAlert, PageHeader, Segmented, Skeleton, SourceLine } from '../components/ui';
 import { CalendsConnection } from './CalendsConnection';
 import { SavedConnections } from './SavedConnections';
 import './Messaging.css';
@@ -102,7 +102,7 @@ function subscribeVisibility(changed: () => void) {
 const pageIsVisible = () => document.visibilityState !== 'hidden';
 
 function RetryNotice({ error, retry }: { error: string; retry: () => void }) {
-  return <div className="msg-notice" role="alert">{error} <button className="btn btn-sm" onClick={retry}>重新读取</button></div>;
+  return <InlineAlert className="msg-alert" onRetry={retry}>{error}</InlineAlert>;
 }
 
 export function LiveMessages() {

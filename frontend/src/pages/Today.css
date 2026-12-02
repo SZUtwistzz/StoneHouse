@@ -118,21 +118,6 @@
 .today-task { display: flex; align-items: center; gap: 12px; padding: 11px 0; }
 .today-task-title { font-size: 15px; }
 .today-task.is-done .today-task-title { color: var(--text-secondary); text-decoration: line-through; }
-.today-check {
-  flex-shrink: 0;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border-radius: 5px;
-  border: 1.6px solid var(--text-secondary);
-  background: transparent;
-  color: var(--bg-main);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.today-check:hover { border-color: var(--text-primary); }
-.today-check.is-checked { background: var(--text-secondary); border-color: var(--text-secondary); }
 .today-done { margin-top: 6px; }
 .today-done-toggle { padding: 6px 0; border: none; background: none; font-size: 13px; color: var(--text-secondary); }
 .today-done-toggle:hover { color: var(--text-primary); }

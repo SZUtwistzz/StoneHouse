@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { actionKey, ApiError, type Get } from './api';
-import { Chip, Skeleton } from '../components/ui';
+import { Chip, InlineAlert, Skeleton } from '../components/ui';
 
 export type Collection = Get<'/v1/collections/{id}'>;
 export type CollectionList = Get<'/v1/collections'>;
@@ -40,7 +40,7 @@ export function SourceLink({ url, children }: { url?: string | null; children: R
 
 export function ResourceStatus({ error, reload }: { error: string | null; reload: () => void }) {
   return error
-    ? <div className="card-subtle" role="alert">{error} <button className="btn btn-sm" onClick={reload}>重新加载</button></div>
+    ? <InlineAlert onRetry={reload}>{error}</InlineAlert>
     : <Skeleton />;
 }
 

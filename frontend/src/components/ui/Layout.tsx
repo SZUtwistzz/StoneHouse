@@ -57,13 +57,43 @@ export function EmptyState({ title, description, action, icon: Icon }: {
   </div>;
 }
 
-/** Loading placeholder. Keeps a readable status text for screen readers and text queries. */
+export type SkeletonVariant = 'rows' | 'text' | 'tiles' | 'page' | 'split' | 'today';
+
+const range = (n: number) => Array.from({ length: Math.max(1, n) }, (_, i) => i);
+const Bar = ({ k = '' }: { k?: string }) => <span className={'ui-sk' + (k ? ' ui-sk--' + k : '')} />;
+const SkRows = ({ n }: { n: number }) => <span className="ui-sk-rows">{range(n).map(i => <span key={i} className="ui-sk-row">
+  <span className="ui-sk-row-text"><Bar k="title" /><Bar k="sub" /></span><Bar k="meta" />
+</span>)}</span>;
+const SkText = ({ n }: { n: number }) => <span className="ui-sk-text">{range(n).map(i => <Bar key={i} k="line" />)}</span>;
+const SkHead = () => <span className="ui-sk-head"><Bar k="h1" /><Bar k="lede" /></span>;
+
+/**
+ * Loading placeholder shaped like what is coming, so nothing jumps when it arrives: list rows, prose, tiles,
+ * a whole page (header + rows), a list beside a reader, or the Today layout. Warm paper blocks with one soft
+ * light sweeping across all of them; it fades in only after a beat, so fast answers never flash. Keeps a
+ * readable status for screen readers and text queries.
+ */
 export function Skeleton({ label = '正在读取…', lines = 3, variant = 'rows' }: {
-  label?: string; lines?: number; variant?: 'rows' | 'text' | 'tiles';
+  label?: string; lines?: number; variant?: SkeletonVariant;
 }) {
+  let body: ReactNode;
+  switch (variant) {
+    case 'text': body = <SkText n={lines} />; break;
+    case 'tiles': body = <span className="ui-sk-tiles">{range(lines).map(i => <span key={i} className="ui-sk-tile"><Bar k="tile-title" /><Bar k="tile-value" /><Bar k="sub" /></span>)}</span>; break;
+    case 'page': body = <><SkHead /><SkRows n={lines} /></>; break;
+    case 'split': body = <span className="ui-sk-split"><SkRows n={lines} /><span className="ui-sk-reader"><Bar k="h2" /><SkText n={4} /></span></span>; break;
+    case 'today': body = <>
+      <span className="ui-sk-head ui-sk-head--today"><Bar k="display" /><Bar k="lede" /></span>
+      <span className="ui-sk-today">
+        <span className="ui-sk-timeline">{range(4).map(i => <span key={i} className="ui-sk-slot"><Bar k="time" /><span className="ui-sk-dot" /><span className="ui-sk-row-text"><Bar k="title" /><Bar k="sub" /></span></span>)}</span>
+        <span className="ui-sk-side"><Bar k="section" /><SkRows n={2} /><Bar k="section" /><SkRows n={3} /></span>
+      </span>
+    </>; break;
+    default: body = <SkRows n={lines} />;
+  }
   return <div className={`ui-skeleton ui-skeleton--${variant}`} role="status">
     <span className="sr-only">{label}</span>
-    <div aria-hidden="true">{Array.from({ length: lines }, (_, i) => <span key={i} className="ui-skeleton-bar" />)}</div>
+    <div aria-hidden="true">{body}</div>
   </div>;
 }
 
