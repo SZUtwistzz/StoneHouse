@@ -762,3 +762,53 @@ it('旧版将可读 Dream 衍生物暂时投影为摘要时不破坏原文，真
   expect(turn().retired).toBe(1);
   expect((await app.send('POST', route, input, headers)).body.reply).not.toContain('合成会话中的原始判断');
 });
+
+it.each(['accepted', 'not_selected', 'low_confidence', 'quote_mismatch', 'private_overlap'] as const)(
+  'observes one safe decision per Dreaming call including %s',
+  async (scenario) => {
+    const { observeDreaming } = await import('../src/modules/personal-agent/dreaming.js');
+    const model = modelForCourse();
+    if (scenario === 'not_selected') model.on('housebot_dreaming_select', () => ({ candidates: [] }));
+    if (!['accepted', 'not_selected'].includes(scenario)) {
+      model.on('housebot_dreaming_extract', ({ user }) => {
+        const { records } = JSON.parse(user) as { records: Entry[] };
+        return {
+          confidence: scenario === 'low_confidence' ? 0.2 : 0.94,
+          when: '核对排程时',
+          action:
+            scenario === 'private_overlap'
+              ? '请先检查' + records.find((r) => r.domain === 'journal')!.excerpt.split('。')[0] + '，再核对下一步。'
+              : '用另一个来源的流程核对索引步骤。',
+          support: records.map((r) => ({
+            id: r.id,
+            quote: scenario === 'quote_mismatch' ? '绝无此句' : r.excerpt.slice(0, 6),
+          })),
+        };
+      });
+    }
+    await fixture(model);
+    const events: import('../src/modules/personal-agent/dreaming.js').DreamingObservation[] = [];
+    const detach = observeDreaming(app.ctx, (event) => events.push(event));
+    try {
+      pin(at);
+      await worker().tick();
+    } finally {
+      detach();
+    }
+    expect(events.length).toBe(model.calls.filter((c) => c.task.startsWith('housebot_dreaming_')).length);
+    expect(new Set(events.map((e) => e.callId)).size).toBe(events.length);
+    expect(events.at(-1)?.reason).toBe(scenario);
+    if (scenario !== 'not_selected')
+      expect(events[0]?.groups[0]).toMatchObject({
+        kind: 'knowledge_link',
+        domains: expect.arrayContaining(['journal', 'collection']),
+        selected: [expect.any(Number), expect.any(Number)],
+      });
+    const wire = JSON.stringify(events);
+    expect(wire).not.toMatch(/639472|笔记|样例|绝无此句/);
+    const count = events.length;
+    pin(at + day);
+    await worker().tick();
+    expect(events).toHaveLength(count);
+  },
+);

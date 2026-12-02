@@ -1,3 +1,4 @@
+import type { CrossSourceReceipt } from './cross-source.js';
 import { z } from 'zod';
 import type { SourceRef } from '../ai/source-access.js';
 import { ChecklistItemId, DeliverableBlocks, type DeliverableBlock } from './deliverables.js';
@@ -117,7 +118,7 @@ export const ExecutionDecisionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('skip'), reason: z.string().trim().min(1).max(600) }),
 ]);
 export type ReviewDecision = z.infer<typeof ReviewDecisionSchema> & { sourceRefs?: SourceRef[]; evidence?: {href: string; excerpt: string}[] };
-export type ExecutionDecision = z.infer<typeof ExecutionDecisionSchema> & { sourceRefs?: SourceRef[]; evidence?: {href: string; excerpt: string}[] };
+export type ExecutionDecision = z.infer<typeof ExecutionDecisionSchema> & { crossSource?: CrossSourceReceipt; sourceRefs?: SourceRef[]; evidence?: {href: string; excerpt: string}[] };
 export interface AssignmentContext {
   id: string;
   title: string;

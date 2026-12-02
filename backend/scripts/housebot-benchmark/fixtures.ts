@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getConnectionRow } from '../../src/modules/connections/repo.js';
 import { saveHeader } from '../../src/modules/mail/store.js';
 import { createPiDriver } from '../../src/modules/personal-agent/pi.js';
+import { assertDeliveryRuns } from '../../src/modules/personal-agent/materials-runs.js';
 import { PersonalAgentRuntime } from '../../src/modules/personal-agent/runtime.js';
 import type { Bench } from './harness.js';
 
@@ -55,5 +56,5 @@ export const tickTask = (b: Bench) =>
       review: async (_owner, input) => ({ nextReviewAt: input.now + 24 * hour, actions: [] }),
       execute: createPiDriver(b.ctx).execute,
     },
-    { concurrency: 1 },
+    { concurrency: 1, validateRuns: assertDeliveryRuns },
   ).tick();

@@ -534,3 +534,72 @@ it('refuses stale or deleted skill replays during work and after recreating the 
     app.ctx.db.get('SELECT count(*) n FROM agent_material_runs WHERE rerun_of IN (?,?)', [original.id, next.id]),
   ).toEqual({ n: 0 });
 });
+
+it('returns a fixed safe diagnostic to Pi when a stored skill fails and a verified receipt on correction', async () => {
+  const { createFauxCore, fauxAssistantMessage, fauxToolCall } = await import('@earendil-works/pi-ai');
+  const { createPiDriver } = await import('../src/modules/personal-agent/pi.js');
+  const privateId = 'syntheticPrivateInput';
+  const source = await example([], 'if (params.factor === 8) return ' + privateId + '; return String(params.factor);');
+  commitSkillPromotion(
+    app.ctx,
+    owner,
+    prepareSkillPromotion(app.ctx, owner, task, { ...definition, sourceRunId: source.id }),
+  );
+  const faux = createFauxCore({ provider: 'fixture', models: [{ id: 'deepseek-flash' }], tokensPerSecond: 1e9 });
+  const receipts: string[] = [];
+  const invoke = (factor: number) =>
+    fauxAssistantMessage(fauxToolCall('run_skill', { slug: definition.slug, inputIds: [], params: { factor } }));
+  const take = (ctx: import('@earendil-works/pi-ai').TranscriptContext) => {
+    const last = ctx.messages.findLast((m) => m.role === 'toolResult');
+    if (last?.role !== 'toolResult' || last.content[0]?.type !== 'text') throw Error('缺少技能回执');
+    receipts.push(last.content[0].text);
+    return JSON.parse(last.content[0].text);
+  };
+  faux.setResponses([
+    invoke(8),
+    (ctx) => {
+      take(ctx);
+      return invoke(3);
+    },
+    (ctx) => {
+      const r = take(ctx);
+      return fauxAssistantMessage(
+        fauxToolCall('finish_work', {
+          decision: { kind: 'deliver', body: '技能计算得到 3。', citations: [], runIds: [r.runId] },
+        }),
+      );
+    },
+  ]);
+  const driver = createPiDriver(app.ctx, { model: faux.getModel(), streamFn: faux.streamSimple });
+  const result = await driver.execute(
+    owner,
+    {
+      now: app.ctx.clock.now(),
+      preferences: [],
+      reason: 'owner',
+      periodAt: null,
+      task: {
+        id: task,
+        title: '复核',
+        instruction: '按已保存技能计算',
+        priority: 50,
+        state: 'running',
+        kind: 'once',
+        origin: 'user',
+        lastResult: null,
+      },
+    },
+    new AbortController().signal,
+  );
+  const [failure, success] = receipts.map((value) => JSON.parse(value));
+  expect(failure).toMatchObject({ id: failure.runId, status: 'failed', diagnostic: { type: 'ReferenceError' } });
+  expect(failure).not.toHaveProperty('delivery');
+  expect(receipts.join('')).not.toContain(privateId);
+  expect(success).toMatchObject({
+    id: success.runId,
+    status: 'succeeded',
+    sha256: checksum('3'),
+    delivery: expect.stringContaining('runIds'),
+  });
+  expect(result).toMatchObject({ kind: 'deliver', runIds: [success.id] });
+});

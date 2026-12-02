@@ -2,10 +2,11 @@ import { z } from 'zod';
 import type { AppContext } from '../../context.js';
 import { pageFields, personalDomains, personalRecord, readPersonal } from '../ai/personal-reads.js';
 import { canReadAccount,readableCollection,type SourceRef } from '../ai/source-access.js';
+import { eventDetail, eventSummary, getEventRow, type EventRow } from '../homelab/service.js';
 import { readMailBody } from '../mail/sync.js';
 import { redactSecrets, redactValues } from '../ai/redact-secrets.js';
 import { chatRows } from '../ai/chat-reader.js';
-import { runReadTool } from '../ai/tools.js';
+import { runReadTool, type LedgerDayReceipt } from '../ai/tools.js';
 import { findListedAssignment, listAssignmentRows, toAssignmentSummary } from '../campus/assignments.js';
 import { buildCalendar } from '../calendar/service.js';
 import { resolveSearchHit } from '../search/routes.js';
@@ -50,6 +51,7 @@ export const WorkspaceQuery = z.object({
 });
 
 export interface Evidence {
+  ledgerDay?: LedgerDayReceipt;
   sourceRefs?: SourceRef[];
   data: unknown;
   citations: { label: string; href: string }[];
@@ -292,12 +294,14 @@ export function readWorkspace(ctx: AppContext, ownerId: string, args: z.infer<ty
         sourceRefs:results.flatMap(r=>r.sourceRefs??[])};
     }
     case 'ledger': {
-      const { data } = runReadTool(ctx, ownerId, 'get_ledger_summary', { month: args.month, query: args.query });
-      const { month, expenseCents, incomeCents, categories, transactionCount, recentTransactions } = data as {
+      const { data, ledgerDay } = runReadTool(ctx, ownerId, 'get_ledger_summary', { date: args.date, month: args.month, query: args.query });
+      if (args.date && !ledgerDay) return { data, citations: [] };
+      const { month, expenseCents, incomeCents, categories, incomeCategories, transactionCount, recentTransactions } = data as {
         month: string;
         expenseCents: number;
         incomeCents: number;
         categories: unknown;
+        incomeCategories?: unknown;
         transactionCount: number;
         recentTransactions: {
           id: string;
@@ -321,7 +325,9 @@ export function readWorkspace(ctx: AppContext, ownerId: string, args: z.infer<ty
         }))
         .filter((t) => find(t.title + ' ' + t.category));
       return {
-        data: { month, expenseCents, incomeCents, categories, transactionCount, items },
+        ledgerDay,
+        data: { ...(args.date ? { date: args.date, status: 'readable', incomeCategories } : {}),
+          month, expenseCents, incomeCents, categories, transactionCount, items },
         citations: [page('账单汇总', '/ledger'), ...items.map((i) => page(i.title, i.href))],
       };
     }
@@ -365,7 +371,23 @@ export function readWorkspace(ctx: AppContext, ownerId: string, args: z.infer<ty
     }
     case 'homelab': {
       const out = runReadTool(ctx, ownerId, 'get_homelab_status', {});
-      return { data: out.data, citations: out.citations.map((c) => page(c.label, c.href)) };
+      const summary = out.data as { devices: unknown; events: { title: string; href: string }[] };
+      const { firingCount } = ctx.db.get<{ firingCount: number }>(
+        "SELECT COUNT(*) AS firingCount FROM hl_events WHERE owner_id=? AND status='firing'", [ownerId],
+      )!;
+      const query = args.query?.trim();
+      // A recovered incident can be outside the default list when many alerts are firing.
+      const events = query ? ctx.db.all<EventRow>(
+        `SELECT * FROM hl_events WHERE owner_id=? AND instr(lower(title||' '||service),lower(?))>0
+         ORDER BY updated_at DESC, id LIMIT 12`, [ownerId, query],
+      ).map(row => {
+        const { id, title, service, metric, status, statusLabel, timeLabel, href } = eventSummary(ctx, row);
+        return { id, title, service, metric, status, statusLabel, timeLabel, href };
+      }) : summary.events;
+      return {
+        data: { devices: summary.devices, firingCount, events },
+        citations: [page('Homelab 设备', '/devices'), ...events.map(e => page(e.title, e.href))],
+      };
     }
     case 'connections':
       return {
@@ -379,6 +401,12 @@ export function readWorkspace(ctx: AppContext, ownerId: string, args: z.infer<ty
 }
 
 export function readEvidenceRecord(ctx: AppContext, ownerId: string, href: string): Evidence {
+  const eventId = /^\/events\/([\w-]+)$/.exec(href)?.[1];
+  if (eventId) {
+    const event = eventDetail(ctx, getEventRow(ctx, ownerId, eventId));
+    const { title, status, startedAt, recoveredAt, timeline, trend } = event;
+    return { data: { title, status, startedAt, recoveredAt, timeline, trend }, citations: [{ label: title, href }] };
+  }
   const personal = personalRecord(ctx, ownerId, href);
   if (personal) return personal;
   const match =

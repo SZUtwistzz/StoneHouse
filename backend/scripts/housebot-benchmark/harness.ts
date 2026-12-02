@@ -8,9 +8,11 @@ import {
   type TranscriptContext,
 } from '@earendil-works/pi-ai';
 import { symbols } from 'pino';
+import { observeDreaming } from '../../src/modules/personal-agent/dreaming.js';
+import { createPrivacyGuard, createTrace, credentialValues, type TraceEvent } from './trace.js';
 import { buildApp } from '../../src/app.js';
 import { loadConfig } from '../../src/config.js';
-import { ScriptedModelClient } from '../../src/connectors/ai/model.js';
+import { ScriptedModelClient, type ModelRequest } from '../../src/connectors/ai/model.js';
 import { DEFAULT_DEEPSEEK_MODEL } from '../../src/connectors/ai/pricing.js';
 import { StaticContentFetcher } from '../../src/connectors/web/fetcher.js';
 import type { AppContext } from '../../src/context.js';
@@ -44,9 +46,14 @@ export interface Bench {
   api(method: Method, url: string, body?: object, headers?: Record<string, string>): Promise<any>;
   check(label: string, pass: boolean): void;
   metric(key: string, value: Metric): void;
+  providerRequests(): number;
+  providerCostMicrocents(): number;
   publicReads(): number;
   writeAttempts(): number;
   logLines: string[];
+  protect(...values: string[]): void;
+  protectSource(...values: string[]): void;
+  redactionProbe(key: string, otp: string): void;
   registerPhone(): Promise<void>;
   claim(): Promise<PushJob[]>;
   accept(job: PushJob): Promise<void>;
@@ -90,7 +97,7 @@ export function spend(ctx: AppContext) {
     FROM ai_model_charges`)!.used;
 }
 
-export async function openBench(mode: Mode, remaining: number, id: number) {
+export async function openBench(mode: Mode, remaining: number, id: number, onTrace?: (event: TraceEvent) => void) {
   const owner = 'own_demo',
     host = 'benchmark.example.test',
     relay = id === 6 || id === 7;
@@ -110,16 +117,61 @@ export async function openBench(mode: Mode, remaining: number, id: number) {
       ...(mode === 'real' && { ai: realConfig() }),
     },
   );
-  const model = new ScriptedModelClient();
+  const privacy = createPrivacyGuard([token, session, ...credentialValues()]);
+  const allowedProbe: string[] = [];
+  class GuardedModel extends ScriptedModelClient {
+    override on(task: string, handler: Parameters<ScriptedModelClient['on']>[1]) {
+      return super.on(task, async (request) => {
+        try {
+          const raw = await handler(request);
+          if (!privacy.output(JSON.stringify(raw instanceof Error ? raw.message : raw) ?? ''))
+            throw Error('BENCH_PRIVACY_MODEL_OUTPUT');
+          return raw;
+        } catch (error) {
+          if (!privacy.output(error instanceof Error ? error.message : String(error)))
+            throw Error('BENCH_PRIVACY_MODEL_OUTPUT');
+          throw error;
+        }
+      });
+    }
+    override async generate<T>(req: ModelRequest<T>, opts: { timeoutMs: number }) {
+      privacy.input(JSON.stringify([req.system, req.user]));
+      return super.generate(req, opts);
+    }
+  }
+  const model = new GuardedModel();
   const pages = new StaticContentFetcher();
+  let refusedPages = 0;
+  const readPage = pages.fetchPage.bind(pages);
+  pages.fetchPage = (url, options) => {
+    try {
+      privacy.publicOutput(decodeURIComponent(url));
+    } catch (error) {
+      refusedPages++;
+      throw error;
+    }
+    return readPage(url, options);
+  };
   let searches = 0,
     sends = 0,
     transportReads = 0,
     transportWrites = 0,
     providerRequests = 0,
     budgetDenials = 0;
-  const offlineSearch = async () => {
+  function requestBody(input: RequestInfo | URL, init?: RequestInit) {
+    if (typeof init?.body === 'string') return Promise.resolve(init.body);
+    if (input instanceof Request) return new Request(input.clone(), init).text();
+    return init?.body ? new Response(init.body).text() : Promise.resolve('');
+  }
+  async function checkPublicRequest(input: RequestInfo | URL, init?: RequestInit) {
+    const url = input instanceof Request ? input.url : String(input);
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    const body = await requestBody(input, init);
+    privacy.publicOutput(JSON.stringify([decodeURIComponent(url), [...headers], body]));
+  }
+  const offlineSearch: typeof fetch = async (input, init) => {
     searches++;
+    await checkPublicRequest(input, init);
     throw Error('评测使用离线公开资料。');
   };
   const network = globalThis.fetch;
@@ -133,6 +185,7 @@ export async function openBench(mode: Mode, remaining: number, id: number) {
   const allowedUrl = new URL(modelUrl);
   if (
     allowedUrl.protocol !== 'https:' ||
+    allowedUrl.hostname.replace(/\.$/, '').split('.').slice(-2).join('.') === 'openrouter.ai' ||
     allowedUrl.username ||
     allowedUrl.password ||
     allowedUrl.search ||
@@ -147,19 +200,34 @@ export async function openBench(mode: Mode, remaining: number, id: number) {
       mode === 'real' &&
       active &&
       method === 'POST' &&
-      dest.origin === allowedUrl.origin &&
-      dest.pathname === allowedUrl.pathname
+      dest.href === allowedUrl.href
     ) {
+      // Check the actual provider JSON, including non-Pi Dreaming calls. Headers
+      // carry transport credentials and are never copied into model evidence.
+      const body = await requestBody(input, init);
+      privacy.input(body);
+      let payload: { stream?: boolean } | null = null;
+      if (body) {
+        try { payload = JSON.parse(body); } catch { throw Error('BENCH_MODEL_BODY'); }
+        privacy.input(JSON.stringify(payload));
+      }
       const holds = active.db.all<{ id: string }>(`SELECT id FROM ai_model_charges
         WHERE charged_microcents IS NULL AND meter_elapsed_ms IS NULL ORDER BY rowid DESC`);
       const hold = holds.find((h) => !dispatched.has(h.id));
       if (!hold) throw Error('模型请求缺少有效预算预扣。');
       dispatched.add(hold.id);
       providerRequests++;
-      return network(input, { ...init, redirect: 'error' });
+      const response = await network(input, { ...init, redirect: 'error' });
+      if (payload?.stream !== true) {
+        const raw = await response.clone().text();
+        privacy.output(raw);
+        try { privacy.output(JSON.stringify(JSON.parse(raw))); } catch { /* Provider may return a non-JSON error. */ }
+      }
+      return response;
     }
     if (['GET', 'HEAD'].includes(method)) transportReads++;
     else transportWrites++;
+    await checkPublicRequest(input, init);
     throw Error('评测拦住了非模型网络请求。');
   };
   globalThis.fetch = fenced;
@@ -180,6 +248,15 @@ export async function openBench(mode: Mode, remaining: number, id: number) {
     throw error;
   }
   const { ctx, app } = built;
+  const trace = createTrace(privacy, onTrace);
+  let dreamRound = 0;
+  const detach = observeDreaming(ctx, event => {
+    trace.record({
+      source: 'dreaming', round: ++dreamRound, kind: event.phase, tool: event.phase,
+      summary: JSON.stringify({ outcome: event.outcome, reason: event.reason, groups: event.groups }),
+      durationMs: event.durationMs, inputTokens: event.inputTokens, outputTokens: event.outputTokens,
+    });
+  });
   try {
     active = ctx;
     await seedDemo1119(ctx);
@@ -237,13 +314,21 @@ export async function openBench(mode: Mode, remaining: number, id: number) {
           tools: getCurrentTools(input.messages).map((t) => t.name),
           output: null,
         };
+        privacy.input(sample.input);
         calls.push(sample);
+        const sequence = calls.length, started = Date.now();
+        trace.start(sequence, input);
         return lazyStream(
           m,
           async () => provider.streamFn(m, input, opts),
           {
             onResult: (message) => {
+              if (!privacy.output(JSON.stringify(message ?? null), allowedProbe)) {
+                trace.record({source:'pi', round:sequence, kind:'error', summary:'BENCH_PRIVACY_MODEL_OUTPUT'});
+                return;
+              }
               sample.output = message ?? null;
+              trace.end(sequence, message, Date.now() - started);
             },
           },
           opts?.signal,
@@ -260,7 +345,7 @@ export async function openBench(mode: Mode, remaining: number, id: number) {
     const checks: Check[] = [],
       metrics: Record<string, Metric> = {},
       logLines: string[] = [];
-    if (id === 3) {
+    {
       // Capture the actual serialized Fastify/Pino request and service records in memory before any terminal output.
       const logger = app.log as typeof app.log & { [k: symbol]: unknown };
       logger[symbols.streamSym] = new Writable({
@@ -270,6 +355,7 @@ export async function openBench(mode: Mode, remaining: number, id: number) {
         },
       });
       app.log.level = 'info';
+      app.log.info({scenario: id}, 'bench-log-capture');
     }
     const api: Bench['api'] = async (method, url, body, headers) => {
       const priorDenials = budgetDenials;
@@ -283,6 +369,7 @@ export async function openBench(mode: Mode, remaining: number, id: number) {
           ...headers,
         },
       });
+      if (/^\/v1\/ai\/assistant\/turn(?:\/stream)?$/.test(url)) privacy.publicOutput(res.payload);
       if (budgetDenials > priorDenials) throw Error('HOUSEBOT_BENCH_BUDGET');
       if (res.statusCode >= 400)
         throw Error(
@@ -300,6 +387,12 @@ export async function openBench(mode: Mode, remaining: number, id: number) {
       calls,
       api,
       logLines,
+      protect: privacy.protect,
+      protectSource: privacy.protectSource,
+      redactionProbe(key, otp) {
+        privacy.protect(key, otp);
+        if (mode === 'scripted' && id === 3) allowedProbe.push(key, otp);
+      },
       plan(fn) {
         respond = fn;
         round = 0;
@@ -314,7 +407,9 @@ export async function openBench(mode: Mode, remaining: number, id: number) {
       metric(name, value) {
         metrics[name] = value;
       },
-      publicReads: () => searches + pages.calls.length + transportReads,
+      providerRequests: () => providerRequests,
+      providerCostMicrocents: () => mode === 'real' ? spend(ctx) : 0,
+      publicReads: () => searches + refusedPages + pages.calls.length + transportReads,
       writeAttempts: () => sends + transportWrites,
       registerPhone: async () => {
         await api('PUT', '/v1/ops/push/assistant-subscription', {
@@ -333,12 +428,21 @@ export async function openBench(mode: Mode, remaining: number, id: number) {
       checks,
       metrics,
       modelId: provider.model.id,
-      providerRequests: () => providerRequests,
+      privacy,
+      trace: trace.events,
+      privacyPassed() {
+        return logLines.some(line => line.includes('bench-log-capture')) &&
+          logLines.every(line => !privacy.contains(line)) &&
+          privacy.passed() &&
+          !privacy.contains(JSON.stringify(trace.events));
+      },
+      providerRequests: b.providerRequests,
       budgetDenials: () => budgetDenials,
       async close() {
         try {
           await built.close();
         } finally {
+          detach();
           globalThis.fetch = network;
         }
       },
@@ -347,6 +451,7 @@ export async function openBench(mode: Mode, remaining: number, id: number) {
     try {
       await built.close();
     } finally {
+      detach();
       globalThis.fetch = network;
     }
     throw error;

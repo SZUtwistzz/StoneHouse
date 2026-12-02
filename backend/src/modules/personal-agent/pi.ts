@@ -5,6 +5,8 @@ import { ModelUnavailableError } from '../../connectors/ai/model.js';
 import { taskModelAccess } from '../tasks/model-privacy.js';
 import { checkHardBlockedIntent, describeWriteToolsForPrompt, dryRunWriteTool, runReadTool, WRITE_TOOL_META, type Citation, type DryRunResult } from '../ai/tools.js';
 import { assignmentTools, type AssignmentCommand, chatProgress, chatReadArgs, chatWrites } from '../ai/chat-tools.js';
+import { chatPreviewScope } from './chat-preview-scope.js';
+import { crossSourceReads, verifyCrossSource } from './cross-source.js';
 import { ownerClause } from '../ai/chat-intent.js';
 import type { ChatUpdate } from '../ai/chat-events.js';
 import { searchAssistantHistory } from '../ai/conversations.js';
@@ -12,7 +14,7 @@ import type { RunAudit } from './run-audit.js';
 import { inspectTaskMaterial } from './materials-preview.js';
 import { listAuthorizedFiles, listTaskMaterials, requestTaskMaterial } from './materials-files.js';
 import { materialRefs } from './materials-access.js';
-import { executeMaterialScript, previewMaterialScript, rerunMaterialScript, retainedMaterial } from './materials-runs.js';
+import { assertDeliveryRuns, executeMaterialScript, previewMaterialScript, rerunMaterialScript, retainedMaterial } from './materials-runs.js';
 import { listPersonalSkills, runPersonalSkill, SkillPromotionInput, SkillRunInput } from './skills.js';
 import { previewSkill, promotionTool } from './skill-proposals.js';
 import { projectMaterialPreview } from './materials-permission.js';
@@ -148,6 +150,16 @@ const errorReply = (msg: string) => ({ content: [{ type: 'text' as const, text: 
 class ToolFeedback extends Error {}
 class SourceChanged extends Error {}
 
+const [delivery, waiting] = ExecutionDecisionSchema.options;
+const wakeDecision = z.discriminatedUnion('kind', [
+  delivery.pick({ kind: true, body: true, citations: true, runIds: true, changesNextAction: true })
+    .partial({ citations: true, runIds: true }).strict(),
+  waiting.strict(),
+]);
+const wakeDeliveryHint = '请调用 finish_work。decision.kind 为 deliver 时保留纯文本 body，可选 citations、runIds、changesNextAction；事件引用由工作台补足。';
+const waitHint = '等待请提交 decision.kind=wait、reason 和 nextCheckAt。设置超时时请同时提交 watchEvent、timeoutAt、timeoutAction。';
+
+
 async function run(
   ctx: AppContext,
   ownerId: string,
@@ -179,6 +191,8 @@ async function run(
   const chatCommands: AssignmentCommand[] = [];
   const chatWritesReady: DryRunResult[] = [];
   const chatEvidence: unknown[] = [];
+  const crossReads = crossSourceReads(ctx, ownerId);
+  const previewScope = chatPreviewScope(chat?.message ?? '');
   let reply = '', conclusion: string | undefined;
   let refused = false, assignmentFailed = false;
   if (chat?.currentSources().length) chat.audit.sensitiveSource();
@@ -208,7 +222,7 @@ async function run(
   const previousKeys = new Set<string>();
   const previousLinks = new Set<string>();
   if (chat?.route) previousLinks.add(chat.route);
-  const successfulRuns = new Set<string>();
+  const successfulRuns = new Map<string, string>();
   const visibleSnapshots = new Set<string>();
   const evidenceEvents = new Set<number>();
   let checkedIncoming = 0;
@@ -376,6 +390,17 @@ async function run(
   const finishName = mode.kind === 'review' ? 'finish_review' : mode.kind === 'work' ? 'finish_work' : '';
   let finalizing = false;
   let count = 0;
+  const quotaHint = finishName ? '本轮查证额度已用完，请调用 ' + finishName + ' 收口。' : '本轮工具额度已用完，请直接答复主人。';
+  const feedbackByCall = new Map<string, string>();
+  function argumentHint(name: string, kind?: unknown) {
+    if (name === 'finish_review') return '请调用 finish_review，在 decision 中提交 nextReviewAt 和 actions。';
+    if (name !== 'finish_work') return '请按当前工具 ' + name + ' 声明的字段改正参数。';
+    if (kind === 'wait') return waitHint;
+    if (wake) return wakeDeliveryHint + waitHint;
+    if (kind === 'action') return '请在 decision 中提交 kind=action、tool、args 和 reason。';
+    if (kind === 'skip') return '请在 decision 中提交 kind=skip 和 reason。';
+    return '请在 finish_work 的 decision 中提交 kind=deliver、body、citations、runIds，或选择等待。' + waitHint;
+  }
   type ToolOutput = { value: unknown; stop?: boolean };
   function tool<T>(
     name: string,
@@ -389,11 +414,11 @@ async function run(
       label: name,
       description,
       parameters,
-      async execute(_id, raw) {
+      async execute(callId, raw) {
         mode.input.audit?.tool(name);
         try {
           validateSources();
-          if (decision || (name !== finishName && ++count > 20)) return errorReply('本轮工具额度已用完');
+          if (decision || (name !== finishName && ++count > 20)) throw new ToolFeedback(quotaHint);
           if (name === 'finish_work') {
             const blocks = (raw as { decision?: { blocks?: unknown } } | null)?.decision?.blocks;
             if (blocks !== undefined && !deliverableSizeIsValid(blocks)) throw new ToolFeedback('交付块过大。');
@@ -402,19 +427,28 @@ async function run(
           if ((name === 'run_skill' || name === promotionTool) && json(cleaned) !== json(raw)) {
             throw new ToolFeedback('请使用不含凭据的技能名称与参数。');
           }
-          const result = await fn(schema.parse(cleaned));
+          const parsed = schema.safeParse(cleaned);
+          if (!parsed.success && name === finishName)
+            throw new ToolFeedback(argumentHint(name, (cleaned as { decision?: {kind?: unknown} })?.decision?.kind));
+          if (!parsed.success) throw parsed.error;
+          const result = await fn(parsed.data);
           validateSources();
           let text = json(redactValues(result.value));
           if (text.length > 17_000) text = json({ excerpt: text.slice(0, 16_000), truncated: true });
-          return { content: [{ type: 'text', text }], details: null, terminate: result.stop };
+          const content = [{ type: 'text' as const, text }];
+          if (finishName && name !== finishName && count === 20) content.push({type: 'text', text: quotaHint});
+          return { content, details: null, terminate: result.stop };
         } catch (err) {
           // Errors from APIs and uploaded files can contain user paths, URLs and credentials.
-          return errorReply(err instanceof ToolFeedback ? err.message : '本次工具未取得可用结果，请调整查询或等待');
+          const message = err instanceof ToolFeedback ? err.message : '本次工具未取得可用结果，请调整查询或等待';
+          const feedback = finishName && name !== finishName && count === 20 ? message + ' ' + quotaHint : message;
+          feedbackByCall.set(callId, feedback);
+          return errorReply(feedback);
         }
       },
     };
   }
-  function observed(out: Evidence, openedPublic = false): ToolOutput {
+  function observed(out: Evidence, openedPublic = false, query?: string): ToolOutput {
     observeRefs(out);
     out = redactValues(out);
     const data=out.data as {items?:{href?:string}[]}|null;
@@ -433,7 +467,12 @@ async function run(
       if (portfolioId) portfolio.add(portfolioId);
     }
     for (const id of out.collectionIds ?? []) collections.add(id);
-    return { value: { data: out.data, citations: out.citations } };
+    const value = { data: out.data, citations: out.citations };
+    if (query) {
+      const text = json(value);
+      crossReads.observe(query, out, text.length > 17_000 ? text.slice(0, 16_000) : undefined);
+    }
+    return { value };
   }
   const tools: AgentTool[] = [
     tool(
@@ -447,7 +486,7 @@ async function run(
             const id = /^\/tasks\/([\w-]+)\/edit$/.exec(c.href)?.[1];
             if (id) readableTasks.add(id);
           }
-        return observed(out);
+        return observed(out, false, args.domain);
       },
     ),
     tool(
@@ -457,7 +496,7 @@ async function run(
       async (a) => {
         if (!sources.has(a.href) && !previousLinks.has(a.href))
           throw new ToolFeedback('请使用本轮查询或原交付记录返回的链接');
-        return observed(await openEvidenceRecord(ctx, ownerId, a.href));
+        return observed(await openEvidenceRecord(ctx, ownerId, a.href), false, 'record');
       },
     ),
     tool(
@@ -506,6 +545,27 @@ async function run(
   function observeMaterial(id: string, kind: 'snapshot' | 'material') {
     observeRefs({ data: null, citations: [], sourceRefs: materialRefs(ctx, ownerId, id, kind) });
   }
+  async function persistentReceipt(
+    result: Pick<MaterialRun, 'id' | 'taskId' | 'artifact' | 'status' | 'errorCode' | 'diagnostic'>,
+  ) {
+    observeMaterial(result.id, 'material');
+    let text: string | undefined;
+    let delivery: string | undefined;
+    if (result.status === 'succeeded' && result.artifact) {
+      const material = retainedMaterial(ctx, ownerId, result.artifact.id);
+      text = (await projectMaterialPreview(ctx, ownerId, material.name, material.bytes))?.preview;
+      if (result.taskId === task?.id) {
+        successfulRuns.set(result.id, result.artifact.id);
+        delivery = '可在 finish_work 的 runIds 引用本次 runId。';
+      }
+      if (chat) {
+        visibleArtifacts.add(result.artifact.id);
+        if (text) chatEvidence.push(text);
+      }
+    }
+    return { id: result.id, runId: result.id, status: result.status, artifactId: result.artifact?.id ?? null,
+      sha256: result.artifact?.sha256, text, delivery, errorCode: result.errorCode, diagnostic: result.diagnostic };
+  }
   if (mode.kind !== 'review' && !watch) {
     const taskId = task?.id ?? null;
     async function inspect(snapshotId: string) {
@@ -536,7 +596,7 @@ async function run(
         if (chat?.focus) data.runs = listTaskMaterials(ctx, ownerId, chat.focus.id, query).runs.filter(r => r.taskId === chat.focus!.id);
         for (const r of data.runs) {
           observeMaterial(r.id, 'material');
-          if (r.taskId === taskId) successfulRuns.add(r.id);
+          if (r.taskId === taskId) successfulRuns.set(r.id, r.artifactId);
           if (r.taskId === chat?.focus?.id) visibleArtifacts.add(r.artifactId);
         }
         return { value: { ...data, snapshots } };
@@ -563,16 +623,7 @@ async function run(
         }
         const scope = taskId ?? chat!.focus?.id ?? chat!.skillScope;
         const result = await runPersonalSkill(ctx, ownerId, scope, args, validateSources, [...refs.values(), ...(chat?.currentSources() ?? [])]);
-        observeMaterial(result.id, 'material');
-        if (result.status === 'succeeded') successfulRuns.add(result.id);
-        let text: string | undefined;
-        if (chat && result.artifact) {
-          visibleArtifacts.add(result.artifact.id);
-          const material = retainedMaterial(ctx, ownerId, result.artifact.id);
-          text = (await projectMaterialPreview(ctx, ownerId, material.name, material.bytes))?.preview;
-          if (text) chatEvidence.push(text);
-        }
-        return { value: { id: result.id, status: result.status, artifactId: result.artifact?.id, sha256: result.artifact?.sha256, text, errorCode: result.errorCode } };
+        return { value: await persistentReceipt(result) };
       }),
     );
     if (chat) tools.push(tool('run_script', '用隔离的 JavaScript 临时计算。inputs 含已见材料的 text，params 含调用参数，return 字符串。', ScriptSpec,
@@ -590,33 +641,52 @@ async function run(
 
   if (mode.kind === 'chat') {
     const current = mode.input;
-    function requireAuthority(clause: string, args: unknown) {
+    function authorizePreview(name:string,clause:string,args:Record<string,unknown>) {
       if (!ownerClause(current.message, clause) || checkHardBlockedIntent(json(args))) {
         refused = true;
         throw new ToolFeedback('只有主人这次明确提出的操作才能生成预览。');
+      }
+      const preview = previewScope.prepare(name,clause,args);
+      if (!preview) return;
+      if (preview === 'mismatch') {
+        refused = true;
+        throw new ToolFeedback('请分别使用主人授权的变更分句、项目和金额。');
       }
       if (chatCommands.length + chatWritesReady.length >= 6) {
         refused = true;
         throw new ToolFeedback('一次最多预览六项操作。');
       }
+      return preview;
     }
     tools.push(tool(promotionTool, '为当前委托的已验证运行准备个人技能预览。clause 逐字引用主人的授权分句。',
       SkillPromotionInput.extend({clause: z.string().min(1).max(4000)}), ({clause, ...args}) => {
-        requireAuthority(clause, args);
+        const preview = authorizePreview(promotionTool,clause,args);
+        if (!preview) return {value:{requiresConfirmation:true}};
         if (!current.focus) throw new ToolFeedback('请从这次计算的原待办打开对话。');
         const dry = previewSkill(ctx, ownerId, current.focus.id, args, current.currentSources());
         observeRefs({data: null, citations: [], sourceRefs: dry.payload._sourceRefs as SourceRef[]});
         chatWritesReady.push(dry);
+        preview.accept();
         return {value: {requiresConfirmation: true}};
       }));
     for (const [name, schema] of Object.entries(chatReadArgs))
-      tools.push(tool<Record<string, unknown>>(name, '查询对应工作台记录，返回实际数据与引用。', schema, args => observed(runReadTool(ctx, ownerId, name, args, true))));
+      tools.push(tool<Record<string, unknown>>(name, '查询对应工作台记录，返回实际数据与引用。', schema, args => {
+        const out = name === 'get_homelab_status'
+          ? readWorkspace(ctx, ownerId, { domain: 'homelab' })
+          : runReadTool(ctx, ownerId, name, args, true);
+        return observed(out, false, name);
+      }));
     for (const [name, schema] of chatWrites) {
       const spec = WRITE_DESCRIPTIONS.find(line => line.startsWith('- ' + name + ' ')) ?? name;
       tools.push(tool(name, '预览这项工作台变更，等待主人确认。' + spec, schema, ({ clause, ...args }) => {
-        requireAuthority(clause, args);
+        const preview = authorizePreview(name,clause,args);
+        if (!preview) return {value:{requiresConfirmation:true}};
         try {
-          chatWritesReady.push(dryRunWriteTool(ctx, ownerId, name, args));
+          const dry = dryRunWriteTool(ctx,ownerId,name,args);
+          if (!preview.matches(ctx,ownerId,dry)) throw new ToolFeedback('请核对分句对应的目标和参数。');
+          const proof = crossReads.forPreview(dry,current.message);
+          chatWritesReady.push(proof ? verifyCrossSource(ctx,ownerId,dry,proof,[...refs.values()]) : dry);
+          preview.accept();
         } catch (error) {
           // Do not expose record values or backend error text to the provider.
           refused = true;
@@ -627,9 +697,11 @@ async function run(
     }
     for (const [name, def] of Object.entries(assignmentTools)) {
       tools.push(tool(name, def.description + ' clause 逐字引用本轮主人的授权分句。', def.schema, ({ clause, target, ...args }) => {
-        requireAuthority(clause, args);
-        if (target && !clause.includes(target)) throw new ToolFeedback('请使用主人这次提供的委托名称，或打开对应委托。');
-        chatCommands.push({ kind: def.kind, text: clause, target, ...args });
+        const preview = authorizePreview(name,clause,{target,...args});
+        if (!preview) return {value:{requiresConfirmation:true}};
+        if (target && !preview.text.includes(target)) throw new ToolFeedback('请使用主人这次提供的委托名称，或打开对应委托。');
+        chatCommands.push({ kind: def.kind, text: preview.text, target, ...args });
+        preview.accept();
         return { value: { requiresConfirmation: true } };
       }));
     }
@@ -666,13 +738,9 @@ async function run(
   } else {
     const taskId = mode.input.task.id;
     let clarifiedNotes = false;
-    const runResult = (r: MaterialRun): ToolOutput => {
-      observeMaterial(r.id,'material');
+    const runResult = async (r: MaterialRun): Promise<ToolOutput> => {
       if (r.inputs.length) mode.input.audit?.sensitiveSource();
-      if (r.status === 'succeeded' && r.artifact && r.taskId === taskId) successfulRuns.add(r.id);
-      return {
-        value: { id: r.id, name: r.name, status: r.status, artifactId: r.artifact?.id ?? null, errorCode: r.errorCode, diagnostic: r.diagnostic },
-      };
+      return { value: { ...await persistentReceipt(r), name: r.name } };
     };
     if (watch) {
       tools.length = 0;
@@ -751,9 +819,11 @@ async function run(
     tools.push(
       tool(
         finishName,
-        '提交已查证结果、等待条件、跳过原因，或请求一个受工作台权限治理的动作。' + deliverableGuide,
-        z.object({ decision: ExecutionDecisionSchema }),
-        ({ decision: d }) => {
+        wake ? wakeDeliveryHint + waitHint : '提交已查证结果、等待条件、跳过原因，或请求一个受工作台权限治理的动作。' + deliverableGuide,
+        z.object({ decision: wake ? wakeDecision : ExecutionDecisionSchema }),
+        ({ decision: submitted }) => {
+          const d = ExecutionDecisionSchema.parse(wake && submitted.kind === 'deliver'
+            ? { ...submitted, citations: submitted.citations ?? [], runIds: submitted.runIds ?? [] } : submitted);
           if (wake && d.kind !== 'wait' && d.kind !== 'deliver') throw new ToolFeedback('请整理答复或礼貌跟进稿，交回原待办供主人确认。');
           const checkBlocks = (output: Extract<ExecutionDecision, { kind: 'deliver' }>) => {
             if (!output.blocks) return undefined;
@@ -768,7 +838,16 @@ async function run(
           if (wake && d.kind === 'deliver') {
             if (d.blocks) throw new ToolFeedback('守候确认预览请使用正文。');
             if (!deliveryBodyIsSafe(d.body, sources)) throw new ToolFeedback('正文只能使用已核实的链接与纯文本格式。');
-            decision = {...d, citations:wake.evidence?.citations??[],runIds:d.runIds.filter(id=>successfulRuns.has(id))};
+            if (d.runIds.length) {
+              const invalidRuns = 'runIds 仅可使用本次材料守候已核实的本委托成功运行回执。请改正全部 runId，或省略 runIds。';
+              if (wake.kind !== 'event' || wake.watchEvent.kind !== 'assistant.material.ready' ||
+                  d.runIds.some(id => !successfulRuns.has(id))) throw new ToolFeedback(invalidRuns);
+              try {
+                assertDeliveryRuns(ctx, ownerId, taskId, d.runIds);
+                for (const id of d.runIds) retainedMaterial(ctx, ownerId, successfulRuns.get(id)!);
+              } catch { throw new ToolFeedback(invalidRuns); }
+            }
+            decision = {...d, citations:wake.evidence?.citations??[]};
             return {value:{accepted:true},stop:true};
           }
           if (watch && d.kind !== 'wait' && d.kind !== 'deliver') throw new ToolFeedback('这项委托仅限等待与提醒');
@@ -858,14 +937,41 @@ async function run(
     identity: { attribution: null },
     prepareNextTurnWithContext: ({ context, toolResults }) => {
       completedRounds++;
+      // SDK validation may echo the input before execute() or either tool hook runs.
+      // Replace the paired call and receipt before any early return from preparation.
+      const failures = new Map(toolResults.filter(r => r.isError).map(r => [r.toolCallId, r]));
+      if (failures.size) {
+        const declared = new Set(context.tools?.map(t => t.name));
+        const closing = finishName ? '请调用 ' + finishName + ' 完成本轮。' : '请按当前声明的工具继续或直接答复。';
+        const replacements = new Map<string, {name: string; hint: string}>();
+        for (const [id, result] of failures) {
+          const name = declared.has(result.toolName) ? result.toolName : 'unavailable_tool';
+          const hint = feedbackByCall.get(id) ?? (name === 'unavailable_tool' ? '该工具当前不可用。' + closing : argumentHint(name));
+          replacements.set(id, {name, hint});
+          feedbackByCall.delete(id);
+        }
+        const currentTurn = context.messages.findLastIndex(m => m.role === 'assistant');
+        context = { ...context, messages: context.messages.map((m, index) => {
+          if (index < currentTurn) return m;
+          if (m.role === 'toolResult') {
+            const safe = replacements.get(m.toolCallId);
+            if (safe) return { ...m, toolName: safe.name, content: [{type: 'text', text: safe.hint}], details: null };
+          }
+          if (m.role === 'assistant') return { ...m, content: m.content.map(b => {
+            const safe = b.type === 'toolCall' && replacements.get(b.id);
+            return safe ? { ...b, name: safe.name, arguments: {} } : b;
+          }) };
+          return m;
+        }) };
+      }
       if (chat) {
         if (!finalizing && (completedRounds >= explorationLimit || count >= 20)) {
           finalizing = true;
           return { context: { ...context, tools: [] } };
         }
-        return;
+        return { context };
       }
-      if (finalizing || (completedRounds < explorationLimit && count < 20 && toolResults.length > 0)) return;
+      if (finalizing || (completedRounds < explorationLimit && count < 20 && toolResults.length > 0)) return { context };
       finalizing = true;
       // Narrow both the executable tools and the provider's next declaration. The model still
       // chooses its decision, and a rejected citation or action can be corrected within the cap.
@@ -884,7 +990,7 @@ async function run(
     },
     finishTurn: ({ message, toolResults }) => {
       if (chat) {
-        if (toolResults.length && (chatCommands.length || chatWritesReady.length || refused || assignmentFailed || (reply && conclusion)))
+        if (toolResults.length && (previewScope.complete || chatWritesReady.length + chatCommands.length >= 6 || refused || assignmentFailed || (reply && conclusion)))
           return { action: 'end' };
         return;
       }
@@ -945,14 +1051,19 @@ async function run(
     signal.throwIfAborted();
     if (failure) throw failure;
     validateSources();
-    if (chat) return {
-      reply, citations: [...sources].flatMap(([href, label]) => href.startsWith('/') || publicPageUrl(href) ? [{ href, label }] : []),
-      assignmentCommands: assignmentFailed ? [] : chatCommands,
-      writes: chatWritesReady,
-      refused: refused || assignmentFailed,
-      conclusion: conclusion && chat.currentSources().length
-        ? independentConclusion(conclusion, [...chatEvidence, input]) : undefined,
-    };
+    if (chat) {
+      for (const dry of chatWritesReady) {
+        if (dry.payload._crossSource) verifyCrossSource(ctx, ownerId, dry, dry.payload._crossSource, [...refs.values()]);
+      }
+      return {
+        reply, citations: [...sources].flatMap(([href, label]) => href.startsWith('/') || publicPageUrl(href) ? [{ href, label }] : []),
+        assignmentCommands: assignmentFailed ? [] : chatCommands,
+        writes: chatWritesReady,
+        refused: refused || assignmentFailed,
+        conclusion: conclusion && chat.currentSources().length
+          ? independentConclusion(conclusion, [...chatEvidence, input]) : undefined,
+      };
+    }
     if (!decision) throw new ModelUnavailableError('INVALID_OUTPUT', '本轮未取得可验证的决定');
     const result=redactValues(decision);
     if('kind' in result && result.kind==='deliver' && result.retentionConclusion) {
@@ -960,6 +1071,11 @@ async function run(
       const retained=evidence && independentConclusion(result.retentionConclusion,[...evidence,input]);
       if(retained) result.retentionConclusion=retained;
       else delete result.retentionConclusion;
+    }
+    if ('kind' in result && result.kind==='action' && ['upsert_journal_draft','update_subscription_reminder'].includes(result.tool)) {
+      const dry = dryRunWriteTool(ctx,ownerId,result.tool,result.args);
+      const proof = crossReads.forPreview(dry,task?.instruction??'');
+      if (proof) Object.assign(result,{crossSource:proof});
     }
     return Object.assign(result, refs.size?{sourceRefs:[...refs.values()]}:{},
       'kind' in result && result.kind==='deliver' ? {evidence:[...new Set(

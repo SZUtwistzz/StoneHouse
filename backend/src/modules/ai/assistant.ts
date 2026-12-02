@@ -1,5 +1,6 @@
 import { applySkillPreview, previewSkill, promotionTool } from '../personal-agent/skill-proposals.js';
 import { indexSkillPreview } from '../personal-agent/skills.js';
+import { renewCrossSource } from '../personal-agent/cross-source.js';
 import { commitWatchResult, refreshEffectProposal } from '../personal-agent/effects.js';
 import { commitSuggestion, refreshSuggestion } from '../personal-agent/suggestions.js';
 import { createHash } from 'node:crypto';
@@ -581,7 +582,7 @@ export function renewProposal(ctx: AppContext, ownerId: string, id: string): Pro
       } else if (row.tool_name === promotionTool) {
         dry = previewSkill(ctx, ownerId, payload.taskId, payload._requestedArgs, payload._sourceRefs);
       } else if (payload._requestedArgs && Object.hasOwn(WRITE_TOOL_META, row.tool_name)) {
-        dry = dryRunWriteTool(ctx, ownerId, row.tool_name, payload._requestedArgs);
+        dry = renewCrossSource(ctx,ownerId,dryRunWriteTool(ctx,ownerId,row.tool_name,payload._requestedArgs),payload,row.tier,row.diff_json);
       }
       if (!dry) throw Errors.conflict('NEW_REQUEST_REQUIRED', '请重新说明当前要修改的记录。');
       next = insertProposal(ctx, ownerId, dry, payload._sourceRefs);

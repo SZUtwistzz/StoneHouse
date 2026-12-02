@@ -57,7 +57,7 @@ export const chatReadArgs = {
   get_today_overview: z.strictObject({}),
   list_tasks: z.strictObject({ completed: z.enum(['open', 'done', 'all']).optional(), query: target }),
   list_inbox: z.strictObject({ status: z.enum(['pending', 'snoozed', 'done', 'all']).optional() }),
-  get_ledger_summary: z.strictObject({ month: target, category: target, query: target }),
+  get_ledger_summary: z.strictObject({ date: date.optional(), month: target, category: target, query: target }),
   list_subscriptions: z.strictObject({ month: target }),
   search_collections: z.strictObject({ query: target, category: target }),
   get_homelab_status: z.strictObject({}),

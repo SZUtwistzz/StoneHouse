@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { personalRecord, readPersonal } from './personal-reads.js';
 import type { SourceRef } from './source-access.js';
 import { taskModelAccess } from '../tasks/model-privacy.js';
@@ -8,7 +9,7 @@ import { z } from 'zod';
 import type { AppContext } from '../../context.js';
 import { AppError, Errors } from '../../platform/errors.js';
 import { newId } from '../../platform/ids.js';
-import { bjParts, dateTimeLabel, toBjIso } from '../../platform/time.js';
+import { bjMidnight, bjParts, dateTimeLabel, toBjIso } from '../../platform/time.js';
 import { parseJson } from '../shared.js';
 import { getConnectionRow } from '../connections/repo.js';
 import { buildTodaySchedule } from '../today/today.js';
@@ -158,7 +159,12 @@ export function checkHardBlockedIntent(message: string): HardBlockResult | null 
 // L0 Read-Only Tools (Auto-execute, strictly privacy-scoped)
 // ============================================================================
 
+export interface LedgerDayReceipt {
+  ownerId: string; date: string; expenseCents: number; fingerprint: string;
+}
+
 export interface ReadToolOutput {
+  ledgerDay?: LedgerDayReceipt;
   data: unknown;
   collectionIds?: string[];
   sourceRefs?: SourceRef[];
@@ -290,12 +296,15 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
     }
 
     case 'get_ledger_summary': {
-      const month = typeof rawArgs.month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(rawArgs.month)
+      const date = rawArgs.date === undefined ? undefined : z.iso.date().parse(rawArgs.date);
+      if (date && !ctx.db.get('SELECT 1 FROM owners WHERE id=?', [ownerId]))
+        return { data: { date, status: 'unavailable' }, citations: [] };
+      const month = date?.slice(0, 7) ?? (typeof rawArgs.month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(rawArgs.month)
         ? rawArgs.month
-        : bjParts(ctx.clock.now()).date.slice(0, 7);
+        : bjParts(ctx.clock.now()).date.slice(0, 7));
       const query = typeof rawArgs.query === 'string' ? rawArgs.query.trim().toLowerCase() : '';
       const category = typeof rawArgs.category === 'string' ? rawArgs.category.trim() : '';
-      const [start, end] = monthRange(month);
+      const [start, end] = date ? [bjMidnight(date), bjMidnight(date) + 86_400_000] : monthRange(month);
       const rows = ctx.db.all<{
         id: string;
         type: 'expense' | 'income';
@@ -307,15 +316,26 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
         note: string;
         source: string;
         version: number;
-      }>('SELECT * FROM transactions WHERE owner_id = ? AND occurred_at >= ? AND occurred_at < ? ORDER BY occurred_at DESC', [ownerId, start, end]);
+      }>('SELECT * FROM transactions WHERE owner_id = ? AND occurred_at >= ? AND occurred_at < ? ORDER BY occurred_at DESC' + (date ? ', id' : ''), [ownerId, start, end]);
       const exp = rows.filter((t) => t.type === 'expense');
       const totalExp = exp.reduce((n, t) => n + t.amount_cents, 0);
       const totalInc = rows.filter((t) => t.type === 'income').reduce((n, t) => n + t.amount_cents, 0);
       const byCat = new Map<string, number>();
       for (const t of exp) byCat.set(t.category, (byCat.get(t.category) ?? 0) + t.amount_cents);
       const matched = rows.filter((t) => (!category || t.category === category) && (!query || t.title.toLowerCase().includes(query) || t.note.toLowerCase().includes(query) || t.category.toLowerCase().includes(query)));
+      // Hash every member, including transactions outside the displayed sample. This receipt stays server-side.
+      const ledgerDay = date ? { ownerId, date, expenseCents: totalExp,
+        fingerprint: createHash('sha256').update(JSON.stringify(rows)).digest('hex') } : undefined;
+      const incomeCategories = new Map<string, number>();
+      if (date) {
+        for (const t of rows.filter(t => t.type === 'income')) {
+          incomeCategories.set(t.category, (incomeCategories.get(t.category) ?? 0) + t.amount_cents);
+        }
+      }
       return {
+        ...(ledgerDay ? { ledgerDay } : {}),
         data: {
+          ...(date ? { date, status: 'readable', incomeCategories: [...incomeCategories].map(([category, cents]) => ({ category, cents })) } : {}),
           month,
           expenseCents: totalExp,
           expenseLabel: yuanLabel(totalExp),
@@ -338,7 +358,7 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
           })),
         },
         citations: [
-          { label: `${Number(month.slice(5))} 月账单汇总`, href: '/ledger', meta: `支出 ${yuanLabel(totalExp)}` },
+          { label: date ? date + ' 账单汇总' : `${Number(month.slice(5))} 月账单汇总`, href: '/ledger', meta: `支出 ${yuanLabel(totalExp)}` },
           ...matched.slice(0, 3).map((t) => ({ label: `${t.title} (${t.category})`, href: `/ledger/${t.id}`, meta: `${t.type === 'expense' ? '−' : '+'}${yuanLabel(t.amount_cents)}` })),
         ],
       };
