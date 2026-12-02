@@ -16,7 +16,6 @@
 .records-flat + .records-flat::before { content: ''; position: absolute; left: 10px; right: 10px; top: 0; height: 1px; background: var(--border-hairline); }
 a.records-flat:hover { background: var(--bg-hover); }
 a.records-flat:hover::before, a.records-flat:hover + .records-flat::before { display: none; }
-.records-error { color: var(--status-danger, #a33a32); }
 .records textarea { line-height: 1.7; }
 .records .journal-body { min-height: 360px; }
 /* Journal: write on paper — serif text, no boxes around the inputs */

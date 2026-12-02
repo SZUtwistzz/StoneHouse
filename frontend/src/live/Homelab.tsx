@@ -208,19 +208,8 @@ export function AppsPage() {
           <Link className="btn btn-sm" to="/events?status=pending">查看告警</Link>
         </p>}
         <div className="hl-apps-controls">
-          <div className="filter-bar">
-            {[['', '所有设备'], ...hosts].map(([id, label]) => (
-              <button
-                type="button"
-                aria-pressed={host === id}
-                key={id}
-                className={'filter-chip ' + (host === id ? 'active-soft' : '')}
-                onClick={() => choose('device', id)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <Segmented label="按设备筛选" value={host} onChange={id => choose('device', id)}
+            options={[['', '所有设备'] as const, ...hosts].map(([value, label]) => ({ value, label }))} />
           {(attention.length > 0 || onlyAttention) && (
             <div className="filter-bar">
               <button
@@ -384,9 +373,10 @@ function EventWorkspace({ alerts }: { alerts: boolean }) {
   return <div ref={root} className={alerts ? "records records-alerts" : "records"}><Heading title={alerts ? '消息' : '事件与告警'} icon={alerts ? MessageCircle : Bell} detail={alerts ? '线上告警' : '设备与服务的状态变化'}>
     <ActionLink to={alerts ? '/events' : '/messages/alerts'}>{alerts ? '事件与告警' : '消息中的线上告警'}</ActionLink></Heading>
     <div className="records-stack">{alerts && <nav className="filter-bar" aria-label="消息筛选">{Object.entries(messageFilters).map(([key,label]) => <Link key={key} className="filter-chip" to={'/messages?filter=' + key}>{label} {(key === 'attention' || key === 'mentions' || key === 'unread') && messages.data?.counts[key]}</Link>)}<span className="filter-chip active-soft">线上告警 {counts?.total}</span></nav>}
-      <nav className="filter-bar" aria-label="事件状态">{Object.entries(filters).map(([key,label]) => <button className={'filter-chip ' + (key === filter ? 'active-soft' : '')} key={key} aria-pressed={key === filter} onClick={() => {
+      <Segmented label="事件状态" value={filter} onChange={key => {
         const next = new URLSearchParams(params); next.set('status', key); next.delete('selected'); setParams(next, { replace: true });
-      }}>{label} {counts?.[key === 'all' ? 'total' : key as 'pending' | 'recovered']}</button>)}</nav>
+      }} options={(Object.keys(filters) as (keyof typeof filters)[]).map(key => ({ value: key, label: filters[key],
+        count: counts?.[key === 'all' ? 'total' : key] }))} />
       {!alerts && clock.data && list.data && <AlertTrend items={list.data.items} clock={clock.data.now} counts={list.data.counts} />}
       <Result resource={list}>{() => <div className="two-col"><section className="records-stack" aria-label="事件列表">
         {visible.length === 0 && <EmptyState title="这里是空的" description="当前筛选没有事件。" />}{visible.map(e => <button key={e.id} className={'records-item records-event' + (selected?.id === e.id ? ' is-selected' : '')} aria-pressed={selected?.id === e.id} onClick={() => select(e.id)}>

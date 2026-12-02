@@ -3,7 +3,7 @@ import { FileUp, Receipt, X } from 'lucide-react';
 import { Link, useLocation, useMatch, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useResource, write, type Get } from './api';
 import { ActionLink, Heading, Result } from './LifeUI';
-import { Button, CheckboxBox, EmptyState, IconButton, PeriodPicker, Presence, Segmented, Sheet, periodContaining, type PeriodKind, type PeriodValue } from '../components/ui';
+import { Button, CheckboxBox, EmptyState, IconButton, PeriodPicker, Presence, Segmented, Sheet, periodContaining, type PeriodKind, type PeriodValue, InlineAlert } from '../components/ui';
 import { useBillImport, type LedgerView } from './BillImport';
 import { QuickEntrySheet } from './QuickEntry';
 import { Amount, BubblePack, ChipFilter, MonthBars, StreamChart, SubIcon, type BarDatum, type PackItem } from '../components/viz/charts';
@@ -138,7 +138,7 @@ function ReclassifyHint() {
           <span className="viz-reclass-move"><span>{g.from}</span><span aria-label="改为">→</span>
             <SubIcon name={g.to} slot={categorySlot(g.to)} size="sm" /><strong>{g.to}</strong></span>
         </label></li>)}</ul>
-      {error && <p role="alert" className="records-error">{error}</p>}
+      {error && <InlineAlert>{error}</InlineAlert>}
     </Sheet>}</Presence>
   </>;
 }

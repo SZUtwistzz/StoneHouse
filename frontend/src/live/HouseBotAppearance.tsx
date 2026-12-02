@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Segmented, Sheet } from '../components/ui';
+import { Button, Segmented, Sheet, InlineAlert } from '../components/ui';
 import { write } from './api';
 import { Pebble } from './housebot/Pebble';
 import type { Look } from './housebot/PebbleActor';
@@ -36,7 +36,7 @@ export function HouseBotAppearance({ look, onClose, onDraft, side = false }: {
         <div><h3>配件</h3><div className="housebot-accessories">{accessories.map(item => <Button key={item.value} size="sm"
           variant={draft.accessories.includes(item.value) ? 'soft' : 'secondary'} aria-pressed={draft.accessories.includes(item.value)}
           onClick={() => changeAccessory(item.value)}><img width="19" height="19" src={'/housebot/' + item.value + '.webp'} alt="" />{item.label}</Button>)}</div></div>
-        {save.error && <p role="alert" className="wb-error">{save.error}</p>}
+        {save.error && <InlineAlert>{save.error}</InlineAlert>}
       </div>
     </div>
   </Sheet>;

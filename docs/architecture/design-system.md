@@ -13,7 +13,7 @@ Stone House 的界面辨识度来自三件事：**衬线标题与阅读排版**�
 - **登录前零闪烁外观**：`frontend/index.html` 在 `<head>` 内经同源脚本 `/theme-init.js`（源文件 `frontend/public/theme-init.js`，生产 CSP 不放行内联脚本）同步读取 `localStorage['stonehouse.ui.appearance']`（`light | dark | system`）挂载 `data-theme`，退出登录时保持用户外观偏好不闪白。
 - **克制的强调色与对比度**：
   - 常规主按钮统一采用**墨色**（近黑底配白字，满足 WCAG AA $\ge 4.5:1$）；
-  - **陶土橙**（品牌色 `#D97757` 及可达标的发送专用色 `--btn-send-*`）每屏最多用于一处核心焦点：品牌标志、消息/AI 发送动作、或当天最紧急的截止状态（如 `13:50` 临近截止）。
+  - **陶土橙**（品牌色 `#D97757` 及可达标的发送专用色 `--btn-send-*`）每屏最多用于一处核心焦点：品牌标志、消息/AI 发送动作、或当天最紧急的截止状态（如 `13:50` 临近截止）。侧栏选中项图标、未读数胶囊、顶栏「问助手」图标一律用墨色与暖灰，不用陶土橙；未读数尚未读到时不显示占位符。
 - **七处有意设计的局部视觉例外**：
   1. **财务、账本与订阅可视化**（`/subscriptions`、`/subscriptions/:id`、`/finance`、`/ledger`）：暖纸底之上采用白卡 `.viz-card` 承载手写 SVG 图表（`frontend/src/components/viz/`），订阅与分类使用 12 色饱和色板 `--viz-c0…c11`，柱图与累计线保持墨色单色。账本概况图按周期画「每日 / 每周 / 每月支出」柱与虚线均值，并配一句与上一周期**同期**（相同天数）对比的话，不画难以读懂的累计对比曲线。
      - **订阅品牌图标例外**：订阅页（卡片、列表、月历、气泡、续费时间线、详情）可以显示对应服务的官方 App 图标，**仅用于识别是哪个服务**。图标按订阅名在前端本地匹配（[brands.ts](../../frontend/src/components/viz/brands.ts)），随前端一起打包，不在运行时请求外站；识别出品牌时，卡片和气泡改用品牌色（[brands.css](../../frontend/src/components/viz/brands.css)）。Claude 的品牌色与陶土强调色太接近，所以单独调淡，不和强调色抢视线。识别不到的服务，以及账本分类图标，仍然用首字母色块。素材来源记录在 [frontend/src/assets/brands/README.md](../../frontend/src/assets/brands/README.md)。
@@ -45,11 +45,11 @@ Stone House 的界面辨识度来自三件事：**衬线标题与阅读排版**�
 | 组件 | 规范用途 |
 | --- | --- |
 | `Page` · `PageHeader` · `Section` | 页面居中容器、无彩色图标方块的衬线页头、区块分组标题 |
-| `ListRow` · `ListGroup` · `Surface` | 列表一律优先用细线分隔的 `ListRow`；仅独立实体对象（设备、作品、收藏卡）或紧急状态卡使用带边框的 `Surface` |
-| `Button` · `IconButton` · `Badge` · `Segmented` | 标准按钮（手机端自动满足 `44pt` 触控高度）；`IconButton` **必填** `aria-label` 与 Tooltip；`Badge` 状态标签 ≤ 4 字，淡色底加同色系细描边，`ok / warn / danger / info` 默认带前置小圆点（`accent` 与中性不带）；侧栏未读数是等宽数字的小胶囊；`Segmented` 分段筛选器的选中底块是一块会滑动的实体拨片（`layoutId` 加无过冲 `SPRING`），切换时从旧位置滑到新位置 |
+| `ListRow` · `ListGroup` · `Surface` | 列表一律优先用细线分隔的 `ListRow`；仅独立实体对象（设备、作品、收藏卡）或紧急状态卡使用带边框的 `Surface`。所有列表行（`ListRow` 与待办、消息、作业、事件、收藏各页的行）同一套做法：圆角行、左右各内缩 8–12px 的分隔细线，悬停 `--bg-hover`、选中 `--bg-selected`，行亮起时它上下的细线让开 |
+| `Button` · `IconButton` · `Badge` · `Segmented` | 标准按钮（手机端自动满足 `44pt` 触控高度）；`IconButton` **必填** `aria-label` 与 Tooltip；`Badge` 状态标签 ≤ 4 字，淡色底加同色系细描边，`ok / warn / danger / info` 默认带前置小圆点（`accent` 与中性不带）；侧栏未读数是等宽数字的暖灰小胶囊；`Segmented` 分段筛选器的选中底块是一块会滑动的实体拨片（`layoutId` 加无过冲 `SPRING`），切换时从旧位置滑到新位置，手机上按钮 38px 加伸进轨道内边距的热区，合计 44pt。单选筛选一律用 `Segmented`；只有装着链接或独立开关的筛选条才用 `.filter-bar` / `.filter-chip`，二者外观与 `Segmented` 完全一致（选中时字重不变，避免标签跳动） |
 | `EmptyState` · `Skeleton` · `StatTile` | 衬线空态引导（一句说明 + 唯一主动作）；带 `role="status"` 读屏文本的骨架屏（禁止裸写「正在读取…」文字）：暖纸色块（`--skeleton-base`）上一道贴视口的柔光（`--skeleton-sheen`）同时扫过所有色块，停顿后再扫；延迟约 140ms 才淡入，快速返回的请求不闪；按真实版面选变体——`rows` 列表行、`text` 正文、`tiles` 卡片网格、`page` 页头加列表、`split` 列表加阅读区、`today` 今日时间轴，路由加载按页面形状自动选择；等宽数字指标卡 |
 | `Spinner` · `Progress` · `Meter` | 等待与进度的唯一入口。`Spinner` 是一道圆头墨线弧：整圈匀速转动，弧长按另一节奏伸缩，下面垫一圈极淡的轨道（按钮忙碌态内置，独立使用时传 `label` 才成为读屏状态；减弱动态效果时静止为四分之三弧）。助手思考与查阅时用 `ThinkingMark`：石屋山墙被一笔墨线反复描出，合拢时门槛的陶土橙亮起（属于品牌标），旁边的状态文字带一道很淡的暖墨光泽；减弱动态效果时两者都静止；`Progress` 表示任务进度（`value={null}` 为循环滑过的墨色光带），`Meter` 表示已知范围内的读数（内存、存储、流量）。二者都是 4px（`size="lg"` 为 6px）圆头细轨道，轨道带极淡内阴影，填充默认墨色，`tone` 给出警示 / 危险 / 灰；数值变化 400ms 缓动。基于 Base UI，禁止再用原生 `<progress>` / `<meter>` 或自写进度条；图表区（`components/viz/`、足迹目标条）不在此列。主界面加载一律用 `Skeleton` 或 `Spinner`，禁止裸写「正在读取…」文字 |
-| `InlineAlert` | 读取失败、版本冲突、授权待更新等需要用户知道或决定的提示的唯一入口：一行人话（可选加粗标题）加最多一两个动作，语气 `danger` / `warn` / `info` 只体现在图标颜色与极淡底色上；`onRetry` 自带「重新读取」。禁止再写 `card-subtle` 加错误字符串加按钮的裸块 |
+| `InlineAlert` | 读取失败、版本冲突、授权待更新等需要用户知道或决定的提示的唯一入口：一行人话（可选加粗标题）加最多一两个动作，语气 `danger` / `warn` / `info` 只体现在图标颜色与极淡底色上；`onRetry` 自带「重新读取」。禁止再写 `card-subtle` 加错误字符串加按钮的裸块，或单独一行红字的错误段落（原 `wb-error` / `records-error`，已全部迁移）；版本冲突只显示冲突提示，不再同时露出原始错误 |
 | `SourceLine` · `Menu` · `Kbd` · `Tooltip` | 来源与时间溯源浮层、侧栏账户菜单、快捷键提示胶囊。`SourceLine` 的详情走共享 `Popover`（传送到页面顶层，贴近底边自动翻到上方、两侧不出视口，iPhone 为底部抽屉；键盘打开时焦点落到「在原应用中打开」）。`data-tooltip` / `Tooltip` 的提示统一由外壳挂载的一个 `TooltipLayer` 画成固定定位的墨色小签：默认在锚点下方，贴底翻上、贴边推回，`data-tooltip-side="right"`（折叠侧栏）放在右侧；悬停 350ms 后出现，在相邻控件间移动时立即切换；只在有悬停能力的指针下出现，按下即让开。禁止再写 `[data-tooltip]::after` 或各处自定位浮层 |
 | `PeriodPicker` · `Sheet` | 月 / 季 / 年统计周期切换（‹ › 翻页 + 点选网格，不让用户手输日期，未来周期置灰）；页内模态浮层（桌面居中、iPhone 底部弹层，`Esc` 经快捷键注册表以 `sheet` 优先级关闭并归还焦点） |
 | `DatePicker` · `TimePicker` · `DateTimePicker` · `Popover` | 一切日期 / 时间输入的唯一入口，**禁止再用原生 `type="date" / "time" / "datetime-local"`**。触发器只写人话（「明天 周五 09:00」「11 月 28 日 周六」，跨年才带年份）；弹层顶部放**按场景配置**的一键快捷项，下面是周一起始月历与 15 分钟刻度时间列；时间框可直接键入 `1437` / `14:37`；结束时间用 `after` 只列开始之后并标时长，改开始保持时长。`today` / `now` 由调用方取服务端时钟（`live/clock.ts`），值仍是 `YYYY-MM-DD` / `YYYY-MM-DDTHH:mm`，不改契约、不在前端重算截止。桌面为锚定弹层（传送进所在 Sheet，`Esc` 以 `popover` 优先级先于 Sheet 关闭），iPhone 为可下拉关闭的底部抽屉 |

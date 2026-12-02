@@ -434,7 +434,7 @@ function BillCard({ item, busy, onPassword, onChoose, onRetry, onDiscard, onPick
         {!matched && !mismatch && !item.inspected && <p className="bill-import-meta">这份账单没有官方汇总，展开明细核对后才能选入。</p>}
       </>}
     </>}
-    {item.error && <p role="alert" className="records-error">{item.error}</p>}
+    {item.error && <InlineAlert>{item.error}</InlineAlert>}
   </li>;
 }
 

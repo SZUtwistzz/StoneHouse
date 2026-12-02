@@ -54,12 +54,16 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
 
 /* ---------- List rows ---------- */
 .ui-list { display: flex; flex-direction: column; }
+/* The one list-row recipe (shared by wb-row, msg-row, asg-row, records-event, collection-row): a rounded row whose
+   hairline is inset from the edges and steps aside when the row, or the row under it, lights up. */
 .ui-row {
-  display: flex; align-items: center; gap: 8px; min-height: 52px;
-  border-bottom: 1px solid var(--border-hairline); border-radius: 0;
+  position: relative; display: flex; align-items: center; gap: 8px; min-height: 52px;
+  border-radius: var(--radius-md);
   transition: background var(--dur-fast) var(--ease-out);
 }
-.ui-list > .ui-row:last-child { border-bottom: none; }
+.ui-row::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 0; height: 1px; background: var(--border-hairline); transition: opacity var(--dur-fast) var(--ease-out); }
+.ui-list > .ui-row:last-child::after, .ui-row.is-selected::after, .ui-row.is-interactive:hover::after,
+.ui-row:has(+ .ui-row.is-interactive:hover)::after, .ui-row:has(+ .ui-row.is-selected)::after { opacity: 0; }
 .ui-row.is-interactive:hover { background: var(--bg-hover); }
 .ui-row.is-selected { background: var(--bg-selected); }
 .ui-row-main {
@@ -255,8 +259,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
 @keyframes ui-sk-sheen { 0% { background-position: 100% 0, 0 0; } 70%, 100% { background-position: 0 0, 0 0; } }
 
 .ui-sk-rows { display: flex; flex-direction: column; }
-.ui-sk-row { display: flex; align-items: center; gap: 16px; min-height: 58px; padding: 12px 8px; border-bottom: 1px solid var(--border-hairline); }
-.ui-sk-row:last-child { border-bottom: 0; }
+.ui-sk-row { position: relative; display: flex; align-items: center; gap: 16px; min-height: 58px; padding: 12px 8px; }
+.ui-sk-row::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 0; height: 1px; background: var(--border-hairline); }
+.ui-sk-row:last-child::after { display: none; }
 .ui-sk-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 9px; }
 .ui-sk--title { height: 13px; width: 46%; }
 .ui-sk--sub { height: 10px; width: 30%; }
@@ -636,7 +641,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
   .ui-page-header { margin-bottom: 24px; align-items: flex-start; flex-direction: column; }
   .ui-icon-btn, .ui-icon-btn--sm { width: 44px; height: 44px; }
   .ui-row { min-height: 56px; }
-  .ui-segmented button { height: 36px; }
+  /* 38px buttons plus a hit area that reaches into the 3px track padding: a 44pt target without a taller control. */
+  .ui-segmented button { height: 38px; }
+  .ui-segmented button::before { content: ""; position: absolute; inset: -3px 0; }
   .ui-menu-item { min-height: 44px; }
   .ui-source-trigger { min-height: 32px; }
   .ui-drawer.ui-select-pop { padding: 0 16px calc(16px + env(safe-area-inset-bottom)); }

@@ -157,8 +157,8 @@ function MailRecord({ id, open, thread, explicit, preview }: {
         {!thread && <button className="btn btn-primary" onClick={() => open(shown.href)}>打开线程</button>}
         {record?.linkedAssignmentId && <button className="btn" onClick={() => open('/assignments/' + encodeURIComponent(record.linkedAssignmentId!))}>查看关联作业 <ArrowUpRight size={14} /></button>}
       </div>
-      {action.error && <div className="wb-error" role="alert">{action.error}</div>}
-      {read.error && <div role="alert" className="wb-error">{read.error} <button disabled={read.busy || Boolean(mail.error)} className="btn" onClick={markRead}>重试标记已读</button></div>}
+      {action.error && <InlineAlert>{action.error}</InlineAlert>}
+      {read.error && <InlineAlert action={<button type="button" disabled={read.busy || Boolean(mail.error)} className="btn btn-sm" onClick={markRead}>重试标记已读</button>}>{read.error}</InlineAlert>}
       {bodyView()}
       {content && content.attachments.length > 0 && <div className="wb-actions">{content.attachments.map((file, index) =>
         <span key={index} className="pill"><Paperclip size={13} />{file.name}{file.size && '（' + file.size + '）'}</span>)}</div>}

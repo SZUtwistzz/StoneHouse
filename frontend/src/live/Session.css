@@ -190,18 +190,20 @@
   border-radius: var(--radius-lg);
   background: rgba(250, 249, 245, 0.96);
   color: #1F1E1B;
-  box-shadow: 0 12px 30px rgba(10, 14, 8, 0.25);
-  animation: session-float 6s ease-in-out infinite;
+  /* Paper on the moss panel: a lit top edge, a tight contact shadow and a long soft one. The cards settle in once,
+     one after another, then stay still. */
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(10, 14, 8, 0.18), 0 18px 36px -14px rgba(10, 14, 8, 0.45);
+  animation: session-sample-in 640ms var(--ease-spring) 160ms both;
 }
-.session-sample:nth-child(2) { margin-left: 10%; animation-delay: -2s; }
-.session-sample:nth-child(3) { margin-left: 4%; animation-delay: -4s; }
+.session-sample:nth-child(2) { margin-left: 10%; animation-delay: 260ms; }
+.session-sample:nth-child(3) { margin-left: 4%; animation-delay: 360ms; }
 .session-sample--urgent { border-left: 3px solid #D97757; }
 .session-sample-time { font-size: 12px; font-weight: 600; color: #A54829; font-variant-numeric: tabular-nums; }
 .session-sample:not(.session-sample--urgent) .session-sample-time { color: #68655E; }
 .session-sample-title { font-family: var(--font-serif); font-size: 18px; font-weight: 500; }
 .session-sample-meta { font-size: 12.5px; color: #68655E; }
 .session-sample-note { position: absolute; right: 0; bottom: -28px; font-size: 11px; color: rgba(243, 239, 230, 0.55); }
-@keyframes session-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes session-sample-in { from { opacity: 0; transform: translateY(10px); } }
 @media (prefers-reduced-motion: reduce) {
   .session-sample { animation: none; }
 }

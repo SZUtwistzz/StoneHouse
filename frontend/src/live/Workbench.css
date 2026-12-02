@@ -24,7 +24,6 @@ button.wb-copy { border: none; background: transparent; padding: 0; text-align: 
 .wb-form { width: 100%; max-width: var(--w-read); margin: 0 auto; }
 .wb-form .field { min-width: 0; }
 .wb-form .input { min-width: 0; max-width: 100%; }
-.wb-error { margin: 10px 0; color: var(--status-danger); }
 @media (max-width: 899px) {
   .wb-page button, .wb-form button, .wb-form .select, .wb-form .input { min-height: 44px; }
 }

@@ -109,8 +109,7 @@
   .msg-workspace .msg-filters .msg-advanced-filter { display: none; }
   .msg-workspace .msg-filters .msg-filter-open { display: inline-flex; order: 1; }
   .msg-workspace .msg-filters .msg-filter-trigger[aria-expanded=true] { order: 0; }
-  .msg-workspace .msg-filters .filter-chip { border: 0; background: transparent; padding: 2px 8px; }
-  .msg-workspace .msg-filters .filter-chip.active { color: var(--text-primary); background: var(--bg-raised); }
+  .msg-workspace .msg-filters .filter-chip { padding: 0 10px; }
 }
 .mail-setup { max-width: 640px; margin: 10px 0 18px; }
 .mail-setup h2 { font-size: 19px; margin: 0 0 10px; }

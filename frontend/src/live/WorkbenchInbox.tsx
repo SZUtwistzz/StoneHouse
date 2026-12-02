@@ -1,7 +1,7 @@
 import { ArrowUpRight, BookOpen, CheckSquare, Clock, Inbox, Mail, MessageCircle, Paperclip } from 'lucide-react';
 import { type Get, useResource, write } from './api';
-import { EmptyState } from '../components/ui';
-import { Filter, fromSource, LoadNotice, PageTitle, useListLocation, useWorkbenchAction } from './WorkbenchShared';
+import { EmptyState, Segmented, InlineAlert } from '../components/ui';
+import { fromSource, LoadNotice, PageTitle, useListLocation, useWorkbenchAction } from './WorkbenchShared';
 
 type InboxData = Get<'/v1/inbox'>;
 const tabs = [['pending', '待分拣'], ['snoozed', '稍后处理'], ['done', '已处理']] as const;
@@ -18,11 +18,11 @@ export function LiveInbox() {
   return <div className="wb-page">
     <div className="page-header"><div className="page-header-left">
       <PageTitle icon={Inbox} title="收件箱" />
-      <div className="filter-bar">{tabs.map(([key, label]) =>
-        <Filter key={key} active={tab === key} onClick={() => { if (!action.busy) list.filter(key); }}>{label} {inbox.data?.counts[key] ?? ''}</Filter>)}</div>
+      <Segmented label="收件箱分组" value={tab} onChange={key => { if (!action.busy) list.filter(key); }}
+        options={tabs.map(([value, label]) => ({ value, label, count: inbox.data?.counts[value] }))} />
     </div></div>
     <LoadNotice {...inbox} loading={!inbox.data && inbox.loading} />
-    {action.error && <div className="wb-error" role="alert">{action.error}</div>}
+    {action.error && <InlineAlert>{action.error}</InlineAlert>}
     {inbox.data && items.length === 0 && <EmptyState title="这里是空的" description="当前分组没有通知。" />}
     {items.length > 0 && <div className="two-col-divided">
       <div className="wb-stack">{items.map(item => {

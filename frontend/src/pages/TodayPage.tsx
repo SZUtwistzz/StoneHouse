@@ -166,7 +166,7 @@ function TodayLayout({ scheduleItems, heroItem, dateLabel, timeLabel, replyTarge
                       <li key={conv.id} className="today-reply">
                         <button type="button" className="today-reply-main" onClick={() => openReply(conv)}>
                           <AvatarWithChannel char={conv.avatarChar}
-                            color={conv.showReply ? '#E4DDF1' : '#EEDADA'} textColor={conv.showReply ? '#5E5377' : '#7D5151'}
+                            color={conv.showReply ? 'var(--avatar-violet-bg)' : 'var(--avatar-rose-bg)'} textColor={conv.showReply ? 'var(--avatar-violet-fg)' : 'var(--avatar-rose-fg)'}
                             channel={conv.showReply ? conv.channel : undefined} size={40} />
                           <span className="today-reply-text">
                             <span className="today-reply-name">{conv.title}</span>
@@ -278,7 +278,7 @@ function TodayLayout({ scheduleItems, heroItem, dateLabel, timeLabel, replyTarge
                 <li key={conv.id} className="today-reply">
                   <button type="button" className="today-reply-main" onClick={() => openReply(conv, true)}>
                     <AvatarWithChannel char={conv.avatarChar}
-                      color={conv.showReply ? '#E4DDF1' : '#EEDADA'} textColor={conv.showReply ? '#5E5377' : '#7D5151'} size={44} />
+                      color={conv.showReply ? 'var(--avatar-violet-bg)' : 'var(--avatar-rose-bg)'} textColor={conv.showReply ? 'var(--avatar-violet-fg)' : 'var(--avatar-rose-fg)'} size={44} />
                     <span className="today-reply-text">
                       <span className="today-reply-name">
                         {conv.showReply && conv.channel && <ChannelInlineIcon channel={conv.channel} />}

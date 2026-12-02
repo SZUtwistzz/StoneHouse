@@ -2,9 +2,9 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight, CheckSquare, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { ApiError, type Get, useResource, write } from './api';
-import { Filter, LoadNotice, PageTitle, type Task, useListLocation, useReturnTo, useWorkbenchAction } from './WorkbenchShared';
+import { LoadNotice, PageTitle, type Task, useListLocation, useReturnTo, useWorkbenchAction } from './WorkbenchShared';
 import { toBeijingParts } from '../utils/dateTime';
-import { Badge, CheckboxBox, DateTimePicker, InlineAlert, EmptyState, Select, type PickerPreset } from '../components/ui';
+import { Badge, CheckboxBox, DateTimePicker, InlineAlert, EmptyState, Segmented, Select, type PickerPreset } from '../components/ui';
 import { addDays, nextWeekday } from '../utils/dateLabel';
 import { useServerNow } from './clock';
 import { AssistantTask, DelegateForm } from './AssistantTasks';
@@ -31,12 +31,12 @@ export function LiveTasks() {
   return <div className="wb-page">
     <div className="page-header"><div className="page-header-left">
       <PageTitle icon={CheckSquare} title="待办" />
-      <div className="filter-bar">{groups.map(([key, label]) =>
-        <Filter key={key} active={tab === key} onClick={() => list.filter(key)}>{label}</Filter>)}</div>
+      <Segmented label="待办分组" value={tab} onChange={key => list.filter(key)}
+        options={groups.map(([value, label]) => ({ value, label }))} />
     </div><div className="wb-actions"><button className="btn" onClick={() => list.open('/tasks/new?assistant=1')}>交给助手</button>
       <button className="btn btn-primary" onClick={() => list.open('/tasks/new')}><Plus size={16} />新建待办</button></div></div>
     <LoadNotice {...tasks} loading={!tasks.data && tasks.loading} />
-    {action.error && <div className="wb-error" role="alert">{action.error}</div>}
+    {action.error && <InlineAlert>{action.error}</InlineAlert>}
     {tasks.data && items.length === 0 && <EmptyState title="这里是空的" description="当前分组暂无待办。" />}
     {items.length > 0 && <div className="two-col-divided"><div className="wb-stack">{items.map(task =>
       <div key={task.id} className={'wb-row' + (task.id === selected?.id ? ' wb-selected' : '')}>
@@ -170,7 +170,7 @@ function TaskForm({ existing, unavailable, receiptView }: { existing: Task | nul
       <button className="btn" disabled={action.busy} onClick={() => setConfirmDelete(false)}>保留待办</button>
       <button className="btn" disabled={blocked} onClick={remove}>确认删除</button>
     </div></div>}
-    {action.error && <div role="alert" className="wb-error">{action.error}</div>}
+    {action.error && !conflict && <InlineAlert>{action.error}</InlineAlert>}
     {conflict && <InlineAlert tone="warn" title="这条待办已更新" action={<>
       <button className="btn btn-sm" onClick={() => acceptLatest(false)}>采用最新版本</button>
       {changed && <button className="btn btn-sm" onClick={() => acceptLatest(true)}>合并并保留我的修改</button>}</>}>

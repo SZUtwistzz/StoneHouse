@@ -5,7 +5,7 @@ import type { paths } from '../../../contracts/api-types';
 import { toBeijingParts } from '../utils/dateTime';
 import { ApiError, useOwnerId, write, type Get } from './api';
 import { useWorkbenchAction } from './WorkbenchShared';
-import { Checkbox, Disclosure } from '../components/ui';
+import { Checkbox, Disclosure, InlineAlert } from '../components/ui';
 
 type Connection = Get<'/v1/connections/{id}'>;
 type StartOauth = paths['/v1/chat/oauth/feishu/start']['post'];
@@ -144,11 +144,11 @@ export function FeishuConnectionForm({ editor, setup, close }: {
         {!sendConfigured && <p className="wb-meta" role="status">当前服务器飞书应用配置仅启用了只读权限（未包含 <code>im:message</code> 与 <code>im:message.send_as_user</code>）。如需本人发送，请先更新服务器飞书配置后再重新授权。</p>}
         <Checkbox checked={consent} disabled={busy} onChange={setConsent}>我已确认组织允许飞书消息在新加坡处理和存储</Checkbox>
       </>}
-      {action.error && <p className="wb-error" role="alert">{startErrorCode === 'FEISHU_READ_SCOPE_UNAVAILABLE'
+      {action.error && <InlineAlert>{startErrorCode === 'FEISHU_READ_SCOPE_UNAVAILABLE'
         ? '当前飞书应用缺少会话读取权限。请管理员核对单聊或群聊的读取权限，再重新授权。'
         : startErrorCode === 'FEISHU_SEND_SCOPE_UNCONFIGURED'
           ? '当前服务器飞书应用配置未启用本人发送权限。请先更新服务器飞书配置，再重新授权。'
-          : '无法开始飞书授权。请核对应用配置和网络后重试。'}</p>}
+          : '无法开始飞书授权。请核对应用配置和网络后重试。'}</InlineAlert>}
       <div className="wb-actions">
         {canAuthorize && <>
           <button type="submit" className="btn btn-primary" disabled={!consent || !sendConfigured || busy}>授权读取和本人发送</button>

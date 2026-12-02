@@ -44,7 +44,7 @@ export function useSubmit() {
 }
 
 export function ErrorText({ text }: { text: string }) {
-  return text ? <p role="alert" className="records-error">{text}</p> : null;
+  return text ? <InlineAlert>{text}</InlineAlert> : null;
 }
 
 /** Retain a create request's identity across ambiguous failures and explicit retries. */

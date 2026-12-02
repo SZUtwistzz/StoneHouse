@@ -12,15 +12,13 @@
 .campus-back { display: inline-flex; margin-bottom: 12px; }
 .szu-original img { display: block; max-width: 100%; height: auto; margin: 8px 0; }
 #szu-cards { width: 100%; resize: vertical; line-height: 1.55; }
-.campus-choices { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 3px; border-radius: var(--radius-md); background: var(--bg-subtle); justify-self: start; max-width: 100%; }
-.campus-choices .filter-chip { min-height: 30px; }
 .campus-search-grid { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,.9fr); gap: 20px; align-items: start; }
 .campus-search-hit { background: transparent; width: 100%; border: none; border-bottom: 1px solid var(--border-hairline); border-radius: var(--radius-md); padding: 11px 12px; text-align: left; color: var(--text-primary); transition: background var(--dur-fast) var(--ease-out); }
 .campus-search-hit:hover { background: var(--bg-hover); }
 .campus-search-hit[aria-pressed=true] { background: var(--bg-selected); border-bottom-color: transparent; }
 .campus-search-hit small { white-space: normal; }
 @media (max-width: 899px) {
-  .campus-choices .filter-chip, .campus-view .btn, .campus-view .select, .campus-back { min-height: 44px; }
+  .campus-view .btn, .campus-view .select, .campus-back { min-height: 44px; }
   .campus-back { align-items: center; }
   .campus-search-grid { display: block; }
 }

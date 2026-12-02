@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDownRight, ArrowUpRight, CircleHelp, Info, Link2, TriangleAlert } from 'lucide-react';
-import { Checkbox, Disclosure, SourceLine, StatTile } from '../components/ui';
+import { Checkbox, Disclosure, SourceLine, StatTile, InlineAlert } from '../components/ui';
 import { linePath } from '../components/viz/geometry';
 import { beijingDateTimeLabel } from '../utils/dateTime';
 import { invalidate, type Get, write } from './api';
@@ -95,7 +95,7 @@ function ChecklistRow({ item, control }: { item: Checklist['items'][number]; con
       </Checkbox>
       <BlockSource citation={item.citation} />
     </div>
-    {action.error && <p className="wb-error" role="alert">勾选未保存，请再试一次。</p>}
+    {action.error && <InlineAlert>勾选未保存，请再试一次。</InlineAlert>}
   </li>;
 }
 
