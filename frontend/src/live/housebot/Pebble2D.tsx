@@ -2,21 +2,34 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { PebbleSprite } from './PebbleActor';
 import type { PebbleSceneProps } from './Pebble';
-import { canStroll, deliveredMore, OFFER_MS, resolvePose, shouldYawn, type Face, type PebblePose } from './pebbleBehavior';
+import { canStroll, deliveredMore, IDLE_ACT_MS, OFFER_MS, resolvePose, shouldYawn, type Body, type Face, type PebblePose } from './pebbleBehavior';
+import { celebrateLift, frameAt, type FrameStripSpec } from './pebbleFrames';
 import { faceRects, plinthRects } from './pebblePixels';
 import { RIG, type RigLayer } from './pebbleRig.generated';
 
 export type Pebble2DProps = PebbleSceneProps & { reduced: boolean; phone: boolean; onFail: () => void };
+type Mode = PebbleSceneProps['mode'];
 
 const YAWN_KEY = 'stonehouse.ui.housebot.yawnedOn';
 const FRAMES_URL = '/housebot/frames/manifest.json';
 const [FW, FH] = RIG.size;
-const CX = FW / 2;
-const PLINTH_TOP = FH - 12;
+const CX = RIG.center;
+const BASE = RIG.baseline;
+const TOP = RIG.box.top;
+const PLINTH_TOP = BASE - 12;
 const STROLL = 52;
 const LIFT = 120;
-/** Visible world per mode, in figure pixels: [left, top, width, height]. */
-const VIEW = { stage: [CX - 215, -120, 430, 560], perch: [-12, -36, FW + 24, 436] } as const;
+const HOP = 44;
+/** Texture pixels per figure unit. */
+const TEX = RIG.layers.body.sw / RIG.layers.body.w;
+/** Clay below this line (figure units) is the backpack and strap; the roof sits above it. */
+const ROOF_LINE = 176;
+/** Visible world per mode, in figure units: [left, top, width, height]. */
+const VIEW: Record<Mode, readonly [number, number, number, number]> = {
+  stage: [CX - 215, BASE - 513, 430, 560],
+  preview: [CX - 180, BASE - 440, 360, 470],
+  perch: [RIG.box.left - 12, TOP - 36, RIG.box.right - RIG.box.left + 24, BASE - TOP + 43],
+};
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const ease = (current: number, target: number, rate: number, dt: number) => current + (target - current) * (1 - Math.exp(-rate * dt));
 
@@ -30,27 +43,31 @@ function tintFor(hour: number) {
 
 const ROOF_FILTER: Record<string, [number, number]> = { moss: [49, 0.68], slate: [162, 0.48] };
 
-/** Recolour the roof in pixels (hue rotate + saturation), matching the sprite fallback's CSS filter. */
-function recolor(source: HTMLCanvasElement, hueDeg: number, sat: number) {
+/**
+ * Recolour clay roof tiles (hue rotate + saturation, the same matrices as CSS) in a copy of `source`.
+ * `where(x, y)` limits it to the roof, in the copy's pixels.
+ */
+function recolor(source: CanvasImageSource & { width: number; height: number }, hueDeg: number, sat: number, where: (x: number, y: number) => boolean = () => true) {
   const out = document.createElement('canvas');
   out.width = source.width; out.height = source.height;
   const ctx = out.getContext('2d');
-  if (!ctx) return source;
+  if (!ctx) return out;
   ctx.drawImage(source, 0, 0);
   const img = ctx.getImageData(0, 0, out.width, out.height);
   const a = (hueDeg * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
-  // The same matrices CSS uses for hue-rotate() and saturate().
   const h = [0.213 + cos * 0.787 - sin * 0.213, 0.715 - cos * 0.715 - sin * 0.715, 0.072 - cos * 0.072 + sin * 0.928,
     0.213 - cos * 0.213 + sin * 0.143, 0.715 + cos * 0.285 + sin * 0.140, 0.072 - cos * 0.072 - sin * 0.283,
     0.213 - cos * 0.213 - sin * 0.787, 0.715 - cos * 0.715 + sin * 0.715, 0.072 + cos * 0.928 + sin * 0.072];
   const s = [0.213 + 0.787 * sat, 0.715 - 0.715 * sat, 0.072 - 0.072 * sat, 0.213 - 0.213 * sat, 0.715 + 0.285 * sat, 0.072 - 0.072 * sat,
     0.213 - 0.213 * sat, 0.715 - 0.715 * sat, 0.072 + 0.928 * sat];
-  const d = img.data;
+  const d = img.data, w = out.width;
   for (let i = 0; i < d.length; i += 4) {
     if (!d[i + 3]) continue;
     const r = d[i]!, g = d[i + 1]!, b = d[i + 2]!;
-    // Only the clay tiles change: dark outlines and cream chimney stay as drawn.
+    // Only the clay tiles change: dark outlines and the cream chimney stay as drawn.
     if (!(r > 120 && r - b > 55 && r - g > 25)) continue;
+    const p = i / 4;
+    if (!where(p % w, Math.floor(p / w))) continue;
     const r1 = h[0]! * r + h[1]! * g + h[2]! * b, g1 = h[3]! * r + h[4]! * g + h[5]! * b, b1 = h[6]! * r + h[7]! * g + h[8]! * b;
     d[i] = clamp(s[0]! * r1 + s[1]! * g1 + s[2]! * b1, 0, 255);
     d[i + 1] = clamp(s[3]! * r1 + s[4]! * g1 + s[5]! * b1, 0, 255);
@@ -61,20 +78,23 @@ function recolor(source: HTMLCanvasElement, hueDeg: number, sat: number) {
 }
 
 type FrameAction = 'walk' | 'yawn' | 'stretch' | 'doze' | 'celebrate';
-interface FrameStrip { image: HTMLImageElement; frames: number; fps: number; loop: boolean }
+const ACTION_OF: Partial<Record<Body, FrameAction>> = { walk: 'walk', yawn: 'yawn', stretch: 'stretch', doze: 'doze', hop: 'celebrate' };
+interface FrameStrip extends FrameStripSpec { image: HTMLImageElement; tinted: Record<string, HTMLCanvasElement> }
 interface Particle { born: number; life: number; x: number; y: number; vx: number; vy: number; size: number; kind: 'smoke' | 'z' | 'star' }
 
 /**
- * 小石 in 2D: the pixel sprite cut into layers (scripts/build-pebble-rig.mjs) and moved like a puppet, with its face
- * drawn on the screen frame by frame. Hand-drawn frame strips listed in /housebot/frames/manifest.json replace the
- * puppet for those actions (docs/architecture/housebot-pebble-frames.md). One render loop, throttled by what 小石 is
- * doing and paused when hidden; under reduced motion each change draws one still frame.
+ * 小石 in 2D. Idle, holding work, being lifted and the small habits are a puppet: the art cut into layers
+ * (scripts/build-pebble-rig.mjs) and moved, with the face drawn on the screen frame by frame. Walking, yawning,
+ * stretching, dozing and celebrating play hand-drawn frame strips (public/housebot/frames, see
+ * docs/architecture/housebot-pebble-frames.md); the page adds only the stroll, the jump height and the particles.
+ * One render loop, throttled by what 小石 is doing and paused when hidden; under reduced motion each change draws one
+ * still frame.
  */
 export default function Pebble2D(props: Pebble2DProps) {
   const live = useRef(props);
   live.current = props;
   const [shown, setShown] = useState(false);
-  const api = useRef<{ setHost: (host: HTMLElement | null, mode: 'stage' | 'perch') => void; refresh: () => void } | null>(null);
+  const api = useRef<{ setHost: (host: HTMLElement | null, mode: Mode) => void; refresh: () => void } | null>(null);
   const events = useRef({ pokeAt: 0, completedAt: 0, yawnAt: 0, handoverAt: 0, lastInteraction: performance.now() });
   const grab = useRef<{ x: number; y: number; moved: boolean; id: number } | null>(null);
   const hit = useRef<HTMLButtonElement | null>(null);
@@ -92,16 +112,18 @@ export default function Pebble2D(props: Pebble2DProps) {
 
     // ---------- art ----------
     const atlas = new Image();
-    let parts: Partial<Record<RigLayer, HTMLCanvasElement>> = {};
+    const parts: Partial<Record<RigLayer, HTMLCanvasElement>> = {};
     const roofs: Record<string, HTMLCanvasElement> = {};
     const plinth = document.createElement('canvas');
-    let frames: Partial<Record<FrameAction, FrameStrip>> = {};
+    const strips: Partial<Record<FrameAction, FrameStrip>> = {};
+    let specs: Partial<Record<FrameAction, FrameStripSpec & { src: string }>> = {};
+    const loading = new Set<FrameAction>();
     atlas.onload = () => {
       if (disposed) return;
       for (const [name, l] of Object.entries(RIG.layers) as Array<[RigLayer, (typeof RIG.layers)[RigLayer]]>) {
         const c = document.createElement('canvas');
-        c.width = l.w; c.height = l.h;
-        c.getContext('2d')?.drawImage(atlas, l.sx, 0, l.w, l.h, 0, 0, l.w, l.h);
+        c.width = l.sw; c.height = l.sh;
+        c.getContext('2d')?.drawImage(atlas, l.sx, 0, l.sw, l.sh, 0, 0, l.sw, l.sh);
         parts[name] = c;
       }
       roofs.clay = parts.roof!;
@@ -110,22 +132,38 @@ export default function Pebble2D(props: Pebble2DProps) {
     };
     atlas.onerror = () => live.current.onFail();
     atlas.src = RIG.atlas;
-    // The plinth, drawn once in figure pixels.
     plinth.width = 440; plinth.height = 80;
     const pctx = plinth.getContext('2d');
     if (pctx) for (const [[x, y, w, h], color] of plinthRects(220, 20)) { pctx.fillStyle = color; pctx.fillRect(x, y, w, h); }
-    // Optional hand-drawn frame strips.
-    fetch(FRAMES_URL).then(r => (r.ok ? r.json() : null)).then((manifest: { actions?: Record<string, { src: string; frames: number; fps?: number; loop?: boolean }> } | null) => {
-      for (const [action, spec] of Object.entries(manifest?.actions ?? {})) {
-        const image = new Image();
-        image.onload = () => { if (!disposed) frames = { ...frames, [action]: { image, frames: spec.frames, fps: spec.fps ?? 10, loop: spec.loop ?? true } }; };
-        image.src = new URL(spec.src, new URL(FRAMES_URL, location.href)).href;
-      }
+    // Frame strips load on first use; walking and celebrating are fetched ahead once the page settles.
+    const loadStrip = (action: FrameAction) => {
+      const spec = specs[action];
+      if (!spec || strips[action] || loading.has(action)) return;
+      loading.add(action);
+      const image = new Image();
+      image.decoding = 'async';
+      image.onload = () => { if (!disposed) { strips[action] = { ...spec, image, tinted: {} }; request(true); } };
+      image.src = new URL(spec.src, new URL(FRAMES_URL, location.href)).href;
+    };
+    fetch(FRAMES_URL).then(r => (r.ok ? r.json() : null)).then((manifest: { actions?: Record<string, FrameStripSpec & { src: string }> } | null) => {
+      if (disposed || !manifest?.actions) return;
+      specs = manifest.actions as typeof specs;
+      window.setTimeout(() => { loadStrip('walk'); loadStrip('celebrate'); }, 2500);
     }).catch(() => { /* no frames: the puppet does everything */ });
+    /** A strip with the owner's roof colour, recoloured once per colour and only above each frame's roof line. */
+    const stripArt = (strip: FrameStrip, color: string) => {
+      if (color === 'clay' || !ROOF_FILTER[color]) return strip.image;
+      if (!strip.tinted[color]) {
+        const cell = strip.image.width / strip.frames;
+        const [hue, sat] = ROOF_FILTER[color]!;
+        strip.tinted[color] = recolor(strip.image, hue, sat, (x, y) => y < (ROOF_LINE + (strip.head[Math.floor(x / cell)]?.[1] ?? 0)) * TEX);
+      }
+      return strip.tinted[color]!;
+    };
 
     // ---------- host, size and visibility ----------
     let host: HTMLElement | null = null;
-    let mode: 'stage' | 'perch' = 'stage';
+    let mode: Mode = 'stage';
     let cw = 1, ch = 1, dpr = 1;
     const resize = () => {
       if (!host) return;
@@ -137,7 +175,7 @@ export default function Pebble2D(props: Pebble2DProps) {
     const ro = new ResizeObserver(resize);
     let io: IntersectionObserver | null = null;
     let visible = true;
-    const setHost = (next: HTMLElement | null, nextMode: 'stage' | 'perch') => {
+    const setHost = (next: HTMLElement | null, nextMode: Mode) => {
       if (next === host && nextMode === mode) return;
       const before = host && canvas.isConnected ? canvas.getBoundingClientRect() : null;
       if (host) ro.unobserve(host);
@@ -173,7 +211,7 @@ export default function Pebble2D(props: Pebble2DProps) {
       request();
     };
     const watch = () => {
-      const next = host?.closest('.housebot-workspace') as HTMLElement | null;
+      const next = mode === 'preview' ? null : host?.closest('.housebot-workspace') as HTMLElement | null;
       if (next === watched) return;
       watched?.removeEventListener('pointermove', onPointer);
       watched?.removeEventListener('pointerdown', onPointer);
@@ -187,6 +225,7 @@ export default function Pebble2D(props: Pebble2DProps) {
       return { x: (clientX - rect.left - ox) / scale, y: (clientY - rect.top - oy) / scale };
     };
     const gaze = (now: number) => {
+      if (mode === 'preview') return { x: 0, y: 0 };
       const signals = live.current.signals?.current;
       const recentTyping = !!signals && Date.now() - signals.typingAt < 1500;
       if (recentTyping) events.current.lastInteraction = now;
@@ -202,30 +241,59 @@ export default function Pebble2D(props: Pebble2DProps) {
 
     // ---------- state ----------
     const state = { x: 0, y: 0, vy: 0, swing: 0, swingV: 0, dragX: 0, dragY: 0, lastDragX: 0, facing: 1, gx: 0, gy: 0, tilt: 0,
-      hold: 0, offer: 0, squash: 0, roof: 0, roofV: 0, landing: 0, lifted: false, released: 0 };
+      hold: 0, offer: 0, squash: 0, roof: 0, roofV: 0, lifted: false };
     let walk: { from: number; to: number; start: number; duration: number } | null = null;
     let nextStroll = performance.now() + 5000 + Math.random() * 6000;
     let nextBlink = performance.now() + 2500;
     let blinkUntil = 0;
+    let body: Body = 'breathe', bodySince = performance.now();
     let particles: Particle[] = [];
     let lastSmoke = 0, lastZ = 0, lastStars = 0;
     api.current = {
       setHost: (next, nextMode) => { setHost(next, nextMode); schedule(); },
       refresh: () => request(true),
     };
-    const lift = {
-      start: (clientX: number, clientY: number) => {
+    let grabOffset = { x: 0, y: 0 };
+    // Development only (stripped from builds): window.__pebble.play('walk' | 'yawn' | 'stretch' | 'doze' | 'celebrate').
+    let debugHour: number | null = null;
+    if (import.meta.env.DEV) (window as Window & { __pebble?: unknown }).__pebble = {
+      play(action: FrameAction) {
+        const now = performance.now();
+        debugHour = action === 'doze' ? 1 : null;
+        if (action === 'walk') { const to = state.x > 0 ? -STROLL : STROLL; walk = { from: state.x, to, start: now, duration: Math.abs(to - state.x) / 40 * 1000 }; }
+        if (action === 'yawn') events.current.yawnAt = now;
+        if (action === 'celebrate') events.current.completedAt = now;
+        if (action === 'stretch') events.current.lastInteraction = now - 45_000;
+        if (action === 'doze') events.current.lastInteraction = now - 61_000;
+        loadStrip(action);
+        request(true);
+      },
+      /** Draw `action` exactly `ms` into it, synchronously, for frame-by-frame checks. */
+      render(action: FrameAction, ms: number) {
+        const now = performance.now(), from = now - ms;
+        debugHour = action === 'doze' ? 1 : null;
+        walk = action === 'walk' ? { from: -STROLL, to: STROLL, start: from, duration: 4000 } : null;
+        if (action === 'yawn') events.current.yawnAt = from;
+        if (action === 'celebrate') events.current.completedAt = from;
+        if (action === 'stretch') events.current.lastInteraction = from - 45_000;
+        if (action === 'doze') { events.current.lastInteraction = now - 61_000; bodySince = from; body = 'doze'; }
+        force = true;
+        cancelAnimationFrame(raf); raf = 0;
+        loop(now);
+        return !!strips[action];
+      },
+    };
+    liftApi.current = {
+      start: (clientX, clientY) => {
         const p = toWorld(clientX, clientY);
         state.lifted = true; state.dragX = p.x; state.dragY = p.y; state.lastDragX = p.x;
         grabOffset = { x: p.x - (CX + state.x), y: p.y - state.y };
         walk = null;
         request(true);
       },
-      move: (clientX: number, clientY: number) => { const p = toWorld(clientX, clientY); state.dragX = p.x; state.dragY = p.y; request(); },
-      end: () => { state.lifted = false; state.released = performance.now(); request(true); },
+      move: (clientX, clientY) => { const p = toWorld(clientX, clientY); state.dragX = p.x; state.dragY = p.y; request(); },
+      end: () => { state.lifted = false; request(true); },
     };
-    let grabOffset = { x: 0, y: 0 };
-    liftApi.current = lift;
 
     // ---------- loop ----------
     let raf = 0, last = performance.now(), lastFrame = 0, force = false;
@@ -246,14 +314,13 @@ export default function Pebble2D(props: Pebble2DProps) {
       const reduced = p.reduced;
       const ev = events.current;
       watch();
-      const lifted = state.lifted;
-      const falling = !lifted && state.y < -0.5;
-      const walking = !!walk;
-      const pose = resolvePose({ now: t, sending: p.sending, running: p.running, activity:p.activity, deliveries: p.deliveries, hour: p.hour,
+      const lifting = state.lifted || state.y < -0.5;
+      const pose = resolvePose({ now: t, sending: p.sending, running: p.running, activity: p.activity, deliveries: p.deliveries, hour: debugHour ?? p.hour,
         lastInteraction: ev.lastInteraction, pokeAt: ev.pokeAt, completedAt: ev.completedAt, yawnAt: ev.yawnAt, handoverAt: ev.handoverAt,
-        lifted: lifted || falling, walking });
+        lifted: lifting, walking: !!walk });
+      if (pose.body !== body) { body = pose.body; bodySince = t; }
       const busy = pose.body !== 'breathe' || pose.smoke || particles.length > 0 || t - pointer.at < 1200 || Math.abs(state.squash) > 0.002;
-      const fps = reduced ? 0 : pose.body === 'doze' ? 8 : busy ? (phone ? 30 : 60) : mode === 'perch' ? 15 : phone ? 15 : 24;
+      const fps = reduced ? 0 : pose.body === 'doze' ? 12 : busy ? (phone ? 30 : 60) : mode === 'perch' ? 15 : phone ? 15 : 24;
       if (!force && fps && t - lastFrame < 1000 / fps - 2) { raf = requestAnimationFrame(loop); return; }
       force = false;
       const dt = reduced ? 1 : Math.min(0.05, (t - last) / 1000);
@@ -270,10 +337,10 @@ export default function Pebble2D(props: Pebble2DProps) {
         nextStroll = t + 9000 + Math.random() * 7000;
         if (canStroll(pose)) {
           const to = clamp((Math.random() * 2 - 1) * STROLL, -STROLL, STROLL);
-          if (Math.abs(to - state.x) > 14) walk = { from: state.x, to, start: t, duration: Math.abs(to - state.x) / 42 * 1000 };
+          if (Math.abs(to - state.x) > 18) { walk = { from: state.x, to, start: t, duration: Math.abs(to - state.x) / 40 * 1000 }; loadStrip('walk'); }
         }
       }
-      if (walk && (pose.body !== 'walk' && pose.body !== 'breathe')) walk = null;
+      if (walk && pose.body !== 'walk' && pose.body !== 'breathe') walk = null;
       if (walk) {
         const k = clamp((t - walk.start) / walk.duration, 0, 1);
         state.x = walk.from + (walk.to - walk.from) * k;
@@ -291,16 +358,14 @@ export default function Pebble2D(props: Pebble2DProps) {
         state.swing = clamp(state.swing + state.swingV * dt * 8, -0.6, 0.6);
         state.vy = 0;
       } else {
-        if (state.y < 0) { state.vy += 2600 * dt; state.y = Math.min(0, state.y + state.vy * dt); if (state.y === 0) { state.landing = t; state.squash = -0.14; state.vy = 0; state.roofV += 6; } }
+        if (state.y < 0) { state.vy += 2600 * dt; state.y = Math.min(0, state.y + state.vy * dt); if (state.y === 0) { state.squash = -0.14; state.vy = 0; state.roofV += 6; } }
         state.x = clamp(state.x, -STROLL, STROLL);
         state.swingV += (-state.swing * 60) * dt - state.swingV * 6 * dt;
         state.swing += state.swingV * dt;
       }
-      // Springs: squash recovery and the roof's little wobble.
       state.squash = ease(state.squash, pose.body === 'flinch' ? -0.08 : 0, 12, dt);
       state.roofV += (-state.roof * 160) * dt - state.roofV * 9 * dt;
       state.roof += state.roofV * dt;
-      // Gaze.
       const g = reduced ? { x: 0, y: 0 } : gaze(t);
       state.gx = ease(state.gx, pose.body === 'look' ? Math.sin(t / 420) : g.x, 8, dt);
       state.gy = ease(state.gy, g.y, 8, dt);
@@ -308,26 +373,43 @@ export default function Pebble2D(props: Pebble2DProps) {
       state.hold = ease(state.hold, pose.arms === 'hold' || pose.arms === 'offer' ? 1 : 0, 10, dt);
       state.offer = ease(state.offer, pose.arms === 'offer' ? 1 : 0, 14, dt);
       if (reduced) { state.hold = pose.folders ? 1 : 0; state.swing = 0; state.roof = 0; state.squash = 0; }
-      // Blinks.
       if (!reduced && t > nextBlink) { blinkUntil = t + 140; nextBlink = t + 2800 + Math.random() * 3200; }
-      // Particles.
       if (!reduced) {
+        const strip = stripFor(pose, reduced);
+        const head = strip ? strip.head[frameAt(strip, t - stripStart(pose, t)).index] ?? [0, 0] : [0, 0];
         const [mx, my] = RIG.chimney;
-        if (pose.smoke && t - lastSmoke > 260) { lastSmoke = t; particles.push({ kind: 'smoke', born: t, life: 1600, x: CX + state.x + (mx - CX) * state.facing, y: my + state.y, vx: (Math.random() - 0.5) * 18, vy: -55, size: 8 + Math.random() * 6 }); }
-        if (pose.zzz && t - lastZ > 1500) { lastZ = t; particles.push({ kind: 'z', born: t, life: 2800, x: CX + state.x + 70, y: 60, vx: 14, vy: -22, size: 3 }); }
+        if (pose.smoke && t - lastSmoke > 260) { lastSmoke = t; particles.push({ kind: 'smoke', born: t, life: 1600, x: CX + state.x + (mx + head[0]! - CX) * state.facing, y: my + head[1]! + state.y, vx: (Math.random() - 0.5) * 18, vy: -55, size: 8 + Math.random() * 6 }); }
+        if (pose.zzz && t - lastZ > 1500) { lastZ = t; particles.push({ kind: 'z', born: t, life: 2800, x: CX + state.x + 70, y: TOP + 60 + head[1]!, vx: 14, vy: -22, size: 3 }); }
         if (pose.stars && t - lastStars > 1000) {
           lastStars = t;
-          for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2; particles.push({ kind: 'star', born: t, life: 900, x: CX + state.x, y: 40 + state.y, vx: Math.cos(a) * 150, vy: -80 + Math.sin(a) * 90, size: 4 }); }
+          for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2; particles.push({ kind: 'star', born: t, life: 900, x: CX + state.x, y: TOP + 30 + state.y, vx: Math.cos(a) * 150, vy: -80 + Math.sin(a) * 90, size: 4 }); }
         }
         particles = particles.filter(q => t - q.born < q.life);
         for (const q of particles) { q.x += q.vx * dt; q.y += q.vy * dt; if (q.kind === 'star') q.vy += 260 * dt; }
       } else particles = [];
     }
 
-    function layer(name: RigLayer, image?: HTMLCanvasElement) {
+    /** The frame strip for this pose, if it has one and 小石's hands are free. Holding work or being held stays a puppet. */
+    function stripFor(pose: PebblePose, reduced: boolean): FrameStrip | undefined {
+      const action = ACTION_OF[pose.body];
+      if (!action || reduced || pose.folders || state.lifted || state.y < -0.5 || mode === 'preview') return undefined;
+      if (!strips[action]) loadStrip(action);
+      return strips[action];
+    }
+    /** When the current action began, so its frames play from the first one. */
+    const stripStart = (pose: PebblePose, t: number) => {
+      const ev = events.current;
+      if (pose.body === 'hop') return ev.completedAt;
+      if (pose.body === 'walk' && walk) return walk.start;
+      if (pose.body === 'yawn') return ev.yawnAt;
+      if (pose.body === 'stretch') return ev.lastInteraction + Math.floor((t - ev.lastInteraction) / IDLE_ACT_MS) * IDLE_ACT_MS;
+      return Math.min(t, bodySince);
+    };
+
+    function layer(name: RigLayer, image?: HTMLCanvasElement, dx = 0, dy = 0) {
       const l = RIG.layers[name];
       const art = image ?? parts[name];
-      if (art) ctx!.drawImage(art, l.x, l.y);
+      if (art) ctx!.drawImage(art, l.x + dx, l.y + dy, l.w, l.h);
     }
     function around(pivot: [number, number], rotate: number, fn: () => void, dx = 0, dy = 0) {
       ctx!.save();
@@ -337,6 +419,15 @@ export default function Pebble2D(props: Pebble2DProps) {
       fn();
       ctx!.restore();
     }
+    /** Root transform: stroll position, jump or lift height, swing while held, facing and squash from the feet. */
+    function rootTransform(rise: number) {
+      const c = ctx!;
+      c.translate(CX + state.x, state.y + rise);
+      if (state.lifted || state.y < -0.5) { c.translate(0, BASE - 333); c.rotate(state.swing); c.translate(0, -(BASE - 333)); }
+      c.translate(0, BASE);
+      c.scale(state.facing * (1 + state.squash * -0.6), 1 + state.squash);
+      c.translate(-CX, -BASE);
+    }
 
     function draw(t: number, pose: PebblePose, reduced: boolean) {
       const p = live.current;
@@ -345,95 +436,44 @@ export default function Pebble2D(props: Pebble2DProps) {
       c.clearRect(0, 0, canvas.width, canvas.height);
       if (!parts.body) return;
       const { scale, ox, oy } = view();
-      // The tap target follows 小石 along the plinth.
       hit.current?.style.setProperty('--pebble-shift', `${Math.round(state.x * scale)}px`);
       c.setTransform(scale * dpr, 0, 0, scale * dpr, ox * dpr, oy * dpr);
-      c.imageSmoothingEnabled = scale * dpr < 1.5;
+      c.imageSmoothingEnabled = true;
       c.imageSmoothingQuality = 'high';
-      const stage = mode === 'stage';
       const perch = mode === 'perch';
       const theme = document.documentElement.dataset.theme === 'dark';
+      const tint = tintFor(p.hour);
 
-      // Plinth and shadow.
-      if (stage) c.drawImage(plinth, CX - 220, PLINTH_TOP - 20);
+      if (mode !== 'perch') c.drawImage(plinth, CX - 220, PLINTH_TOP - 20);
       const lift = -state.y / LIFT;
       c.fillStyle = theme ? 'rgba(0,0,0,0.32)' : 'rgba(58,42,32,0.16)';
       const sw = 150 * (1 - lift * 0.5);
-      for (let i = 0; i < 3; i++) c.fillRect(CX + state.x - sw / 2 + i * 12, FH - 6 + i * 3 - (perch ? 6 : 0), sw - i * 24, 4);
+      for (let i = 0; i < 3; i++) c.fillRect(CX + state.x - sw / 2 + i * 12, BASE - 6 + i * 3 - (perch ? 6 : 0), sw - i * 24, 4);
 
-      // Figure transform: position, facing, swing while held.
-      const breath = reduced ? 0 : Math.sin(t / (pose.body === 'doze' ? 900 : 560));
+      const strip = stripFor(pose, reduced);
+      const breath = reduced || strip ? 0 : Math.sin(t / (pose.body === 'doze' ? 900 : 560));
       const stepPhase = pose.body === 'walk' ? t / 120 : 0;
-      const bob = pose.body === 'walk' ? -Math.abs(Math.sin(stepPhase)) * 6 : 0;
-      const hopAge = (t - events.current.completedAt) / 900;
-      const hop = pose.body === 'hop' && !reduced ? -Math.sin(Math.PI * clamp(hopAge, 0, 1)) * 44 : 0;
-      const frameAction: FrameAction | null = pose.body === 'walk' ? 'walk' : pose.body === 'yawn' ? 'yawn' : pose.body === 'stretch' ? 'stretch'
-        : pose.body === 'doze' ? 'doze' : pose.body === 'hop' ? 'celebrate' : null;
-      const strip = frameAction ? frames[frameAction] : undefined;
-      c.save();
-      c.translate(CX + state.x, state.y + bob + hop);
-      if (state.lifted || state.y < -0.5) { c.translate(0, 60); c.rotate(state.swing); c.translate(0, -60); }
-      c.scale(state.facing * (1 + state.squash * -0.6), 1 + state.squash);
-      c.translate(-CX, 0);
-      // Squash and stretch from the feet.
-      if (strip) {
-        const index = Math.floor(((t - (frameAction === 'celebrate' ? events.current.completedAt : 0)) / 1000) * strip.fps);
-        const frame = strip.loop ? index % strip.frames : Math.min(strip.frames - 1, index);
-        const fw = strip.image.width / strip.frames;
-        c.drawImage(strip.image, frame * fw, 0, fw, strip.image.height, 0, 0, FW, FH);
-        c.restore();
-        drawParticles(c);
-        return;
-      }
-
-      // Legs: walking swing, dangling when held, swinging while waiting on the perch.
-      const lifting = state.lifted || state.y < -0.5;
-      const legSwing = pose.body === 'walk' ? Math.sin(stepPhase) * 0.28
-        : lifting ? Math.sin(t / 160) * 0.18
-        : perch && pose.smoke ? Math.sin(t / 220) * 0.22 : 0;
-      around(RIG.pivots.legL!, legSwing, () => layer('legL'), 0, pose.body === 'walk' ? Math.min(0, Math.sin(stepPhase)) * 5 : 0);
-      around(RIG.pivots.legR!, -legSwing, () => layer('legR'), 0, pose.body === 'walk' ? Math.min(0, -Math.sin(stepPhase)) * 5 : 0);
-
-      // Torso: breathing from the hips.
-      const [bx, by] = RIG.pivots.body!;
-      c.save();
-      c.translate(bx, by);
-      c.scale(1 - breath * 0.006, 1 + breath * 0.012 + (pose.body === 'stretch' ? 0.04 : 0));
-      c.translate(-bx, -by);
-      around(RIG.pivots.backpack!, (pose.body === 'walk' ? Math.sin(stepPhase - 0.6) * 0.05 : 0) + state.swing * -0.3 + (pose.arms === 'rummage' ? Math.sin(t / 140) * 0.04 : 0), () => layer('backpack'));
-      layer('body');
-      // Belly window glows at night.
-      const tint = tintFor(p.hour);
-      if (tint.night) {
-        const [x0, y0, x1, y1] = RIG.window;
-        c.save();
-        c.globalCompositeOperation = 'lighter';
-        c.fillStyle = `rgba(255, 170, 80, ${0.35 * tint.night})`;
-        c.fillRect(x0, y0, x1 - x0, y1 - y0);
-        c.restore();
-      }
-      if (p.look.accessories.includes('pin')) layer('pin');
-      // Arms: hanging and swinging, or holding the folders.
-      if (state.hold > 0.5) {
-        const lift2 = state.offer * -10;
-        c.save(); c.translate(0, lift2 + (1 - state.hold) * 12); layer(pose.folders >= 2 ? 'hold2' : 'hold1'); c.restore();
-      } else {
-        const sway = pose.body === 'walk' ? Math.sin(stepPhase) * 0.22 : lifting ? 0.35 + Math.sin(t / 200) * 0.1 : breath * 0.03;
-        const reach = pose.body === 'stretch' ? 2.4 : 0;
-        const dig = pose.arms === 'rummage' ? 0.5 + Math.sin(t / 150) * 0.15 : 0;
-        around(RIG.pivots.armL!, -sway + reach + dig, () => layer('armL'));
-        around(RIG.pivots.armR!, sway - reach - (lifting ? 0.7 : 0), () => layer('armR'));
-      }
-      // Head: gaze tilt, ducking when poked, and the roof's wobble.
+      // A drawn strip carries its own bob and squash: the page only moves it along the plinth or up into the air.
+      const bob = strip || pose.body !== 'walk' ? 0 : -Math.abs(Math.sin(stepPhase)) * 6;
+      const hopAge = t - events.current.completedAt;
+      const rise = reduced || pose.body !== 'hop' ? bob
+        : strip ? -celebrateLift(strip, hopAge) * HOP
+        : -Math.sin(Math.PI * clamp(hopAge / 900, 0, 1)) * HOP;
       const headDrop = pose.body === 'flinch' ? 10 : breath * 1.2;
-      around(RIG.pivots.head!, state.tilt, () => {
-        layer('head');
-        around(RIG.pivots.roof!, state.roof * 0.05 + (pose.body === 'walk' ? Math.sin(stepPhase * 2) * 0.015 : 0), () => {
-          layer('roof', roofs[p.look.color] ?? parts.roof);
-          if (p.look.accessories.includes('sprout')) layer('sprout');
-        });
-      }, 0, headDrop);
-      c.restore();
+
+      c.save();
+      rootTransform(rise);
+      if (strip) {
+        const { index } = frameAt(strip, t - stripStart(pose, t));
+        const cell = strip.image.width / strip.frames;
+        c.drawImage(stripArt(strip, p.look.color), index * cell, 0, cell, strip.image.height, 0, 0, FW, FH);
+        const [hx, hy] = strip.head[index] ?? [0, 0];
+        const [bx, by] = strip.body[index] ?? [0, 0];
+        if (p.look.accessories.includes('pin')) layer('pin', undefined, bx, by);
+        if (p.look.accessories.includes('sprout')) layer('sprout', undefined, hx, hy);
+      } else {
+        drawPuppet(t, pose, breath, stepPhase, headDrop, tint.night);
+      }
       c.restore();
 
       // Light: tint everything drawn so far (the paper stays untouched), then dim for the dark theme.
@@ -444,23 +484,75 @@ export default function Pebble2D(props: Pebble2DProps) {
       if (theme) { c.fillStyle = 'rgba(20, 18, 16, 0.18)'; c.fillRect(0, 0, canvas.width, canvas.height); }
       c.restore();
 
-      // The face, drawn after the tint so it stays bright like a screen.
+      // The puppet's face, drawn after the tint so it stays bright like a screen.
+      if (!strip) {
+        c.save();
+        rootTransform(rise);
+        const [bx2, by2] = RIG.pivots.body!;
+        c.translate(bx2, by2); c.scale(1 - breath * 0.006, 1 + breath * 0.012); c.translate(-bx2, -by2);
+        around(RIG.pivots.head!, state.tilt, () => {
+          const resting: Face = p.look.expression === 'sleepy' ? 'sleepy' : p.look.expression === 'happy' ? 'happy' : 'smile';
+          const face: Face = pose.face === 'rest' ? (t < blinkUntil && resting !== 'sleepy' ? 'blink' : resting) : pose.face;
+          c.fillStyle = RIG.colors.eye;
+          if (tint.night) { c.shadowColor = 'rgba(255, 228, 180, 0.8)'; c.shadowBlur = 6 * scale * dpr; }
+          for (const [x, y, w, h] of faceRects(face, RIG.face.center, RIG.face.eyeGap, state.gx * state.facing, state.gy, t / 260, RIG.face.cell)) c.fillRect(x, y, w, h);
+        }, 0, headDrop);
+        c.restore();
+      }
+      drawParticles(c);
+    }
+
+    function drawPuppet(t: number, pose: PebblePose, breath: number, stepPhase: number, headDrop: number, night: number) {
+      const c = ctx!;
+      const p = live.current;
+      const lifting = state.lifted || state.y < -0.5;
+      const perch = mode === 'perch';
+      // Legs: walking swing (before its strip loads), dangling when held, swinging while waiting on the perch.
+      // Small angles only: past ~5° the top of the leg turns out from under the body.
+      const legSwing = pose.body === 'walk' ? Math.sin(stepPhase) * 0.1
+        : lifting ? Math.sin(t / 160) * 0.07
+        : perch && pose.smoke ? Math.sin(t / 220) * 0.08 : 0;
+      around(RIG.pivots.legL!, legSwing, () => layer('legL'), 0, pose.body === 'walk' ? Math.min(0, Math.sin(stepPhase)) * 5 : 0);
+      around(RIG.pivots.legR!, -legSwing, () => layer('legR'), 0, pose.body === 'walk' ? Math.min(0, -Math.sin(stepPhase)) * 5 : 0);
+      // Torso: breathing from the hips.
+      const [bx, by] = RIG.pivots.body!;
       c.save();
-      c.translate(CX + state.x, state.y + bob + hop);
-      if (state.lifted || state.y < -0.5) { c.translate(0, 60); c.rotate(state.swing); c.translate(0, -60); }
-      c.scale(state.facing * (1 + state.squash * -0.6), 1 + state.squash);
-      c.translate(-CX, 0);
-      const [bx2, by2] = RIG.pivots.body!;
-      c.translate(bx2, by2); c.scale(1 - breath * 0.006, 1 + breath * 0.012 + (pose.body === 'stretch' ? 0.04 : 0)); c.translate(-bx2, -by2);
+      c.translate(bx, by);
+      c.scale(1 - breath * 0.006, 1 + breath * 0.012 + (pose.body === 'stretch' ? 0.04 : 0));
+      c.translate(-bx, -by);
+      around(RIG.pivots.backpack!, (pose.body === 'walk' ? Math.sin(stepPhase - 0.6) * 0.05 : 0) + state.swing * -0.3 + (pose.arms === 'rummage' ? Math.sin(t / 140) * 0.04 : 0), () => layer('backpack'));
+      // Holding the finished work: the whole torso comes from the holding picture (arms, folders and all) until the owner
+      // opens it; it lifts a little when 小石 hands it over.
+      const holding = state.hold > 0.5;
+      if (holding) { c.save(); c.translate(0, state.offer * -10); layer('hold'); c.restore(); }
+      else layer('body');
+      if (night) {
+        const [x0, y0, x1, y1] = RIG.window;
+        c.save();
+        c.globalCompositeOperation = 'lighter';
+        c.fillStyle = `rgba(255, 170, 80, ${0.35 * night})`;
+        c.fillRect(x0, y0, x1 - x0, y1 - y0);
+        c.restore();
+      }
+      if (p.look.accessories.includes('pin')) layer('pin');
+      // Arms: hanging and swinging (the holding torso already has its own). Angles stay small (≤ 16°): beyond that
+      // the cut at the shoulder shows. Positive turns the left arm outward and the right arm inward.
+      if (!holding) {
+        const spread = lifting ? 0.24 + Math.sin(t / 200) * 0.04 : breath * 0.025;
+        const swing = pose.body === 'walk' ? Math.sin(stepPhase) * 0.12 : 0;
+        const dig = pose.arms === 'rummage' ? 0.18 + Math.sin(t / 150) * 0.06 : 0;
+        around(RIG.pivots.armL!, spread + swing + dig, () => layer('armL'));
+        around(RIG.pivots.armR!, -spread + swing, () => layer('armR'));
+      }
+      // Head: gaze tilt, ducking when poked, and the roof's wobble.
       around(RIG.pivots.head!, state.tilt, () => {
-        const resting: Face = p.look.expression === 'sleepy' ? 'sleepy' : p.look.expression === 'happy' ? 'happy' : 'smile';
-        const face: Face = pose.face === 'rest' ? (t < blinkUntil && resting !== 'sleepy' ? 'blink' : resting) : pose.face;
-        c.fillStyle = RIG.colors.eye;
-        if (tint.night) { c.shadowColor = 'rgba(255, 228, 180, 0.8)'; c.shadowBlur = 6 * scale * dpr; }
-        for (const [x, y, w, h] of faceRects(face, RIG.face.center as [number, number], RIG.face.eyeGap, state.gx * state.facing, state.gy, t / 260)) c.fillRect(x, y, w, h);
+        layer('head');
+        around(RIG.pivots.roof!, state.roof * 0.05 + (pose.body === 'walk' ? Math.sin(stepPhase * 2) * 0.015 : 0), () => {
+          layer('roof', roofs[p.look.color] ?? parts.roof);
+          if (p.look.accessories.includes('sprout')) layer('sprout');
+        });
       }, 0, headDrop);
       c.restore();
-      drawParticles(c);
     }
 
     function drawParticles(c: CanvasRenderingContext2D) {
@@ -500,13 +592,14 @@ export default function Pebble2D(props: Pebble2DProps) {
       canvas.remove();
       api.current = null;
       liftApi.current = null;
+      if (import.meta.env.DEV) delete (window as Window & { __pebble?: unknown }).__pebble;
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { api.current?.setHost(props.host, props.mode); }, [props.host, props.mode]);
   useEffect(() => { api.current?.refresh(); }, [props.look, props.sending, props.running, props.activity, props.hour, props.deliveries]);
 
-  // A delivery that lands while the page is open gets a hop; the first load never does.
+  // A delivery that lands while the page is open gets a celebration; the first load never does.
   useEffect(() => {
     if (!props.ready) return;
     if (deliveredMore(previousDeliveries.current, props.deliveries)) { events.current.completedAt = performance.now(); api.current?.refresh(); }
@@ -515,7 +608,7 @@ export default function Pebble2D(props: Pebble2DProps) {
 
   // The first visit of each Beijing day starts with a yawn.
   useEffect(() => {
-    if (!props.dateKey || props.reduced) return;
+    if (!props.dateKey || props.reduced || props.mode === 'preview') return;
     let stored: string | null = null;
     try { stored = localStorage.getItem(YAWN_KEY); } catch { /* preference only */ }
     if (!shouldYawn(props.dateKey, stored, props.hour)) return;
@@ -527,6 +620,7 @@ export default function Pebble2D(props: Pebble2DProps) {
   const { host, mode, deliveries } = props;
   if (!host) return null;
   if (!shown) return <PebbleSprite {...props} />;
+  if (mode === 'preview') return null;
 
   const touch = () => { events.current.lastInteraction = performance.now(); };
   const onClick = () => {

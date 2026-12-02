@@ -49,8 +49,10 @@ function openWorkbench(phone = false, showSignals = false, urgent = false) {
   });
   window.history.replaceState(null, '', '/tasks/new');
   render(<App />);
+  savedLook = () => look;
   return acknowledgements;
 }
+let savedLook = () => ({}) as unknown;
 it('opens the compact night report and preserves the folder action during an urgent reminder', async () => {
   const timers = vi.spyOn(window, 'setInterval');
   onTestFinished(() => timers.mockRestore());
@@ -130,10 +132,10 @@ it('saves mixed built-in accessories with the selected roof and resting expressi
   for (const name of ['青苔','眯眼','小芽发夹','星星徽章']) fireEvent.click(dialog.getByRole('button', { name }));
   fireEvent.click(dialog.getByRole('button', { name: '保存装扮' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(savedLook()).toEqual({ color: 'moss', expression: 'sleepy', accessories: ['sprout', 'pin'] });
+  // Holding the finished work keeps the holding pose until the owner opens it.
   const figure = await screen.findByRole('img', { name: '捧着 2 份成品的小石' });
-  await waitFor(() => expect(figure.querySelector('.roof-moss')).toBeTruthy());
-  expect(figure.querySelector('.housebot-eyes')).toHaveAttribute('src', '/housebot/eyes-sleepy.webp');
-  expect(figure.querySelectorAll('.housebot-accessory')).toHaveLength(2);
+  expect(figure.querySelector('img')).toHaveAttribute('src', '/housebot/pebble-hold.webp');
 });
 
 it('offers the finished work from 小石 and opens the wardrobe from its nameplate', async () => {

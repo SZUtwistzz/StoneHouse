@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { canStroll, deliveredMore, DOZE_AFTER_MS, FLINCH_MS, HOP_MS, resolvePose, shouldYawn, type Face, type PebbleSignals } from './pebbleBehavior';
+import { celebrateLift, frameAt } from './pebbleFrames';
 import { faceRects, plinthRects } from './pebblePixels';
 import { RIG } from './pebbleRig.generated';
 import { groupByBeijingDay } from '../historyGroups';
@@ -10,28 +11,54 @@ const calm: PebbleSignals = { now: 1_000_000, sending: false, running: false, de
 
 describe('小石 rig and pixels', () => {
   it('packs every animated part, inside the sprite, without overlapping in the atlas', () => {
-    const names = ['roof', 'head', 'armL', 'armR', 'body', 'legL', 'legR', 'backpack', 'hold1', 'hold2', 'sprout', 'pin'];
+    const names = ['roof', 'head', 'armL', 'armR', 'body', 'legL', 'legR', 'backpack', 'hold', 'sprout', 'pin'];
     expect(Object.keys(RIG.layers).sort()).toEqual([...names].sort());
-    const spans = Object.values(RIG.layers).map(l => [l.sx, l.sx + l.w] as const).sort((a, b) => a[0] - b[0]);
+    const spans = Object.values(RIG.layers).map(l => [l.sx, l.sx + l.sw] as const).sort((a, b) => a[0] - b[0]);
     for (let i = 1; i < spans.length; i++) expect(spans[i]![0]).toBeGreaterThanOrEqual(spans[i - 1]![1]);
     for (const l of Object.values(RIG.layers)) {
       expect(l.x).toBeGreaterThanOrEqual(0);
       expect(l.x + l.w).toBeLessThanOrEqual(RIG.size[0]);
       expect(l.y + l.h).toBeLessThanOrEqual(RIG.size[1]);
+      // Every layer keeps the same texture resolution, so parts never look sharper or softer than each other.
+      expect(l.sw / l.w).toBeCloseTo(RIG.layers.body.sw / RIG.layers.body.w, 1);
     }
+    expect(RIG.baseline).toBeGreaterThan(RIG.box.top);
+    expect(RIG.center).toBeGreaterThan(RIG.box.left);
+    expect(RIG.center).toBeLessThan(RIG.box.right);
+  });
+
+  it('plays frames for their own durations, loops walking and holds the last frame of a one-shot', () => {
+    const walk = { frames: 4, durations: [130, 130, 130, 130], loop: true };
+    expect([0, 129, 130, 519, 520, 650].map(t => frameAt(walk, t).index)).toEqual([0, 0, 1, 3, 0, 1]);
+    const yawn = { frames: 5, durations: [260, 320, 700, 380, 540], loop: false };
+    expect(frameAt(yawn, 900).index).toBe(2);
+    expect(frameAt(yawn, 5000)).toEqual({ index: 4, done: true });
+  });
+
+  it('lifts a celebration only across its airborne frames, peaking at the top frame', () => {
+    const jump = { durations: [130, 120, 170, 140, 240], airborne: [1, 4] as [number, number] };
+    expect(celebrateLift(jump, 0)).toBe(0);
+    expect(celebrateLift(jump, 129)).toBe(0);
+    expect(celebrateLift(jump, 570)).toBe(0);
+    const peak = (130 + 560) / 2;
+    expect(celebrateLift(jump, peak)).toBeCloseTo(1, 5);
+    expect(frameAt({ frames: 5, durations: jump.durations, loop: false }, peak).index).toBe(2);
+    expect(celebrateLift({ durations: [100, 100] }, 50)).toBe(0);
   });
 
   it('draws every face on the screen and keeps the faces distinct', () => {
     const faces: Face[] = ['smile', 'sleepy', 'happy', 'blink', 'closed', 'surprised', 'yawn', 'typing'];
-    const drawn = faces.map(face => JSON.stringify(faceRects(face, [168, 152], 63)));
+    const [cx, cy] = RIG.face.center;
+    const drawn = faces.map(face => JSON.stringify(faceRects(face, RIG.face.center, RIG.face.eyeGap)));
     expect(new Set(drawn).size).toBe(faces.length);
-    for (const face of faces) for (const [x, y] of faceRects(face, [168, 152], 63, 1, 1)) {
-      expect(x).toBeGreaterThan(100); expect(x).toBeLessThan(240);
-      expect(y).toBeGreaterThan(110); expect(y).toBeLessThan(195);
+    // Everything stays on the screen (about 133 × 89 units around its centre), even when looking aside.
+    for (const face of faces) for (const [x, y, w, h] of faceRects(face, RIG.face.center, RIG.face.eyeGap, 1, 1)) {
+      expect(x).toBeGreaterThan(cx - 66); expect(x + w).toBeLessThan(cx + 66);
+      expect(y).toBeGreaterThan(cy - 44); expect(y + h).toBeLessThan(cy + 44);
     }
-    // Gaze nudges the eyes by whole pixels of the face grid.
-    const [ex] = faceRects('smile', [168, 152], 63)[0]!, [gx] = faceRects('smile', [168, 152], 63, 1, 0)[0]!;
-    expect(gx - ex).toBe(4);
+    // Gaze nudges the eyes by whole cells of the face grid.
+    const [ex] = faceRects('smile', RIG.face.center, RIG.face.eyeGap)[0]!, [gx] = faceRects('smile', RIG.face.center, RIG.face.eyeGap, 1, 0)[0]!;
+    expect(gx - ex).toBe(RIG.face.cell);
   });
 
   it('builds the same outlined plinth every time', () => {
