@@ -79,6 +79,9 @@ const domains: Record<string, Step> = {
   portfolio: ['正在查看作品集', '查看作品集'], life: ['正在查看生活记录', '查看近期生活记录'],
 };
 const labels: Record<string, Step> = {
+  list_skills: ['正在查阅个人技能', '查阅个人技能', '项'],
+  run_skill: ['正在运行个人技能', '运行个人技能'],
+  promote_to_skill: ['正在准备个人技能预览', '准备个人技能预览'],
   read_record: ['正在核对原件', '核对原件'], search_public_web: ['正在查找公开资料', '查找公开资料', '条'],
   read_public_page: ['正在核对公开资料', '阅读公开网页'], search_assistant_history: ['正在翻阅以往对话', '翻阅以往对话', '段'],
   list_authorized_files: ['正在查看材料目录', '查看材料目录', '份'], list_materials: ['正在查看材料目录', '查看材料目录', '份'],
@@ -111,4 +114,4 @@ export function chatStepTitle(name: string, progress: string | null): { title: s
   return step && { title: step[1], noun: step[2] };
 }
 
-export const isPreviewTool = (name: string) => chatWrites.has(name) || name.endsWith('_assignment');
+export const isPreviewTool = (name: string) => chatWrites.has(name) || name === 'promote_to_skill' || name.endsWith('_assignment');

@@ -1,3 +1,5 @@
+import { applySkillPreview, previewSkill, promotionTool } from '../personal-agent/skill-proposals.js';
+import { indexSkillPreview } from '../personal-agent/skills.js';
 import { commitWatchResult, refreshEffectProposal } from '../personal-agent/effects.js';
 import { commitSuggestion, refreshSuggestion } from '../personal-agent/suggestions.js';
 import { createHash } from 'node:crypto';
@@ -369,6 +371,12 @@ function toProposalView(ctx: AppContext, row: ProposalRow): ProposalView {
   };
 }
 
+export function getProposal(ctx: AppContext, owner: string, id: string) {
+  const row = ctx.db.get<ProposalRow>('SELECT * FROM ai_proposals WHERE owner_id=? AND id=?', [owner, id]);
+  if (!row) throw Errors.notFound('变更提案');
+  return toProposalView(ctx, row);
+}
+
 export function backgroundSuggestions(ctx: AppContext, ownerId: string, taskId?: string) {
   return ctx.db.all<ProposalRow>(`SELECT p.* FROM personal_agent_suggestions s JOIN ai_proposals p ON p.id=s.proposal_id
     WHERE s.owner_id=? AND p.owner_id=? AND p.status IN ('pending','expired')
@@ -427,7 +435,8 @@ export function insertProposal(ctx: AppContext, ownerId: string, dry: DryRunResu
       origin,
     ],
   );
-  return toProposalView(ctx, ctx.db.get<ProposalRow>('SELECT * FROM ai_proposals WHERE id = ?', [id])!);
+  if (dry.toolName === promotionTool) indexSkillPreview(ctx, ownerId, id);
+  return getProposal(ctx, ownerId, id);
 }
 
 // Include every record an inverse operation would touch. Bind both the original receipt and
@@ -508,6 +517,13 @@ function recordAudit(
   return toAuditView(ctx, ctx.db.get<AuditRow>('SELECT * FROM ai_action_audit WHERE id = ?', [id])!);
 }
 
+export function getCommittedProposal(ctx: AppContext, owner: string, id: string) {
+  const proposal = getProposal(ctx, owner, id);
+  const audit = ctx.db.get<AuditRow>('SELECT * FROM ai_action_audit WHERE owner_id=? AND proposal_id=?', [owner, id]);
+  if (!audit || proposal.status !== 'committed') throw Errors.notFound('确认记录');
+  return { proposal, action: toAuditView(ctx, audit) };
+}
+
 export function commitProposal(ctx: AppContext, ownerId: string, proposalId: string): { proposal: ProposalView; action: ActionAuditView } {
   return ctx.db.tx(() => {
     const row = ctx.db.get<ProposalRow>('SELECT * FROM ai_proposals WHERE id = ? AND owner_id = ?', [proposalId, ownerId]);
@@ -527,6 +543,7 @@ export function commitProposal(ctx: AppContext, ownerId: string, proposalId: str
     const baseVersions = parseJson<Record<string, number>>(row.base_versions_json, {});
     const committed = row.tool_name === 'undo_action'
       ? commitUndo(ctx, ownerId, String(payload.auditId), String(payload.stateHash))
+      : row.tool_name === promotionTool ? applySkillPreview(ctx, ownerId, payload)
       : row.tool_name === 'watch_result' ? commitWatchResult(ctx,ownerId,payload,baseVersions)
       : row.tool_name === 'background_suggestion' ? commitSuggestion(ctx, ownerId, payload, baseVersions)
       : row.tool_name === 'assignment_commands' ? commitAssignmentCommands(ctx, ownerId, payload, baseVersions)
@@ -561,6 +578,8 @@ export function renewProposal(ctx: AppContext, ownerId: string, id: string): Pro
         if (payload.brief) dry = { tier: row.tier, module: 'tasks', toolName: row.tool_name, summary: row.summary,
           diff: JSON.parse(row.diff_json), payload, baseVersions: {}, itemCount: 1 };
         else if (payload.commands) dry = applyAssignmentCommands(ctx, ownerId, payload.commands, [], payload.focus).preview;
+      } else if (row.tool_name === promotionTool) {
+        dry = previewSkill(ctx, ownerId, payload.taskId, payload._requestedArgs, payload._sourceRefs);
       } else if (payload._requestedArgs && Object.hasOwn(WRITE_TOOL_META, row.tool_name)) {
         dry = dryRunWriteTool(ctx, ownerId, row.tool_name, payload._requestedArgs);
       }
@@ -892,6 +911,7 @@ export function refreshAssistantResponse(ctx: AppContext, ownerId: string, turn:
 
 type History = z.infer<typeof AssistantTurnInputSchema>['history'];
 type TurnScope = {
+  skillScope: string;
   signal?: AbortSignal;
   emit?: (event: ChatUpdate) => void;
   currentSources: () => SourceRef[];
@@ -938,7 +958,9 @@ export async function runAssistantTurn(
   if (loadPrefsRow(ctx, ownerId).enabled !== 1)
     throw new AppError(403, 'ASSISTANT_DISABLED', 'AI 助手当前已关闭，可在「设置 → AI 助手」中重新开启。');
 
-  const audit = new ActivityAudit(ctx, newId('par'), Date.now, ownerId, null, 'chat');
+  const chatRunId = newId('par');
+  const audit = new ActivityAudit(ctx, chatRunId, Date.now, ownerId, null, 'chat');
+  ctx.db.run('UPDATE personal_agent_runs SET skill_scope=? WHERE id=? AND owner_id=?', [scope.skillScope, chatRunId, ownerId]);
   const start = Date.now();
   const activity = new TurnActivity(start, Date.now, scope.emit, () => {
     try { scope.assertCurrent(); return true; } catch { return false; }
@@ -993,7 +1015,7 @@ export async function runAssistantTurn(
     const route = input.route && /^\/[\w./%-]*$/.test(input.route) && !protectedAssistantText(ctx, ownerId, input.route)
       ? input.route : undefined;
     const decision = await runPiChat(ctx, ownerId, {
-      now: ctx.clock.now(), message: input.message, route,
+      now: ctx.clock.now(), message: input.message, route, skillScope: scope.skillScope,
       history: [...input.history, ...related],
       focus: focus ? { id: focus.id, title: focus.title, state: focus.state, instruction: focus.instruction, result: focus.result } : undefined,
       preferences: [...activity.instant('召回长期记忆', () => recallMemory(ctx, ownerId, input.message), items => items.length,

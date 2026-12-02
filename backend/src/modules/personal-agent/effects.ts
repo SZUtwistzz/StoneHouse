@@ -1,3 +1,4 @@
+import { previewSkill, promotionTool } from './skill-proposals.js';
 import { createHash } from 'node:crypto';
 import type { SourceRef } from '../ai/source-access.js';
 import type { AppContext } from '../../context.js';
@@ -24,7 +25,9 @@ interface Effect {
 }
 function readEffects(ctx: AppContext, ownerId: string, task: string) {
   return ctx.db.all<Effect>(
-    `SELECT e.id,p.tool_name,p.payload_json,a.state_hash,e.summary,e.tier,e.diff,e.proposal_id,COALESCE(e.audit_id,p.action_audit_id) AS audit_id,
+    `SELECT e.id,p.tool_name,p.payload_json,a.state_hash,
+    CASE WHEN p.tool_name='promote_to_skill' THEN p.summary ELSE e.summary END AS summary,e.tier,
+    CASE WHEN p.tool_name='promote_to_skill' THEN p.diff_json ELSE e.diff END AS diff,e.proposal_id,COALESCE(e.audit_id,p.action_audit_id) AS audit_id,
     CASE WHEN a.undone_at IS NOT NULL THEN 'undone' WHEN p.status='pending' AND p.expires_at<=? THEN 'expired'
     ELSE COALESCE(p.status,'committed') END AS status FROM personal_agent_effects e
     JOIN personal_agent_tasks t ON e.task_id=t.task_id LEFT JOIN ai_proposals p ON p.id=e.proposal_id
@@ -91,10 +94,14 @@ function ordered(value: unknown): unknown {
     );
   return value;
 }
+// A skill proposal contains the verified program. Its source-aware proposal is the only copy a task needs.
+function effectDisplay(proposal: ProposalView): [string, string] {
+  return proposal.toolName === promotionTool ? ['个人技能预览', '[]'] : [proposal.summary, JSON.stringify(proposal.diff)];
+}
 function replacePreview(ctx: AppContext, owner: string, task: string, previous: string, next: ProposalView) {
   const id = newId('eff');
   ctx.db.run('UPDATE personal_agent_effects SET id=?,summary=?,diff=?,tier=?,proposal_id=? WHERE id=? AND task_id=?',
-    [id, next.summary, JSON.stringify(next.diff), next.tier, next.id, previous, task]);
+    [id, ...effectDisplay(next), next.tier, next.id, previous, task]);
   ctx.db.run('UPDATE personal_agent_tasks SET awaiting_effect_id=? WHERE owner_id=? AND task_id=? AND awaiting_effect_id=?',
     [id, owner, task, previous]);
 }
@@ -104,6 +111,9 @@ export function requestEffect(
   a: Assignment,
   decision: Extract<ExecutionDecision, { kind: 'action' }>,
 ) {
+  if (decision.tool === promotionTool) {
+    return ensureEffect(ctx, a, decision, () => previewSkill(ctx, a.owner_id, a.task_id, decision.args, decision.sourceRefs));
+  }
   if (!Object.hasOwn(WRITE_TOOL_META, decision.tool)) throw Errors.validation('此操作不在助手授权范围。');
   return ensureEffect(ctx,a,decision,()=>dryRunWriteTool(ctx,a.owner_id,decision.tool,decision.args));
 }
@@ -165,8 +175,7 @@ function ensureEffect(ctx: AppContext,a: Assignment,decision: Extract<ExecutionD
         newId('eff'),
         a.task_id,
         signature,
-        dry.summary,
-        JSON.stringify(dry.diff),
+        ...effectDisplay(proposal),
         proposal.tier,
         proposal.id,
         null,
@@ -182,7 +191,7 @@ function ensureEffect(ctx: AppContext,a: Assignment,decision: Extract<ExecutionD
     id: saved.id,
     pending: saved.status === 'pending',
     alreadySeen: !!prior,
-    reason: '工作台操作 ' + decision.tool + ' · ' + saved.status,
+    reason: decision.tool === promotionTool ? '请核对个人技能预览。' : '工作台操作 ' + decision.tool + ' · ' + saved.status,
   };
 }
 export function refreshEffectProposal(ctx: AppContext, ownerId: string, task: string, id: string): ProposalView {
@@ -197,7 +206,9 @@ export function refreshEffectProposal(ctx: AppContext, ownerId: string, task: st
     const args = JSON.parse(row.payload_json);
     if (!proposalReadable(ctx, ownerId, args)) throw Errors.conflict('SOURCE_UNAVAILABLE', '原件当前不可用。');
     let next: ProposalView;
-    if (row.tool_name === 'watch_result') {
+    if (row.tool_name === promotionTool) {
+      next = insertProposal(ctx, ownerId, previewSkill(ctx, ownerId, task, args._requestedArgs, args._sourceRefs), args._sourceRefs, 'background');
+    } else if (row.tool_name === 'watch_result') {
       const result = ExecutionDecisionSchema.parse(args.result);
       if (result.kind !== 'deliver') throw Errors.conflict('WATCH_CHANGED','本次等待已更新。');
       next = insertProposal(ctx,ownerId,watchPreview(ctx,ownerId,task,args.eventSeq,result,args.copyableDraft === true),args._sourceRefs,'background');

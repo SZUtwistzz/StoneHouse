@@ -2,8 +2,10 @@ import { BusinessPreview } from './BusinessPreview';
 import type { ProposalItem } from './assistantChatState';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { type Get, useResource, write } from './api';
-import { Badge, Button, Checkbox, ListGroup, ListRow, Section, Select, Skeleton } from '../components/ui';
+import { ApiError, type Get, useResource, write } from './api';
+import { Badge, Button, Checkbox, Disclosure, ListGroup, ListRow, Section, Select, Skeleton } from '../components/ui';
+import { beijingDateTimeLabel } from '../utils/dateTime';
+import { LoadNotice, useWorkbenchAction } from './WorkbenchShared';
 import './AiAssistant.css';
 import { PersonalAssistantSettings } from './PersonalAssistantSettings';
 
@@ -11,6 +13,8 @@ import { PersonalAssistantSettings } from './PersonalAssistantSettings';
 
 type AssistantPrefs = Get<'/v1/ai/assistant/prefs'>;
 type AuditList = Get<'/v1/ai/assistant/audit'>;
+type SkillList = Get<'/v1/assistant/skills'>;
+type Skill = SkillList['items'][number];
 
 const MODEL_OPTIONS = [
   { value: 'deepseek-flash', label: 'deepseek-flash（DeepSeek V4.1 Flash，推荐）' },
@@ -24,6 +28,76 @@ const CAPABILITIES = [
   { name: '必须确认', tier: 'L2', what: '删除、改账和批量处理：每一次都要你点确认。' },
   { name: '只能你本人做', tier: 'L3', what: '对外发消息、改密钥：助手不会代办，只告诉你在哪里处理。' },
 ];
+
+function PersonalSkills() {
+  const [open, setOpen] = useState(false);
+  const [deleting, setDeleting] = useState<Pick<Skill, 'id' | 'version'> | null>(null);
+  const skills = useResource<SkillList>(open ? '/v1/assistant/skills' : null, { freshOnly: true });
+  const change = useWorkbenchAction();
+
+  function update(skill: Skill, operation: 'toggle' | 'delete') {
+    const path = '/v1/assistant/skills/' + encodeURIComponent(skill.slug);
+    void change.run(
+      [skill.id, skill.version, operation].join(':'),
+      key => operation === 'delete'
+        ? write('DELETE', path, undefined, { key, version: skill.version })
+        : write('PATCH', path, { disabled: !skill.disabled, version: skill.version }, { key }),
+      () => setDeleting(null),
+      cause => {
+        if (cause instanceof ApiError && [404, 409, 410, 412].includes(cause.status)) {
+          setDeleting(null);
+          skills.reload();
+        }
+      },
+    );
+  }
+
+  return (
+    <Disclosure summary="个人技能" className="ai-settings-block" open={open} onOpenChange={next => {
+      setOpen(next);
+      setDeleting(null);
+      change.clearError();
+    }}>
+      <LoadNotice {...skills} />
+      {skills.data?.items.length === 0 && <p className="ai-settings-note">还没有个人技能。</p>}
+      {!!skills.data?.items.length && <>
+        <p className="ai-settings-note">停用或删除技能会一并取消待确认的更新。</p>
+        <ListGroup label="个人技能列表">
+          {skills.data.items.map(skill => {
+            const confirmDelete = deleting?.id === skill.id && deleting.version === skill.version;
+            return <div key={skill.id} role="group" aria-label={skill.name}>
+              <ListRow
+                title={<>{skill.name} <Badge tone={skill.disabled ? 'neutral' : 'ok'}>{skill.disabled ? '已停用' : '已启用'}</Badge></>}
+                subtitle={<>
+                  <span>{skill.description}</span><br />
+                  <span>调用 {skill.usageCount} 次 · {skill.lastUsedAt != null ? '上次使用 ' + beijingDateTimeLabel(skill.lastUsedAt) : '尚未使用'}</span>
+                </>}
+                actions={!confirmDelete && <div className="ui-form-actions">
+                  <Button size="sm" disabled={change.busy} onClick={() => update(skill, 'toggle')}>{skill.disabled ? '启用' : '停用'}</Button>
+                  <Button size="sm" variant="ghost" disabled={change.busy} onClick={() => {
+                    change.clearError();
+                    setDeleting({ id: skill.id, version: skill.version });
+                  }}>删除</Button>
+                </div>}
+              />
+              <Disclosure summary="查看脚本">
+                <pre className="card-subtle wb-body"><code>{skill.script}</code></pre>
+              </Disclosure>
+              {confirmDelete && <>
+                <p role="status" className="ai-settings-note">删除「{skill.name}」后无法恢复。</p>
+                <div className="ui-form-actions">
+                  <Button size="sm" autoFocus disabled={change.busy} onClick={() => setDeleting(null)}>取消</Button>
+                  <Button size="sm" variant="danger" busy={change.busy} onClick={() => update(skill, 'delete')}>确认删除</Button>
+                </div>
+              </>}
+            </div>;
+          })}
+        </ListGroup>
+      </>}
+      {change.error && <p role="alert" className="ai-settings-error">{change.error}</p>}
+    </Disclosure>
+  );
+}
 
 export function AiAssistantSettings() {
   const prefs = useResource<AssistantPrefs>('/v1/ai/assistant/prefs');
@@ -99,6 +173,7 @@ export function AiAssistantSettings() {
       {prefs.loading && <Skeleton label="正在读取 AI 助手配置…" lines={3} variant="text" />}
       {prefs.error && <p className="ai-settings-error" role="alert">{prefs.error}</p>}
 
+      <PersonalSkills />
       <PersonalAssistantSettings />
 
       {p && (
