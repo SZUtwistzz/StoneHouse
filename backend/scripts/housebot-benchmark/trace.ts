@@ -201,7 +201,7 @@ export function createTrace(privacy: PrivacyGuard, onEvent?: (event: TraceEvent)
         runId: ownId(out.runId),
         artifactId: ownId(out.artifactId),
         sha256: typeof out.sha256 === 'string' && /^[a-f0-9]{64}$/.test(out.sha256) ? out.sha256 : undefined,
-        errorCode: token(out.errorCode, ['SCRIPT_FAILED', 'SCRIPT_OUTPUT', 'SCRIPT_LIMIT']),
+        errorCode: token(out.errorCode, ['SCRIPT_FAILED', 'SCRIPT_OUTPUT', 'SCRIPT_LIMIT', 'SCRIPT_OUTPUT_LIMIT']),
         type: token(diagnostic.type, ['ReferenceError', 'SyntaxError', 'Error', 'RangeError', 'TypeError']),
         line: number(diagnostic.line),
       };
@@ -279,7 +279,13 @@ export function createTrace(privacy: PrivacyGuard, onEvent?: (event: TraceEvent)
       const tool = knownTools.has(message.toolName) ? message.toolName : 'unavailable_tool';
       const text = message.content.find((c) => c.type === 'text')?.text ?? '';
       let summary = '已取得工具回执';
-      if (message.isError) summary = errorHints.find(([pattern]) => pattern.test(text))?.[1] ?? '工具调用失败';
+      if (message.isError) {
+        const details = object(message.details);
+        const code = typeof details.errorCode === 'string' && /^[A-Z][A-Z0-9_]{2,47}$/.test(details.errorCode) ? details.errorCode : undefined;
+        const field = token(details.field, ['name', 'script', 'inputIds', 'params', 'slug', 'decision']);
+        const hint = errorHints.find(([pattern]) => pattern.test(text))?.[1] ?? '工具调用失败';
+        summary = [code, field && '字段 ' + field, hint].filter(Boolean).join(' · ');
+      }
       else {
         try {
           summary = JSON.stringify(receipt(tool, JSON.parse(text)));

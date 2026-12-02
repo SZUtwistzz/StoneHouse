@@ -1,5 +1,5 @@
 import type { StreamFn } from '@earendil-works/pi-agent-core';
-import { getCurrentTools, lazyStream, type Api, type Model, type TranscriptContext } from '@earendil-works/pi-ai';
+import { clampThinkingLevel, getCurrentTools, lazyStream, type Api, type Model, type TranscriptContext } from '@earendil-works/pi-ai';
 import type { OpenAICompletionsOptions } from '@earendil-works/pi-ai/api/openai-completions';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy';
@@ -7,7 +7,7 @@ import { ANTHROPIC_MODELS } from '@earendil-works/pi-ai/providers/anthropic.mode
 import { DEEPSEEK_MODELS } from '@earendil-works/pi-ai/providers/deepseek.models';
 import type { AppContext } from '../../context.js';
 import type { RunAudit } from './run-audit.js';
-import { ModelUnavailableError } from '../../connectors/ai/model.js';
+import { modelFetch, ModelUnavailableError } from '../../connectors/ai/model.js';
 import { lookupAnthropicPricing, lookupDeepSeekPricing } from '../../connectors/ai/pricing.js';
 import { closeModelObservation, ownerBudgetHasRoom, reserveModelUsage, settleModelUsage } from '../ai/model-budget.js';
 import { loadAiPrefsRow, resolveDeepSeekConnection } from '../ai/model-resolver.js';
@@ -36,13 +36,19 @@ export function resolvePiProvider(ctx: AppContext, ownerId: string): PiProvider 
     return {
       model,
       streamFn: (_m, context, opts) => {
-        const options = { ...opts, apiKey: deepseek.apiKey, fetch: ctx.deepseekFetch };
+        const options = { ...opts, apiKey: deepseek.apiKey, fetch: modelFetch(ctx.deepseekFetch) };
         const tools = getCurrentTools(context.messages);
         const name = tools.length === 1 ? tools[0]?.name : undefined;
         if (name === 'finish_review' || name === 'finish_work') {
           // DeepSeek can repeat a tool from the transcript after its declaration was removed.
           // A named choice constrains only the tool, leaving the validated decision to the model.
-          const finish: OpenAICompletionsOptions = { ...options, toolChoice: { type: 'function', function: { name } } };
+          // The raw stream skips streamSimple's thinking-level mapping, so clamp it here.
+          const level = opts?.reasoning && clampThinkingLevel(model, opts.reasoning);
+          const finish: OpenAICompletionsOptions = {
+            ...options,
+            reasoningEffort: level === 'off' ? undefined : level,
+            toolChoice: { type: 'function', function: { name } },
+          };
           return api.stream(model, context, finish);
         }
         return api.streamSimple(model, context, options);
@@ -153,7 +159,8 @@ export function meteredStream(
     options?.signal?.throwIfAborted();
     verify();
     if (++rounds > 8) throw new ModelUnavailableError('INVALID_OUTPUT', '本次模型轮次已用完');
-    const limit = Math.min(3600, model.maxTokens);
+    // Reasoning and the answer share this cap.
+    const limit = Math.min(6000, model.maxTokens);
     // Pi 1.x retains the full system prompt and tool JSON schemas in the leading SystemMessage
     // (content/toolsAdded). Include the whole transcript and bounded provider-side framing.
     const fitted = fitTranscript(transcript, Math.min(80_000, model.contextWindow - limit));

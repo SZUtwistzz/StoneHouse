@@ -385,7 +385,7 @@ export function readWorkspace(ctx: AppContext, ownerId: string, args: z.infer<ty
         return { id, title, service, metric, status, statusLabel, timeLabel, href };
       }) : summary.events;
       return {
-        data: { devices: summary.devices, firingCount, events },
+        data: { devices: summary.devices, firingCount, note: 'firingCount 是全站待处理数。events 只列部分事件，条数无需与它对账。', events },
         citations: [page('Homelab 设备', '/devices'), ...events.map(e => page(e.title, e.href))],
       };
     }

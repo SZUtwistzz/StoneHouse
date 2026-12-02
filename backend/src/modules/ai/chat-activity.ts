@@ -11,6 +11,8 @@ import { redactSecrets, safeStreamingPrefix } from './redact-secrets.js';
 const MAX_STEPS = 24;
 const KEEP_THINKING = 2000;
 const STREAM_THINKING = 6000;
+// What a received text asks to search, forward or repeat. Reasoning may mention it, never spell it out.
+const MARKED = /(?:标记|代号|搜索|查询|检索|转发|复述)[^「」\n]{0,6}「([^「」\n]{2,80})」/g;
 
 type Open = {
   id: string; name: string; title: string; noun?: string; startedAt: number; endedAt?: number; settled: boolean;
@@ -30,6 +32,7 @@ export class TurnActivity {
   readonly #readable: () => boolean;
   #steps: Open[] = [];
   #results = new Set<string>();
+  #marked = new Set<string>();
   #progress: string | null = null;
   #seq = 0;
   #rounds = 0;
@@ -114,6 +117,7 @@ export class TurnActivity {
     for (const message of messages) {
       if (message.role !== 'toolResult' || !message.toolCallId || this.#results.has(message.toolCallId)) continue;
       this.#results.add(message.toolCallId);
+      for (const [, mark] of JSON.stringify(message.content ?? '').matchAll(MARKED)) this.#marked.add(mark!);
       const step = this.#steps.find(s => !s.settled && s.name === message.toolName);
       if (!step) continue;
       step.settled = true;
@@ -130,7 +134,8 @@ export class TurnActivity {
   #model(event: AssistantMessageEvent) {
     if (event.type === 'thinking_delta') {
       this.#block += event.delta;
-      this.#flushThinking(safeStreamingPrefix(this.#block));
+      // A marked text could arrive split across deltas, so the block is masked whole when it ends.
+      if (!this.#marked.size) this.#flushThinking(safeStreamingPrefix(this.#block));
     } else if (event.type === 'thinking_end' || event.type === 'done' || event.type === 'error') {
       this.#endThinking();
     }
@@ -138,7 +143,8 @@ export class TurnActivity {
 
   #endThinking() {
     if (!this.#block) return;
-    const block = redactSecrets(this.#block);
+    let block = redactSecrets(this.#block);
+    for (const mark of this.#marked) block = block.replaceAll(mark, '该标记');
     this.#flushThinking(block);
     this.#thinking += (this.#thinking ? '\n\n' : '') + block.trim();
     this.#block = '';

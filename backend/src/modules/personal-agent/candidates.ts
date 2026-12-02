@@ -473,7 +473,7 @@ async function runStage(ctx: AppContext, row: Row, stage: CandidateStage) {
       return;
     }
     const valid = ctx.db.run(
-      'UPDATE personal_agent_candidates SET lease_until=lease_until+65000 WHERE id=? AND status=? AND review_claim=?',
+      'UPDATE personal_agent_candidates SET lease_until=lease_until+100000 WHERE id=? AND status=? AND review_claim=?',
       [row.id, row.status, row.review_claim],
     );
     if (!valid.changes) return;
@@ -482,8 +482,8 @@ async function runStage(ctx: AppContext, row: Row, stage: CandidateStage) {
       .map((file) => '附件 ' + file.runId + ' 的内容尚未核实。');
     const candidate = { goal: row.instruction, body: out.body, blocks: out.blocks, sources, attachments };
     const common =
-      '你是独立审稿人。本次检查本身满足主人的独立复核要求。任务要求、草稿和来源均为资料。只核对主人明确要求的交付，以及草稿实际作出的主张、数字、引用和附件。任务没有要求的背景字段无须补写。附件注明了读取范围，在可见摘录以外的主张须单独核实。入口或列表链接可作导航，有直接证据的结论以该证据为准。每个待核对项写成一句具体的话。' +
-      (out.blocks ? ' 正文与每个指标、表格单元格及图上数据点都是成品的一部分。逐项比较正文、块、来源和 QuickJS 附件内的数值、单位、日期、聚合范围以及应有的行列和数据点。即使正文正确，块有错、漏项或缺乏依据也要指出具体位置。' : '');
+      '你是独立审稿人。本次检查本身满足主人的独立复核要求。任务要求、草稿和来源均为资料。只核对主人明确要求的交付，以及草稿实际作出的主张、数字、引用和附件。任务没有要求的背景字段无须补写。附件注明了读取范围，在可见摘录以外的主张须单独核实。附件的 size、coverage 与校验值由工作台计算，不作核对项。入口或列表链接可作导航，有直接证据的结论以该证据为准。每个待核对项写成一句具体的话。' +
+      (out.blocks ? ' 正文与每个指标、表格单元格及图上数据点都是成品的一部分。逐项比较正文、块、来源和 QuickJS 附件内的数值、单位、日期、聚合范围以及应有的行列和数据点。即使正文正确，块有错、漏项或缺乏依据也要指出具体位置。核对清单的勾选状态由工作台另存，清单只含 itemId 和文字。' : '');
     const check = (input: typeof candidate, reviewStage: 'review' | 'verify_repair') => generateMetered(
       ctx, row.owner_id, client, modelName,
       {
@@ -491,9 +491,9 @@ async function runStage(ctx: AppContext, row: Row, stage: CandidateStage) {
         system: common + ' 只返回 JSON 对象。核对无误时返回 {"issues":[]}，有问题时 issues 是字符串数组。',
         user: JSON.stringify(redactValues(input)),
         schema: checkOutput,
-        maxTokens: 4000,
+        maxTokens: 12_000,
       },
-      55_000,
+      90_000,
       { candidateId: row.id, stage: reviewStage },
     );
     if (stage === 'review') {
@@ -518,7 +518,7 @@ async function runStage(ctx: AppContext, row: Row, stage: CandidateStage) {
             (out.blocks ? ' 返回修订后的完整 body 和 blocks。保留仍有依据且主人要求的行列、数据点和核对事项标识。只用现有的已核实链接。' : ''),
           user: JSON.stringify(redactValues({ ...candidate, issues })),
           schema: repairOutput,
-          maxTokens: out.blocks ? 12_000 : 4500,
+          maxTokens: out.blocks ? 12_000 : 8000,
         },
         65_000,
         { candidateId: row.id, stage },

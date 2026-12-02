@@ -344,10 +344,10 @@ it.each(['finish_review', 'finish_work'])('requires DeepSeek to call %s when exp
       tools: [{ name, description: '提交决定', parameters: { type: 'object', properties: {} } }],
       messages: [{ role: 'user', content: '完成本次工作', timestamp: 1 }],
     });
-    const stream = await provider.streamFn(provider.model, context);
+    const stream = await provider.streamFn(provider.model, context, { reasoning: 'low' });
     await stream.result();
     expect(request.tool_choice).toEqual({ type: 'function', function: { name } });
-    expect(request.thinking).toEqual({ type: 'disabled' });
+    expect(request.thinking).toEqual({ type: 'enabled' });
   } finally {
     await app.close();
   }
@@ -359,7 +359,8 @@ it('uses the configured Pi DeepSeek transport, native tool calls and per-round t
     const body = JSON.parse(String(options?.body));
     calls.push(body);
     expect(body.model).toBe('deepseek-flash');
-    expect(body.max_tokens).toBeLessThanOrEqual(3600);
+    expect(body.max_tokens).toBeLessThanOrEqual(6000);
+    expect(body.thinking).toEqual({ type: 'enabled' });
     expect(body.tools.some((t: { function: { name: string } }) => t.function.name === 'read_workspace')).toBe(true);
     const args =
       calls.length === 1
@@ -430,7 +431,7 @@ it('uses the configured Pi DeepSeek transport, native tool calls and per-round t
     charges.forEach((c, i) => {
       expect(c).toMatchObject({ input_tokens: 280, output_tokens: 42, task: 'pi.fixture.task:task_pi_test' });
       const upper = Buffer.byteLength(JSON.stringify(calls[i]));
-      expect(c.reserved_microcents).toBeGreaterThanOrEqual(Math.ceil((upper * 0.3 + 3600 * 1.2) * 720));
+      expect(c.reserved_microcents).toBeGreaterThanOrEqual(Math.ceil((upper * 0.3 + 6000 * 1.2) * 720));
     });
   } finally {
     await app.close();
