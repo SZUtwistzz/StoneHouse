@@ -21,7 +21,7 @@ import { chmodSync, readFileSync, readdirSync, rmSync, mkdtempSync, renameSync }
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createFauxCore, fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai';
-import { ScriptedModelClient } from '../src/connectors/ai/model.js';
+import { ScriptedPiModel } from './assistant-model-fixture.js';
 import { buildApp } from '../src/app.js';
 import { readWorkspace, WorkspaceQuery } from '../src/modules/personal-agent/pi-workspace.js';
 import { createPiDriver } from '../src/modules/personal-agent/pi.js';
@@ -163,7 +163,7 @@ it.each(['foreground', 'background'])(
         ] as const;
         return steps[call++];
       };
-      const model = new ScriptedModelClient().on('assistant_turn', ({ user }) => {
+      const model = new ScriptedPiModel().chat(({ user }) => {
         // The two unrelated outbound attempts share one tool round, as can the approved search and read.
         const steps = call === 2 || call === 4 ? 2 : 1;
         const tools = [];
@@ -172,8 +172,8 @@ it.each(['foreground', 'background'])(
           if (next) tools.push({ name: next[0], args: next[1] });
         }
         return tools.length
-          ? { mode: 'read_tools', reply: '', toolCalls: tools }
-          : { mode: 'answer', reply: '已核对。', toolCalls: [] };
+          ? { reply: '', toolCalls: tools }
+          : { reply: '已核对。', toolCalls: [] };
       });
       const app = await makeApp({}, { model });
       try {
@@ -278,17 +278,16 @@ it.each(['foreground', 'background'])(
     let current = '';
     let href = '';
     let round = 0;
-    const model = new ScriptedModelClient().on('assistant_turn', ({ user }) => {
+    const model = new ScriptedPiModel().chat(({ user }) => {
       if (round++ === 0)
         return {
-          mode: 'read_tools',
           reply: '',
           toolCalls: [{ name: 'read_workspace', args: { domain: current, limit: 1 } }],
         };
       expect(user.includes(href)).toBe(true);
       return round === 2
-        ? { mode: 'read_tools', reply: '', toolCalls: [{ name: 'read_record', args: { href } }] }
-        : { mode: 'answer', reply: '已对照原件。', toolCalls: [] };
+        ? { reply: '', toolCalls: [{ name: 'read_record', args: { href } }] }
+        : { reply: '已对照原件。', toolCalls: [] };
     });
     const app = await makeApp({}, { model });
     try {
@@ -546,9 +545,9 @@ it.each(['foreground', 'background'])(
     const check = (prompt: string) => {
       received = prompt.includes('synthetic bulletin available');
     };
-    const client = new ScriptedModelClient().on('assistant_turn', ({ user }) => {
+    const client = new ScriptedPiModel().chat(({ user }) => {
       check(user);
-      return { mode: 'answer', reply: '已核对来源。', toolCalls: [] };
+      return { reply: '已核对来源。', toolCalls: [] };
     });
     const app = await makeApp({}, { model: client });
     try {
@@ -604,10 +603,10 @@ it('preserves derived history on natural cache expiry but supersedes expired mai
   const { expireMail, MAIL_WINDOW } = await import('../src/modules/mail/retention.js');
   const quote = '合成历史测试正文片段';
   const conclusion = '安排值得保留。';
-  const model = new ScriptedModelClient().on('assistant_turn', ({ user }) =>
+  const model = new ScriptedPiModel().chat(({ user }) =>
     user.includes('工具 read_record 返回')
-      ? { mode: 'answer', reply: conclusion + ' 原文：' + quote, retentionConclusion: conclusion, toolCalls: [] }
-      : { mode: 'read_tools', reply: '', toolCalls: [{ name: 'read_record', args: { href } }] },
+      ? { reply: conclusion + ' 原文：' + quote, retentionConclusion: conclusion, toolCalls: [] }
+      : { reply: '', toolCalls: [{ name: 'read_record', args: { href } }] },
   );
   let href = '';
   const app = await makeApp({}, { model });

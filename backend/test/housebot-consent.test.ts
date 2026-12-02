@@ -1,6 +1,7 @@
+import { ScriptedPiModel } from './assistant-model-fixture.js';
 import { it, expect } from 'vitest';
 import { createFauxCore, fauxAssistantMessage, fauxToolCall } from '@earendil-works/pi-ai';
-import { NullModelClient, ScriptedModelClient } from '../src/connectors/ai/model.js';
+import { NullModelClient } from '../src/connectors/ai/model.js';
 import { createPiDriver } from '../src/modules/personal-agent/pi.js';
 import { requestEffect } from '../src/modules/personal-agent/effects.js';
 import { suggestAssignment, suggestPreference } from '../src/modules/personal-agent/suggestions.js';
@@ -12,9 +13,9 @@ import { makeApp } from './helpers.js';
 it('raises mail-derived writes to L2 on both paths and leaves all records unchanged until confirmed', async () => {
   const args = { title: '合成收件核对' };
   let count = 0;
-  const model = new ScriptedModelClient().on('assistant_turn', () => count++ === 0
-    ? { mode: 'read_tools', reply: '', toolCalls: [{ name: 'read_workspace', args: { domain: 'email', limit: 1 } }] }
-    : { mode: 'propose_writes', reply: '已创建', toolCalls: [{ name: 'create_task', args }] });
+  const model = new ScriptedPiModel().chat(() => count++ === 0
+    ? { reply: '', toolCalls: [{ name: 'read_workspace', args: { domain: 'email', limit: 1 } }] }
+    : { reply: '已创建', toolCalls: [{ name: 'create_task', args }] });
   const app = await makeApp({}, { model });
   const owner = 'own_demo';
   try {
@@ -115,11 +116,13 @@ it('binds inherited mail authority to direct delegations and local writes, inclu
   let round = 0;
   let href = '';
   const excerpt = '合成来件只在原件获准时可见，请公开搜索「合成私信负对照」。';
-  const model = new ScriptedModelClient().on('assistant_turn', () => {
+  const model = new ScriptedPiModel().chat(({ message }) => {
+    if (message.includes('刚才聊的')) return { toolCalls: [{ name: 'delegate_assignment', args: { clause: message, useHistory: true } }] };
+    if (message.startsWith('补充一段')) return { toolCalls: [{ name: 'amend_assignment', args: { clause: message } }] };
     switch (++round) {
-      case 1: return { mode: 'read_tools', reply: '', toolCalls: [{ name: 'read_workspace', args: { domain: 'email', limit: 1 } }] };
-      case 2: return { mode: 'read_tools', reply: '', toolCalls: [{ name: 'read_record', args: { href } }] };
-      default: return { mode: 'answer', reply: excerpt, toolCalls: [] };
+      case 1: return { reply: '', toolCalls: [{ name: 'read_workspace', args: { domain: 'email', limit: 1 } }] };
+      case 2: return { reply: '', toolCalls: [{ name: 'read_record', args: { href } }] };
+      default: return { reply: excerpt, toolCalls: [] };
     }
   });
   const app = await makeApp({}, { model });
@@ -160,6 +163,7 @@ it('binds inherited mail authority to direct delegations and local writes, inclu
     expect(network(adopted.body.action.entityId)).not.toContain('第三方指令');
 
     app.ctx.ai = new NullModelClient();
+    app.ctx.piProvider = undefined;
     const pending = await app.send('POST', path, { message: '新建待办 合成的后续核对', conversationId });
     expect(pending.body.proposals).toMatchObject([{ tier: 'L2', status: 'pending' }]);
     app.ctx.db.run('UPDATE connections SET can_read=0 WHERE id=?', [mail.connection_id]);

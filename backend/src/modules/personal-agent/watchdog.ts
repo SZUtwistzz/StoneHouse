@@ -28,18 +28,8 @@ interface Occurrence {
 }
 type WatchTask = Pick<Assignment, 'owner_id' | 'task_id' | 'watch_started_at' | 'watch_since_seq' | 'timeout_at'>;
 
-export function armWatchdog(
-  ctx: AppContext,
-  owner: string,
-  task: string,
-  watch: WatchEvent,
-  timeout: number | undefined,
-  action: TimeoutAction | undefined,
-  sinceSeq: number,
-  startedAt: number,
-  ownerBound = false,
-) {
-  if (timeout !== undefined && timeout <= startedAt) throw Errors.validation('等待的超时时刻必须晚于开始时刻。');
+export function validateWatchdog(ctx: AppContext, owner: string, watch: WatchEvent, timeout?: number, now = ctx.clock.now()) {
+  if (timeout !== undefined && timeout <= now) throw Errors.validation('等待的超时时刻必须晚于开始时刻。');
   // Validate a local target against the owner's actual records. An unfamiliar sender or a future
   // incident fingerprint is valid, while a foreign account, thread, linked task or course is not.
   let valid = true;
@@ -72,6 +62,20 @@ export function armWatchdog(
     );
   }
   if (!valid) throw Errors.validation('等待目标当前不可读，请核对账户和原记录。');
+}
+
+export function armWatchdog(
+  ctx: AppContext,
+  owner: string,
+  task: string,
+  watch: WatchEvent,
+  timeout: number | undefined,
+  action: TimeoutAction | undefined,
+  sinceSeq: number,
+  startedAt: number,
+  ownerBound = false,
+) {
+  validateWatchdog(ctx, owner, watch, timeout, startedAt);
   ctx.db.run(
     `UPDATE personal_agent_tasks SET watch_event=?,watch_owner_bound=?,watch_started_at=?,watch_since_seq=?,watch_event_seq=NULL,
     timeout_at=?,timeout_action=? WHERE owner_id=? AND task_id=?`,

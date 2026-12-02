@@ -1,3 +1,4 @@
+import { ScriptedPiModel } from './assistant-model-fixture.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ScriptedModelClient } from '../src/connectors/ai/model.js';
 import { maintainSavedCollections } from '../src/modules/collections/saved-sync.js';
@@ -64,9 +65,9 @@ describe('official saved collections are private to the owner workspace', () => 
   });
 
   it('reads authorized saved items and excludes orphaned managed items and private account metadata', async () => {
-    const model = new ScriptedModelClient().on('assistant_turn', ({ user }) => user.includes('[工具') ?
-      { mode: 'answer', reply: '完成查询', toolCalls: [] } :
-      { mode: 'read_tools', reply: '', toolCalls: [{ name: 'search_collections', args: {} }] });
+    const model = new ScriptedPiModel().chat(({ user }) => user.includes('[工具') ?
+      { reply: '完成查询', toolCalls: [] } :
+      { reply: '', toolCalls: [{ name: 'search_collections', args: {} }] });
     await start(model);
     claim(privateItem, 'member');
     claim('col_db_index', 'managed');
@@ -82,7 +83,7 @@ describe('official saved collections are private to the owner workspace', () => 
   });
 
   it('accepts owner-supplied playlist names without scanning private account metadata', async () => {
-    const model = new ScriptedModelClient().on('assistant_turn', () => ({ mode: 'answer', reply: 'hello', toolCalls: [] }));
+    const model = new ScriptedPiModel().chat(() => ({ reply: 'hello', toolCalls: [] }));
     await start(model);
     t.ctx.db.run('UPDATE saved_accounts SET targets_json=?', [JSON.stringify([{ id: 'LL', name: '喜欢的视频' }])]);
     expect((await t.send('POST', assistant, { message: 'hello' })).body.blocked).toBeNull();
@@ -91,9 +92,9 @@ describe('official saved collections are private to the owner workspace', () => 
   });
 
   it('makes a synthetic selected playlist readable in HouseBot and native search while keeping P6 and portfolio private', async () => {
-    const model = new ScriptedModelClient().on('assistant_turn', ({ user }) => user.includes('[工具') ?
-      { mode: 'answer', reply: '已查询', toolCalls: [] } :
-      { mode: 'read_tools', reply: '', toolCalls: [{ name: 'search_collections', args: {} }] });
+    const model = new ScriptedPiModel().chat(({ user }) => user.includes('[工具') ?
+      { reply: '已查询', toolCalls: [] } :
+      { reply: '', toolCalls: [{ name: 'search_collections', args: {} }] });
     await start(model);
     const work = await t.send('POST', '/v1/portfolio', { name: 'Owner-published fixture' });
     expect(work.status).toBe(201);
@@ -129,9 +130,9 @@ describe('official saved collections are private to the owner workspace', () => 
   });
 
   it('rechecks a completed assistant receipt before replay after a membership change', async () => {
-    const model = new ScriptedModelClient().on('assistant_turn', ({ user }) => user.includes('[工具') ?
-      { mode: 'answer', reply: title, toolCalls: [] } :
-      { mode: 'read_tools', reply: '', toolCalls: [{ name: 'search_collections', args: {} }] });
+    const model = new ScriptedPiModel().chat(({ user }) => user.includes('[工具') ?
+      { reply: title, toolCalls: [] } :
+      { reply: '', toolCalls: [{ name: 'search_collections', args: {} }] });
     await start(model);
     const body = { message: '查询收藏列表' };
     const headers = { 'idempotency-key': 'private-query-replay' };
@@ -146,10 +147,10 @@ describe('official saved collections are private to the owner workspace', () => 
   });
 
   it('discards a previously visible collection result when a model reply races an import', async () => {
-    const model = new ScriptedModelClient().on('assistant_turn', ({ user }) => {
-      if (!user.includes('[工具')) return { mode: 'read_tools', reply: '', toolCalls: [{ name: 'search_collections', args: {} }] };
+    const model = new ScriptedPiModel().chat(({ user }) => {
+      if (!user.includes('[工具')) return { reply: '', toolCalls: [{ name: 'search_collections', args: {} }] };
       claim(privateItem, 'managed');
-      return { mode: 'answer', reply: title, toolCalls: [] };
+      return { reply: title, toolCalls: [] };
     });
     await start(model);
     const turn = await t.send('POST', assistant, { message: '查询收藏列表' });
@@ -160,7 +161,7 @@ describe('official saved collections are private to the owner workspace', () => 
   });
 
   it('keeps undo of an already-confirmed action local when the item is later imported', async () => {
-    const model = new ScriptedModelClient().on('assistant_turn', () => ({ mode: 'propose_writes', reply: '',
+    const model = new ScriptedPiModel().chat(() => ({ reply: '',
       toolCalls: [{ name: 'update_collection_meta', args: { itemId: privateItem, personalNote: 'fixture edit' } }] }));
     await start(model);
     const original = (await t.get('/v1/collections/' + privateItem)).body;
@@ -178,7 +179,7 @@ describe('official saved collections are private to the owner workspace', () => 
 
   it('guards direct item and title lookup, stale proposal commits and manual owner edits', async () => {
     let args: Record<string, string> = { itemId: privateItem };
-    const model = new ScriptedModelClient().on('assistant_turn', () => ({ mode: 'propose_writes', reply: '',
+    const model = new ScriptedPiModel().chat(() => ({ reply: '',
       toolCalls: [{ name: 'update_collection_meta', args: { ...args, personalNote: 'assistant edit' } }] }));
     await start(model);
     const before = await t.send('POST', assistant, { message: '更新我的收藏备注' });

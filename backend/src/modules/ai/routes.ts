@@ -1,11 +1,12 @@
 import { refreshSuggestion } from '../personal-agent/suggestions.js';
 import { dryRunWriteTool } from './tools.js';
 import { SubscriptionCorrection } from '../ledger/subscriptions.js';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { AppContext } from '../../context.js';
 import { errorResponses } from '../../platform/http.js';
+import { AppError, Errors } from '../../platform/errors.js';
 import { DraftSchema } from '../messaging/service.js';
 import { deleteAssistantConversation, getAssistantConversation, listAssistantConversations, refreshRetainedReceipt, retainedAssistantTurn } from './conversations.js';
 import {
@@ -31,6 +32,7 @@ import {
   AssistantPrefsSchema,
   AssistantTurnInputSchema,
   AssistantTurnResponseSchema,
+  AssistantTurnEventSchema,
   ProposalViewSchema,
   cancelProposal,
   renewProposal,
@@ -42,6 +44,22 @@ import {
   insertProposal,
   backgroundSuggestions,
 } from './assistant.js';
+
+const turnPath = '/v1/ai/assistant/turn';
+
+function openTurnStream(req: FastifyRequest, reply: FastifyReply, replayed = false) {
+  reply.hijack();
+  reply.raw.writeHead(200, {
+    'content-type': 'text/event-stream; charset=utf-8',
+    'cache-control': 'no-store, no-transform',
+    'x-accel-buffering': 'no',
+    'x-request-id': req.id,
+    ...(replayed && { 'idempotent-replayed': 'true' }),
+  });
+  return (event: z.infer<typeof AssistantTurnEventSchema>) => {
+    reply.raw.write(`event: ${event.type}\ndata: ${JSON.stringify(AssistantTurnEventSchema.parse(event))}\n\n`);
+  };
+}
 
 export function registerAiRoutes(app: FastifyInstance, ctx: AppContext): void {
   const r = app.withTypeProvider<ZodTypeProvider>();
@@ -126,18 +144,71 @@ export function registerAiRoutes(app: FastifyInstance, ctx: AppContext): void {
     handler: async (req) => saveAssistantPrefs(ctx, req.ownerId, req.body),
   });
 
-  r.post('/v1/ai/assistant/turn', {
-    preValidation: async (req) => {
-      const key = req.headers['idempotency-key'];
-      if (typeof key === 'string') refreshRetainedReceipt(ctx, req.ownerId, key);
-    },
+  const refreshTurn = async (req: FastifyRequest) => {
+    const key = req.headers['idempotency-key'];
+    if (typeof key === 'string') refreshRetainedReceipt(ctx, req.ownerId, key);
+  };
+  function assertSession(req: FastifyRequest) {
+    if (req.sessionId && !ctx.db.get(`SELECT 1 FROM sessions WHERE id=? AND owner_id=? AND revoked_at IS NULL
+      AND (expires_at IS NULL OR expires_at>=?)`, [req.sessionId, req.ownerId, Date.now()])) throw Errors.unauthenticated();
+  }
+  r.post(turnPath, {
+    preValidation: refreshTurn,
     schema: {
       tags: ['ai'],
       summary: 'AI 助手对话轮次：L0 只读自动查询，L1 和 L2 均须所有者确认，L3 后端硬阻断',
       body: AssistantTurnInputSchema,
       response: { 200: AssistantTurnResponseSchema, ...errorResponses },
     },
-    handler: async (req) => retainedAssistantTurn(ctx, req.ownerId, req.body, req.idem!.key),
+    handler: async (req) => retainedAssistantTurn(ctx, req.ownerId, req.body, req.idem!.key, { assertSession: () => assertSession(req) }),
+  });
+
+  r.post(turnPath + '/stream', {
+    preValidation: refreshTurn,
+    config: { idempotencyAlias: turnPath, replaySuccess(req, reply, body) {
+      assertSession(req);
+      const response = AssistantTurnResponseSchema.parse(JSON.parse(body));
+      openTurnStream(req, reply, true)({ type: 'final', response });
+      reply.raw.end();
+    } },
+    schema: {
+      tags: ['ai'],
+      summary: '流式助手对话，共用单轮回执与幂等键',
+      description: '每个 SSE 帧的 event 与 data.type 对应。progress 表示安全的查询进度，delta 追加临时正文。只有 final 保存完整回复；断开后用相同幂等键重试整个轮次。',
+      body: AssistantTurnInputSchema,
+      response: { 200: { content: { 'text/event-stream': { schema: AssistantTurnEventSchema } } }, ...errorResponses },
+    },
+    handler: async (req, reply) => {
+      const receipt = req.idem!;
+      if (receipt.replayed) return;
+      const controller = new AbortController();
+      const disconnect = () => controller.abort();
+      reply.raw.once('close', disconnect);
+      if (reply.raw.destroyed) disconnect();
+      let stream: ReturnType<typeof openTurnStream> | undefined;
+      const emit: NonNullable<typeof stream> = event => {
+        controller.signal.throwIfAborted();
+        (stream ??= openTurnStream(req, reply))(event);
+      };
+      try {
+        const response = AssistantTurnResponseSchema.parse(await retainedAssistantTurn(ctx, req.ownerId, req.body, receipt.key,
+          { signal: controller.signal, emit, assertSession: () => assertSession(req) }));
+        receipt.settle(200, JSON.stringify(response));
+        emit({ type: 'final', response });
+      } catch (error) {
+        if (!stream && !controller.signal.aborted) throw error;
+        receipt.settle(500);
+        if (controller.signal.aborted) {
+          if (!stream) reply.hijack();
+        } else {
+          const appError = error instanceof AppError ? error : new AppError(500, 'INTERNAL', '这次回复未完成，请重试。', { retryable: true });
+          emit({ type: 'error', code: appError.code, message: appError.message, status: appError.status, retryable: appError.retryable });
+        }
+      } finally {
+        reply.raw.off('close', disconnect);
+        if (stream && !reply.raw.destroyed) reply.raw.end();
+      }
+    },
   });
 
   r.get('/v1/ai/assistant/conversations', {

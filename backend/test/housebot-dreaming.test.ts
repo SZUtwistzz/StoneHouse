@@ -1,3 +1,4 @@
+import { ScriptedPiModel } from './assistant-model-fixture.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ScriptedModelClient } from '../src/connectors/ai/model.js';
 import { PersonalAgentRuntime } from '../src/modules/personal-agent/runtime.js';
@@ -22,7 +23,7 @@ interface Entry {
   excerpt: string;
 }
 function modelForCourse() {
-  return new ScriptedModelClient()
+  return new ScriptedPiModel()
     .on('housebot_dreaming_select', ({ user }) => {
       const { records } = JSON.parse(user) as { records: Entry[] };
       const ids = ['演算笔记甲样例', '排程练习乙样例'].map((phrase) => records.find((r) => r.excerpt.includes(phrase))?.id);
@@ -88,6 +89,12 @@ it('北京时间 04:00 两个 worker 和重启只产生一次有双来源的记�
   const memory = app.ctx.db.all<{ summary: string }>('SELECT summary FROM personal_agent_memory WHERE owner_id=?', [owner]);
   expect(memory.map((m) => m.summary)).toEqual([expect.stringContaining('索引笔记')]);
   expect(app.ctx.db.all('SELECT id FROM personal_agent_outbox')).toHaveLength(0);
+  model.chat(({ user }) => ({ reply: user.includes(memory[0]!.summary) ? '先核对索引笔记。' : '没有找到以往经验。' }));
+  app.ctx.piProvider = model.piProvider;
+  pin(at + 60_000);
+  const chat = await app.send('POST', '/v1/ai/assistant/turn', { message: '准备数据库练习时，从哪里开始？' });
+  expect(chat.body.reply).toBe('先核对索引笔记。');
+  expect(app.ctx.db.get('SELECT last_used_at FROM personal_agent_memory WHERE owner_id=?', [owner])).toEqual({ last_used_at: at + 60_000 });
 });
 
 it('逐页覆盖过去24小时内各自授权的 X、YouTube、知乎私藏，末页材料仍能与日记交叉印证', async () => {
@@ -715,8 +722,8 @@ it('近24小时未打开邮件按账号只读回源，正文独有的截止进�
 it('旧版将可读 Dream 衍生物暂时投影为摘要时不破坏原文，真撤权后升级版照常物理清理', async () => {
   const { delegate, findAssignment, publish } = await import('../src/modules/personal-agent/store.js');
   const { recallMemory } = await import('../src/modules/personal-agent/memory.js');
-  const { j } = await fixture(modelForCourse().on('assistant_turn', () => ({
-    mode: 'answer', reply: '合成会话中的原始判断', toolCalls: [],
+  const { j } = await fixture(modelForCourse().chat(() => ({
+    reply: '合成会话中的原始判断', toolCalls: [],
   })));
   pin(at);
   await worker().tick();

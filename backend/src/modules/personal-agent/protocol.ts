@@ -25,6 +25,11 @@ export const WatchEvent = z.discriminatedUnion('kind', [
 export type WatchEvent = z.infer<typeof WatchEvent>;
 const TimeoutAction = z.enum(['draft_followup', 'notify']);
 export type TimeoutAction = z.infer<typeof TimeoutAction>;
+export const WatchOptions = z.strictObject({
+  watchEvent: WatchEvent,
+  timeoutAt: epoch.optional(),
+  timeoutAction: TimeoutAction.optional(),
+}).refine(w => (w.timeoutAt === undefined) === (w.timeoutAction === undefined));
 const watchFields = { watchEvent: WatchEvent.optional(), timeoutAt: epoch.optional(), timeoutAction: TimeoutAction.optional() };
 function validTimeout(w: {watchEvent?: WatchEvent; timeoutAt?: number; timeoutAction?: TimeoutAction}) {
   return (w.timeoutAt === undefined && w.timeoutAction === undefined) ||

@@ -39,23 +39,25 @@ export function listAuthorizedFiles(ctx: AppContext, owner: string, query = '') 
   );
 }
 
-export function listTaskMaterials(ctx: AppContext, owner: string, task: string, query = '') {
-  assignedTask(ctx, owner, task);
+export function listTaskMaterials(ctx: AppContext, owner: string, task: string | null, query = '') {
+  if (task !== null) assignedTask(ctx, owner, task);
   const term = query.trim().slice(0, 150);
   return {
     files: listAuthorizedFiles(ctx, owner, term),
     snapshots: ctx.db
-      .all<{ id: string; name: string; sha256: string; size: number; taskId: string }>(
+      .all<{ id: string; name: string; sha256: string; size: number; taskId: string; fileId: string }>(
         `WITH visible AS (
-        SELECT s.id,COALESCE(n.name,'已保存材料') name,s.sha256,s.size,s.task_id,s.created_at
+        SELECT s.id,COALESCE(n.name,'已保存材料') name,s.sha256,s.size,s.task_id,s.created_at,s.file_id
         FROM agent_material_snapshots s LEFT JOIN agent_material_model_names n ON n.owner_id=s.owner_id AND n.name=s.name
-        WHERE s.owner_id=? AND s.retired=0
-      ) SELECT id,name,sha256,size,task_id taskId FROM visible WHERE instr(lower(name||' '||id),lower(?))>0
+        WHERE s.owner_id=? AND s.retired=0 AND (? IS NOT NULL OR EXISTS (
+          SELECT 1 FROM agent_material_files f JOIN agent_file_grants g ON g.id=f.grant_id
+          WHERE g.owner_id=s.owner_id AND g.revoked_at IS NULL AND f.id=s.file_id AND f.present=1 AND f.sha256=s.sha256))
+      ) SELECT id,name,sha256,size,task_id taskId,file_id fileId FROM visible WHERE instr(lower(name||' '||id),lower(?))>0
         ORDER BY (task_id=?) DESC,created_at DESC,id LIMIT 64`,
-        [owner, term, task],
+        [owner, task, term, task],
       )
       .filter((s) => materialAccess(ctx, owner, s.id, 'snapshot').state === 'readable'),
-    runs: ctx.db
+    runs: task === null ? [] : ctx.db
       .all<{ id: string; name: string; taskId: string; artifactId: string; sha256: string }>(
         `WITH visible AS (
         SELECT r.id,COALESCE(n.name,'脚本产物') name,r.task_id,r.artifact_id,r.output_sha256,r.created_at

@@ -219,6 +219,7 @@ body.is-resizing .ai-panel--docked { transition: none; }
   overflow-wrap: anywhere;
 }
 .ai-reply { font-size: var(--text-body); line-height: 1.7; overflow-wrap: anywhere; }
+.ai-reply--streaming { white-space: pre-wrap; }
 .ai-reply p, .ai-reply ul, .ai-reply ol { margin: 0 0 10px; }
 .ai-reply > :last-child { margin-bottom: 0; }
 .ai-reply ul, .ai-reply ol { padding-left: 20px; }
@@ -308,11 +309,8 @@ body.is-resizing .ai-panel--docked { transition: none; }
 
 /* Waiting */
 .ai-waiting { display: flex; align-items: center; gap: 10px; font-size: 14px; }
-.ai-waiting .stone-house-mark { animation: ai-breathe 1.8s ease-in-out infinite; border-radius: 5px; }
 .ai-waiting-text { color: var(--text-secondary); }
-@keyframes ai-breathe { 0%, 100% { opacity: 0.55; transform: scale(0.94); } 50% { opacity: 1; transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) {
-  .ai-waiting .stone-house-mark { animation: none; }
 }
 
 /* ---------- Composer ---------- */

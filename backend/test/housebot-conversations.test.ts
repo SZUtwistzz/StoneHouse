@@ -1,6 +1,6 @@
 import { expectDelivered } from './housebot-candidate-helpers.js';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ScriptedModelClient } from '../src/connectors/ai/model.js';
+import { ScriptedPiModel } from './assistant-model-fixture.js';
 import { PersonalAgentRuntime } from '../src/modules/personal-agent/runtime.js';
 import { makeApp, type TestApp } from './helpers.js';
 
@@ -9,7 +9,7 @@ const conversations = '/v1/ai/assistant/conversations';
 const owner = 'own_demo';
 let app: TestApp;
 afterEach(async () => app?.close());
-const answer = (reply: string) => ({ mode: 'answer', reply, toolCalls: [] });
+const answer = (reply: string) => ({ reply, toolCalls: [] });
 const assistant = (message: string, extra: Record<string, unknown> = {}) => app.send('POST', turns, { message, ...extra });
 async function delegate(title: string) {
   const created = await app.send('POST', '/v1/assistant/tasks', { title, instruction: title });
@@ -19,7 +19,7 @@ async function delegate(title: string) {
 
 describe('HouseBot retained conversation and original Pi assignment', () => {
   it('shares server history, excludes client-supplied history on continuation, retires deleted receipts and isolates owners', async () => {
-    const model = new ScriptedModelClient().on('assistant_turn', () => answer('讨论了红黑树的树高。'));
+    const model = new ScriptedPiModel().chat(() => answer('讨论了红黑树的树高。'));
     app = await makeApp({}, { model });
     const body = { message: '红黑树有哪些特点？', history: [{ role: 'user', text: '先聊平衡树' }] };
     const headers = { 'idempotency-key': 'housebot-shared-conversation' };
@@ -67,7 +67,11 @@ describe('HouseBot retained conversation and original Pi assignment', () => {
   });
 
   it('turns a discussion into one queued Pi assignment and revises its existing result', async () => {
-    const model = new ScriptedModelClient().on('assistant_turn', () => answer('可分为接线与采样两个步骤。'));
+    const model = new ScriptedPiModel().chat(({ message }) => {
+      if (message.includes('刚才聊的')) return { toolCalls: [{ name: 'delegate_assignment', args: { clause: message, useHistory: true } }] };
+      if (message.includes('误差说明')) return { toolCalls: [{ name: 'amend_assignment', args: { clause: message } }] };
+      return answer('可分为接线与采样两个步骤。');
+    });
     app = await makeApp({}, { model });
     const first = await assistant('电桥实验怎么准备？');
     const body = { message: '把刚才聊的整理成一份清单', conversationId: first.body.conversationId };
@@ -127,7 +131,7 @@ describe('HouseBot retained conversation and original Pi assignment', () => {
   });
 
   it('limits recalled topics, allows owner-provided personal context and redacts credentials from stored history', async () => {
-    const model = new ScriptedModelClient().on('assistant_turn', () => answer('先检查采样时长。'));
+    const model = new ScriptedPiModel().chat(() => answer('先检查采样时长。'));
     app = await makeApp({}, { model });
     await assistant('示波器采样要多久？');
     await assistant('不同品种的青豆种植周期');
@@ -154,8 +158,8 @@ describe('HouseBot retained conversation and original Pi assignment', () => {
 
   it('requires current affirmative authority for planner operations and rejects quoted or hypothetical commands', async () => {
     let clause = '账单这项麻烦你先缓一缓';
-    const model = new ScriptedModelClient().on('assistant_turn', () => ({
-      mode: 'assignment_commands', reply: '模型声称完成', toolCalls: [{ name: 'pause_assignment', args: { clause, target: '账单' } }],
+    const model = new ScriptedPiModel().chat(() => ({
+      reply: '模型声称完成', toolCalls: [{ name: 'pause_assignment', args: { clause, target: '账单' } }],
     }));
     app = await makeApp({}, { model });
     const id = await delegate('上月账单核查');
@@ -174,8 +178,8 @@ describe('HouseBot retained conversation and original Pi assignment', () => {
   });
 
   it('leaves allowlisted workbench writes untouched when a quoted example or read question prompts a bad plan', async () => {
-    const model = new ScriptedModelClient().on('assistant_turn', () => ({
-      mode: 'propose_writes', reply: '声称已创建', toolCalls: [{ name: 'create_task', args: { title: 'misread-example' } }],
+    const model = new ScriptedPiModel().chat(() => ({
+      reply: '声称已创建', toolCalls: [{ name: 'create_task', args: { title: 'misread-example' } }],
     }));
     app = await makeApp({}, { model });
     await app.send('PUT', '/v1/ai/assistant/prefs', { autoExecuteModules: ['tasks'] });
@@ -190,11 +194,11 @@ describe('HouseBot retained conversation and original Pi assignment', () => {
     let enter!: () => void, finish!: () => void;
     const entered = new Promise<void>(resolve => { enter = resolve; });
     const released = new Promise<void>(resolve => { finish = resolve; });
-    const model = new ScriptedModelClient().on('assistant_turn', async ({ user }) => {
+    const model = new ScriptedPiModel().chat(async ({ user }) => {
       if (!user.includes('增加一条待办')) return answer('收到问题。');
       enter();
       await released;
-      return { mode: 'propose_writes', reply: '', toolCalls: [{ name: 'create_task', args: { title: 'deleted-conversation-work' } }] };
+      return { reply: '', toolCalls: [{ name: 'create_task', args: { title: 'deleted-conversation-work' } }] };
     });
     app = await makeApp({}, { model });
     const { conversationId } = (await assistant('打开一段对话')).body;

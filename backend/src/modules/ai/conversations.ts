@@ -2,11 +2,12 @@ import type { z } from 'zod';
 import type { AppContext } from '../../context.js';
 import type { Migration } from '../../platform/db/db.js';
 import { sha256 } from '../../platform/crypto.js';
-import { Errors } from '../../platform/errors.js';
+import { AppError, Errors } from '../../platform/errors.js';
 import { newId } from '../../platform/ids.js';
 import { toBjIso } from '../../platform/time.js';
 import { redactSecrets, redactValues } from './redact-secrets.js';
 import type { SourceRef } from './source-access.js';
+import type { ChatUpdate } from './chat-events.js';
 import { datedConclusion, indexSources, retentionStatus, type Retention } from './source-retention.js';
 import { protectedAssistantText } from './assistant-privacy.js';
 import { checkHardBlockedIntent } from './tools.js';
@@ -33,6 +34,42 @@ export const assistantConversationMigration: Migration = {
     UNIQUE(owner_id,request_key)
   );
   CREATE INDEX assistant_conversation_timeline ON assistant_conversation_turns(owner_id,conversation_id);`,
+};
+
+const chatSourceKinds = "('assistant_history','material_file')";
+function protectChatRetention(table: string, column: string, refs: string, clearing: string, owner = 'OLD.owner_id') {
+  return `CREATE TRIGGER housebot_chat_protect_${table} BEFORE UPDATE OF ${column} ON ${table}
+    WHEN (${clearing}) AND EXISTS (SELECT 1 FROM json_each(${refs}) r WHERE r.value->>'kind' IN ${chatSourceKinds})
+    AND NOT EXISTS (SELECT 1 FROM json_each(${refs}) r JOIN housebot_read_generations g
+      ON g.owner_id=${owner} AND g.kind='chat-retired' AND g.source_id=json_array(
+        r.value->>'ownerId',r.value->>'kind',r.value->>'id',COALESCE(r.value->>'accountId',''),
+        COALESCE(r.value->>'parentId',''),COALESCE(r.value->>'generation','')))
+    BEGIN SELECT RAISE(IGNORE); END;`;
+}
+
+export const assistantChatMigration: Migration = {
+  id: 'housebot_unified_chat_v1',
+  sql: `CREATE TABLE assistant_deleted_turn_keys (
+    owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+    request_key TEXT NOT NULL, request_digest TEXT NOT NULL, PRIMARY KEY(owner_id,request_key)
+  );
+  CREATE TRIGGER housebot_chat_keep_deleted_keys BEFORE DELETE ON assistant_conversations
+    WHEN EXISTS (SELECT 1 FROM owners WHERE id=OLD.owner_id) BEGIN
+    INSERT OR IGNORE INTO assistant_deleted_turn_keys(owner_id,request_key,request_digest)
+    SELECT owner_id,request_key,request_digest FROM assistant_conversation_turns
+    WHERE owner_id=OLD.owner_id AND conversation_id=OLD.id AND request_digest IS NOT NULL AND request_key IS NOT NULL;
+  END;
+  CREATE TRIGGER housebot_chat_no_deleted_replay BEFORE INSERT ON assistant_conversation_turns
+    WHEN NEW.request_key IS NOT NULL AND EXISTS (SELECT 1 FROM assistant_deleted_turn_keys
+      WHERE owner_id=NEW.owner_id AND request_key=NEW.request_key)
+    BEGIN SELECT RAISE(ABORT,'assistant turn deleted'); END;
+  ${protectChatRetention('assistant_conversation_turns', 'retention_json', "OLD.retention_json->'refs'", "NEW.retention_json->>'retired'=1")}
+  ${protectChatRetention('personal_agent_tasks', 'instruction', 'OLD.instruction_source_refs', "NEW.instruction='委托来源当前不可用。' AND NEW.source_title IS NULL AND NEW.revision_instruction IS NULL")}
+  ${protectChatRetention('personal_agent_revisions', 'body', 'OLD.source_refs', "NEW.citations='[]' AND NEW.run_ids='[]'", '(SELECT owner_id FROM personal_agent_tasks WHERE task_id=OLD.task_id)')}
+  ${protectChatRetention('personal_agent_candidates', 'payload', 'OLD.source_refs', "NEW.status='cancelled' AND NEW.instruction='' AND NEW.evidence='[]'")}
+  ${protectChatRetention('agent_material_runs', 'retired', 'OLD.source_refs', "NEW.retired=1 AND NEW.error_code='SOURCE_REVOKED'")}
+  ${protectChatRetention('agent_material_snapshots', 'retired', 'OLD.source_refs', 'NEW.retired=1')}
+  `,
 };
 
 type Input = z.infer<typeof AssistantTurnInputSchema>;
@@ -157,7 +194,7 @@ function topicWords(text: string) {
 
 // The current owner's own words constrain lookup. A model or quoted historical instruction cannot
 // select an unrelated conversation by id or ask for the whole archive.
-function relatedExchanges(ctx: AppContext, ownerId: string, current: string, message: string, query: string, sources: Set<string>, observe:(refs:SourceRef[])=>void): History {
+export function searchAssistantHistory(ctx: AppContext, ownerId: string, current: string, message: string, query: string, observe: (refs: SourceRef[]) => void): History {
   const terms = topicWords(query).filter(term => message.toLowerCase().includes(term));
   if (!terms.length) return [];
   const score = terms.map(() => '(instr(lower(t.text),?)>0)').join('+');
@@ -169,16 +206,17 @@ function relatedExchanges(ctx: AppContext, ownerId: string, current: string, mes
   const result: History = [];
   const seen = new Set<number>();
   for (const hit of hits) {
+    const refs: SourceRef[] = [];
     const pair = ctx.db.all<Turn & { seq: number }>(
       `SELECT rowid AS seq,${turnColumns} FROM assistant_conversation_turns WHERE owner_id=? AND conversation_id=?
         AND ordinary=1 AND rowid BETWEEN ? AND ? ORDER BY rowid`,
       [ownerId, hit.conversation_id, hit.seq - Number(hit.role === 'assistant'), hit.seq + Number(hit.role === 'user')],
-    ).map(turn=>({...projectTurn(ctx,ownerId,turn,observe),seq:turn.seq}));
+    ).map(turn => ({ ...projectTurn(ctx, ownerId, turn, items => refs.push(...items)), seq: turn.seq }));
     // Recheck the whole exchange after changes to real sources and authorizations.
     if (pair.some(turn => protectedAssistantText(ctx, ownerId, turn.text) || checkHardBlockedIntent(turn.text))) continue;
-    for (const turn of pair) if (!seen.has(turn.seq) && (hit.role === 'user' || turn.seq === hit.seq)) {
+    for (const turn of pair) if (turn.text !== undisclosed && !seen.has(turn.seq) && (hit.role === 'user' || turn.seq === hit.seq)) {
       seen.add(turn.seq);
-      sources.add(hit.conversation_id);
+      observe([{ ownerId, kind: 'assistant_history', id: hit.conversation_id }, ...refs]);
       result.push({ role: turn.role, text: turn.text.slice(0, 800) });
     }
     if (result.length >= 4) break;
@@ -186,8 +224,16 @@ function relatedExchanges(ctx: AppContext, ownerId: string, current: string, mes
   return result;
 }
 
-export async function retainedAssistantTurn(ctx: AppContext, ownerId: string, input: Input, requestKey: string) {
+export async function retainedAssistantTurn(ctx: AppContext, ownerId: string, input: Input, requestKey: string,
+  options?: { signal?: AbortSignal; emit?: (event: ChatUpdate) => void; assertSession?: () => void }) {
+  options?.signal?.throwIfAborted();
+  options?.assertSession?.();
   const digest = sha256(JSON.stringify(input));
+  const deleted = ctx.db.get<{ request_digest: string }>('SELECT request_digest FROM assistant_deleted_turn_keys WHERE owner_id=? AND request_key=?', [ownerId, requestKey]);
+  if (deleted) {
+    if (deleted.request_digest !== digest) throw Errors.idempotencyMismatch();
+    throw new AppError(410, 'CONVERSATION_DELETED', '这段对话已删除。');
+  }
   const savedReply = () => {
     const receipt = ctx.db.get<Turn & { request_digest: string }>(
       'SELECT '+turnColumns+',request_digest FROM assistant_conversation_turns WHERE owner_id=? AND request_key=?', [ownerId, requestKey],
@@ -211,16 +257,13 @@ export async function retainedAssistantTurn(ctx: AppContext, ownerId: string, in
   ).reverse().map(turn=>projectTurn(ctx,ownerId,turn,observe)) : input.history.map(turn=>turn.role==='assistant' ? { ...turn, text: datedConclusion(null,null) } : turn);
   const history = safeHistory(ctx, ownerId, recent);
 
-  const sources = new Set<string>();
   function assertCurrent() {
+    options?.signal?.throwIfAborted();
+    options?.assertSession?.();
     if (retentionStatus(ctx,ownerId,[...refs.values()]) !== 'readable') {
       throw Errors.conflict('ASSISTANT_SOURCE_CHANGED','原件或授权已变化，请重新核对。');
     }
     if (input.conversationId) header(ctx, ownerId, id);
-    for (const source of sources) {
-      if (!ctx.db.get('SELECT 1 FROM assistant_conversations WHERE owner_id=? AND id=?', [ownerId, source]))
-        throw Errors.conflict('CONVERSATION_HISTORY_CHANGED', '参考的旧对话已删除，请重新提问。');
-    }
   }
 
   function complete(makeReply: () => AssistantTurnResponse) {
@@ -255,11 +298,13 @@ export async function retainedAssistantTurn(ctx: AppContext, ownerId: string, in
   }
   const focusTaskId = input.focusTaskId ?? (input.conversationId ? conversationFocus(ctx, ownerId, id, input.message) : undefined);
   return runAssistantTurn(ctx, ownerId, { ...input, focusTaskId, history }, {
+    signal: options?.signal,
+    emit: options?.emit,
     complete,
     assertCurrent,
     currentSources: () => [...refs.values()],
     observeSources: observe,
     retainConclusion: value => { conclusion=value; },
-    related: query => relatedExchanges(ctx, ownerId, id, input.message, query, sources,observe),
+    related: query => searchAssistantHistory(ctx, ownerId, id, input.message, query, observe),
   });
 }

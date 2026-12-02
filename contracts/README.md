@@ -72,7 +72,8 @@
 | 操作 | 路由 | 权限与安全语义 |
 | --- | --- | --- |
 | 偏好、密钥与预算 | `GET / PUT /v1/ai/assistant/prefs` | 加密存储个人 API Key（永不明文回显），配置模型、L1 模块白名单与月度预算 |
-| 单轮推理与工具调用 | `POST /v1/ai/assistant/turn` | **L0** 8 个只读工具自动查询并附 `citations`；**L1/L2** 生成差异预览提案；**L3**（真实外部发信、密钥/OAuth 篡改）代码级硬阻断 |
+| 单轮推理与工具调用 | `POST /v1/ai/assistant/turn` | L0 查询返回 `citations`，L1/L2 返回待确认差异，L3 由后端阻断 |
+| 单轮流式回复 | `POST /v1/ai/assistant/turn/stream` | 同请求体与 `Idempotency-Key`。SSE `progress` 报告查询进度，`delta` 追加临时正文，`final` 返回与 JSON 端点相同的完整回执。流建立后失败用 `error`，中断后沿原键重试 |
 | 提案提交与取消 | `POST /v1/ai/assistant/proposals/:id/commit｜cancel` | 提交校验目标记录快照版本（冲突返回 `412`），成功后落盘审计日志 |
 | 审计与一键撤销 | `GET /v1/ai/assistant/audit` · `POST /v1/ai/assistant/actions/:id/undo` | 恢复 `before_json` 快照或移除新建记录 |
 
@@ -87,7 +88,7 @@
 - `/v1/assistant/tasks` 支持为原待办指定监听实体、超时时刻与超时动作。条件命中后，回复分析或跟进稿可在原待办查看。来自他人的新要求须预览确认，外部账号只有读取权限。
 - `/v1/assistant/day-settings` 返回北京时间的整理与免打扰设置。保存时可携带 `If-Match` 防止设备间覆盖。默认每天 04:00 整理，23:00 至次日 07:30 的普通通知合并送达。
 - `/v1/assistant/memory` 展示可复核来源的习惯、资料关联和修订经验。删除一条记忆会同时停止使用对应证据组合。
-- `/v1/assistant/morning-report` 默认汇总最近一个夜间，可用 `window=24h` 读取滑动窗口。休眠表示后台模型没有已记录用量的时段，已知活动和用量不明的区间分别去重扣除。费用汇总已结算的后台请求，按整分显示，未结算笔数单列。
+- `/v1/assistant/morning-report` 默认汇总最近一个夜间，可用 `window=24h` 读取滑动窗口。休眠表示后台模型没有已记录用量的时段，已知活动和用量不明的区间分别去重扣除。费用汇总已结算的后台请求，按整分显示，未结算笔数单列。主动对话计入所有者的月度模型额度。
 
 ## 5. 消息发送状态机前端约束
 

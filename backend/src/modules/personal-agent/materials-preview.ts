@@ -5,8 +5,8 @@ import { clearedMaterialNames, projectMaterialPreview, protectedMaterialName } f
 import { materialRefs } from './materials-access.js';
 import { retainedMaterial } from './materials-runs.js';
 
-export async function inspectTaskMaterial(ctx: AppContext, owner: string, task: string, id: string) {
-  assignedTask(ctx, owner, task);
+export async function inspectTaskMaterial(ctx: AppContext, owner: string, task: string | null, id: string) {
+  if (task !== null) assignedTask(ctx, owner, task);
   materialRefs(ctx, owner, id, 'snapshot');
   // The originating Web process can check the real chat store. Its decision travels
   // with the immutable snapshot. The independent assistant never opens that volume.

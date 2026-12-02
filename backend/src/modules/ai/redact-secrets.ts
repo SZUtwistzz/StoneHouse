@@ -51,3 +51,28 @@ export function redactValues<T>(value: T): T {
     ]),
   ) as T;
 }
+
+// Hold ambiguous suffixes until a full provider message can be redacted. In particular a
+// token split by the provider, a signed URL or a multiline key must never flash in the UI.
+const streamMarker = /-----BEGIN|https?:|otpauth:|sk[-_]|gh[pousr]_|github_pat_|glpat-|ya29\.|AIza|xox[baprs]-|shi_|she_|AKIA|ASIA|\bBearer\b|\beyJ|password|passwd|client\b|secret|credentials?|api(?:[_ -]?key|\b)|access\b|refresh\b|token|session|cookie|authorization|verification|security\b|one\b|\b(?:totp|otp)\b|密钥|密码|口令|一次性|短信码|校验码|验证码|动态码/i;
+const hanLabels = ['密钥', '密码', '口令', '一次性', '短信码', '校验码', '验证码', '动态码'];
+const codeSuffixes = ['your', 'the'].flatMap(owner => ['verification', 'security', 'one-time', 'one time']
+  .map(label => 'is ' + owner + ' ' + label + ' code'));
+
+export function safeStreamingPrefix(text: string): string {
+  const marker = text.search(streamMarker);
+  const partial = text.match(/[A-Za-z\d_./:-]+$/)?.[0].length ?? 0;
+  let end = Math.min(marker < 0 ? text.length : marker, text.length - partial);
+  for (const number of text.matchAll(/\b\d{4,8}(?!\d)/g)) {
+    const tail = text.slice(number.index + number[0].length);
+    const suffix = /^\s{0,8}(.*)$/s.exec(tail)?.[1]?.toLowerCase();
+    if (suffix !== undefined && codeSuffixes.some(label => label.startsWith(suffix) || suffix.startsWith(label))) end = Math.min(end, number.index);
+  }
+  for (const label of hanLabels) {
+    for (let i = 1; i < label.length; i++) {
+      if (text.endsWith(label.slice(0, i))) end = Math.min(end, text.length - i);
+    }
+  }
+  if (end && /[\uD800-\uDBFF]/.test(text[end - 1]!)) end--;
+  return redactSecrets(text.slice(0, end));
+}

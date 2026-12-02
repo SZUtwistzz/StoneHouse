@@ -43,6 +43,8 @@ async function client(width, server) {
   });
   const w = dom.window;
   const doc = w.document;
+  // The browser stream reader uses the Encoding API. jsdom's VM global lacks it.
+  w.TextDecoder = TextDecoder;
   const streams = new Set();
   const reads = [];
   let cookie = '';

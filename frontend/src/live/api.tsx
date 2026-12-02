@@ -157,12 +157,21 @@ export function actionKey(): string {
 
 export let localSimulation = false;
 
+export function apiResponseError(path: string, status: number, error?: { code?: string; message?: string; details?: unknown }) {
+  if (status === 401 && !path.startsWith('/v1/auth/')) {
+    clearResourceCache();
+    window.dispatchEvent(new Event('stonehouse-session-expired'));
+  }
+  return new ApiError(status, error?.message ?? '请求未完成', error?.details, error?.code);
+}
+
 async function request<T>(path: string, init: RequestInit): Promise<T> {
   if (!path.startsWith('/v1/')) throw new Error('需要同源工作台接口');
   let response: Response;
   try {
     response = await fetch(path, { credentials: 'same-origin', cache: 'no-store', ...init });
   } catch {
+    init.signal?.throwIfAborted();
     throw new ApiError(0, '网络中断，请恢复连接后重试。');
   }
   if (path === '/v1/auth/session') localSimulation = response.headers.get('x-stonehouse-mode') === 'local-simulation';
@@ -173,22 +182,16 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   } catch {
     throw new ApiError(response.status, '工作台接口没有返回有效数据，请检查本地服务。');
   }
-  if (!response.ok) {
-    if (response.status === 401 && !path.startsWith('/v1/auth/')) {
-      clearResourceCache();
-      window.dispatchEvent(new Event('stonehouse-session-expired'));
-    }
-    throw new ApiError(response.status, payload?.error?.message ?? '请求未完成', payload?.error?.details, payload?.error?.code);
-  }
+  if (!response.ok) throw apiResponseError(path, response.status, payload?.error);
   return payload as T;
 }
 
 export const read = <T,>(path: string) => request<T>(path, { method: 'GET' });
-export async function write<T = unknown>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, options: { key?: string; version?: number; refresh?: boolean; referrerPolicy?: ReferrerPolicy } = {}) {
+export async function write<T = unknown>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, options: { key?: string; version?: number; refresh?: boolean; referrerPolicy?: ReferrerPolicy; signal?: AbortSignal } = {}) {
   const headers: Record<string, string> = { 'Idempotency-Key': options.key ?? actionKey() };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (options.version !== undefined) headers['If-Match'] = '"' + options.version + '"';
-  const result = await request<T>(path, { method, headers, referrerPolicy: options.referrerPolicy, body: body === undefined ? undefined : JSON.stringify(body) });
+  const result = await request<T>(path, { method, headers, signal: options.signal, referrerPolicy: options.referrerPolicy, body: body === undefined ? undefined : JSON.stringify(body) });
   if (options.refresh !== false) invalidate();
   return result;
 }

@@ -62,7 +62,7 @@ import { housebotReadGrantsMigration } from './platform/db/migrations/housebot-r
 import { housebotDeliveryMigration } from './platform/db/migrations/housebot-delivery.js';
 import { housebotRuntimeMigration } from './platform/db/migrations/housebot-runtime.js';
 import { cleanSourceDerivatives } from './modules/ai/source-cleanup.js';
-import { assistantConversationMigration } from './modules/ai/conversations.js';
+import { assistantConversationMigration, assistantChatMigration } from './modules/ai/conversations.js';
 import { assistantClarificationMigration, housebotMigration, personalAgentMigration } from './modules/personal-agent/schema.js';
 import { registerAssistantDay } from './modules/personal-agent/day-routes.js';
 import { registerPersonalAgentRoutes } from './modules/personal-agent/routes.js';
@@ -150,6 +150,7 @@ export interface AppDeps {
   fetcher?: ContentFetcher;
   model?: ModelClient;
   deepseekFetch?: typeof fetch;
+  piProvider?: AppContext['piProvider'];
   mail?: MailGateway;
   assistantMailReader?: Pick<MailGateway, 'readBody'>;
   googleClient?: () => GoogleClient | null;
@@ -264,7 +265,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   migrate(db, [...migrations, mailAuthorizationMigration, feishuAccountMigration, {
     id: 'owner_second_factor',
     sql: 'ALTER TABLE owners ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT -1; ALTER TABLE sessions ADD COLUMN second_factor_verified INTEGER NOT NULL DEFAULT 0;',
-  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration, proxyQualityMigration, feishuOauthCallbackMigration, footprintsMigration, bookingMailMigration, footprintsV3Migration, modelBudgetMigration, personalAgentMigration, assistantClarificationMigration, taskModelPrivacyMigration, materialsMigration, materialsPrivacyMigration, materialsMetadataMigration, assistantPushMigration, housebotMigration, assistantConversationMigration, housebotRuntimeMigration, housebotReadGrantsMigration, housebotDeliveryMigration, housebotConsent, housebotAsyncMigration, housebotDayMigration, housebotDreamingMigration, housebotWatchdogMigration, housebotQuietMigration]);
+  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration, proxyQualityMigration, feishuOauthCallbackMigration, footprintsMigration, bookingMailMigration, footprintsV3Migration, modelBudgetMigration, personalAgentMigration, assistantClarificationMigration, taskModelPrivacyMigration, materialsMigration, materialsPrivacyMigration, materialsMetadataMigration, assistantPushMigration, housebotMigration, assistantConversationMigration, housebotRuntimeMigration, housebotReadGrantsMigration, housebotDeliveryMigration, housebotConsent, housebotAsyncMigration, housebotDayMigration, housebotDreamingMigration, housebotWatchdogMigration, housebotQuietMigration, assistantChatMigration]);
 
   if (deps.chatDatabasePath && !deps.assistantWorker) {
     try {
@@ -327,6 +328,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
             })
           : new NullModelClient()),
     ...(deps.deepseekFetch ? { deepseekFetch: deps.deepseekFetch } : {}),
+    ...(deps.piProvider ? { piProvider: deps.piProvider } : {}),
     log: app.log,
   };
 
