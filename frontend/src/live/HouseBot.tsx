@@ -125,16 +125,23 @@ export function HouseBot() {
           <Button size="sm" variant="ghost" icon={Shirt} onClick={() => setOverlay({ type: 'wardrobe' })}>装扮</Button>
         </div>
       </header>
-      {morning.data?.summary && <Disclosure className="housebot-morning" summary={'晨间简报 · '+morning.data.summary}
+      {morning.data?.summary && <Disclosure className="housebot-morning"
+        summary={<><span className="housebot-morning-label">晨间简报</span><span className="housebot-morning-summary">{morning.data.summary}</span></>}
         onOpenChange={open=>{if (!open) setReportWindow('night');}}>
         <Segmented label="统计时段" size="sm" options={[{value:'night',label:'最近夜间'},{value:'24h',label:'过去 24 小时'}]} value={reportWindow} onChange={setReportWindow} />
         <LoadNotice {...report} />
         {report.data && <>
-          {reportWindow==='24h' && <p>{report.data.summary}</p>}
-          <dl><div><dt>模型休眠</dt><dd>{report.data.sleepLabel}</dd></div>
-            <div><dt>后台费用</dt><dd>{report.data.costLabel}</dd></div></dl>
-          {report.data.partialDreams>0 && <p>{report.data.partialDreams} 次整理只核对了部分资料。</p>}
-          {report.data.unknownMs>0 && <p>统计已扣除用量待核实的时段。</p>}
+          <dl className="housebot-morning-stats">
+            {typeof report.data.deliveredCount === 'number' && <div><dt>交付</dt><dd>{report.data.deliveredCount}<small>份</small></dd></div>}
+            {typeof report.data.dreamingCount === 'number' && <div><dt>整理</dt><dd>{report.data.dreamingCount}<small>次</small></dd></div>}
+            <div><dt>模型休眠</dt><dd>{report.data.sleepLabel}</dd></div>
+            <div><dt>后台费用</dt><dd>{report.data.costLabel}</dd></div>
+          </dl>
+          {(report.data.quietCount > 0 || report.data.partialDreams > 0 || report.data.unknownMs > 0) && <ul className="housebot-morning-notes">
+            {report.data.quietCount > 0 && <li>静音 {report.data.quietCount} 条</li>}
+            {report.data.partialDreams > 0 && <li>{report.data.partialDreams} 次整理只核对了部分资料。</li>}
+            {report.data.unknownMs > 0 && <li>统计已扣除用量待核实的时段。</li>}
+          </ul>}
         </>}
       </Disclosure>}
       <BackgroundPreviews />
