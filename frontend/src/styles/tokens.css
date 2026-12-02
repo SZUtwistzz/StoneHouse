@@ -11,6 +11,9 @@
   /* Initials avatars on 今天: quiet pastel grounds, deepened (not inverted) in dark. */
   --avatar-violet-bg: #E4DDF1; --avatar-violet-fg: #5E5377;
   --avatar-rose-bg: #EEDADA; --avatar-rose-fg: #7D5151;
+  /* Edge of 今天's next-up card: a hairline warmed by a breath of terracotta. */
+  --today-next-edge: color-mix(in oklab, var(--accent) 16%, var(--border));
+  --today-next-edge-hover: color-mix(in oklab, var(--accent) 26%, var(--border));
 
   /* Borders & Dividers */
   --border: #E8E5DC;
