@@ -5,7 +5,7 @@ import { registerSavedAccountRoutes, savedOAuthMigration } from './modules/colle
 import cookie from '@fastify/cookie';
 import swagger from '@fastify/swagger';
 import Fastify, { LogController, type FastifyInstance } from 'fastify';
-import { jsonSchemaTransform, serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
+import { jsonSchemaTransform, jsonSchemaTransformObject, serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import { WORKBENCH_DOMAIN, WORKBENCH_HTTPS_ORIGIN, type AppConfig } from './config.js';
 import type { AppContext } from './context.js';
 import { registerFeishuResources } from './modules/feishu/resources.js';
@@ -60,6 +60,7 @@ import { housebotDayMigration } from './platform/db/migrations/housebot-day.js';
 import { housebotAsyncMigration } from './platform/db/migrations/housebot-async.js';
 import { housebotReadGrantsMigration } from './platform/db/migrations/housebot-read-grants.js';
 import { housebotDeliveryMigration } from './platform/db/migrations/housebot-delivery.js';
+import { housebotDeliverablesMigration } from './platform/db/migrations/housebot-deliverables.js';
 import { housebotRuntimeMigration } from './platform/db/migrations/housebot-runtime.js';
 import { cleanSourceDerivatives } from './modules/ai/source-cleanup.js';
 import { assistantConversationMigration, assistantChatMigration } from './modules/ai/conversations.js';
@@ -265,7 +266,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   migrate(db, [...migrations, mailAuthorizationMigration, feishuAccountMigration, {
     id: 'owner_second_factor',
     sql: 'ALTER TABLE owners ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT -1; ALTER TABLE sessions ADD COLUMN second_factor_verified INTEGER NOT NULL DEFAULT 0;',
-  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration, proxyQualityMigration, feishuOauthCallbackMigration, footprintsMigration, bookingMailMigration, footprintsV3Migration, modelBudgetMigration, personalAgentMigration, assistantClarificationMigration, taskModelPrivacyMigration, materialsMigration, materialsPrivacyMigration, materialsMetadataMigration, assistantPushMigration, housebotMigration, assistantConversationMigration, housebotRuntimeMigration, housebotReadGrantsMigration, housebotDeliveryMigration, housebotConsent, housebotAsyncMigration, housebotDayMigration, housebotDreamingMigration, housebotWatchdogMigration, housebotQuietMigration, assistantChatMigration]);
+  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration, proxyQualityMigration, feishuOauthCallbackMigration, footprintsMigration, bookingMailMigration, footprintsV3Migration, modelBudgetMigration, personalAgentMigration, assistantClarificationMigration, taskModelPrivacyMigration, materialsMigration, materialsPrivacyMigration, materialsMetadataMigration, assistantPushMigration, housebotMigration, assistantConversationMigration, housebotRuntimeMigration, housebotReadGrantsMigration, housebotDeliveryMigration, housebotConsent, housebotAsyncMigration, housebotDayMigration, housebotDreamingMigration, housebotWatchdogMigration, housebotQuietMigration, assistantChatMigration, housebotDeliverablesMigration]);
 
   if (deps.chatDatabasePath && !deps.assistantWorker) {
     try {
@@ -364,7 +365,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
       // fastify-swagger always marks a declared body required. Existing read receipts omit it.
       const receipt = document.openapiObject.paths?.['/v1/conversations/{id}/read']?.post?.requestBody;
       if (receipt && !('$ref' in receipt)) receipt.required = false;
-      return document.openapiObject;
+      return jsonSchemaTransformObject(document);
     },
   });
 

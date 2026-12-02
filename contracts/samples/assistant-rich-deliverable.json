@@ -1,0 +1,134 @@
+{
+  "note": "原待办内的六种交付块及单独保存的主人勾选。",
+  "request": {
+    "method": "GET",
+    "url": "/v1/assistant/tasks/tsk_demo_rich"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "assignment": {
+        "id": "tsk_demo_rich",
+        "title": "数据库实验安排",
+        "instruction": "整理实验安排与提交材料",
+        "kind": "once",
+        "state": "done",
+        "origin": "user",
+        "needsAttention": false,
+        "receivedRevisionNumber": 0,
+        "discoveryOpened": false,
+        "parentId": null,
+        "periodAt": null,
+        "nextAt": null,
+        "reason": "",
+        "question": null,
+        "cadence": null,
+        "children": [],
+        "actions": [],
+        "candidate": null,
+        "revisions": [
+          {
+            "id": "rev_demo_rich_v1",
+            "number": 1,
+            "body": "实验三截止提前，先提交材料，再检查回执。",
+            "blocks": [
+              {
+                "type": "metrics",
+                "title": "准备进度",
+                "items": [
+                  {
+                    "label": "已备材料",
+                    "value": "2 份",
+                    "note": "报告与附件"
+                  }
+                ]
+              },
+              {
+                "type": "table",
+                "title": "准备材料",
+                "columns": [
+                  {
+                    "label": "材料"
+                  },
+                  {
+                    "label": "状态"
+                  }
+                ],
+                "rows": [
+                  [
+                    "实验报告",
+                    "已备"
+                  ],
+                  [
+                    "附件",
+                    "已备"
+                  ]
+                ]
+              },
+              {
+                "type": "chart",
+                "title": "核对用时",
+                "chartType": "bar",
+                "unit": "分钟",
+                "points": [
+                  {
+                    "label": "报告",
+                    "value": 3
+                  },
+                  {
+                    "label": "附件",
+                    "value": 2
+                  }
+                ]
+              },
+              {
+                "type": "diff",
+                "title": "提交时间",
+                "before": "23:59",
+                "after": "13:50",
+                "citation": {
+                  "label": "作业安排",
+                  "href": "/assignments"
+                }
+              },
+              {
+                "type": "checklist",
+                "title": "提交前核对",
+                "items": [
+                  {
+                    "itemId": "receipt",
+                    "text": "检查提交回执",
+                    "citation": {
+                      "label": "作业安排",
+                      "href": "/assignments"
+                    }
+                  },
+                  {
+                    "itemId": "attachment",
+                    "text": "确认附件可打开"
+                  }
+                ]
+              },
+              {
+                "type": "callout",
+                "tone": "assumption",
+                "text": "实验教室待核对。"
+              }
+            ],
+            "citations": [
+              {
+                "label": "作业安排",
+                "href": "/assignments"
+              }
+            ],
+            "runIds": [],
+            "createdAt": 1795066800000
+          }
+        ],
+        "checkedItemIds": [
+          "receipt"
+        ]
+      }
+    }
+  }
+}

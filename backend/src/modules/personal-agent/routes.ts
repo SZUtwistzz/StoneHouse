@@ -7,6 +7,9 @@ import { IdParams } from '../shared.js';
 import {
   AssignmentAction,
   AssignmentView,
+  ChecklistChange,
+  ChecklistChanged,
+  ChecklistParams,
   Delegation,
   HousebotBoard,
   Opened,
@@ -14,6 +17,7 @@ import {
   Status,
   taskId,
 } from './protocol.js';
+import { setChecklistItem } from './checklist.js';
 import { resolveCandidate } from './candidates.js';
 import { housebotBoard, openDiscovery, receiveRevision } from './housebot-store.js';
 import {
@@ -147,6 +151,16 @@ export function registerPersonalAgentRoutes(app: FastifyInstance, ctx: AppContex
       response: { 200: z.object({ assignment: AssignmentView.nullable() }), ...errorResponses },
     },
     handler: async (req) => ({ assignment: assignmentDetail(ctx, req.ownerId, req.params.id) }),
+  });
+  r.put('/v1/assistant/tasks/:id/checklist/:itemId', {
+    schema: {
+      tags,
+      summary: '设置已交付核对事项的个人勾选状态',
+      params: ChecklistParams,
+      body: ChecklistChange,
+      response: { 200: ChecklistChanged, ...errorResponses },
+    },
+    handler: async req => setChecklistItem(ctx, req.ownerId, req.params.id, req.body.revisionId, req.params.itemId, req.body.checked),
   });
   r.post('/v1/assistant/tasks/:id/candidates/:candidateId', {
     schema: { tags, summary: '确认或取消当前草稿所示的改动', params: z.object({id:taskId,candidateId:taskId}),

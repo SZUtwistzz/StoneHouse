@@ -4,7 +4,7 @@ import { App } from '../App';
 import { clearResourceCache } from './api';
 import { chooseOption } from '../test/pickers';
 
-type Revision = { id: string; number: number; body: string; citations: {label:string;href:string}[]; runIds:string[]; createdAt:number };
+type Revision = { id: string; number: number; body: string; citations: {label:string;href:string}[]; runIds:string[]; createdAt:number; blocks?: {type: string; [field: string]: unknown}[] };
 const title = '每周课程材料';
 const taskId = 'tsk_course';
 const task = { id:taskId, title, notes:'我的备注', completed:true, due:{at:null,label:null,fullLabel:null,bucket:'someday'},
@@ -12,7 +12,7 @@ const task = { id:taskId, title, notes:'我的备注', completed:true, due:{at:n
 const initialAssignment = { id:taskId,title,instruction:'整理本周课程资料',kind:'period',state:'done',parentId:'tsk_parent' as string | null,
   periodAt:Date.UTC(2026,10,28),nextAt:null,reason:'',question:null as string|null,cadence:null,children:[] as {id:string;title:string;state:string;periodAt:number}[],
   actions:[] as {id:string;summary:string;status:string;tier:string;auditId:string|null;copyableDraft?:boolean;diff:{label:string;before:string;after:string}[]}[],
-  revisions:[] as Revision[] };
+  revisions:[] as Revision[], checkedItemIds: [] as string[] };
 it('copies the verified follow-up text from the original task without confirming or sending it',async()=>{
   const text='老师您好，想跟进之前的实验问题。';
   const clipboard=vi.fn(async()=>{});
@@ -50,6 +50,12 @@ function setup({ loggedIn = true, initial = initialAssignment, path = taskPath }
     if (path === '/v1/assistant/tasks' && method === 'POST') return Response.json({taskId,href:taskPath});
     if (path === detail+'/notification-opened') return Response.json({recorded:true});
     if (path === detail) return Response.json({assignment});
+    if (path.startsWith(detail+'/checklist/') && method === 'PUT') {
+      const itemId = path.split('/').at(-1)!;
+      assignment.checkedItemIds = body.checked ? [...new Set([...assignment.checkedItemIds, itemId])]
+        : assignment.checkedItemIds.filter(id => id !== itemId);
+      return Response.json({checked:body.checked});
+    }
     if (path === detail+'/clarification') {
       assignment.question = null; assignment.state = 'queued';
       return Response.json({taskId,href:taskPath});
@@ -172,4 +178,38 @@ it('lets the owner answer a waiting question directly on its original task', asy
   fireEvent.click(screen.getByRole('button',{name:'提交补充'}));
   await waitFor(()=>expect(screen.queryByLabelText('补充回答')).not.toBeInTheDocument());
   expect(app.changes.filter(c=>c.path===detail+'/clarification').map(c=>c.body)).toEqual([{answer:'只整理数据库和计网。'}]);
+});
+
+it('renders six structured blocks and reads the same personal ticks after a revision refresh', async () => {
+  const first: Revision = { id: 'r1', number: 1, body: '先完成实验再交接。', citations: [], runIds: [], createdAt: 1,
+    blocks: [
+      { type: 'metrics', title: '本次进展', items: [{ label: '已备材料', value: '2 份' }] },
+      { type: 'table', title: '材料对比', columns: [{ label: '文件' }, { label: '要求' }], rows: [['报告', '附截图']] },
+      { type: 'chart', chartType: 'line', title: '用时走势', unit: '分钟', points: [{ label: '周一', value: 3 }, { label: '周二', value: 4 }] },
+      { type: 'diff', title: '提交时间', before: '周三 23:59', after: '周三 13:50' },
+      { type: 'callout', title: '待核实', tone: 'assumption', text: '实验教室待核对。' },
+      { type: 'checklist', title: '提交前核对', items: [{ itemId: 'receipt', text: '检查回执' }, { itemId: 'attachments', text: '查附件' }] },
+    ],
+  };
+  const app = setup({ initial: { ...initialAssignment, revisions: [first], checkedItemIds: ['receipt'] } });
+  expect(await screen.findByText('2 份')).toBeVisible();
+  expect(screen.getByRole('table', { name: '材料对比' })).toBeVisible();
+  expect(screen.getByRole('img', { name: '用时走势' })).toBeVisible();
+  expect(screen.getByText('周三 13:50')).toBeVisible();
+  expect(screen.getByText('实验教室待核对。')).toBeVisible();
+  expect(screen.getByRole('checkbox', { name: '检查回执' })).toBeChecked();
+  fireEvent.click(screen.getByRole('checkbox', { name: '查附件' }));
+  expect(screen.getByRole('checkbox', { name: '查附件' })).toBeChecked();
+  await waitFor(() => expect(screen.getByRole('checkbox', { name: '查附件' })).toBeChecked());
+  expect(app.changes.find(c => c.path === detail + '/checklist/attachments')).toEqual({
+    method: 'PUT', path: detail + '/checklist/attachments', body: { revisionId: 'r1', checked: true },
+  });
+
+  app.assignment.revisions = [{ ...first, id: 'r2', number: 2, body: '交接单也已备妥。' }, first];
+  app.emit();
+  expect(await screen.findByText('交接单也已备妥。')).toBeVisible();
+  expect(screen.getByRole('checkbox', { name: '查附件' })).toBeChecked();
+  chooseOption(screen.getByRole('combobox', { name: '成果版本' }), '第 1 版');
+  expect(await screen.findByText('先完成实验再交接。')).toBeVisible();
+  expect(screen.getByRole('checkbox', { name: '查附件' })).toBeChecked();
 });

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { SourceRef } from '../ai/source-access.js';
+import { ChecklistItemId, DeliverableBlocks, type DeliverableBlock } from './deliverables.js';
 import type { RunAudit } from './run-audit.js';
 
 export const reviewEventLimit = 48;
@@ -93,6 +94,7 @@ export const ExecutionDecisionSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('deliver'),
     body: z.string().trim().min(1).max(40000),
+    blocks: DeliverableBlocks.optional(),
     retentionConclusion:z.string().trim().max(320).optional().describe('供原件撤回后保留的独立结论，避免姓名、原句和摘录。'),
     citations: z.array(Citation).max(24),
     runIds: z.array(taskId).max(16),
@@ -125,6 +127,10 @@ export interface AssignmentContext {
   origin: Origin;
   priority: number;
   lastResult: string | null;
+  lastBlocks?: DeliverableBlock[];
+  priorCitations?: z.infer<typeof Citation>[];
+  priorRunIds?: string[];
+  priorEvidence?: { href: string; excerpt: string }[];
   workingNotes?: string;
   workingNoteRefs?: SourceRef[];
   instructionSourceRefs?: SourceRef[];
@@ -179,11 +185,15 @@ export const HousebotBoard = z.object({
   spotlight: boardItem.extend({ kind: z.enum(['discovery', 'decision']) }).nullable(),
 });
 export const RevisionReceipt = z.object({ revisionId: taskId });
+export const ChecklistParams = z.object({ id: taskId, itemId: ChecklistItemId });
+export const ChecklistChange = z.strictObject({ revisionId: taskId, checked: z.boolean() });
+export const ChecklistChanged = z.object({ checked: z.boolean() });
 export const Opened = z.object({ recorded: z.boolean() });
 export const Revision = z.object({
   id: taskId,
   number: z.number().int(),
   body: z.string(),
+  blocks: DeliverableBlocks.optional(),
   citations: z.array(Citation),
   runIds: z.array(taskId),
   createdAt: epoch,
@@ -220,9 +230,11 @@ export const AssignmentView = z.object({
     id: taskId, version: z.int().positive(), kind: z.enum(['deliver','skip']),
     status: z.enum(['pending_review','reviewing','pending_repair','repairing','unreviewed','needs_repair','ready','published','cancelled']),
     before: z.string(), after: z.string(), previousBody: z.string().nullable(), body: z.string(),
+    blocks: DeliverableBlocks.optional(),
     issues: z.array(z.string()), citations: z.array(Citation), runIds: z.array(taskId),
   }).nullable(),
   revisions: z.array(Revision),
+  checkedItemIds: z.array(ChecklistItemId).optional(),
 });
 export const Status = z.object({
   enabled: z.boolean(),

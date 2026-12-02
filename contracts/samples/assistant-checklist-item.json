@@ -1,0 +1,17 @@
+{
+  "note": "保存已交付核对事项的个人勾选。",
+  "request": {
+    "method": "PUT",
+    "url": "/v1/assistant/tasks/tsk_demo_rich/checklist/receipt",
+    "body": {
+      "revisionId": "rev_demo_rich_v1",
+      "checked": true
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "checked": true
+    }
+  }
+}

@@ -18,7 +18,926 @@
         "name": "sh_session"
       }
     },
-    "schemas": {}
+    "schemas": {
+      "DeliverableBlockInput": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "metrics"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+              },
+              "items": {
+                "minItems": 1,
+                "maxItems": 6,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                    },
+                    "value": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$",
+                      "description": "已核实的格式化数值，包含适用的单位。"
+                    },
+                    "delta": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                    },
+                    "note": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 400,
+                      "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                    },
+                    "citation": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 240,
+                          "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                        },
+                        "href": {
+                          "type": "string",
+                          "maxLength": 2048,
+                          "pattern": "^(?:\\/(?!\\/)|https:\\/\\/)[^\\s<>\\\\\\x00-\\x1f\\x7f]*$",
+                          "description": "逐字使用实际读取的站内或公开 HTTPS 来源链接。"
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "href"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "type",
+              "items"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "table"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+              },
+              "columns": {
+                "minItems": 1,
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                    },
+                    "align": {
+                      "type": "string",
+                      "enum": [
+                        "left",
+                        "center",
+                        "right"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "label"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "rows": {
+                "minItems": 1,
+                "maxItems": 24,
+                "type": "array",
+                "items": {
+                  "minItems": 1,
+                  "maxItems": 8,
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 280,
+                        "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                      },
+                      {
+                        "type": "string",
+                        "const": ""
+                      }
+                    ]
+                  }
+                }
+              },
+              "highlightRows": {
+                "description": "从 0 开始的行索引。",
+                "maxItems": 24,
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 23
+                }
+              },
+              "citation": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 240,
+                    "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                  },
+                  "href": {
+                    "type": "string",
+                    "maxLength": 2048,
+                    "pattern": "^(?:\\/(?!\\/)|https:\\/\\/)[^\\s<>\\\\\\x00-\\x1f\\x7f]*$",
+                    "description": "逐字使用实际读取的站内或公开 HTTPS 来源链接。"
+                  }
+                },
+                "required": [
+                  "label",
+                  "href"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type",
+              "columns",
+              "rows"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "checklist"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+              },
+              "items": {
+                "minItems": 1,
+                "maxItems": 24,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "itemId": {
+                      "type": "string",
+                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$",
+                      "description": "在同一条委托内唯一。同一事项沿用旧版标识，新事项使用新标识。"
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 400,
+                      "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                    },
+                    "dueAt": {
+                      "description": "截止时刻的 Unix 毫秒。",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 8640000000000000
+                    },
+                    "citation": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 240,
+                          "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                        },
+                        "href": {
+                          "type": "string",
+                          "maxLength": 2048,
+                          "pattern": "^(?:\\/(?!\\/)|https:\\/\\/)[^\\s<>\\\\\\x00-\\x1f\\x7f]*$",
+                          "description": "逐字使用实际读取的站内或公开 HTTPS 来源链接。"
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "href"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "itemId",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "type",
+              "items"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "chart"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+              },
+              "chartType": {
+                "type": "string",
+                "enum": [
+                  "bar",
+                  "line"
+                ]
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32,
+                "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+              },
+              "points": {
+                "minItems": 1,
+                "maxItems": 24,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                    },
+                    "value": {
+                      "type": "number",
+                      "minimum": -1000000000000000,
+                      "maximum": 1000000000000000
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "citation": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 240,
+                    "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                  },
+                  "href": {
+                    "type": "string",
+                    "maxLength": 2048,
+                    "pattern": "^(?:\\/(?!\\/)|https:\\/\\/)[^\\s<>\\\\\\x00-\\x1f\\x7f]*$",
+                    "description": "逐字使用实际读取的站内或公开 HTTPS 来源链接。"
+                  }
+                },
+                "required": [
+                  "label",
+                  "href"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type",
+              "chartType",
+              "points"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "diff"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+              },
+              "before": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000,
+                "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+              },
+              "after": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000,
+                "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+              },
+              "citation": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 240,
+                    "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                  },
+                  "href": {
+                    "type": "string",
+                    "maxLength": 2048,
+                    "pattern": "^(?:\\/(?!\\/)|https:\\/\\/)[^\\s<>\\\\\\x00-\\x1f\\x7f]*$",
+                    "description": "逐字使用实际读取的站内或公开 HTTPS 来源链接。"
+                  }
+                },
+                "required": [
+                  "label",
+                  "href"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type",
+              "before",
+              "after"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "callout"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+              },
+              "tone": {
+                "type": "string",
+                "enum": [
+                  "info",
+                  "warning",
+                  "assumption"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000,
+                "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+              },
+              "citation": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 240,
+                    "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                  },
+                  "href": {
+                    "type": "string",
+                    "maxLength": 2048,
+                    "pattern": "^(?:\\/(?!\\/)|https:\\/\\/)[^\\s<>\\\\\\x00-\\x1f\\x7f]*$",
+                    "description": "逐字使用实际读取的站内或公开 HTTPS 来源链接。"
+                  }
+                },
+                "required": [
+                  "label",
+                  "href"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type",
+              "tone",
+              "text"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "DeliverableBlock": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "metrics"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+              },
+              "items": {
+                "minItems": 1,
+                "maxItems": 6,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                    },
+                    "value": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$",
+                      "description": "已核实的格式化数值，包含适用的单位。"
+                    },
+                    "delta": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                    },
+                    "note": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 400,
+                      "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                    },
+                    "citation": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 240,
+                          "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                        },
+                        "href": {
+                          "type": "string",
+                          "maxLength": 2048,
+                          "pattern": "^(?:\\/(?!\\/)|https:\\/\\/)[^\\s<>\\\\\\x00-\\x1f\\x7f]*$",
+                          "description": "逐字使用实际读取的站内或公开 HTTPS 来源链接。"
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "href"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "type",
+              "items"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "table"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+              },
+              "columns": {
+                "minItems": 1,
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                    },
+                    "align": {
+                      "type": "string",
+                      "enum": [
+                        "left",
+                        "center",
+                        "right"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "label"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "rows": {
+                "minItems": 1,
+                "maxItems": 24,
+                "type": "array",
+                "items": {
+                  "minItems": 1,
+                  "maxItems": 8,
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 280,
+                        "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                      },
+                      {
+                        "type": "string",
+                        "const": ""
+                      }
+                    ]
+                  }
+                }
+              },
+              "highlightRows": {
+                "description": "从 0 开始的行索引。",
+                "maxItems": 24,
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 23
+                }
+              },
+              "citation": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 240,
+                    "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                  },
+                  "href": {
+                    "type": "string",
+                    "maxLength": 2048,
+                    "pattern": "^(?:\\/(?!\\/)|https:\\/\\/)[^\\s<>\\\\\\x00-\\x1f\\x7f]*$",
+                    "description": "逐字使用实际读取的站内或公开 HTTPS 来源链接。"
+                  }
+                },
+                "required": [
+                  "label",
+                  "href"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type",
+              "columns",
+              "rows"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "checklist"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+              },
+              "items": {
+                "minItems": 1,
+                "maxItems": 24,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "itemId": {
+                      "type": "string",
+                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$",
+                      "description": "在同一条委托内唯一。同一事项沿用旧版标识，新事项使用新标识。"
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 400,
+                      "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                    },
+                    "dueAt": {
+                      "description": "截止时刻的 Unix 毫秒。",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 8640000000000000
+                    },
+                    "citation": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 240,
+                          "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                        },
+                        "href": {
+                          "type": "string",
+                          "maxLength": 2048,
+                          "pattern": "^(?:\\/(?!\\/)|https:\\/\\/)[^\\s<>\\\\\\x00-\\x1f\\x7f]*$",
+                          "description": "逐字使用实际读取的站内或公开 HTTPS 来源链接。"
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "href"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "itemId",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "type",
+              "items"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "chart"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+              },
+              "chartType": {
+                "type": "string",
+                "enum": [
+                  "bar",
+                  "line"
+                ]
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32,
+                "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+              },
+              "points": {
+                "minItems": 1,
+                "maxItems": 24,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                    },
+                    "value": {
+                      "type": "number",
+                      "minimum": -1000000000000000,
+                      "maximum": 1000000000000000
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "citation": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 240,
+                    "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                  },
+                  "href": {
+                    "type": "string",
+                    "maxLength": 2048,
+                    "pattern": "^(?:\\/(?!\\/)|https:\\/\\/)[^\\s<>\\\\\\x00-\\x1f\\x7f]*$",
+                    "description": "逐字使用实际读取的站内或公开 HTTPS 来源链接。"
+                  }
+                },
+                "required": [
+                  "label",
+                  "href"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type",
+              "chartType",
+              "points"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "diff"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+              },
+              "before": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000,
+                "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+              },
+              "after": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000,
+                "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+              },
+              "citation": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 240,
+                    "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                  },
+                  "href": {
+                    "type": "string",
+                    "maxLength": 2048,
+                    "pattern": "^(?:\\/(?!\\/)|https:\\/\\/)[^\\s<>\\\\\\x00-\\x1f\\x7f]*$",
+                    "description": "逐字使用实际读取的站内或公开 HTTPS 来源链接。"
+                  }
+                },
+                "required": [
+                  "label",
+                  "href"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type",
+              "before",
+              "after"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "callout"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+              },
+              "tone": {
+                "type": "string",
+                "enum": [
+                  "info",
+                  "warning",
+                  "assumption"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000,
+                "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+              },
+              "citation": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 240,
+                    "pattern": "^(?![\\s\\S]*(?:<\\s*(?:[a-z/!?]|$)|&(?:lt|#0*60|#x0*3c);|(?:https?:\\/\\/|(?:javascript|data|vbscript|file):|\\]\\(|(?:^|\\s)\\/\\/\\S)))[\\s\\S]+$"
+                  },
+                  "href": {
+                    "type": "string",
+                    "maxLength": 2048,
+                    "pattern": "^(?:\\/(?!\\/)|https:\\/\\/)[^\\s<>\\\\\\x00-\\x1f\\x7f]*$",
+                    "description": "逐字使用实际读取的站内或公开 HTTPS 来源链接。"
+                  }
+                },
+                "required": [
+                  "label",
+                  "href"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type",
+              "tone",
+              "text"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    }
   },
   "paths": {
     "/v1/health": {
@@ -64329,6 +65248,15 @@
                                     "body": {
                                       "type": "string"
                                     },
+                                    "blocks": {
+                                      "minItems": 1,
+                                      "maxItems": 12,
+                                      "type": "array",
+                                      "items": {
+                                        "$ref": "#/components/schemas/DeliverableBlock"
+                                      },
+                                      "description": "简单短答只写 body。多源对比用 table + callout；账本、订阅、健康或设备趋势用 metrics + chart；实验准备或改期应急用 diff + checklist。块内只用纯文本和结构化引用，禁止 HTML、SVG、脚本、Markdown 链接和未查证的链接。保持同一核对事项的 itemId，不填写勾选状态。"
+                                    },
                                     "issues": {
                                       "type": "array",
                                       "items": {
@@ -64404,6 +65332,15 @@
                                   "body": {
                                     "type": "string"
                                   },
+                                  "blocks": {
+                                    "minItems": 1,
+                                    "maxItems": 12,
+                                    "type": "array",
+                                    "items": {
+                                      "$ref": "#/components/schemas/DeliverableBlock"
+                                    },
+                                    "description": "简单短答只写 body。多源对比用 table + callout；账本、订阅、健康或设备趋势用 metrics + chart；实验准备或改期应急用 diff + checklist。块内只用纯文本和结构化引用，禁止 HTML、SVG、脚本、Markdown 链接和未查证的链接。保持同一核对事项的 itemId，不填写勾选状态。"
+                                  },
                                   "citations": {
                                     "type": "array",
                                     "items": {
@@ -64450,6 +65387,13 @@
                                 ],
                                 "additionalProperties": false
                               }
+                            },
+                            "checkedItemIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$"
+                              }
                             }
                           },
                           "required": [
@@ -64483,6 +65427,729 @@
                   },
                   "required": [
                     "assignment"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "retryable": {
+                          "type": "boolean"
+                        },
+                        "nextAction": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "retry",
+                                "retry_later",
+                                "refresh",
+                                "reconcile",
+                                "open_connection",
+                                "reauthorize",
+                                "login",
+                                "fix_input",
+                                "use_new_idempotency_key"
+                              ]
+                            },
+                            "href": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "details": {}
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "retryable",
+                        "nextAction",
+                        "requestId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/assistant/tasks/{id}/checklist/{itemId}": {
+      "put": {
+        "summary": "设置已交付核对事项的个人勾选状态",
+        "tags": [
+          "assistant"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revisionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "checked": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "revisionId",
+                  "checked"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$"
+            },
+            "in": "path",
+            "name": "itemId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "checked": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "checked"
                   ],
                   "additionalProperties": false
                 }

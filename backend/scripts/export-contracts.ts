@@ -18,6 +18,7 @@ import { SESSION_COOKIE } from '../src/platform/http.js';
 import { AUTUMN_ICS, seedDemo1119 } from '../src/scenarios/demo-1119.js';
 import { DEMO_IDS } from '../src/scenarios/ids.js';
 import { ingestInbound } from '../src/modules/messaging/service.js';
+import { ExecutionDecisionSchema } from '../src/modules/personal-agent/protocol.js';
 import { PersonalAgentRuntime } from '../src/modules/personal-agent/runtime.js';
 import { exportMailSamples } from './export-mail-samples.js';
 
@@ -274,6 +275,62 @@ await sample('assistant-watch-delegate','让原待办监听本人的作业改期
   {title:'等实验要求更新',instruction:'请核对实验改期，48 小时后草拟跟进。',watchEvent:{kind:'assignment.updated',assignmentId:lab3.id},
    timeoutAt:built.ctx.clock.now()+48*3_600_000,timeoutAction:'draft_followup'});
 await sample('assistant-morning-report','最近一次夜间的后台活动与整数分费用。','GET','/v1/assistant/morning-report');
+
+// Use the ordinary worker and HTTP paths, with a scripted critic and only demo records.
+{
+  const model = new ScriptedModelClient().on('housebot_critic', () => ({ issues: [] }));
+  const demo = await buildApp(loadConfig({ NODE_ENV: 'test', LOG_LEVEL: 'silent' } as NodeJS.ProcessEnv,
+    { databasePath: ':memory:', devAutoLogin: true, devRoutesEnabled: true }), { model });
+  try {
+    await seedDemo1119(demo.ctx);
+    const title = '数据库实验安排';
+    const citation = { label: '作业安排', href: '/assignments' };
+    const decision = ExecutionDecisionSchema.parse({
+      kind: 'deliver', body: '实验三截止提前，先提交材料，再检查回执。', citations: [citation], runIds: [],
+      blocks: [
+        { type: 'metrics', title: '准备进度', items: [{ label: '已备材料', value: '2 份', note: '报告与附件' }] },
+        { type: 'table', title: '准备材料', columns: [{ label: '材料' }, { label: '状态' }], rows: [['实验报告', '已备'], ['附件', '已备']] },
+        { type: 'chart', chartType: 'bar', title: '核对用时', unit: '分钟', points: [{ label: '报告', value: 3 }, { label: '附件', value: 2 }] },
+        { type: 'diff', title: '提交时间', before: '23:59', after: '13:50', citation },
+        { type: 'checklist', title: '提交前核对', items: [
+          { itemId: 'receipt', text: '检查提交回执', citation },
+          { itemId: 'attachment', text: '确认附件可打开' },
+        ] },
+        { type: 'callout', tone: 'assumption', text: '实验教室待核对。' },
+      ],
+    });
+    const delegated = await demo.app.inject({
+      method: 'POST', url: '/v1/assistant/tasks', payload: { title, instruction: '整理实验安排与提交材料' },
+      headers: { 'idempotency-key': 'sample-deliverable-delegate' },
+    });
+    const id = delegated.json().taskId;
+    const base = '/v1/assistant/tasks/' + id;
+    await new PersonalAgentRuntime(demo.ctx, {
+      review: async (_, input) => ({ nextReviewAt: input.now + 86400000, actions: [] }),
+      execute: async () => decision,
+    }).tick();
+    const get = { method: 'GET' as const, url: base };
+    const detail = (await demo.app.inject(get)).json();
+    const revision = detail.assignment.revisions[0];
+    if (revision?.blocks?.length !== 6) throw Error('模拟交付必须包含六种块');
+    const put = { method: 'PUT' as const, url: base + '/checklist/receipt', body: { revisionId: revision.id, checked: true } };
+    const update = await demo.app.inject({
+      method: put.method, url: put.url, payload: put.body, headers: { 'idempotency-key': 'sample-deliverable-checklist' },
+    });
+    if (update.statusCode !== 200) throw Error('模拟核对事项未写入');
+    const sampleBase = '/v1/assistant/tasks/tsk_demo_rich';
+    const revisionId = 'rev_demo_rich_v1';
+    const loggedPut = { ...put, url: sampleBase + '/checklist/receipt', body: { ...put.body, revisionId } };
+    save('assistant-checklist-item', loggedPut, { status: update.statusCode, body: update.json() }, '保存已交付核对事项的个人勾选。');
+    const response = await demo.app.inject(get);
+    const body = response.json();
+    body.assignment.id = 'tsk_demo_rich';
+    body.assignment.revisions[0].id = revisionId;
+    save('assistant-rich-deliverable', { ...get, url: sampleBase }, { status: response.statusCode, body }, '原待办内的六种交付块及单独保存的主人勾选。');
+  } finally {
+    await demo.close();
+  }
+}
 
 await built.close();
 

@@ -70,7 +70,7 @@ interface Reservation {
   at: number;
 }
 
-export type ReviewStage = 'review' | 'repair';
+export type ReviewStage = 'review' | 'repair' | 'verify_repair';
 export type ReservationOptions = { candidateId?: string; stage?: ReviewStage; cacheWriteMultiplier?: number };
 export const candidateBudgetMicrocents = 100 * 1_000_000;
 
