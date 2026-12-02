@@ -3,7 +3,9 @@ import { prefetchNavChunk } from '../routeChunks';
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Activity,
+  CircleAlert,
+  Info,
+  TriangleAlert,
   Bell,
   BookOpen,
   CalendarDays,
@@ -46,7 +48,9 @@ import { StoneHouseMark } from './StoneHouseMark';
 import { HouseBotMark } from './HouseBotMark';
 import { SHORTCUT_PRIORITY, useShortcut } from './shortcuts';
 import { AssistantHeaderButton, AssistantProvider, AssistantTopbarButton } from './assistant';
-import { IconButton, Kbd, Menu } from './ui';
+import { m } from 'motion/react';
+import { IconButton, Kbd, Menu, MotionScope, PRESENCE, Presence, TooltipLayer, popBelow } from './ui';
+import type { ToastTone } from '../store/AppStore';
 import { APPEARANCE_KEY } from './theme';
 import { useOwnerProfile } from '../live/ownerProfile';
 
@@ -282,6 +286,8 @@ function resolveRouteMeta(pathname: string): RouteMeta {
   return { crumb: ['工作台', '今天'], desktopNav: 'today', isTopLevelMobile: true, defaultMobileTab: 'today' };
 }
 
+const TOAST_ICONS: Record<ToastTone, typeof Check> = { ok: Check, info: Info, warn: TriangleAlert, danger: CircleAlert };
+
 export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.ReactNode }> = ({ children, assistant }) => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -505,7 +511,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
                   type="button"
                   className={`nav-item ${meta.desktopNav === item.key ? 'active' : ''}`}
                   aria-current={meta.desktopNav === item.key ? 'page' : undefined}
-                  data-tooltip={collapsed ? item.label : undefined}
+                  data-tooltip={collapsed ? item.label : undefined} data-tooltip-side="right"
                   onMouseEnter={live ? () => prefetchNavChunk(item.key) : undefined}
                   onFocus={live ? () => prefetchNavChunk(item.key) : undefined}
                   onClick={item.onClick}
@@ -546,7 +552,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
             ]}
             trigger={({ open, toggle, id }) => (
               <button type="button" className="sidebar-account" aria-haspopup="menu" aria-expanded={open} aria-controls={id}
-                aria-label={`账户菜单：${accountName}`} data-tooltip={collapsed ? accountName : undefined} onClick={toggle}>
+                aria-label={`账户菜单：${accountName}`} data-tooltip={collapsed ? accountName : undefined} data-tooltip-side="right" onClick={toggle}>
                 <span className="sidebar-avatar" aria-hidden="true">{accountName.slice(0, 1)}</span>
                 <span className="sidebar-account-name">{accountName}</span>
                 <span className={`sidebar-mode-dot sidebar-mode-dot--${modeTone}`} aria-hidden="true" />
@@ -710,22 +716,24 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
       {assistant}
 
       {/* Global Command Search Modal */}
-      {searchModalOpen && <SearchModal onClose={closeSearchAndRestoreFocus} />}
+      <Presence>{searchModalOpen && <SearchModal key="search" onClose={closeSearchAndRestoreFocus} />}</Presence>
 
       {/* 49-Page Verification Drawer */}
       {!live && pageIndexOpen && <PageIndexDrawer onClose={() => setPageIndexOpen(false)} />}
 
       {/* Toasts */}
-      {toasts.length > 0 && (
-        <div className="toast-container" role="status" aria-live="polite">
-          {toasts.map((t) => (
-            <div key={t.id} className="toast">
-              <Activity size={14} color="var(--accent)" />
+      <TooltipLayer />
+      <div className="toast-container" role="status" aria-live="polite">
+        <MotionScope><Presence initial={false}>
+          {toasts.map((t) => {
+            const Icon = TOAST_ICONS[t.tone];
+            return <m.div key={t.id} layout className={`toast toast--${t.tone}`} variants={popBelow} {...PRESENCE}>
+              <Icon className="toast-icon" size={15} strokeWidth={2} aria-hidden="true" />
               <span>{t.text}</span>
-            </div>
-          ))}
-        </div>
-      )}
+            </m.div>;
+          })}
+        </Presence></MotionScope>
+      </div>
     </div>
     </AssistantProvider>
   );

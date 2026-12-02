@@ -126,18 +126,22 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
 .ui-icon-btn:hover:not(:disabled), .ui-icon-btn.is-active { background: var(--bg-hover); color: var(--text-primary); }
 .ui-icon-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
-/* CSS tooltip for [data-tooltip] (icon buttons and Tooltip anchors). Desktop pointer only. */
-@media (hover: hover) {
-  [data-tooltip] { position: relative; }
-  [data-tooltip]::after {
-    content: attr(data-tooltip); position: absolute; left: 50%; top: calc(100% + 6px);
-    transform: translate(-50%, -2px); padding: 4px 8px; border-radius: var(--radius-xs);
-    background: var(--text-primary); color: var(--bg-main); font-size: var(--text-micro); font-weight: 500;
-    line-height: 1.4; white-space: nowrap; pointer-events: none; opacity: 0; z-index: 700;
-    transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
-  }
-  [data-tooltip]:hover::after, [data-tooltip]:focus-visible::after { opacity: 1; transform: translate(-50%, 0); transition-delay: 350ms; }
+/* [data-tooltip]: one ink label drawn by <TooltipLayer> above everything, so a scrolling panel or the window
+   edge never cuts it. It sits under its anchor, flips above near the bottom, and is pushed back inside the
+   viewport near the sides; anchors marked data-tooltip-side="right" (the collapsed sidebar) put it to the right. */
+.ui-tip {
+  position: fixed; top: 0; left: 0; z-index: 900; width: max-content; max-width: min(280px, calc(100vw - 16px));
+  padding: 4px 8px; border-radius: var(--radius-xs); background: var(--text-primary); color: var(--bg-main);
+  font-size: var(--text-micro); font-weight: 500; line-height: 1.4; pointer-events: none;
+  box-shadow: 0 4px 12px -4px rgba(31, 30, 27, 0.28);
+  --tip-from: translateY(-3px);
+  animation: ui-tip-in 180ms var(--ease-spring) both;
 }
+.ui-tip[data-side="top"] { --tip-from: translateY(3px); }
+.ui-tip[data-side="right"] { --tip-from: translateX(-3px); }
+.ui-tip[data-side="left"] { --tip-from: translateX(3px); }
+.ui-tip.is-warm { animation-duration: 90ms; }
+@keyframes ui-tip-in { from { opacity: 0; transform: var(--tip-from) scale(0.97); } }
 
 /* ---------- Badge: tinted fill, a hairline of its own colour, a leading dot on status tones ---------- */
 .ui-badge {
@@ -220,7 +224,13 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
 }
 .ui-segmented--sm button { height: 26px; padding: 0 10px; }
 .ui-segmented button:hover { color: var(--text-primary); }
-.ui-segmented button.is-selected { background: var(--bg-raised); color: var(--text-primary); box-shadow: var(--shadow-xs); }
+.ui-segmented button.is-selected { color: var(--text-primary); }
+/* The raised thumb lives under the label and slides between choices; labels and counts sit above it. */
+.ui-segmented-thumb {
+  position: absolute; inset: 0; z-index: 0; border-radius: var(--radius-sm);
+  background: var(--bg-raised); box-shadow: var(--shadow-xs), 0 0 0 0.5px var(--border-hairline);
+}
+.ui-segmented button > :not(.ui-segmented-thumb) { position: relative; z-index: 1; }
 .ui-segmented-count { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .ui-segmented-alert { width: 6px; height: 6px; border-radius: 50%; background: var(--status-warn); }
 
@@ -345,13 +355,12 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
 .ui-source-trigger:hover { color: var(--text-secondary); background: var(--bg-hover); }
 .ui-source-time { font-variant-numeric: tabular-nums; }
 .ui-source-issue { display: inline-flex; align-items: center; gap: 4px; color: var(--status-warn); font-size: var(--text-small); }
-.ui-source-pop {
-  position: absolute; top: calc(100% + 6px); left: -4px; z-index: 650; min-width: 240px; max-width: 320px;
-  display: flex; flex-direction: column; gap: 6px; padding: 12px 14px;
-  background: var(--bg-raised); border: 1px solid var(--border-hairline); border-radius: var(--radius-md);
-  box-shadow: var(--shadow-pop); color: var(--text-secondary); font-size: var(--text-small);
-  animation: ui-pop var(--dur-fast) var(--ease-out);
+.ui-popover.ui-source-pop {
+  min-width: 240px; max-width: min(320px, calc(100vw - 16px)); display: flex; flex-direction: column; gap: 6px; padding: 12px 14px;
+  color: var(--text-secondary); font-size: var(--text-small);
 }
+.ui-drawer.ui-source-pop .ui-drawer-body { gap: 12px; padding-bottom: 4px; font-size: var(--text-body); color: var(--text-secondary); }
+.ui-drawer.ui-source-pop .ui-source-pop-link { min-height: 44px; }
 .ui-source-pop-row { display: flex; justify-content: space-between; gap: 16px; }
 .ui-source-pop-row > span:first-child { color: var(--text-muted); flex-shrink: 0; }
 .ui-source-pop-row strong { font-weight: 500; color: var(--text-primary); text-align: right; overflow-wrap: anywhere; }

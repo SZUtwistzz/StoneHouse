@@ -30,6 +30,12 @@ export const sheetCentered: Variants = {
   shown: { opacity: 1, y: 0, scale: 1, transition: SPRING },
   gone: { opacity: 0, y: 6, scale: 0.985, transition: LEAVE },
 };
+/** ⌘K palette: drops a few pixels from above, where the eye already is, and settles without overshoot. */
+export const palette: Variants = {
+  hidden: { opacity: 0, y: -10, scale: 0.98 },
+  shown: { opacity: 1, y: 0, scale: 1, transition: SPRING },
+  gone: { opacity: 0, y: -6, scale: 0.985, transition: LEAVE },
+};
 /** Sheet docked to the right edge on desktop (the page stays visible beside it). */
 export const sheetSide: Variants = {
   hidden: { opacity: 0, x: 32 },

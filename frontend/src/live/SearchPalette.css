@@ -1,0 +1,93 @@
+/* ⌘K palette: a raised sheet of paper over a softly blurred page. One borderless field, a quiet list, a key strip. */
+.cmdk-backdrop {
+  position: fixed; inset: 0; z-index: 700; display: flex; align-items: flex-start; justify-content: center;
+  padding: 12vh 20px 24px; background: rgba(31, 30, 27, 0.2);
+  -webkit-backdrop-filter: blur(6px) saturate(1.05); backdrop-filter: blur(6px) saturate(1.05);
+}
+.cmdk-backdrop.is-leaving { pointer-events: none; }
+:root[data-theme="dark"] .cmdk-backdrop { background: rgba(0, 0, 0, 0.42); }
+
+.cmdk {
+  width: 100%; max-width: 640px; max-height: min(560px, calc(100dvh - 12vh - 24px));
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--bg-raised); border-radius: var(--radius-lg);
+  box-shadow: 0 0 0 1px var(--border-hairline), 0 2px 6px rgba(31, 30, 27, 0.05), 0 28px 64px -16px rgba(31, 30, 27, 0.3);
+}
+:root[data-theme="dark"] .cmdk { box-shadow: 0 0 0 1px var(--border-hairline), var(--shadow-pop); }
+
+.cmdk-field {
+  flex-shrink: 0; display: flex; align-items: center; gap: 4px; height: 60px; padding: 0 12px 0 18px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+.cmdk-field-icon { flex-shrink: 0; color: var(--text-muted); }
+.cmdk-input {
+  flex: 1; min-width: 0; height: 100%; padding: 0 8px; border: 0; background: transparent; outline: none;
+  color: var(--text-primary); font-size: 17px; letter-spacing: -0.005em; -webkit-appearance: none; appearance: none;
+}
+.cmdk-input::placeholder { color: var(--text-muted); }
+.cmdk-input::-webkit-search-cancel-button { display: none; }
+.cmdk-input:focus-visible { outline: none; }
+.cmdk-close {
+  flex-shrink: 0; display: inline-flex; align-items: center; margin-left: 2px; padding: 4px; border: 0; border-radius: var(--radius-xs);
+  background: none; color: var(--text-secondary); font-size: var(--text-body); cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.cmdk-close:hover { background: var(--bg-hover); }
+
+.cmdk-filters { flex-shrink: 0; padding: 10px 14px 2px; overflow-x: auto; scrollbar-width: none; }
+.cmdk-filters::-webkit-scrollbar { display: none; }
+
+.cmdk-body {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 8px 8px;
+  transition: opacity 120ms var(--ease-out);
+}
+.cmdk-body.is-stale { opacity: 0.55; }
+.cmdk-hint { margin: 0; padding: 20px 10px 22px; color: var(--text-muted); font-size: var(--text-small); }
+.cmdk-pad { padding: 6px 4px 2px; }
+.cmdk-pad .ui-alert { margin: 0; }
+.cmdk-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 24px 10px 20px; }
+.cmdk-empty-title { margin: 0; font-family: var(--font-serif); font-size: 17px; color: var(--text-primary); }
+
+.cmdk-group + .cmdk-group { margin-top: 4px; }
+.cmdk-group--ask { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border-hairline); }
+.cmdk-group-label { padding: 10px 10px 4px; color: var(--text-muted); font-size: var(--text-micro); font-weight: 500; }
+
+/* Concentric corners: the 16px sheet minus its 8px inset gives 8px rows. */
+.cmdk-item {
+  display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 7px 10px; border-radius: var(--radius-sm);
+  color: var(--text-primary); cursor: pointer; scroll-margin: 8px; user-select: none;
+}
+.cmdk-item.is-active { background: var(--bg-selected); }
+.cmdk-item-icon { flex-shrink: 0; color: var(--text-muted); }
+.cmdk-item.is-active .cmdk-item-icon { color: var(--text-primary); }
+.cmdk-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cmdk-item-title, .cmdk-item-sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cmdk-item-title { font-size: 14.5px; font-weight: 500; }
+.cmdk-item-sub { color: var(--text-secondary); font-size: 12.5px; }
+.cmdk-item-meta { flex-shrink: 0; max-width: 34%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  color: var(--text-muted); font-size: var(--text-micro); font-variant-numeric: tabular-nums; }
+.cmdk-item-enter { flex-shrink: 0; color: var(--text-muted); opacity: 0; }
+.cmdk-item.is-active .cmdk-item-enter { opacity: 1; }
+.cmdk-item--ask .ui-kbd { background: var(--bg-raised); }
+
+.cmdk-foot {
+  flex-shrink: 0; display: flex; align-items: center; gap: 16px; padding: 9px 16px;
+  border-top: 1px solid var(--border-hairline); background: color-mix(in oklab, var(--bg-raised) 60%, var(--bg-subtle));
+  color: var(--text-muted); font-size: 11.5px;
+}
+.cmdk-foot > span { display: inline-flex; align-items: center; gap: 4px; }
+.cmdk-foot .ui-kbd { min-width: 18px; height: 18px; padding: 0 4px; font-size: 10.5px; background: var(--bg-raised); }
+.cmdk-foot-end { margin-left: auto; }
+
+/* Phone: a full-height sheet from the bottom edge; the field sits under the status bar and「取消」closes. */
+@media (max-width: 899px) {
+  .cmdk-backdrop { padding: 0; align-items: stretch; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .cmdk { max-width: none; max-height: none; height: 100dvh; border-radius: 0; box-shadow: none; padding-top: env(safe-area-inset-top); }
+  .cmdk-field { height: 56px; padding: 0 6px 0 16px; }
+  .cmdk-input { font-size: 16px; }
+  .cmdk-field .ui-icon-btn { width: 44px; height: 44px; }
+  .cmdk-close { min-height: 44px; padding: 0 10px; color: var(--text-primary); }
+  .cmdk-item { min-height: 52px; }
+  .cmdk-body { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  .cmdk-foot { display: none; }
+}

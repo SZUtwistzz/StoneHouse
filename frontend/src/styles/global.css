@@ -204,11 +204,6 @@ svg.stone-house-mark { display: block; flex: none; color: var(--text-primary); o
 .sidebar.is-collapsed .sidebar-account { justify-content: center; padding: 6px 0; gap: 0; position: relative; }
 .sidebar.is-collapsed .sidebar-mode-dot { position: absolute; right: 8px; bottom: 8px; box-shadow: 0 0 0 2px var(--bg-sidebar); }
 .sidebar.is-collapsed .sidebar-account-menu .ui-menu { right: auto; min-width: 220px; }
-@media (hover: hover) {
-  .sidebar.is-collapsed [data-tooltip]::after { left: calc(100% + 8px); top: 50%; transform: translate(-2px, -50%); }
-  .sidebar.is-collapsed [data-tooltip]:hover::after,
-  .sidebar.is-collapsed [data-tooltip]:focus-visible::after { transform: translate(0, -50%); }
-}
 
 /* Main Workspace Area */
 .main-area {
@@ -828,34 +823,24 @@ svg.stone-house-mark { display: block; flex: none; color: var(--text-primary); o
   padding-left: 28px;
 }
 
-/* Toast Notification (top-center on desktop so it never overlaps bottom-right send/save buttons) */
+/* Toasts: an inverse ink chip under the top bar (top-centre, so it never covers a send or save button). Each one drops in on the shared spring, the stack reflows
+   smoothly as older ones leave, and the icon says what kind of news it is. */
 .toast-container {
-  position: fixed;
-  top: 60px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 900;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  pointer-events: none;
+  position: fixed; top: 60px; left: 50%; transform: translateX(-50%); z-index: 900;
+  display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none;
 }
-
 .toast {
-  pointer-events: auto;
-  background: var(--text-primary);
-  color: var(--bg-main);
-  padding: 10px 16px;
-  border-radius: var(--radius-md);
-  font-size: 13.5px;
-  box-shadow: 0 6px 20px rgba(31, 30, 27, 0.14);
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  pointer-events: auto; display: flex; align-items: flex-start; gap: 10px; max-width: min(440px, calc(100vw - 32px));
+  padding: 10px 16px 10px 13px; border-radius: var(--radius-md);
+  background: var(--text-primary); color: var(--bg-main); font-size: 13.5px; line-height: 1.45;
+  box-shadow: 0 1px 2px rgba(31, 30, 27, 0.12), 0 10px 28px -6px rgba(31, 30, 27, 0.28);
 }
+.toast-icon { flex-shrink: 0; margin-top: 1px; color: var(--toast-ok); }
+.toast--info .toast-icon { color: var(--toast-info); }
+.toast--warn .toast-icon { color: var(--toast-warn); }
+.toast--danger .toast-icon { color: var(--toast-danger); }
 
-/* Modal / Command Palette */
+/* Modal (the offline demo's search; the live ⌘K palette is live/SearchPalette.css) */
 .modal-backdrop {
   position: fixed;
   inset: 0;
