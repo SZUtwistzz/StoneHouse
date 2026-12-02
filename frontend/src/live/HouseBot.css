@@ -89,26 +89,16 @@ button.pebble-sprite { cursor: pointer; border-radius: var(--radius-md); }
   content: ''; position: absolute; left: 22%; right: 22%; bottom: 7%; height: 5%; z-index: -1;
   border-radius: 50%; background: var(--pebble-shadow);
 }
-.pebble-sprite.is-perch .housebot-figure { height: 100%; }
+.pebble-sprite.is-perch .housebot-figure, .pebble-sprite.is-preview .housebot-figure { height: 100%; }
 button.pebble-sprite:hover .housebot-figure { translate: 0 -2px; }
 .housebot-figure {
   display: block;
   position: relative;
   height: 100%;
-  aspect-ratio: 277 / 393;
+  aspect-ratio: 954 / 1254;
 }
-.housebot-figure img { pointer-events: none; user-select: none; image-rendering: pixelated; }
+.housebot-figure img { pointer-events: none; user-select: none; }
 .housebot-sprite { display: block; width: 100%; height: 100%; }
-.housebot-roof, .housebot-eyes, .housebot-accessory { position: absolute; }
-.housebot-roof {
-  inset: 0; width: 100%; height: 100%;
-  clip-path: polygon(3% 34%, 20% 27%, 20% 7%, 25% 6%, 25% 0, 40% 0, 40% 6%, 43% 7%, 43% 15%, 61% 7%, 68% 8%, 74% 14%, 100% 29%, 100% 36%, 95% 37%, 63% 18%, 24% 40%, 5% 39%);
-}
-.roof-moss { filter: hue-rotate(49deg) saturate(.68); }
-.roof-slate { filter: hue-rotate(162deg) saturate(.48); }
-.housebot-eyes { width: 35.74%; height: 10.18%; left: 43.32%; top: 33.84%; }
-.accessory-sprout { width: 15%; left: 70%; top: 6%; }
-.accessory-pin { width: 9.75%; left: 28%; top: 57%; }
 .housebot-figure.is-working { transform-origin: 50% 92%; animation: housebot-work 1.7s steps(4, end) infinite; }
 @keyframes housebot-work { 0%, 75%, 100% { transform: translateY(0) rotate(0); } 25% { transform: translateY(-2px) rotate(-2deg); } 50% { transform: translateY(-2px) rotate(1deg); } }
 
@@ -172,12 +162,12 @@ button.pebble-sprite:hover .housebot-figure { translate: 0 -2px; }
 
 /* ---------- Wardrobe ---------- */
 .housebot-wardrobe { display: flex; gap: 24px; padding-block: 6px 12px; justify-content: center; align-items: center; }
-.housebot-preview { display: grid; place-items: center; min-width: 92px; }
-.housebot-preview .housebot-figure { height: 144px; }
+.housebot-preview { position: relative; flex-shrink: 0; width: 180px; height: 236px; }
 .housebot-options { display: grid; gap: 16px; min-width: 0; }
 .housebot-options h3 { font: 600 var(--text-small)/1.4 var(--font-sans); margin: 0 0 6px; }
 .housebot-accessories img { image-rendering: pixelated; object-fit: contain; }
 .ui-sheet--side .housebot-wardrobe { flex-direction: column; align-items: stretch; }
+.ui-sheet--side .housebot-preview { align-self: center; }
 
 /* ---------- Phone ---------- */
 @media (max-width: 899px) {
@@ -193,7 +183,7 @@ button.pebble-sprite:hover .housebot-figure { translate: 0 -2px; }
   .hb-rail-open { min-height: 44px; }
   .housebot-inspector { display: none; }
   .housebot-wardrobe { gap: 12px; flex-wrap: wrap; }
-  .housebot-preview .housebot-figure { height: 110px; }
+  .housebot-preview { width: 140px; height: 184px; }
 }
 @media (max-width: 899px) and (max-height: 700px) {
   .housebot-home { --pebble-stage-h: clamp(150px, 26dvh, 220px); }

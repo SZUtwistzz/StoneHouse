@@ -1,133 +1,124 @@
 {
-  "$comment": "小石 2D rig: polygons in source pixels of the sprites below. Each pixel belongs to the first layer (in `order`) whose polygon holds it. `under` paints a flat colour where a layer is hidden behind another, so nothing shows through when parts move. Re-run `node scripts/build-pebble-rig.mjs` after editing.",
+  "$comment": "小石 2D rig, in source pixels of the 1254×1254 art in frontend/art/pebble. Each pixel belongs to the first layer (in `order`) whose polygon holds it and whose colour rules allow it. `under` paints a flat colour where a layer is hidden behind another, so nothing shows through when parts move. Figure units = source px / unit; textures keep source px / texture. Re-run `node scripts/build-pebble-rig.mjs` after editing (docs/architecture/housebot-pebble-frames.md). `replace` swaps a band of the body for the same band of another drawing (reveal.webp: the stretch-3 frame with both arms raised, aligned to idle's belly), so what shows when an arm swings out is real body, not a flat fill.",
   "sources": {
-    "idle": "public/housebot/idle.webp",
-    "one": "public/housebot/one.webp",
-    "two": "public/housebot/two.webp",
+    "idle": "art/pebble/idle.webp",
+    "hold": "art/pebble/hold.webp",
+    "reveal": "art/pebble/reveal.webp",
     "sprout": "public/housebot/sprout.webp",
     "pin": "public/housebot/pin.webp"
   },
-  "size": [277, 393],
+  "origin": [150, 0],
+  "size": [954, 1254],
+  "unit": 3,
+  "texture": 2,
+  "baseline": 1204,
+  "center": 619,
   "samples": {
-    "cream": [232, 170],
-    "body": [150, 330],
-    "leg": [70, 362],
-    "pack": [30, 282],
-    "screen": [170, 122],
-    "eye": [136, 152]
+    "cream": [420, 500],
+    "body": [800, 1000],
+    "leg": [430, 1140],
+    "pack": [247, 756],
+    "screen": [650, 400],
+    "eye": [613, 489]
   },
-  "order": [
-    "roof",
-    "head",
-    "armL",
-    "armR",
-    "body",
-    "legL",
-    "legR",
-    "backpack"
-  ],
+  "order": ["roof", "head", "armL", "armR", "body", "legL", "legR", "backpack"],
   "layers": {
     "roof": {
-      "poly": [[48, 0], [118, 0], [118, 38], [170, 24], [205, 32], [277, 100], [277, 142], [252, 153], [238, 143], [205, 98], [176, 57], [138, 92], [95, 122], [57, 152], [50, 165], [14, 158], [6, 136], [20, 110], [48, 96]],
-      "keepCreamIn": [[52, 0, 118, 100]],
-      "pivot": [150, 112]
+      "poly": [[330, 10], [585, 10], [585, 150], [600, 140], [700, 90], [760, 90], [860, 165], [1060, 325], [1062, 445], [960, 475], [940, 430], [880, 360], [790, 265], [724, 205], [640, 265], [540, 340], [450, 400], [400, 450], [380, 510], [300, 520], [232, 482], [228, 400], [330, 330]],
+      "keepCreamIn": [[355, 20, 565, 320]],
+      "pivot": [640, 330]
     },
     "head": {
-      "poly": [[40, 140], [60, 118], [100, 98], [176, 52], [215, 90], [262, 140], [262, 175], [245, 198], [215, 210], [170, 215], [120, 212], [95, 203], [70, 195], [48, 182]],
+      "poly": [[300, 420], [400, 370], [520, 290], [640, 210], [724, 140], [800, 190], [900, 280], [1010, 390], [1005, 520], [955, 600], [880, 652], [780, 676], [640, 676], [540, 666], [470, 652], [440, 632], [418, 602], [380, 565], [330, 525]],
+      "skipClayIn": [[300, 520, 470, 690]],
       "under": [
-        {
-          "of": "roof",
-          "color": "cream"
-        }
+        { "of": "roof", "color": "cream" }
       ],
-      "erase": [[124, 134, 152, 172, "screen"], [186, 134, 214, 172, "screen"], [154, 157, 188, 174, "screen"]],
-      "pivot": [165, 208]
+      "erase": [[578, 436, 650, 538, "screen"], [766, 432, 840, 538, "screen"], [674, 506, 754, 556, "screen"]],
+      "pivot": [700, 660]
     },
     "armL": {
-      "poly": [[50, 226], [66, 224], [80, 232], [86, 244], [89, 262], [90, 290], [88, 304], [78, 312], [60, 314], [48, 306], [45, 285], [47, 262], [48, 240]],
-      "pivot": [66, 234]
+      "poly": [[372, 740], [400, 712], [440, 700], [485, 712], [500, 740], [488, 770], [465, 810], [452, 860], [455, 900], [460, 960], [440, 1004], [380, 1010], [333, 986], [328, 930], [338, 860], [352, 800]],
+      "pivot": [445, 730]
     },
     "armR": {
-      "poly": [[188, 212], [212, 210], [248, 245], [262, 268], [262, 305], [240, 315], [212, 305], [200, 270], [192, 240]],
-      "pivot": [204, 224]
+      "poly": [[828, 672], [870, 672], [915, 712], [945, 770], [962, 840], [972, 915], [970, 966], [945, 997], [880, 997], [852, 966], [848, 900], [858, 860], [845, 800], [828, 745]],
+      "pivot": [860, 702]
     },
     "body": {
-      "poly": [[44, 200], [100, 198], [235, 198], [258, 245], [265, 300], [248, 335], [215, 350], [70, 350], [48, 330], [40, 290], [42, 240]],
+      "poly": [[362, 662], [560, 652], [870, 660], [935, 740], [968, 830], [972, 960], [952, 1030], [880, 1040], [830, 1046], [780, 1058], [735, 1064], [690, 1076], [655, 1084], [555, 1084], [520, 1072], [470, 1064], [420, 1058], [385, 1048], [362, 1030], [345, 960], [342, 860], [352, 760]],
+      "skipClayIn": [[330, 640, 432, 960]],
       "under": [
-        {
-          "of": "head",
-          "color": "cream"
-        },
-        {
-          "of": "armL",
-          "color": "body"
-        },
-        {
-          "of": "armR",
-          "color": "body"
-        }
+        { "of": "head", "color": "cream" },
+        { "of": "armL", "color": "body" },
+        { "of": "armR", "color": "body" }
       ],
-      "pivot": [139, 345]
+      "pivot": [640, 1090],
+      "replace": {
+        "source": "reveal",
+        "from": 745,
+        "to": 1060,
+        "polys": ["body", "armL", "armR"],
+        "skipClayIn": [[300, 700, 470, 1060]]
+      }
     },
     "legL": {
-      "poly": [[38, 342], [134, 342], [134, 393], [38, 393]],
+      "poly": [[322, 1030], [608, 1030], [608, 1212], [322, 1212]],
       "under": [
-        {
-          "of": "body",
-          "color": "leg",
-          "within": [56, 326, 120, 350]
-        }
+        { "of": "body", "color": "leg", "within": [385, 1030, 515, 1112] }
       ],
-      "pivot": [86, 346]
+      "pivot": [445, 1085]
     },
     "legR": {
-      "poly": [[138, 342], [238, 342], [238, 393], [138, 393]],
+      "poly": [[630, 1030], [905, 1030], [905, 1212], [630, 1212]],
       "under": [
-        {
-          "of": "body",
-          "color": "leg",
-          "within": [152, 326, 218, 350]
-        }
+        { "of": "body", "color": "leg", "within": [690, 1030, 855, 1112] }
       ],
-      "pivot": [188, 346]
+      "pivot": [770, 1085]
     },
     "backpack": {
-      "poly": [[0, 168], [62, 168], [68, 200], [60, 250], [58, 300], [45, 315], [0, 305]],
+      "poly": [[212, 540], [340, 540], [440, 560], [450, 630], [420, 700], [395, 760], [360, 850], [355, 960], [300, 975], [212, 950], [205, 800]],
       "under": [
-        {
-          "of": "body",
-          "color": "pack",
-          "within": [40, 168, 75, 315]
-        }
+        { "of": "body", "color": "pack", "within": [330, 560, 440, 960] },
+        { "of": "armL", "color": "pack", "within": [320, 700, 450, 1010] }
       ],
-      "pivot": [40, 196]
+      "pivot": [330, 620]
     }
   },
   "holds": {
-    "hold1": {
-      "source": "one",
-      "poly": [[46, 212], [100, 210], [235, 204], [262, 212], [272, 262], [262, 314], [46, 314]]
-    },
-    "hold2": {
-      "source": "two",
-      "poly": [[46, 212], [100, 210], [235, 204], [262, 212], [272, 262], [262, 314], [46, 314]]
+    "hold": {
+      "source": "hold",
+      "poly": [[336, 660], [560, 650], [880, 652], [950, 700], [1000, 780], [1020, 860], [1004, 960], [972, 1000], [952, 1030], [880, 1040], [830, 1046], [780, 1058], [735, 1064], [690, 1076], [655, 1084], [555, 1084], [520, 1072], [470, 1064], [420, 1058], [385, 1048], [362, 1030], [345, 1004], [333, 880], [336, 780]],
+      "skipClayIn": [[320, 760, 420, 1030]]
     }
   },
   "extras": {
     "sprout": {
-      "at": [194, 20],
-      "width": 40
+      "at": [870, 150],
+      "width": 120
     },
     "pin": {
-      "at": [74, 222],
-      "width": 26
+      "at": [580, 770],
+      "width": 80
     }
   },
   "face": {
-    "center": [168, 152],
-    "cell": 5,
-    "eyeGap": 63
+    "center": [707, 489],
+    "eyeGap": 189,
+    "cell": 12
   },
-  "window": [136, 296, 172, 332],
-  "chimney": [83, 4]
+  "window": [613, 911, 719, 1006],
+  "chimney": [440, 30],
+  "frames": {
+    "walk": { "count": 4, "durations": [130, 130, 130, 130], "loop": true },
+    "yawn": { "count": 5, "durations": [260, 320, 700, 380, 540], "loop": false },
+    "stretch": { "count": 5, "durations": [320, 380, 900, 420, 580], "loop": false },
+    "doze": { "count": 3, "durations": [800, 900, 800], "loop": true },
+    "celebrate": { "count": 5, "durations": [130, 120, 170, 140, 240], "loop": false, "airborne": [1, 4] }
+  },
+  "shift": {
+    "$comment": "Per-frame nudges in source px [x, y]. stretch-3 lands its feet back on the baseline; celebrate-1 is centred on the body line. Celebrate 2 and 3 keep their drawn offsets (toes 29 px lower, tucked feet 17 px higher).",
+    "stretch-3": [0, 24],
+    "celebrate-1": [-4, 0]
+  }
 }
