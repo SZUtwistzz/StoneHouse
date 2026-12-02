@@ -26,6 +26,13 @@ const types: Record<string, string> = {
   svg: 'image/svg+xml', woff: 'font/woff', woff2: 'font/woff2', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg',
 };
 
+const housebotTypes: Record<string, string> = {
+  webp: 'image/webp',
+  png: 'image/png',
+  svg: 'image/svg+xml',
+  json: 'application/json; charset=utf-8',
+};
+
 const projectTypes: Record<string, string> = {
   ...types,
   html: 'text/html; charset=utf-8',
@@ -66,8 +73,32 @@ export function serveMailFrontend(app: FastifyInstance, dist: string, assistantL
   const html = readFileSync(join(dist, 'index.html'), 'utf8');
   const index = assistantLab ? html.replace('</head>', '<meta name="stonehouse-assistant-lab" content="1"></head>') : html;
   const bundled = immutableAssets(dist);
+  const housebotRoot = resolve(dist, 'housebot');
   const projectsRoot = resolve(dist, 'projects');
   const options = { schema: { hide: true } };
+
+  async function serveHousebotFile(reply: FastifyReply, rawSubpath: string) {
+    reply.header('cache-control', noStore);
+    if (!rawSubpath) return reply.callNotFound();
+    const segments = rawSubpath.split('/');
+    if (!segments.length || segments.some(seg => !projectSegment.test(seg))) {
+      return reply.callNotFound();
+    }
+    const ext = segments.at(-1)!.split('.').at(-1)?.toLowerCase() ?? '';
+    const mime = Object.hasOwn(housebotTypes, ext) ? housebotTypes[ext] : undefined;
+    if (!mime) return reply.callNotFound();
+    const targetPath = resolve(housebotRoot, ...segments);
+    if (!targetPath.startsWith(housebotRoot + sep)) return reply.callNotFound();
+    let bytes: Buffer;
+    try {
+      const info = await stat(targetPath);
+      if (!info.isFile()) return reply.callNotFound();
+      bytes = await readFile(targetPath);
+    } catch {
+      return reply.callNotFound();
+    }
+    return reply.type(mime).send(bytes);
+  }
 
   async function serveFile(reply: FastifyReply, path: string, type: string) {
     reply.header('cache-control', noStore);
@@ -146,6 +177,9 @@ export function serveMailFrontend(app: FastifyInstance, dist: string, assistantL
     }
     return serveFile(reply, 'assets/' + file, types[ext]!);
   });
+  app.get<{ Params: { '*': string } }>('/housebot/*', options, (req, reply) =>
+    serveHousebotFile(reply, req.params['*'] ?? ''),
+  );
   app.get<{ Params: { slug: string } }>('/projects/:slug', options, async (req, reply) => {
     reply.header('cache-control', noStore);
     const { slug } = req.params;
@@ -168,7 +202,7 @@ export function serveMailFrontend(app: FastifyInstance, dist: string, assistantL
   app.get('/*', options, (req, reply) => {
     reply.header('cache-control', noStore);
     const pathname = req.url.split('?')[0] ?? '';
-    if (/^\/(v1|assets|icons|\.vite)(?:\/|$)/.test(pathname) || /^\/projects\/.+/.test(pathname)) {
+    if (/^\/(v1|assets|icons|\.vite)(?:\/|$)/.test(pathname) || /^\/(projects|housebot)\/.+/.test(pathname)) {
       return reply.callNotFound();
     }
     return reply.header('content-security-policy', spaCsp).type('text/html; charset=utf-8').send(index);
