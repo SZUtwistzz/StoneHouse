@@ -15,7 +15,7 @@ it('⌘K only opens search and ⌘J only toggles the assistant in the signed-in 
     const result = await wb.app.inject({ method: init.method || 'GET', url: path, headers, payload: init.body });
     const set = result.headers['set-cookie'];
     if (set) cookie = (Array.isArray(set) ? set[0] : set).split(';')[0];
-    return new Response(result.payload, { status: result.statusCode, headers: { 'x-stonehouse-mode': 'local-simulation' } });
+    return new Response(result.payload, { status: result.statusCode, headers: { ...result.headers, 'x-stonehouse-mode': 'local-simulation' } });
   });
   try {
     window.history.replaceState(null, '', '/today');

@@ -132,6 +132,17 @@ function evaluate(script: string, params: ScriptSpec['params'], inputs: WorkerIn
   );
 }
 
+export async function previewMaterialScript(spec: ScriptSpec, previews: { id: string; name: string; sha256: string; preview: string }[]) {
+  if (Buffer.byteLength(JSON.stringify(spec.params)) > 32_768)
+    throw new AppError(422, 'SCRIPT_PARAMS_LIMIT', '脚本参数超出上限');
+  const result = await evaluate(spec.script, spec.params, previews.map(({ preview, ...file }) => ({
+    ...file, text: preview, base64: Buffer.from(preview).toString('base64'),
+  })));
+  if ('errorCode' in result) return result;
+  if (result.encoding !== 'utf8') return { errorCode: 'SCRIPT_OUTPUT' };
+  return { text: redactSecrets(result.contents).slice(0, 8_000) };
+}
+
 const inFlight = new WeakMap<AppContext, Map<string, Promise<MaterialRun>>>();
 async function run(
   ctx: AppContext,

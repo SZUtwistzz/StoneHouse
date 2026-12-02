@@ -2,11 +2,10 @@ import { BackgroundPreviews } from './BusinessPreview';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowUp, Check, CornerDownRight, FileUp, History, PanelRightClose, Paperclip, Settings2, SquarePen, X } from 'lucide-react';
+import { AlertCircle, ArrowUp, Check, CornerDownRight, FileUp, History, PanelRightClose, Paperclip, Settings2, Square, SquarePen, X } from 'lucide-react';
 import { actionKey, ApiError, type Get, useLive, useOwnerId, useResource, write } from './api';
 import { PANEL_MAX, PANEL_MIN, useAssistant } from '../components/assistant';
-import { StoneHouseMark } from '../components/StoneHouseMark';
-import { Badge, Button, IconButton, Presence, Skeleton } from '../components/ui';
+import { Badge, Button, IconButton, Presence, Skeleton, Spinner } from '../components/ui';
 import { greeting } from '../utils/greeting';
 import { AssistantMarkdown } from './assistantMarkdown';
 import { useBillImport } from './BillImport';
@@ -15,8 +14,9 @@ import { AssistantConversationHistory } from './AssistantConversationHistory';
 import { HomePrompts, useHomeImport } from './AiAssistantHome';
 import { HouseBotHistoryRail } from './HouseBotHistoryRail';
 import { handOffTimetableFile } from './importHandoff';
+import { streamAssistantTurn } from './assistantStream';
 import { conversationPath, loadChat, rememberConversation, replyEntry, saveChat, withDraft,
-  type AuditItem, type ChatEntry, type ConversationDetail, type OutgoingTurn, type ProposalItem, type TurnResponse } from './assistantChatState';
+  type AuditItem, type ChatEntry, type ConversationDetail, type OutgoingTurn, type ProposalItem } from './assistantChatState';
 import './AiAssistant.css';
 
 type AssistantPrefs = Get<'/v1/ai/assistant/prefs'>;
@@ -87,8 +87,9 @@ export const AiAssistant: React.FC = () => {
   const [contextHidden, setContextHidden] = useState(false);
   const [about, setAbout] = useState<string | null>(null);
   const [announce, setAnnounce] = useState('');
+  const [streaming, setStreaming] = useState({ text: '', progress: '' });
   const active = useRef(true);
-  const inFlight = useRef(false);
+  const inFlight = useRef<AbortController | null>(null);
   const stickToLatest = useRef(true);
   const listRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -136,10 +137,12 @@ export const AiAssistant: React.FC = () => {
     active.current = true;
     const expire = () => {
       active.current = false;
+      inFlight.current?.abort();
+      setStreaming({ text: '', progress: '' });
       setEntries([]); setDrafts({}); setOutgoing(null); setShowHistory(false); setSending?.(false);
     };
     window.addEventListener('stonehouse-session-expired', expire);
-    return () => { active.current = false; window.removeEventListener('stonehouse-session-expired', expire); };
+    return () => { active.current = false; inFlight.current?.abort(); window.removeEventListener('stonehouse-session-expired', expire); };
   }, [setSending]);
 
   useEffect(() => {
@@ -171,7 +174,7 @@ export const AiAssistant: React.FC = () => {
 
   useEffect(() => {
     if (stickToLatest.current && listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
-  }, [entries, sending, outgoing, home?.node, open, bills.items]);
+  }, [entries, sending, outgoing, streaming, home?.node, open, bills.items]);
 
   // An explicit panel close releases files. Leaving home can hand the same import to the panel on another page.
   useEffect(() => {
@@ -224,14 +227,19 @@ export const AiAssistant: React.FC = () => {
 
   async function postTurn(request: OutgoingTurn) {
     if (inFlight.current || !active.current) return;
-    inFlight.current = true;
+    const controller = new AbortController();
+    inFlight.current = controller;
     stickToLatest.current = true;
     setOutgoing(request);
     setSending?.(true);
     setSendError('');
     setAnnounce('');
     try {
-      const res = await write<TurnResponse>('POST', '/v1/ai/assistant/turn', request.body, { key: request.key });
+      const res = await streamAssistantTurn(request, controller.signal, event => {
+        if (!active.current) return;
+        setStreaming(previous => event.type === 'progress' ? { text: '', progress: event.label }
+          : { text: previous.text + event.text, progress: '' });
+      });
       if (!active.current) return;
       if (res.conversationId && res.conversationId !== conversationId) {
         const id = res.conversationId;
@@ -252,11 +260,13 @@ export const AiAssistant: React.FC = () => {
         return;
       }
       if (err instanceof ApiError && err.status === 404 && conversationId) detail.reload();
-      setSendError(err instanceof Error ? err.message : '没有收到回复，请重试。');
-      setAnnounce('助手没有回复成功');
+      setSendError(controller.signal.aborted ? '已停止回复。' : err instanceof Error ? err.message : '没有收到回复，请重试。');
     } finally {
-      inFlight.current = false;
-      if (active.current) setSending?.(false);
+      inFlight.current = null;
+      if (active.current) {
+        setStreaming({ text: '', progress: '' });
+        setSending?.(false);
+      }
     }
   }
 
@@ -527,12 +537,13 @@ export const AiAssistant: React.FC = () => {
           <span className="ai-card-error">{sendError}</span><Button size="sm" onClick={() => void postTurn(outgoing)}>重试</Button>
         </div>}
         {bills.view}
-        {sending && (
-          <div className={home ? 'sr-only' : 'ai-waiting'} role="status">
-            <StoneHouseMark size={20} />
-            <span className="ai-waiting-text">小石正在回复…</span>
-          </div>
-        )}
+        {sending && streaming.text && <div className="ai-msg ai-msg--assistant">
+          <div className="ai-reply ai-reply--streaming">{streaming.text}</div>
+        </div>}
+        {sending && !streaming.text && <div className={home && !streaming.progress ? 'sr-only' : 'ai-waiting'} role="status">
+          <Spinner size="sm" />
+          <span className="ai-waiting-text">{streaming.progress || '小石正在回复…'}</span>
+        </div>}
       </div>
       <div className="sr-only" aria-live="polite">{announce}</div>
 
@@ -583,9 +594,10 @@ export const AiAssistant: React.FC = () => {
               <span>{contextChip}</span>
               <button type="button" aria-label={focusTaskId ? '取消引用这条待办' : '不显示页面上下文'} onClick={() => { setContextHidden(true); setAbout(null); }}><X size={12} aria-hidden="true" /></button>
             </span> : home ? null : <span />}
-            <button type="submit" className={`ai-send${input.trim() ? ' is-ready' : ''}`} aria-label="发送" disabled={sending || !input.trim() || loadingThread}>
+            {sending ? <IconButton icon={Square} label="停止回复" size="sm" className="ai-send" onClick={() => inFlight.current?.abort()} />
+            : <button type="submit" className={`ai-send${input.trim() ? ' is-ready' : ''}`} aria-label="发送" disabled={!input.trim() || loadingThread}>
               <ArrowUp size={17} strokeWidth={2.2} aria-hidden="true" />
-            </button>
+            </button>}
           </div>
         </div>
         {!home && !input && mode !== 'sheet' && <p className="ai-input-hint">Enter 发送 · Shift+Enter 换行</p>}

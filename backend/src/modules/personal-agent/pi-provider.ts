@@ -15,11 +15,13 @@ import { loadAiPrefsRow, resolveDeepSeekConnection } from '../ai/model-resolver.
 export interface PiProvider {
   model: Model<Api>;
   streamFn: StreamFn;
+  engine?: 'scripted';
 }
 
 export function resolvePiProvider(ctx: AppContext, ownerId: string): PiProvider | null {
   const prefs = loadAiPrefsRow(ctx, ownerId);
   if (!prefs.enabled) return null;
+  if (ctx.piProvider) return ctx.piProvider;
   const deepseek = resolveDeepSeekConnection(ctx, prefs);
   if (deepseek) {
     if (!lookupDeepSeekPricing(deepseek.model)) return null;
@@ -102,6 +104,13 @@ function fitTranscript(original: TranscriptContext, budget: number) {
       body = JSON.parse(raw);
     } catch {
       continue;
+    }
+    if (Array.isArray(body?.history)) {
+      while (body.history.length) {
+        body.history.splice(0, 2);
+        context.messages[i] = { ...m, content: JSON.stringify(body) };
+        if (size() <= budget) return context;
+      }
     }
     if (typeof body?.task?.lastResult !== 'string') continue;
     const chars = [...body.task.lastResult];

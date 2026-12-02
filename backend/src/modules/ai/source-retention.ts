@@ -10,10 +10,11 @@ export function retentionStatus(ctx: AppContext, owner: string, refs: SourceRef[
     if (state === 'revoked') {
       // P0 hides unknown Dream sources but cannot attest their withdrawal. Record the exact
       // invalid generation before any of the shared retention paths erase a derived record.
-      if (refs.some(r => r.kind === 'memory' || r.kind === 'dream_source')) {
-        const proof = JSON.stringify([ref.ownerId, ref.kind, ref.id, ref.accountId ?? '', ref.parentId ?? '', ref.generation ?? '']);
+      const proof = JSON.stringify([ref.ownerId, ref.kind, ref.id, ref.accountId ?? '', ref.parentId ?? '', ref.generation ?? '']);
+      if (refs.some(r => r.kind === 'memory' || r.kind === 'dream_source'))
         ctx.db.run("INSERT OR IGNORE INTO housebot_read_generations VALUES(?,'dream-retired',?,1)", [owner, proof]);
-      }
+      if (refs.some(r => r.kind === 'assistant_history' || r.kind === 'material_file'))
+        ctx.db.run("INSERT OR IGNORE INTO housebot_read_generations VALUES(?,'chat-retired',?,1)", [owner, proof]);
       return state;
     }
     if (state === 'unavailable') unavailable = true;

@@ -1,3 +1,4 @@
+import { ScriptedPiModel } from './assistant-model-fixture.js';
 import { expect, it, onTestFinished } from 'vitest';
 import { Db, migrate } from '../src/platform/db/db.js';
 import { housebotAsyncMigration } from '../src/platform/db/migrations/housebot-async.js';
@@ -43,8 +44,7 @@ const notices = (id: string) =>
 const commit = (id: string) => app.send('POST', '/v1/ai/assistant/proposals/' + id + '/commit');
 
 it('keeps background decisions after ten minutes and through day seven, while a chat preview expires at five minutes', async () => {
-  const model = new ScriptedModelClient().on('assistant_turn', () => ({
-    mode: 'propose_writes',
+  const model = new ScriptedPiModel().chat(() => ({
     reply: '请核对',
     toolCalls: [{ name: 'create_task', args: { title: '即时预览' } }],
   }));

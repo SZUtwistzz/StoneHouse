@@ -26,9 +26,12 @@ function Shell({ path = '/ledger' }: { path?: string }) {
 }
 
 function serve(handler: (path: string, init: RequestInit, body: unknown) => Response | Promise<Response>) {
-  const fetchMock = vi.fn(async (path: string, init: RequestInit = {}) =>
-    handler(path, init, init.body ? JSON.parse(String(init.body)) : undefined),
-  );
+  const fetchMock = vi.fn(async (path: string, init: RequestInit = {}) => {
+    const response = await handler(path, init, init.body ? JSON.parse(String(init.body)) : undefined);
+    if (path !== '/v1/ai/assistant/turn/stream' || !response.ok) return response;
+    return new Response('event: final\ndata: ' + JSON.stringify({ type: 'final', response: await response.json() }) + '\n\n',
+      { headers: { 'content-type': 'text/event-stream' } });
+  });
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
@@ -66,7 +69,7 @@ it('opens via ⌘J (not ⌘K), protects IME Enter, renders L1 preview diff, comm
   let undone = false;
   const fetchMock = serve((path, init, body) => {
     if (path === '/v1/ai/assistant/prefs') return json(basePrefs);
-    if (path === '/v1/ai/assistant/turn' && init.method === 'POST') {
+    if (path === '/v1/ai/assistant/turn/stream' && init.method === 'POST') {
       expect((body as any).message).toBe('记一笔午饭 28 元');
       return json({
         reply: '已为你准备好记账预览，请核对后确认执行。',
@@ -166,7 +169,7 @@ it('opens via ⌘J (not ⌘K), protects IME Enter, renders L1 preview diff, comm
 
   // IME composition Enter must NOT submit
   fireEvent.keyDown(textarea, { key: 'Enter', keyCode: 229 });
-  expect(fetchMock.mock.calls.some(([p]) => p === '/v1/ai/assistant/turn')).toBe(false);
+  expect(fetchMock.mock.calls.some(([p]) => p === '/v1/ai/assistant/turn/stream')).toBe(false);
 
   // Normal Enter submits
   fireEvent.keyDown(textarea, { key: 'Enter' });
@@ -246,7 +249,7 @@ const citedReply = {
 
 it('docks beside the page on wide screens and keeps the panel open when a source is followed', async () => {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
-  serve((path) => path === '/v1/ai/assistant/prefs' ? json(basePrefs) : path === '/v1/ai/assistant/turn' ? json(citedReply) : json({}));
+  serve((path) => path === '/v1/ai/assistant/prefs' ? json(basePrefs) : path === '/v1/ai/assistant/turn/stream' ? json(citedReply) : json({}));
   render(<Shell />);
   const trigger = await screen.findByRole('button', { name: '打开 Stone House AI 助手' });
   fireEvent.click(trigger);
@@ -269,7 +272,7 @@ it('docks beside the page on wide screens and keeps the panel open when a source
 });
 
 it('keeps the conversation for this tab only and clears it when the session ends', async () => {
-  serve((path) => path === '/v1/ai/assistant/prefs' ? json(basePrefs) : path === '/v1/ai/assistant/turn' ? json(citedReply) : json({}));
+  serve((path) => path === '/v1/ai/assistant/prefs' ? json(basePrefs) : path === '/v1/ai/assistant/turn/stream' ? json(citedReply) : json({}));
   const first = render(<Shell />);
   fireEvent.click((await screen.findAllByRole('button', { name: '打开 Stone House AI 助手' }))[0]);
   fireEvent.change(screen.getByPlaceholderText(/问点什么/), { target: { value: '本月花了多少钱？' } });
@@ -290,7 +293,7 @@ it('keeps the conversation for this tab only and clears it when the session ends
 
 it('shows a plain-language block when a step must be done by the owner', async () => {
   serve((path) => path === '/v1/ai/assistant/prefs' ? json({ ...basePrefs, engine: 'local', hasApiKey: false, engineLabel: '本地快捷模式' })
-    : path === '/v1/ai/assistant/turn' ? json({ ...citedReply, citations: [], reply: '我不能替你发送消息。', tierUsed: 'L3',
+    : path === '/v1/ai/assistant/turn/stream' ? json({ ...citedReply, citations: [], reply: '我不能替你发送消息。', tierUsed: 'L3',
       blocked: { code: 'SEND_MESSAGE', reason: '对外发送消息', guidance: '请在消息页由你本人发送。' } }) : json({}));
   render(<Shell />);
   fireEvent.keyDown(window, { key: 'j', ctrlKey: true });

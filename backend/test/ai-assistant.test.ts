@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { DeepSeekModelClient, ModelUnavailableError } from '../src/connectors/ai/model.js';
 import { DEFAULT_DEEPSEEK_MODEL, estimateDeepSeekCostUsd, estimateModelCostUsd } from '../src/connectors/ai/pricing.js';
 import { makeApp, type TestApp } from './helpers.js';
+import { deepSeekMessage, deepSeekReply, type DeepSeekWire } from './deepseek-stream-fixture.js';
 
 const KEY_32B = Buffer.alloc(32, 9);
 
@@ -124,17 +125,10 @@ describe('Stone House AI Assistant — DeepSeek V4.1 Flash & L0/L1/L2/L3 permiss
     const deepseekFetch = vi.fn(async () => {
       round++;
       if (round === 1) {
-        return makeDeepSeekJsonResponse({
-          mode: 'read_tools',
-          reply: '先查一下你的订阅列表。',
-          toolCalls: [{ name: 'list_subscriptions', args: {} }],
-        });
+        return deepSeekReply([{ name: 'list_subscriptions', args: {} }], '');
       }
-      return makeDeepSeekJsonResponse({
-        mode: 'propose_writes',
-        reply: '找到了对应订阅，已为你生成修改提醒的预览卡片。',
-        toolCalls: [{ name: 'update_subscription_reminder', args: { nameQuery: 'Cursor Pro', offsetDays: 7 } }],
-      });
+      return deepSeekReply([{ name: 'update_subscription_reminder', args: { nameQuery: 'Cursor Pro', offsetDays: 7,
+        clause: '把 Cursor Pro 订阅的续费提醒改成提前 7 天' } }], '');
     });
 
     t = await makeApp({ credentialsKey: KEY_32B }, { deepseekFetch: deepseekFetch as unknown as typeof fetch });
@@ -184,19 +178,11 @@ describe('Stone House AI Assistant — DeepSeek V4.1 Flash & L0/L1/L2/L3 permiss
   it('requires owner confirmation for both allowlisted L1 and L2 operations', async () => {
     const deepseekFetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body));
-      const userText = String(body.messages[1].content);
+      const { message: userText } = JSON.parse(deepSeekMessage(body as DeepSeekWire)) as { message: string };
       if (userText.includes('咖啡')) {
-        return makeDeepSeekJsonResponse({
-          mode: 'propose_writes',
-          reply: '已记录咖啡消费。',
-          toolCalls: [{ name: 'create_transaction', args: { type: 'expense', amountYuan: 22.5, title: '瑞幸咖啡', category: '餐饮' } }],
-        });
+        return deepSeekReply([{ name: 'create_transaction', args: { clause: userText, type: 'expense', amountYuan: 22.5, title: '瑞幸咖啡', category: '餐饮' } }], '');
       }
-      return makeDeepSeekJsonResponse({
-        mode: 'propose_writes',
-        reply: '删除待办属于高风险操作，请确认。',
-        toolCalls: [{ name: 'delete_task', args: { titleQuery: '核对' } }],
-      });
+      return deepSeekReply([{ name: 'delete_task', args: { clause: userText, titleQuery: '核对' } }], '');
     });
 
     t = await makeApp({ credentialsKey: KEY_32B }, { deepseekFetch: deepseekFetch as unknown as typeof fetch });
@@ -256,7 +242,7 @@ describe('Stone House AI Assistant — DeepSeek V4.1 Flash & L0/L1/L2/L3 permiss
   });
 
   it('hard-blocks L3 requests in backend code without ever calling the LLM', async () => {
-    const deepseekFetch = vi.fn(async () => makeDeepSeekJsonResponse({ mode: 'answer', reply: 'should never run', toolCalls: [] }));
+    const deepseekFetch = vi.fn(async () => deepSeekReply([], 'should never run'));
     t = await makeApp({ credentialsKey: KEY_32B }, { deepseekFetch: deepseekFetch as unknown as typeof fetch });
     await t.send('PUT', '/v1/ai/assistant/prefs', { apiKey: 'sk-test-flash-0003' });
 
@@ -281,12 +267,12 @@ describe('Stone House AI Assistant — DeepSeek V4.1 Flash & L0/L1/L2/L3 permiss
     let round = 0;
     const deepseekFetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body));
-      promptsSent.push(String(body.messages[1].content));
+      promptsSent.push(JSON.stringify(body.messages));
       round++;
       if (round === 1) {
-        return makeDeepSeekJsonResponse({ mode: 'read_tools', reply: '查收件箱', toolCalls: [{ name: 'list_inbox', args: {} }] });
+        return deepSeekReply([{ name: 'list_inbox', args: {} }], '');
       }
-      return makeDeepSeekJsonResponse({ mode: 'answer', reply: '已查看收件箱概览。', toolCalls: [] });
+      return deepSeekReply([], '已查看收件箱概览。');
     });
 
     t = await makeApp({ credentialsKey: KEY_32B }, { deepseekFetch: deepseekFetch as unknown as typeof fetch });

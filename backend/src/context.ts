@@ -46,5 +46,6 @@ export interface AppContext {
   ai: ModelClient;
   /** Optional custom fetch for DeepSeek API calls (used by tests). */
   deepseekFetch?: typeof fetch;
+  piProvider?: import('./modules/personal-agent/pi-provider.js').PiProvider;
   log: FastifyBaseLogger;
 }

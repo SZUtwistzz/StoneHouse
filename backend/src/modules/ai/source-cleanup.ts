@@ -9,7 +9,7 @@ import { retentionStatus, retainedRevision, type RetainedRevisionRow } from './s
 // Source events carry local identifiers. Only derived objects linked to that record or account need checking.
 export function cleanSourceDerivatives(ctx: AppContext, event: DomainEvent) {
   if (
-    !/^(mail|connection|chat|message|conversation|feishu|qq|wechat|collection|saved|journal|footprint|health|portfolio|github|course|campus|assignment|ledger)[.]/.test(
+    !/^(mail|connection|chat|message|conversation|feishu|qq|wechat|collection|saved|journal|footprint|health|portfolio|github|course|campus|assignment|ledger|assistant\.conversation|assistant\.material)[.]/.test(
       event.type,
     )
   )

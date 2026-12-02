@@ -82,11 +82,11 @@ export function morningReport(ctx: AppContext, owner: string, window: z.infer<ty
   const runs = ctx.db.all<Interval>(
     `SELECT created_at AS at, COALESCE(latency_ms,MAX(0,?-started_at)) AS duration,
     input_tokens IS NULL OR output_tokens IS NULL AS unknown FROM personal_agent_runs
-    WHERE owner_id=? AND created_at<? AND created_at+COALESCE(latency_ms,MAX(0,?-started_at))>?
+    WHERE owner_id=? AND mode IN ('review','execute','dreaming') AND created_at<? AND created_at+COALESCE(latency_ms,MAX(0,?-started_at))>?
     AND (input_tokens>0 OR output_tokens>0 OR (rounds>0 AND (input_tokens IS NULL OR output_tokens IS NULL)))`,
     [wall, owner, endAt, wall, startAt],
   );
-  const background = "(task GLOB 'pi.*' OR task GLOB 'housebot_*')";
+  const background = "((task GLOB 'pi.*' AND task <> 'pi.chat') OR task GLOB 'housebot_*')";
   const charges = ctx.db.all<Interval>(
     `SELECT created_at AS at, COALESCE(meter_elapsed_ms,MAX(0,?-meter_started_at)) AS duration,
     charged_microcents IS NULL AS unknown FROM ai_model_charges WHERE owner_id=? AND ` +

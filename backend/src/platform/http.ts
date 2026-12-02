@@ -11,7 +11,7 @@ declare module 'fastify' {
   interface FastifyRequest {
     ownerId: string;
     sessionId: string | null;
-    idem: { key: string; replayed: boolean } | null;
+    idem: { key: string; replayed: true } | { key: string; replayed: false; settle: (status: number, body?: string) => void } | null;
   }
   interface FastifyContextConfig {
     /** Route is reachable without a session. */
@@ -20,6 +20,9 @@ declare module 'fastify' {
     idempotency?: false;
     /** Persist only the result ID; materialize the currently authorized view on replay. */
     replayResource?: (owner: string, id: string) => unknown;
+    /** Alternate representation of the same mutation and its receipt. */
+    idempotencyAlias?: string;
+    replaySuccess?: (req: FastifyRequest, reply: FastifyReply, body: string) => void;
   }
 }
 
@@ -175,7 +178,7 @@ function canonicalJson(value: unknown): string {
  */
 export function installIdempotency(app: FastifyInstance, db: Db): void {
   function receiptTable(req: FastifyRequest): string {
-    const route = req.routeOptions.url ?? req.url;
+    const route = req.routeOptions.config?.idempotencyAlias ?? req.routeOptions.url ?? req.url;
     if (/^\/v1\/(?:conversations|messages|chat)(?:\/|$)/.test(route)) return db.chatTable('idempotency_keys');
     if (db.chatStorageReady && route.startsWith('/v1/connections/:id/')) {
       const { id } = req.params as { id: string };
@@ -191,9 +194,10 @@ export function installIdempotency(app: FastifyInstance, db: Db): void {
     const key = req.headers['idempotency-key'];
     if (typeof key !== 'string' || !IDEM_KEY_RE.test(key)) throw Errors.idempotencyKeyRequired();
 
-    const route = req.routeOptions.url ?? req.url;
+    const route = req.routeOptions.config?.idempotencyAlias ?? req.routeOptions.url ?? req.url;
     const table = receiptTable(req);
-    const hash = sha256(`${req.method} ${req.url.split('?')[0]} ${canonicalJson(req.body ?? null)}`);
+    const path = req.routeOptions.config?.idempotencyAlias ?? req.url.split('?')[0];
+    const hash = sha256(`${req.method} ${path} ${canonicalJson(req.body ?? null)}`);
     const now = Date.now();
 
     const outcome = db.tx(() => {
@@ -225,6 +229,8 @@ export function installIdempotency(app: FastifyInstance, db: Db): void {
     if (outcome.kind === 'in_progress') throw Errors.idempotencyInProgress();
     if (outcome.kind === 'replay') {
       req.idem = { key, replayed: true };
+      const replaySuccess = req.routeOptions.config?.replaySuccess;
+      if (replaySuccess && outcome.status === 200) return replaySuccess(req, reply, outcome.body);
       reply.header('idempotent-replayed', 'true').header('content-type', 'application/json; charset=utf-8');
       const project = req.routeOptions.config?.replayResource;
       if (project && outcome.status===200) return reply.status(200).send(project(req.ownerId,JSON.parse(outcome.body).id));
@@ -232,23 +238,21 @@ export function installIdempotency(app: FastifyInstance, db: Db): void {
       reply.serializer((p: unknown) => p as string);
       return reply.status(outcome.status).send(outcome.body);
     }
-    req.idem = { key, replayed: false };
+    req.idem = { key, replayed: false, settle(status, body) {
+      if (body === undefined || status >= 500) {
+        db.run(`DELETE FROM ${table} WHERE owner_id=? AND key=? AND created_at=? AND status_code IS NULL`, [req.ownerId, key, now]);
+        return;
+      }
+      db.run(`UPDATE ${table} SET status_code=?,response_body=?,completed_at=? WHERE owner_id=? AND key=? AND created_at=? AND status_code IS NULL`,
+        [status, body, Date.now(), req.ownerId, key, now]);
+    } };
   });
 
   app.addHook('onSend', async (req, reply, payload) => {
     if (!req.idem || req.idem.replayed) return payload;
-    const { key } = req.idem;
-    const table = receiptTable(req);
-    if (reply.statusCode >= 500) {
-      db.run(`DELETE FROM ${table} WHERE owner_id = ? AND key = ? AND status_code IS NULL`, [req.ownerId, key]);
-    } else {
-      let body = typeof payload === 'string' ? payload : JSON.stringify(payload ?? null);
-      if (reply.statusCode===200 && req.routeOptions.config?.replayResource) body=JSON.stringify({id:JSON.parse(body).id});
-      db.run(
-        `UPDATE ${table} SET status_code = ?, response_body = ?, completed_at = ? WHERE owner_id = ? AND key = ? AND status_code IS NULL`,
-        [reply.statusCode, body, Date.now(), req.ownerId, key],
-      );
-    }
+    let body = reply.statusCode >= 500 ? undefined : typeof payload === 'string' ? payload : JSON.stringify(payload ?? null);
+    if (body !== undefined && reply.statusCode === 200 && req.routeOptions.config?.replayResource) body = JSON.stringify({ id: JSON.parse(body).id });
+    req.idem.settle(reply.statusCode, body);
     return payload;
   });
 }

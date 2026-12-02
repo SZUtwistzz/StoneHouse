@@ -16,6 +16,8 @@ export type SourceKind =
   | 'health'
   | 'hour'
   | 'memory'
+  | 'assistant_history'
+  | 'material_file'
   | 'dream_source';
 export interface SourceRef {
   ownerId: string;
@@ -60,6 +62,13 @@ export function sourceStatus(
   ref: SourceRef,
 ): 'readable' | 'revoked' | 'unavailable' {
   if (ref.ownerId !== ownerId) return 'revoked';
+  if (ref.kind === 'assistant_history') {
+    return ctx.db.get('SELECT 1 FROM assistant_conversations WHERE owner_id=? AND id=?', [ownerId, ref.id]) ? 'readable' : 'revoked';
+  }
+  if (ref.kind === 'material_file') {
+    const current = materialFileRef(ctx, ownerId, ref.id);
+    return current && current.generation === ref.generation && current.accountId === ref.accountId ? 'readable' : 'revoked';
+  }
   if (ref.kind === 'memory' || ref.kind === 'dream_source') return memorySourceStatus(ctx, ownerId, ref);
   const { kind, id } = ref;
   let row: { generation: string } | undefined;
@@ -143,6 +152,13 @@ export function sourceStatus(
     );
   }
   return row && generationFor(ctx, ref, row.generation) === ref.generation ? 'readable' : 'revoked';
+}
+
+export function materialFileRef(ctx: AppContext, ownerId: string, id: string): SourceRef | undefined {
+  const row = ctx.db.get<{ digest: string; grant: string }>(`SELECT f.sha256 || ':' || f.changed_at AS digest,g.id AS grant
+    FROM agent_material_files f JOIN agent_file_grants g ON g.id=f.grant_id
+    WHERE g.owner_id=? AND g.revoked_at IS NULL AND f.id=? AND f.present=1`, [ownerId, id]);
+  if (row) return { ownerId, kind: 'material_file', id, accountId: row.grant, generation: row.digest };
 }
 
 export function mailAccountGeneration(ctx: AppContext, ownerId: string, accountId: string, epoch: number): string {

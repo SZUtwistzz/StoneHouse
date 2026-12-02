@@ -9,6 +9,13 @@ import { LazyAiAssistant } from './WorkbenchChrome';
 const base = '/v1/ai/assistant/conversations';
 const currentKey = 'stonehouse.ui.assistant.current.own_housebot_test';
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+const frame = (event: object) => new TextEncoder().encode('data: ' + JSON.stringify(event) + '\n\n');
+const stream = (start: UnderlyingSource<Uint8Array>['start']) => new Response(new ReadableStream({ start }),
+  { headers: { 'content-type': 'text/event-stream' } });
+const final = (response: unknown) => stream(controller => {
+  controller.enqueue(frame({ type: 'final', response }));
+  controller.close();
+});
 const response = (id: string, reply: string) => ({
   conversationId: id, reply, engine: 'scripted', model: null, tierUsed: 'L0', blocked: null,
   proposals: [], executedActions: [], citations: [{ href: '/tasks/task_original/edit', label: '原待办' }],
@@ -64,10 +71,16 @@ it('mounts the real chat directly on home and carries its pending reply, next dr
   let finishFirst!: () => void;
   const firstReply = new Promise<void>(resolve => { finishFirst = resolve; });
   serve(async (path, init) => {
-    if (path === '/v1/ai/assistant/turn') {
+    if (path === '/v1/ai/assistant/turn/stream') {
       const body = JSON.parse(String(init.body)); requests.push(body);
-      if (requests.length === 1) await firstReply;
-      return json(response('conversation_1', '关于' + body.message));
+      const result = response('conversation_1', '关于' + body.message);
+      if (requests.length > 1) return final(result);
+      return stream(async controller => {
+        controller.enqueue(frame({ type: 'progress', label: '正在核对课表' }));
+        await firstReply;
+        controller.enqueue(frame({ type: 'final', response: result }));
+        controller.close();
+      });
     }
     if (path === base + '/conversation_1') return json(detail('conversation_1', requests[0].message));
     return json({});
@@ -86,6 +99,7 @@ it('mounts the real chat directly on home and carries its pending reply, next dr
   fireEvent.keyDown(composer(), { key: 'Enter' });
   await waitFor(() => expect(requests).toHaveLength(1));
   expect(requests[0]).toMatchObject({ route: '/housebot', focusTaskId: 'task_original', message: '调整实验的第二段' });
+  await screen.findByText('正在核对课表');
   fireEvent.change(composer(), { target: { value: '继续检查结尾' } });
   fireEvent.click(screen.getByRole('link', { name: '账本页' }));
   fireEvent.click(screen.getByRole('button', { name: '打开 Stone House AI 助手' }));
@@ -154,10 +168,13 @@ it('reconciles an interrupted turn with the same key and clears a conversation d
   const keys: string[] = [];
   let removed = false;
   serve((path, init) => {
-    if (path === '/v1/ai/assistant/turn') {
+    if (path === '/v1/ai/assistant/turn/stream') {
       keys.push(new Headers(init.headers).get('Idempotency-Key')!);
-      if (keys.length === 1) throw new Error('connection lost');
-      return json(response('mine', '关于本周安排'));
+      if (keys.length === 1) return stream(controller => {
+        controller.enqueue(frame({ type: 'delta', text: '一段未完成的内容' }));
+        controller.close();
+      });
+      return final(response('mine', '关于本周安排'));
     }
     if (path === base + '/mine') return removed ? json({ error: { message: '这段对话已删除' } }, 404) : json(detail('mine', '本周安排'));
     return json({});
@@ -167,6 +184,8 @@ it('reconciles an interrupted turn with the same key and clears a conversation d
   fireEvent.change(composer(), { target: { value: '本周安排' } });
   fireEvent.click(screen.getByRole('button', { name: '发送' }));
   await screen.findByRole('button', { name: '重试' });
+  expect(screen.queryByText('一段未完成的内容')).toBeNull();
+  expect(JSON.stringify(sessionStorage)).not.toContain('一段未完成的内容');
   first.unmount();
   workspace();
   fireEvent.click(await screen.findByRole('button', { name: '重试' }));
@@ -178,6 +197,33 @@ it('reconciles an interrupted turn with the same key and clears a conversation d
   act(() => invalidate(['ai']));
   await waitFor(() => expect(screen.queryByText('关于本周安排')).toBeNull());
   expect(localStorage.getItem(currentKey)).toBeNull();
+});
+
+it('renders a text delta before the receipt and discards it on stop while preserving the next draft', async () => {
+  let terminated = false;
+  serve((path, init) => {
+    if (path !== '/v1/ai/assistant/turn/stream') return json({});
+    return stream(controller => {
+      controller.enqueue(frame({ type: 'delta', text: '先核对了课表。' }));
+      init.signal?.addEventListener('abort', () => {
+        terminated = true;
+        controller.error(init.signal!.reason);
+      }, { once: true });
+    });
+  });
+  workspace();
+  await screen.findByRole('region', { name: 'HouseBot 对话' });
+  fireEvent.change(composer(), { target: { value: '今天有什么课' } });
+  fireEvent.click(screen.getByRole('button', { name: '发送' }));
+  await screen.findByText('先核对了课表。');
+  expect(localStorage.getItem(currentKey)).toBeNull();
+  fireEvent.change(composer(), { target: { value: '下一句草稿' } });
+  fireEvent.click(screen.getByRole('button', { name: '停止回复' }));
+  await screen.findByText('已停止回复。');
+  expect(terminated).toBe(true);
+  expect(screen.queryByText('先核对了课表。')).toBeNull();
+  expect(composer()).toHaveValue('下一句草稿');
+  expect(JSON.stringify(sessionStorage)).not.toContain('先核对了课表。');
 });
 
 it('continues a bill preview on the other chat surface and releases it on panel close', async () => {

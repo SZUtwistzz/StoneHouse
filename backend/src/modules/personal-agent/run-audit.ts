@@ -2,6 +2,7 @@ import { ZodError } from 'zod';
 import { AppError } from '../../platform/errors.js';
 import type { AppContext } from '../../context.js';
 import { ModelUnavailableError, type ModelErrorCode } from '../../connectors/ai/model.js';
+import { assignmentTools, chatReadArgs, chatWrites } from '../ai/chat-tools.js';
 
 const allowedTools = new Set([
   'read_workspace',
@@ -18,6 +19,11 @@ const allowedTools = new Set([
   'rerun_script',
   'finish_work',
   'finish_review',
+  'search_assistant_history',
+  'retain_conclusion',
+  ...Object.keys(assignmentTools),
+  ...Object.keys(chatReadArgs),
+  ...chatWrites.keys(),
 ]);
 const deterministic = new Set<ModelErrorCode>([
   'MONTHLY_BUDGET_EXCEEDED',
@@ -42,7 +48,7 @@ export function runFailure(err: unknown) {
 
 type Counters = { input: number | null; output: number | null; cacheRead: number | null; cacheWrite: number | null };
 export type RunTrigger =
-  'events' | 'review' | 'waiting' | 'watch_event' | 'watch_timeout' | 'lease_recovery' | 'revision' | 'period' | 'delegated' | 'discovery' | 'retry';
+  'events' | 'review' | 'waiting' | 'watch_event' | 'watch_timeout' | 'lease_recovery' | 'revision' | 'period' | 'delegated' | 'discovery' | 'retry' | 'chat';
 /** Only its methods cross the driver boundary. JSON serialization exposes no application context. */
 export class RunAudit {
   readonly #ctx: AppContext;
@@ -61,7 +67,7 @@ export class RunAudit {
     this.#wall = wall;
     const start = wall();
     ctx.db.tx(() => {
-      ctx.db.run(
+      if (trigger !== 'chat') ctx.db.run(
         `UPDATE personal_agent_runs SET status='interrupted',error_code='LEASE_ENDED',finished_at=?,
         latency_ms=MAX(0,?-started_at) WHERE owner_id=? AND task_id IS ? AND status='running' AND mode IN ('review','execute')
         AND NOT EXISTS(SELECT 1 FROM personal_agent_tasks t WHERE t.lease_id=personal_agent_runs.id)
@@ -70,7 +76,7 @@ export class RunAudit {
       );
       ctx.db.run(
         'INSERT INTO personal_agent_runs(id,owner_id,task_id,mode,trigger_reason,status,created_at,started_at) VALUES(?,?,?,?,?,?,?,?)',
-        [id, owner, task, task ? 'execute' : 'review', trigger, 'running', ctx.clock.now(), start],
+        [id, owner, task, trigger === 'chat' ? 'chat' : task ? 'execute' : 'review', trigger, 'running', ctx.clock.now(), start],
       );
     });
   }
@@ -91,6 +97,7 @@ export class RunAudit {
     this.#ctx.db.run("UPDATE personal_agent_runs SET tainted_private=1 WHERE id=? AND status='running'", [this.#id]);
   }
   round(bytes: number) {
+    this.#rounds++;
     this.#ctx.db.run(
       `UPDATE personal_agent_runs SET rounds=rounds+1,
       input_tokens=NULL,output_tokens=NULL,cache_read_tokens=NULL,cache_write_tokens=NULL,input_bytes=MAX(COALESCE(input_bytes,0),?)
@@ -99,6 +106,7 @@ export class RunAudit {
     );
   }
   #completedRounds = 0;
+  #rounds = 0;
   #totals: Counters = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   usage(counts: Counters) {
     this.#completedRounds++;
@@ -113,6 +121,10 @@ export class RunAudit {
       WHERE id=? AND status='running'`,
       [input, output, cacheRead, cacheWrite, this.#id],
     );
+  }
+  get tokenCounts() {
+    const known = this.#completedRounds > 0 && this.#completedRounds === this.#rounds;
+    return { inputTokens: known ? this.#totals.input : null, outputTokens: known ? this.#totals.output : null };
   }
   finish(status: 'succeeded' | 'failed' | 'interrupted', code: string | null = null) {
     const end = this.#wall();
