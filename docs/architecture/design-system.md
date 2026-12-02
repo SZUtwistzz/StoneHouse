@@ -10,7 +10,7 @@ Stone House 的界面辨识度来自三件事：**衬线标题与阅读排版**�
 
 ### 1.1 色彩与表面令牌（`frontend/src/styles/tokens.css`）
 - **画布与文字**：浅色采用暖纸底 `#FAF9F5`、墨色正文 `#1F1E1B`、浮起输入与浮层底 `#FFFFFF`（`--bg-raised`）、`1px` 极细分隔线 `rgba(31,30,27,.08)`（`--border-hairline`）；同时提供完整的 `[data-theme="dark"]` 深色映射。
-- **登录前零闪烁外观**：`frontend/index.html` 在 `<head>` 内同步读取 `localStorage['stonehouse.ui.appearance']`（`light | dark | system`）挂载 `data-theme`，退出登录时保持用户外观偏好不闪白。
+- **登录前零闪烁外观**：`frontend/index.html` 在 `<head>` 内经同源脚本 `/theme-init.js`（源文件 `frontend/public/theme-init.js`，生产 CSP 不放行内联脚本）同步读取 `localStorage['stonehouse.ui.appearance']`（`light | dark | system`）挂载 `data-theme`，退出登录时保持用户外观偏好不闪白。
 - **克制的强调色与对比度**：
   - 常规主按钮统一采用**墨色**（近黑底配白字，满足 WCAG AA $\ge 4.5:1$）；
   - **陶土橙**（品牌色 `#D97757` 及可达标的发送专用色 `--btn-send-*`）每屏最多用于一处核心焦点：品牌标志、消息/AI 发送动作、或当天最紧急的截止状态（如 `13:50` 临近截止）。

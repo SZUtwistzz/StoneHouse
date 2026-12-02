@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Fastify from 'fastify';
@@ -161,12 +161,13 @@ it('exposes the install files before authentication on the production domain', a
   try {
     service.ctx.db.run('INSERT INTO owners(id,display_name,password_hash,created_at) VALUES(?,?,?,?)', ['owner', 'Test', 'unused', 0]);
     mkdirSync(join(dist, 'icons'));
-    for (const file of ['index.html', 'manifest.webmanifest', 'sw.js', 'icons/stone-house-maskable-512.png']) {
+    for (const file of ['index.html', 'manifest.webmanifest', 'sw.js', 'theme-init.js', 'icons/stone-house-maskable-512.png']) {
       writeFileSync(join(dist, file), 'test fixture');
     }
     serveMailFrontend(service.app, dist);
     const publicRequest = (url: string) => service.app.inject({ url, headers: { host: 'stonehousedesk.cn' } });
-    for (const path of ['/settings', '/manifest.webmanifest', '/sw.js', '/icons/stone-door-512.png']) {
+    // The login screen applies the saved theme before authentication.
+    for (const path of ['/settings', '/manifest.webmanifest', '/sw.js', '/theme-init.js', '/icons/stone-door-512.png']) {
       const response = await publicRequest(path);
       expect(response.statusCode).toBe(200);
       expect(response.headers['cache-control']).toBe(noStore);
@@ -322,6 +323,51 @@ it('serves static /housebot/* artwork and frame manifests while keeping /housebo
       expect(res.statusCode).toBe(404);
       expect(res.body).not.toBe(index);
     }
+  } finally {
+    await app.close();
+    rmSync(dist, { recursive: true, force: true });
+  }
+});
+
+it('applies the first-paint theme from a same-origin script so the workbench policy stays free of inline scripts', async () => {
+  const dist = mkdtempSync(join(tmpdir(), 'stone-house-theme-'));
+  const app = Fastify();
+  const frontend = new URL('../../frontend/', import.meta.url);
+  try {
+    const page = readFileSync(new URL('index.html', frontend), 'utf8');
+    const script = readFileSync(new URL('public/theme-init.js', frontend), 'utf8');
+    writeFileSync(join(dist, 'index.html'), page);
+    writeFileSync(join(dist, 'theme-init.js'), script);
+    serveMailFrontend(app, dist);
+
+    const scripts = [...page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+    expect(scripts.length).toBeGreaterThan(0);
+    for (const [, attributes, body] of scripts) {
+      expect(attributes).toMatch(/\bsrc="\/[^"]+"/);
+      expect(body!.trim()).toBe('');
+    }
+    expect(page).toContain('<script src="/theme-init.js"></script>');
+
+    const theme = await app.inject('/theme-init.js');
+    expect(theme.statusCode).toBe(200);
+    expect(theme.headers['content-type']).toBe('text/javascript; charset=utf-8');
+    expect(theme.headers['cache-control']).toBe(noStore);
+    expect(theme.body).toBe(script);
+    expect(theme.body).toContain("localStorage.getItem('stonehouse.ui.appearance')");
+
+    const shell = await app.inject('/housebot');
+    expect(shell.body).toBe(page);
+    const policy = String(shell.headers['content-security-policy']).split(';').map(part => part.trim());
+    const scriptSrc = policy.find(part => part.startsWith('script-src '));
+    expect(scriptSrc).toBeDefined();
+    expect(scriptSrc).toContain("'self'");
+    expect(scriptSrc).not.toContain("'unsafe-inline'");
+    expect(policy.find(part => part.startsWith('default-src '))).not.toContain("'unsafe-inline'");
+
+    rmSync(join(dist, 'theme-init.js'));
+    const missing = await app.inject('/theme-init.js');
+    expect(missing.statusCode).toBe(404);
+    expect(missing.body).not.toBe(page);
   } finally {
     await app.close();
     rmSync(dist, { recursive: true, force: true });

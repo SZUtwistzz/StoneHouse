@@ -1,5 +1,6 @@
 import { BackgroundPreviews } from './BusinessPreview';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { TriangleAlert } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAssistant } from '../components/assistant';
 import { Badge, Button, DateTimePicker, Disclosure, ListGroup, ListRow, Section, Select } from '../components/ui';
@@ -10,6 +11,7 @@ import { DeliverableBlocks } from './DeliverableBlocks';
 import { AssistantNotificationOpened } from './assistantNotification';
 import { useServerNow } from './clock';
 import { LoadNotice, type Task, useWorkbenchAction } from './WorkbenchShared';
+import './AssistantTasks.css';
 
 type Assignment = NonNullable<Get<'/v1/assistant/tasks/{id}'>['assignment']>;
 type Action = 'accept' | 'dismiss' | 'pause' | 'resume' | 'retry';
@@ -149,16 +151,18 @@ function RevisionHistory({ revisions, base, received, checkedItemIds }: {
   const revision = revisions.find(r => r.id === selected) ?? latest;
   const receipt = useVisibleReceipt(received !== undefined && revision.number > received ? base + '/received' : null, revision.id);
   return <div className="assistant-revisions">
-    <div className="wb-actions"><h3>交付成果</h3>
+    <header className="assistant-revisions-head">
+      <div className="assistant-revisions-title"><h3>交付成果</h3>
+        <p className="wb-meta">第 {revision.number} 版 · {beijingDateTimeLabel(revision.createdAt)}</p></div>
       {revisions.length > 1 && <Select ariaLabel="成果版本" value={revision.id === latest.id ? '' : revision.id} onChange={setSelected}
-        options={[{ value: '', label: `最新 · 第 ${latest.number} 版` }, ...revisions.filter(r => r.id !== latest.id).map(r => ({ value: r.id, label: `第 ${r.number} 版` }))]} />}</div>
-    <p className="wb-meta">第 {revision.number} 版 · {beijingDateTimeLabel(revision.createdAt)}</p>
-    <div ref={receipt} className="ai-markdown"><AssistantMarkdown text={revision.body} /></div>
-    {revision.citations.length > 0 && <div className="ai-sources"><span>来源</span>{revision.citations.map((citation, index) =>
+        options={[{ value: '', label: `最新 · 第 ${latest.number} 版` }, ...revisions.filter(r => r.id !== latest.id).map(r => ({ value: r.id, label: `第 ${r.number} 版` }))]} />}
+    </header>
+    <div ref={receipt} className="ai-markdown assistant-revision-body"><AssistantMarkdown text={revision.body} /></div>
+    {revision.citations.length > 0 && <div className="ai-sources"><span className="ai-sources-label">来源</span>{revision.citations.map((citation, index) =>
       citation.href.startsWith('/') ? <Link className="ai-source-chip" key={index} to={citation.href}>{citation.label}</Link>
         : <a className="ai-source-chip" key={index} href={citation.href} target="_blank" rel="noreferrer noopener">{citation.label}</a>)}</div>}
     <DeliverableBlocks blocks={revision.blocks} checklist={{ base, revisionId: revision.id, checked }} />
-    {revision.runIds.length > 0 && <div><h4>附件</h4>{revision.runIds.map(id => <MaterialRun key={id} id={id} />)}</div>}
+    {revision.runIds.length > 0 && <div className="assistant-attachments"><h4>附件</h4>{revision.runIds.map(id => <MaterialRun key={id} id={id} />)}</div>}
   </div>;
 }
 
@@ -170,15 +174,18 @@ function CandidateDraft({ draft, base, onDecision }: {draft: NonNullable<Assignm
   const canConfirm = draft.status === 'ready' || (!hasDataBlocks && ['unreviewed', 'needs_repair'].includes(draft.status));
   const decide = (choice:'confirm'|'cancel') => void action.run(draft.id + ':' + draft.version + ':' + choice,
     key => write('POST',base+'/candidates/'+encodeURIComponent(draft.id),{action:choice,version:draft.version},{key}),onDecision);
-  return <section className="ai-proposal" aria-label="候选草稿"><h3>草稿</h3><Badge>{labels[draft.status]}</Badge>
+  return <section className="ai-proposal assistant-draft" aria-label="候选草稿">
+    <div className="ai-proposal-head"><h3>草稿</h3><Badge>{labels[draft.status]}</Badge></div>
     {draft.previousBody && <Disclosure summary="当前成果"><AssistantMarkdown text={draft.previousBody} /></Disclosure>}
     <div className="ai-markdown"><AssistantMarkdown text={draft.body} /></div>
     {draft.citations.length > 0 && <div className="ai-sources">{draft.citations.map((item,i) => item.href.startsWith('/')
       ? <Link key={i} to={item.href}>{item.label}</Link> : <a key={i} href={item.href} target="_blank" rel="noreferrer">{item.label}</a>)}</div>}
     <DeliverableBlocks blocks={draft.blocks} />
     {draft.runIds.map(id => <MaterialRun key={id} id={id} />)}
-    {draft.issues.length > 0 && <><h4>待核对项</h4><ul>{draft.issues.map((issue,i) => <li key={i}>{issue}</li>)}</ul></>}
-    <p>待办状态　{draft.before} → {draft.after}</p>
+    {draft.issues.length > 0 && <div className="deliverable-callout deliverable-callout--warning assistant-issues">
+      <TriangleAlert size={16} aria-hidden="true" />
+      <div><h4>待核对项</h4><ul>{draft.issues.map((issue,i) => <li key={i}>{issue}</li>)}</ul></div></div>}
+    <p className="wb-meta assistant-draft-state">待办状态　{draft.before} → {draft.after}</p>
     <div className="wb-actions">{canConfirm && <Button variant="primary" busy={action.busy} onClick={() => decide('confirm')}>{draft.issues.length ? '确认按此稿保存' : '确认保存'}</Button>}
       <Button disabled={action.busy} onClick={() => decide('cancel')}>取消保存</Button></div>
     {action.error && <p role="alert" className="wb-error">{action.error}</p>}

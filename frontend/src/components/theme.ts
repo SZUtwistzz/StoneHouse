@@ -1,7 +1,7 @@
 /**
  * Appearance outside the signed-in workspace. The server setting stays the source of truth; this
  * local mirror (`stonehouse.ui.appearance`) only lets the login screen render in the last theme.
- * index.html runs the same resolution inline before the bundle loads, so there is no light flash.
+ * public/theme-init.js (loaded from index.html) runs the same resolution before the bundle loads, so there is no light flash.
  */
 export const APPEARANCE_KEY = 'stonehouse.ui.appearance';
 export type AppearanceChoice = 'light' | 'dark' | 'system';
