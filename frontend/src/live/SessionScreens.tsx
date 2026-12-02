@@ -55,14 +55,13 @@ function Frame({ children, footer = true }: { children: ReactNode; footer?: bool
   </div>;
 }
 
+/** First paint while the session is checked: the mark breathing on bare paper, and a hairline rail after a beat. */
 export function ConnectingScreen() {
-  return <Frame footer={false}>
-    <div className="session-hero session-hero--center">
-      <Wordmark />
-      <Progress className="session-progress" value={null} label="正在连接工作台" />
-      <p role="status" className="session-muted">正在连接工作台…</p>
-    </div>
-  </Frame>;
+  return <div className="session-boot">
+    <StoneHouseMark size={52} className="session-boot-mark" />
+    <Progress className="session-boot-rail" value={null} label="正在连接工作台" />
+    <p className="sr-only" role="status">正在连接工作台</p>
+  </div>;
 }
 
 export function OfflineScreen({ message, onRetry }: { message: string; onRetry: () => Promise<unknown> }) {

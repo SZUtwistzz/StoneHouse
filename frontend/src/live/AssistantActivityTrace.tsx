@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Check, ChevronRight, Minus } from 'lucide-react';
+import { ThinkingMark } from '../components/ui';
 import type { TurnResponse } from './assistantChatState';
 import type { TurnUpdate } from './assistantStream';
 import './AssistantActivityTrace.css';
@@ -113,7 +114,7 @@ export function AssistantActivityTrace(props: Props) {
   return <div className={'ai-trace' + (open ? ' is-open' : '') + (waiting ? ' is-waiting' : '')}>
     <button type="button" className="ai-trace-head" aria-expanded={open} aria-controls={panelId}
       onClick={() => { touched.current = true; setOpen(value => !value); }}>
-      <span className="ai-trace-mark" aria-hidden="true" />
+      {waiting && <ThinkingMark className="ai-trace-mark" size={16} />}
       <span className="ai-trace-label">{label}</span>
       {waiting && <span className="ai-trace-time">{seconds(elapsed)}</span>}
       <ChevronRight className="ai-trace-chevron" size={14} aria-hidden="true" />

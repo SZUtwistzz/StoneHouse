@@ -1,5 +1,5 @@
 import React, { Suspense } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppProvider } from './store/AppStore';
 import { SessionGate } from './live/Session';
 import { AssistantObservation } from './live/AssistantObservation';
@@ -56,11 +56,13 @@ import {
   LazyShortcutsPage,
 } from './routeChunks';
 
-const RouteFallback: React.FC = () => (
-  <Page width="wide">
-    <Skeleton lines={4} variant="rows" />
-  </Page>
-);
+/** While a page's code loads, show the shape of that page: a reader beside a list, Today, or header + rows. */
+const RouteFallback: React.FC = () => {
+  const { pathname } = useLocation();
+  if (pathname === '/' || pathname === '/today') return <Page width="wide"><Skeleton variant="today" /></Page>;
+  if (/^\/(messages|email|inbox)(\/|$)/.test(pathname)) return <Page width="full"><Skeleton variant="split" lines={6} /></Page>;
+  return <Page><Skeleton variant="page" lines={5} /></Page>;
+};
 
 export const LiveAppRoutes: React.FC = () => (
   <AppShell assistant={<LazyAiAssistant />}>

@@ -76,36 +76,44 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
 
 /* ---------- Buttons ---------- */
 .btn.is-busy { cursor: progress; }
-/* Twelve-spoke activity indicator: each spoke fades in turn, one full turn per second. */
-.ui-spinner { position: relative; display: inline-block; flex-shrink: 0; width: 14px; height: 14px; color: currentColor; }
+/* Ink arc: the whole ring turns at an even pace while the stroke grows and shrinks on its own, slower clock,
+   so the head and tail never move in step. Stroke widths are in viewBox units, sized so every size draws
+   a crisp 1.6–2.2px line instead of a grey smudge inside a 14px button. */
+.ui-spinner { display: inline-block; flex-shrink: 0; width: 14px; height: 14px; color: currentColor; overflow: visible;
+  animation: ui-spin 1.1s linear infinite; }
 .ui-spinner--md { width: 18px; height: 18px; }
 .ui-spinner--lg { width: 24px; height: 24px; }
-.ui-spinner i {
-  position: absolute; left: calc(50% - 0.75px); top: 0; width: 1.5px; height: 28%;
-  border-radius: 1px; background: currentColor; opacity: 0.15; transform-origin: 50% 178%;
-  animation: ui-spoke 1s linear infinite;
+.ui-spinner circle { fill: none; stroke: currentColor; stroke-width: 2.8; }
+.ui-spinner--md circle { stroke-width: 2.6; }
+.ui-spinner--lg circle { stroke-width: 2.2; }
+.ui-spinner-track { opacity: 0.14; }
+.ui-spinner-arc {
+  stroke-linecap: round; stroke-dasharray: 18 100; transform-origin: 12px 12px; rotate: -90deg;
+  animation: ui-spin-arc 1.6s cubic-bezier(0.45, 0, 0.3, 1) infinite;
 }
-.ui-spinner--md i { width: 1.75px; left: calc(50% - 0.875px); }
-.ui-spinner--lg i { width: 2px; left: calc(50% - 1px); }
-.ui-spinner i:nth-child(1) { transform: rotate(0deg); animation-delay: -1s; }
-.ui-spinner i:nth-child(2) { transform: rotate(30deg); animation-delay: -0.9167s; }
-.ui-spinner i:nth-child(3) { transform: rotate(60deg); animation-delay: -0.8333s; }
-.ui-spinner i:nth-child(4) { transform: rotate(90deg); animation-delay: -0.75s; }
-.ui-spinner i:nth-child(5) { transform: rotate(120deg); animation-delay: -0.6667s; }
-.ui-spinner i:nth-child(6) { transform: rotate(150deg); animation-delay: -0.5833s; }
-.ui-spinner i:nth-child(7) { transform: rotate(180deg); animation-delay: -0.5s; }
-.ui-spinner i:nth-child(8) { transform: rotate(210deg); animation-delay: -0.4167s; }
-.ui-spinner i:nth-child(9) { transform: rotate(240deg); animation-delay: -0.3333s; }
-.ui-spinner i:nth-child(10) { transform: rotate(270deg); animation-delay: -0.25s; }
-.ui-spinner i:nth-child(11) { transform: rotate(300deg); animation-delay: -0.1667s; }
-.ui-spinner i:nth-child(12) { transform: rotate(330deg); animation-delay: -0.0833s; }
-@keyframes ui-spoke { from { opacity: 1; } to { opacity: 0.15; } }
+@keyframes ui-spin { to { rotate: 360deg; } }
+@keyframes ui-spin-arc {
+  0% { stroke-dasharray: 6 100; stroke-dashoffset: 0; }
+  50% { stroke-dasharray: 62 100; stroke-dashoffset: -14; }
+  100% { stroke-dasharray: 6 100; stroke-dashoffset: -100; }
+}
 .ui-spinner-status { display: inline-flex; align-items: center; color: var(--text-secondary); }
+
+/* ThinkingMark: the gable is inked in one stroke, held, then lifted forward; the threshold warms as the house
+   closes. A faint track keeps the house legible at every moment. */
+.ui-thinking { display: inline-block; flex-shrink: 0; overflow: visible; }
+.ui-thinking-track, .ui-thinking-ink { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.ui-thinking-track { opacity: 0.22; }
+.ui-thinking-ink { stroke-dasharray: 100 100; stroke-dashoffset: 100; animation: ui-thinking-ink 2.4s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+.ui-thinking-door { fill: var(--accent); opacity: 0.3; animation: ui-thinking-door 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+@keyframes ui-thinking-ink { 0% { stroke-dashoffset: 100; } 46%, 58% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -100; } }
+@keyframes ui-thinking-door { 0%, 24% { opacity: 0.3; } 52% { opacity: 1; } 84%, 100% { opacity: 0.3; } }
+
 @media (prefers-reduced-motion: reduce) {
-  /* Still: a graded fan instead of a moving one. */
-  .ui-spinner i { animation: none; }
-  .ui-spinner i:nth-child(n) { opacity: 0.25; }
-  .ui-spinner i:nth-child(-n+4) { opacity: 0.85; }
+  .ui-spinner, .ui-spinner-arc, .ui-thinking-ink, .ui-thinking-door { animation: none; }
+  .ui-spinner-arc { stroke-dasharray: 72 100; }
+  .ui-thinking-ink { stroke-dashoffset: 0; }
+  .ui-thinking-door { opacity: 1; }
 }
 
 .ui-icon-btn {
@@ -168,6 +176,29 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
   .ui-bar-fill[data-indeterminate] { animation: none; width: 100%; opacity: 0.35; background: var(--text-primary); }
 }
 
+/* ---------- InlineAlert: one quiet line on a faint tint of its tone, the icon carrying the colour ---------- */
+.ui-alert {
+  --alert-fg: var(--status-danger); --alert-bg: var(--status-danger-bg);
+  display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px 10px 12px; margin: 0 0 16px;
+  border-radius: var(--radius-md); background: color-mix(in oklab, var(--alert-bg) 70%, var(--bg-main));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--alert-fg) 16%, transparent);
+  color: var(--text-primary); font-size: var(--text-small); line-height: 1.55;
+}
+.ui-alert--warn { --alert-fg: var(--status-warn); --alert-bg: var(--status-warn-bg); }
+.ui-alert--info { --alert-fg: var(--text-secondary); --alert-bg: var(--bg-subtle); }
+.ui-alert-icon { flex-shrink: 0; margin-top: 2px; color: var(--alert-fg); }
+.ui-alert-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.ui-alert-text > p, .ui-alert-text > ul { margin: 0; color: var(--text-secondary); }
+.ui-alert-text > ul { padding-left: 18px; }
+.ui-alert-title { font-weight: 600; color: var(--text-primary); }
+.ui-alert-actions { flex-shrink: 0; display: flex; flex-wrap: wrap; gap: 6px; margin: -3px -4px -3px 0; }
+.ui-alert-actions > .btn { background: var(--bg-raised); }
+@media (max-width: 899px) {
+  .ui-alert { flex-wrap: wrap; }
+  .ui-alert-actions { flex-basis: 100%; margin: 4px 0 0 26px; }
+  .ui-alert-actions > .btn { min-height: 44px; }
+}
+
 /* ---------- Kbd ---------- */
 .ui-kbd {
   display: inline-flex; align-items: center; min-width: 20px; height: 20px; padding: 0 5px;
@@ -200,18 +231,74 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
 .ui-empty-desc { margin: 0; font-size: 14px; color: var(--text-secondary); line-height: 1.6; }
 .ui-empty-action { margin-top: 8px; }
 
-.ui-skeleton > div { display: flex; flex-direction: column; gap: 14px; padding: 8px 0; }
-.ui-skeleton--tiles > div { flex-direction: row; flex-wrap: wrap; }
-.ui-skeleton-bar {
-  display: block; height: 14px; border-radius: var(--radius-xs);
-  background: linear-gradient(90deg, var(--bg-subtle) 0%, var(--bg-hover) 50%, var(--bg-subtle) 100%);
-  background-size: 200% 100%; animation: ui-shimmer 1.4s var(--ease-out) infinite;
+/* Skeleton: warm paper blocks under one soft light. The sheen is pinned to the viewport, so a single band
+   sweeps across every block at once instead of each bar shimmering on its own; it rests between sweeps.
+   The whole placeholder fades in after a beat, so an answer that comes back quickly never flashes. */
+.ui-skeleton > div { display: flex; flex-direction: column; animation: ui-sk-in 280ms var(--ease-out) 140ms both; }
+@keyframes ui-sk-in { from { opacity: 0; } to { opacity: 1; } }
+.ui-sk {
+  display: block; flex: none; height: 12px; border-radius: 5px;
+  background: linear-gradient(100deg, transparent 38%, var(--skeleton-sheen) 50%, transparent 62%) 100% 0 / 250% 100% fixed no-repeat,
+    var(--skeleton-base);
+  animation: ui-sk-sheen 2.2s cubic-bezier(0.4, 0, 0.3, 1) infinite;
 }
-.ui-skeleton--rows .ui-skeleton-bar { height: 40px; }
-.ui-skeleton--rows .ui-skeleton-bar:nth-child(2n) { width: 86%; }
-.ui-skeleton--text .ui-skeleton-bar:last-child { width: 62%; }
-.ui-skeleton--tiles .ui-skeleton-bar { width: 180px; height: 88px; border-radius: var(--radius-lg); }
-@keyframes ui-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@keyframes ui-sk-sheen { 0% { background-position: 100% 0, 0 0; } 70%, 100% { background-position: 0 0, 0 0; } }
+
+.ui-sk-rows { display: flex; flex-direction: column; }
+.ui-sk-row { display: flex; align-items: center; gap: 16px; min-height: 58px; padding: 12px 8px; border-bottom: 1px solid var(--border-hairline); }
+.ui-sk-row:last-child { border-bottom: 0; }
+.ui-sk-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 9px; }
+.ui-sk--title { height: 13px; width: 46%; }
+.ui-sk--sub { height: 10px; width: 30%; }
+.ui-sk-row:nth-child(4n+2) .ui-sk--title { width: 62%; } .ui-sk-row:nth-child(4n+2) .ui-sk--sub { width: 42%; }
+.ui-sk-row:nth-child(4n+3) .ui-sk--title { width: 38%; } .ui-sk-row:nth-child(4n+3) .ui-sk--sub { width: 24%; }
+.ui-sk-row:nth-child(4n) .ui-sk--title { width: 54%; } .ui-sk-row:nth-child(4n) .ui-sk--sub { width: 36%; }
+.ui-sk--meta { height: 10px; width: 44px; }
+
+.ui-sk-text { display: flex; flex-direction: column; gap: 13px; padding: 6px 0; }
+.ui-sk--line { width: 100%; height: 11px; }
+.ui-sk--line:nth-child(3n+2) { width: 94%; }
+.ui-sk--line:nth-child(3n) { width: 97%; }
+.ui-sk--line:last-child { width: 58%; }
+
+.ui-sk-head { display: flex; flex-direction: column; gap: 14px; margin: 4px 0 32px; }
+.ui-sk--h1 { height: 26px; width: min(240px, 55%); border-radius: 7px; }
+.ui-sk--lede { height: 12px; width: min(200px, 40%); }
+.ui-sk-head--today { margin: 8px 0 36px; }
+.ui-sk--display { height: 36px; width: min(320px, 72%); border-radius: 8px; }
+.ui-sk--h2 { height: 18px; width: 48%; border-radius: 6px; }
+
+.ui-sk-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
+.ui-sk-tile { display: flex; flex-direction: column; gap: 12px; padding: 18px; border: 1px solid var(--border-hairline); border-radius: var(--radius-lg); }
+.ui-sk--tile-title { height: 10px; width: 40%; }
+.ui-sk--tile-value { height: 24px; width: 56%; border-radius: 6px; }
+
+.ui-sk-split { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); align-items: start; }
+.ui-sk-split > .ui-sk-rows { padding-right: 24px; border-right: 1px solid var(--border-hairline); }
+.ui-sk-reader { display: flex; flex-direction: column; gap: 22px; padding: 16px 0 0 32px; }
+
+.ui-sk-today { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 56px; align-items: start; }
+.ui-sk-slot { display: grid; grid-template-columns: 52px 20px minmax(0, 1fr); column-gap: 12px; align-items: start; padding: 14px 0; }
+.ui-sk--time { height: 12px; width: 40px; margin-top: 2px; }
+.ui-sk-slot .ui-sk--title { width: 58%; } .ui-sk-slot .ui-sk--sub { width: 34%; }
+.ui-sk-slot:nth-child(2) .ui-sk--title { width: 44%; } .ui-sk-slot:nth-child(3) .ui-sk--title { width: 66%; } .ui-sk-slot:nth-child(4) .ui-sk--sub { width: 26%; }
+.ui-sk-dot { width: 9px; height: 9px; margin: 3px auto 0; border-radius: 50%; border: 1.5px solid var(--skeleton-base); }
+.ui-sk-side { display: flex; flex-direction: column; }
+.ui-sk--section { height: 15px; width: 30%; margin-bottom: 6px; border-radius: 5px; }
+.ui-sk-side > .ui-sk-rows + .ui-sk--section { margin-top: 32px; }
+
+@media (max-width: 1179px) { .ui-sk-today { grid-template-columns: minmax(0, 1fr); gap: 40px; } }
+@media (max-width: 899px) {
+  .ui-sk-split { grid-template-columns: minmax(0, 1fr); }
+  .ui-sk-split > .ui-sk-rows { padding-right: 0; border-right: 0; }
+  .ui-sk-reader { display: none; }
+  .ui-sk-head--today { margin: 4px 0 24px; }
+  .ui-sk--display { height: 30px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-skeleton > div, .ui-sk { animation: none; }
+  .ui-sk { background: var(--skeleton-base); }
+}
 
 .ui-stat { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .ui-stat-label { font-size: var(--text-small); color: var(--text-secondary); }
@@ -434,25 +521,33 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
 /* ---------- Checkbox: ink box, drawn tick ---------- */
 .ui-check { display: inline-flex; align-items: flex-start; gap: 8px; min-height: 32px; padding: 6px 0; font-size: var(--text-small); line-height: 20px; color: var(--text-primary); cursor: pointer; user-select: none; }
 .ui-check.is-disabled { color: var(--text-muted); cursor: not-allowed; }
-.ui-check-box { position: relative; display: inline-flex; flex-shrink: 0; width: 16px; height: 16px; }
+.ui-check-box { position: relative; display: inline-flex; flex-shrink: 0; width: 16px; height: 16px; --check-r: 4px; }
+.ui-check-box--md { width: 20px; height: 20px; --check-r: 6px; }
 .ui-check .ui-check-box { margin-top: 2px; }
+.ui-check-box.is-standalone { cursor: pointer; }
+.ui-check-box.is-standalone.is-disabled { cursor: progress; }
 .ui-check-input {
-  appearance: none; -webkit-appearance: none; margin: 0; width: 16px; height: 16px; flex-shrink: 0;
-  border-radius: 4px; border: 1.5px solid var(--border-strong); background: var(--bg-raised); cursor: inherit;
+  appearance: none; -webkit-appearance: none; margin: 0; width: 100%; height: 100%; flex-shrink: 0;
+  border-radius: var(--check-r); border: 1.5px solid var(--border-strong); background: var(--bg-raised); cursor: inherit;
   transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out), transform 80ms var(--ease-out);
+    box-shadow var(--dur-fast) var(--ease-out), transform 90ms var(--ease-out);
 }
-.ui-check:hover .ui-check-input:not(:checked):not(:disabled) { border-color: var(--field-border-focus); }
+.ui-check:hover .ui-check-input:not(:checked):not(:disabled),
+.ui-check-box.is-standalone:hover .ui-check-input:not(:checked):not(:disabled) { border-color: var(--field-border-focus); }
 .ui-check-input:checked { background: var(--btn-primary-bg); border-color: var(--btn-primary-bg); }
 .ui-check-input:disabled { opacity: 0.5; }
-.ui-check-input:focus-visible { outline: none; border-radius: 4px; box-shadow: 0 0 0 2px var(--bg-raised), 0 0 0 4px var(--focus-outline); }
-.ui-check:active .ui-check-input:not(:disabled) { transform: scale(0.92); }
+.ui-check-input:focus-visible { outline: none; border-radius: var(--check-r); box-shadow: 0 0 0 2px var(--bg-raised), 0 0 0 4px var(--focus-outline); }
+/* Press: the box dips, and the ink settles back with a short ease when released. */
+.ui-check:active .ui-check-input:not(:disabled),
+.ui-check-box.is-standalone:active .ui-check-input:not(:disabled) { transform: scale(0.88); }
 .ui-check-mark {
-  position: absolute; left: 2px; top: 2px; pointer-events: none;
+  position: absolute; inset: 2px; width: calc(100% - 4px); height: calc(100% - 4px); pointer-events: none;
   fill: none; stroke: var(--btn-primary-fg); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
 }
-.ui-check-mark path { stroke-dasharray: 12; stroke-dashoffset: 12; transition: stroke-dashoffset 140ms var(--ease-out); }
+.ui-check-box--md .ui-check-mark { stroke-width: 1.6; }
+.ui-check-mark path { stroke-dasharray: 12; stroke-dashoffset: 12; transition: stroke-dashoffset 160ms var(--ease-out) 40ms; }
 .ui-check-input:checked + .ui-check-mark path { stroke-dashoffset: 0; }
+.ui-check-input:not(:checked) + .ui-check-mark path { transition-delay: 0ms; transition-duration: 90ms; }
 
 /* ---------- Disclosure: a quiet trigger and a panel that eases open ---------- */
 .ui-disclosure-trigger {
@@ -540,6 +635,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
   .ui-drawer .ui-select-option { min-height: 44px; font-size: 15px; }
   .ui-check { min-height: 44px; padding: 10px 0; font-size: 15px; line-height: 24px; }
   .ui-check .ui-check-box { margin-top: 4px; }
+  .ui-check-box--md { width: 22px; height: 22px; }
+  .ui-check-box.is-standalone::before { content: ''; position: absolute; inset: -11px; }
   .ui-disclosure-trigger { min-height: 44px; }
   .ui-chip { height: 36px; padding: 0 14px; }
   .ui-form-card { padding: 18px 16px 16px; }

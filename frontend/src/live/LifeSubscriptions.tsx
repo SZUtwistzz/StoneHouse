@@ -6,7 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApiError, useResource, write, type Get } from './api';
 import { ActionLink, ErrorText, Field, Heading, Result, useCreate, useSubmit } from './LifeUI';
 import { calendsUrl, type CalendsStatus } from './CalendsConnection';
-import { Badge, Button, DatePicker, EmptyState, IconButton, Segmented, Select, SourceLine, type PickerPreset } from '../components/ui';
+import { Badge, Button, DatePicker, EmptyState, IconButton, InlineAlert, Segmented, Select, SourceLine, type PickerPreset } from '../components/ui';
 import { addMonths } from '../utils/dateLabel';
 import { useServerNow } from './clock';
 
@@ -294,7 +294,7 @@ function ReminderForm({ item }: { item: Sub }) {
       } else throw e;
     }
   }); }}><h2 className="viz-card-title">续费提醒</h2><Field title="提前提醒的天数（0 为当天，留空关闭）"><input className="input" type="number" min="0" max="60" step="1" value={offset} onChange={e => { setOffset(e.target.value); setHint(''); }} /></Field>
-    {conflict && <div className="card-subtle" role="alert">另一端已改为「{conflict.label}」。<button type="button" className="btn" onClick={() => { setBase(conflict); setConflict(null); }}>保留输入，继续编辑</button></div>}
+    {conflict && <InlineAlert tone="warn" action={<button type="button" className="btn btn-sm" onClick={() => { setBase(conflict); setConflict(null); }}>保留输入，继续编辑</button>}>另一端已改为「{conflict.label}」。</InlineAlert>}
     <ErrorText text={submit.error} /><button className="btn btn-primary" disabled={submit.busy || !!conflict}>保存提醒</button> <span role="status">{hint}</span></form>;
 }
 

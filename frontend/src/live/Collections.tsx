@@ -7,7 +7,7 @@ import {
   useMutation, useRequestKey, type Category, type Collection, type CollectionList,
 } from './CollectionShared';
 import type { paths } from '../../../contracts/api-types';
-import { Chip, ChipGroup, Disclosure, EmptyState, Select, type SelectOption } from '../components/ui';
+import { Chip, ChipGroup, Disclosure, EmptyState, InlineAlert, Select, type SelectOption } from '../components/ui';
 import './Collections.css';
 import { CollectionOverview } from './CollectionOverview';
 
@@ -499,13 +499,13 @@ function CaptureForm({
     </label>
     <label className="field"><span className="field-label">个人备注</span><textarea className="textarea" value={note}
       maxLength={5000} onChange={e => setNote(e.target.value)} /></label>
-    {(mutation.error || shareError) && <p role="alert">{mutation.error || shareError}</p>}
-    {mutation.conflict && <div className="card-subtle collection-conflict"><strong>另一处刚改过这条收藏</strong>
-      <p className="collection-conflict-hint">你改过的字段会保留，其余采用下面的最新内容。</p>
+    {((!mutation.conflict && mutation.error) || shareError) && <p role="alert">{(!mutation.conflict && mutation.error) || shareError}</p>}
+    {mutation.conflict && <InlineAlert tone="warn" title="另一处刚改过这条收藏"
+      action={<button type="button" className="btn btn-sm" onClick={mergeLatest}>合并更改</button>}>
+      <p>你改过的字段会保留，其余采用下面的最新内容。</p>
       <p>{[mutation.conflict.title, ...mutation.conflict.categories].join(' · ')}</p>
       {mutation.conflict.personalNote && <p>最新备注 · {mutation.conflict.personalNote}</p>}
-      {mutation.conflict.description && <p>{mutation.conflict.description}</p>}
-      <button type="button" className="btn" onClick={mergeLatest}>合并更改</button></div>}
+      {mutation.conflict.description && <p>{mutation.conflict.description}</p>}</InlineAlert>}
     <div className="ui-form-actions"><Link className="btn" to={origin} state={location.state} onClick={onDiscardPendingShare}>取消</Link>
       <button className="btn btn-primary" disabled={!url.trim() || (!!base && !title.trim()) || !!preview?.existing || !!mutation.conflict}>保存收藏</button></div>
   </fieldset></form>;

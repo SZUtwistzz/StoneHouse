@@ -2,7 +2,7 @@ import { actionKey, write } from './api';
 import { useRef, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { PageHeader, Skeleton } from '../components/ui';
+import { InlineAlert, PageHeader, Skeleton } from '../components/ui';
 import './Life.css';
 
 /** Page heading for life / assets / homelab pages: wraps PageHeader (no icon box). `icon` kept for callers. */
@@ -19,7 +19,7 @@ export function ActionLink({ to, children, primary = false }: { to: string; chil
 export function Result<T>({ resource, children }: {
   resource: { data: T | null; error: string | null; reload: () => void }; children: (value: T) => ReactNode;
 }) {
-  return <>{resource.error && <div className="card-subtle" role="alert">{resource.error} <button type="button" className="btn" onClick={resource.reload}>重新读取</button></div>}
+  return <>{resource.error && <InlineAlert onRetry={resource.reload}>{resource.error}</InlineAlert>}
     {resource.data ? children(resource.data) : !resource.error && <Skeleton lines={4} />}</>;
 }
 

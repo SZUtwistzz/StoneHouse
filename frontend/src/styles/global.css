@@ -53,11 +53,9 @@
 .sidebar-brand-btn svg { color: var(--text-muted); flex-shrink: 0; }
 .sidebar-collapse { margin-left: auto; flex-shrink: 0; }
 
-.stone-house-mark {
-  display: block;
-  flex: none;
-  border-radius: 22%;
-}
+svg.stone-house-mark { display: block; flex: none; color: var(--text-primary); overflow: visible; }
+.stone-house-mark-house { fill: currentColor; }
+.stone-house-mark-door { fill: var(--accent); }
 
 .sidebar-scroll {
   flex: 1;
@@ -847,7 +845,7 @@
 .toast {
   pointer-events: auto;
   background: var(--text-primary);
-  color: #FAF9F5;
+  color: var(--bg-main);
   padding: 10px 16px;
   border-radius: var(--radius-md);
   font-size: 13.5px;

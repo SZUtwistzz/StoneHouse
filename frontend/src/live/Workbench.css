@@ -13,6 +13,7 @@
   background: transparent; transition: background var(--dur-fast) var(--ease-out);
 }
 .wb-row:hover { background: var(--bg-hover); }
+.wb-check { margin-inline: 12px; }
 .wb-row[aria-pressed="true"], .wb-row.wb-selected { background: var(--bg-selected); border-bottom-color: transparent; }
 .wb-copy { flex: 1; min-width: 0; display: grid; gap: 3px; }
 button.wb-copy { border: none; background: transparent; padding: 0; text-align: left; color: inherit; border-radius: 4px; }

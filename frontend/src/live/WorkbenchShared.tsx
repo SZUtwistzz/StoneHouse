@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import type { LucideIcon } from 'lucide-react';
 import { actionKey, ApiError, type Get, write } from './api';
-import { Skeleton } from '../components/ui';
+import { InlineAlert, Skeleton } from '../components/ui';
 import './Workbench.css';
 
 export type Task = Get<'/v1/tasks/{id}'>;
@@ -19,7 +19,7 @@ export function Filter({ active, onClick, children, title, accessibleName }: {
 }
 
 export function LoadNotice({ error, loading, reload }: { error: string | null; loading: boolean; reload: () => void }) {
-  if (error) return <div role="alert" className="card-subtle">{error} <button type="button" className="btn" onClick={reload}>重新读取</button></div>;
+  if (error) return <InlineAlert onRetry={reload}>{error}</InlineAlert>;
   return loading ? <Skeleton lines={4} /> : null;
 }
 

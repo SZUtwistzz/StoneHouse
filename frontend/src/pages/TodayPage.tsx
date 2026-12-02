@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import {
   ArrowUpRight,
   BookOpen,
-  Check,
   ChevronRight,
   Clock,
   MapPin,
@@ -15,7 +14,7 @@ import { buildTodaySchedule } from '../utils/schedule';
 
 import { useLive, useResource, write, type Get } from '../live/api';
 import { useOwnerProfile } from '../live/ownerProfile';
-import { Badge, ListGroup, ListRow, Page, Section } from '../components/ui';
+import { Badge, CheckboxBox, ListGroup, ListRow, Page, Section, Skeleton } from '../components/ui';
 import { greeting, hourFromLabel } from '../utils/greeting';
 import './Today.css';
 import { CampusPending, useCampusAction } from '../live/CampusShared';
@@ -50,7 +49,7 @@ export function LiveTodayPage() {
   const { displayName } = useOwnerProfile();
   const action = useCampusAction(result.reload);
   const data = result.data;
-  if (!data) return <CampusPending {...result} />;
+  if (!data) return result.error ? <CampusPending {...result} /> : <Page width="wide"><Skeleton variant="today" label="正在读取今天" /></Page>;
   const schedule = data.timeline.map(item => ({
     ...item,
     room: item.kind !== 'assignment' && item.subtitle.endsWith(' · ' + item.periodLabel)
@@ -191,8 +190,8 @@ function TodayLayout({ scheduleItems, heroItem, dateLabel, timeLabel, replyTarge
                 <ul className="today-list">
                   {activeTodayTasks.map((task) => (
                     <li key={task.id} className="today-task">
-                      <button type="button" role="checkbox" aria-checked={task.completed} aria-label={task.title}
-                        className="today-check" onClick={() => toggleTaskComplete(task.id)} />
+                      <CheckboxBox standalone size="md" checked={task.completed} ariaLabel={task.title}
+                        onChange={() => toggleTaskComplete(task.id)} />
                       <span className="today-task-title">{task.title}</span>
                     </li>
                   ))}
@@ -207,10 +206,8 @@ function TodayLayout({ scheduleItems, heroItem, dateLabel, timeLabel, replyTarge
                       <ul className="today-list">
                         {completedTodayTasks.map((task) => (
                           <li key={task.id} className="today-task is-done">
-                            <button type="button" role="checkbox" aria-checked={true} aria-label={task.title}
-                              className="today-check is-checked" onClick={() => toggleTaskComplete(task.id)}>
-                              <Check size={11} strokeWidth={2.6} aria-hidden="true" />
-                            </button>
+                            <CheckboxBox standalone size="md" checked ariaLabel={task.title}
+                              onChange={() => toggleTaskComplete(task.id)} />
                             <span className="today-task-title">{task.title}</span>
                           </li>
                         ))}

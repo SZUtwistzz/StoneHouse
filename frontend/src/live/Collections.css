@@ -96,8 +96,6 @@
 .portfolio-hosted-body p { margin: 0; font-size: 13.5px; color: var(--text-secondary); line-height: 1.55; }
 .portfolio-hosted-body .collection-actions { margin-top: auto; padding-top: 6px; }
 
-.collection-conflict { display: grid; gap: 6px; }
-.collection-conflict-hint { margin: 0; font-size: var(--text-small); color: var(--text-secondary); }
 .portfolio-item h2 { margin: 0 0 4px; font-family: var(--font-serif); font-size: 20px; font-weight: 500; }
 .portfolio-item h2 a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .portfolio-item > p { margin: 6px 0 0; }

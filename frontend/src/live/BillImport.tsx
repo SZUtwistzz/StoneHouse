@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import type { paths } from '../../../contracts/api-types';
 import { ApiError, actionKey, invalidate, write } from './api';
-import { Badge, Button, Checkbox, Disclosure, IconButton, type BadgeTone } from '../components/ui';
+import { Badge, Button, Checkbox, Disclosure, IconButton, InlineAlert, type BadgeTone } from '../components/ui';
 import { centsLabel } from '../components/viz/geometry';
 import type { BillFile } from './billZip';
 import './BillImport.css';
@@ -415,10 +415,9 @@ function BillCard({ item, busy, onPassword, onChoose, onRetry, onDiscard, onPick
       {showTotals && <p className="bill-import-meta">{totalPrefix}支出 {p.expenseLabel}{p.incomeLabel ? ` · ${totalPrefix}收入 ${p.incomeLabel}` : ''}</p>}
       {fileTotals && <p className="bill-import-meta">账单文件合计（官方汇总）：{fileTotals}</p>}
       {matched && <p className="bill-import-meta" data-reconcile="matched">✓ {reconciliation!.summaryLabel}</p>}
-      {mismatch && <div className="card-subtle" role="alert" data-reconcile="mismatch">
-        <strong>⚠ {reconciliation!.summaryLabel}</strong>
+      {mismatch && <InlineAlert data-reconcile="mismatch" title={reconciliation!.summaryLabel}>
         {reconciliation!.discrepancies.length > 0 && <ul>{reconciliation!.discrepancies.map((d, i) => <li key={i}>{d}</li>)}</ul>}
-      </div>}
+      </InlineAlert>}
       {p.status === 'previewed' && !reconciliation?.hasOfficialSummary && <p className="bill-import-meta" data-reconcile="unavailable">
         {reconciliation?.summaryLabel ?? '文件头未包含官方收支汇总，请核对预览明细后确认'}</p>}
       {p.skipped.map(s => <p className="bill-import-meta" key={s.reason}>{s.reason} · {s.count} 笔</p>)}
