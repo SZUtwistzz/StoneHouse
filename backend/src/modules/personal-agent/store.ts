@@ -19,6 +19,8 @@ import { blockCitations, DeliverableBlocks, readBlocks } from './deliverables.js
 import { checkedItems } from './checklist.js';
 import { candidateView, cancelCandidateForAmendment, hasCancelledCandidate } from './candidates.js';
 import { Delegation } from './protocol.js';
+import { computeNextRoutineAt, RoutineScheduleSchema } from './routines.js';
+import { emitProactiveTurn } from './stream-projector.js';
 import type {
   AssignmentContext,
   AssignmentAction,
@@ -65,6 +67,8 @@ export interface Assignment {
   parent_id: string | null;
   period_at: number | null;
   cadence: string | null;
+  routine_schedule?: string | null;
+  quiet_if_unchanged?: number;
   anchor_at: number | null;
   period_index: number;
   next_at: number | null;
@@ -544,7 +548,7 @@ export function publish(ctx: AppContext, a: Assignment, output: Extract<Executio
       ],
     );
     indexSources(ctx,a.owner_id,'revision',revision,output.sourceRefs ?? []);
-    if (!watchApproved && (!prev || output.changesNextAction === true))
+    if (!watchApproved && (!prev || output.changesNextAction === true)) {
       enqueueNotice(
         ctx,
         a.owner_id,
@@ -552,6 +556,24 @@ export function publish(ctx: AppContext, a: Assignment, output: Extract<Executio
         'revision:' + revision,
         prev ? '原待办的成果已修订。' : '助手已把成果放回你的待办。',
       );
+      const taskRow = getTaskRow(ctx, a.owner_id, id);
+      const instRefs = JSON.parse(a.instruction_source_refs ?? '[]') as SourceRef[];
+      const titleReadable = retentionStatus(ctx, a.owner_id, instRefs) === 'readable';
+      const displayTitle = titleReadable ? (a.source_title ?? taskRow.title) : taskRow.title;
+      emitProactiveTurn(ctx, a.owner_id, {
+        origin: 'delivery',
+        dedupeKey: 'delivery:' + revision,
+        headline: (prev ? '修订交付 · ' : '交付 · ') + displayTitle,
+        text: output.body,
+        citations: output.citations,
+        reviewNote: output.citations.length
+          ? { summary: `已核对 ${output.citations.length} 处来源`, items: output.citations.map(c => c.label) }
+          : undefined,
+        sourceRefs: output.sourceRefs,
+        retentionConclusion: output.retentionConclusion,
+        anchor: { taskId: id, revisionId: revision },
+      });
+    }
   }
   const t = getTaskRow(ctx, a.owner_id, id);
   if (watchApproved) patchTask(ctx,a.owner_id,id,{},t.version,'personal_agent');
@@ -586,24 +608,50 @@ export function openPeriods(ctx: AppContext, ownerId: string, now: number): void
       let index = parent.period_index,
         at = parent.next_at!;
       const cadence: Cadence = JSON.parse(parent.cadence!);
+      const routineSchedule = parent.routine_schedule
+        ? RoutineScheduleSchema.safeParse(JSON.parse(parent.routine_schedule)).data
+        : undefined;
       const refs = JSON.parse(parent.instruction_source_refs ?? '[]') as SourceRef[];
       if (retentionStatus(ctx, ownerId, refs) !== 'readable') continue;
       const title = parent.source_title ?? getTaskRow(ctx, ownerId, parent.task_id).title;
       for (let opened = 0; at <= now && opened < 12; opened++) {
         const periodTitle = title.slice(0, 180) + ' · ' + bjParts(at).date;
-        suggestAssignment(
+        const periodOptions: AssignmentOptions = {
+          key: 'period:' + parent.task_id + ':' + at,
+          kind: 'period',
+          origin: 'period',
+          parentId: parent.task_id,
+          periodAt: at,
+          sourceRefs: refs,
+        };
+        if (routineSchedule && parent.origin === 'user') {
+          const childId = ensureAssignment(
             ctx,
             ownerId,
             { title: periodTitle, instruction: parent.instruction },
-            {
-              key: 'period:' + parent.task_id + ':' + at,
-              kind: 'period',
-              origin: 'period',
-              parentId: parent.task_id,
-              periodAt: at,
-            }, refs,
-        );
-        at = periodTime(parent.anchor_at!, cadence, ++index);
+            periodOptions,
+          );
+          if (parent.quiet_if_unchanged) {
+            ctx.db.run(
+              'UPDATE personal_agent_tasks SET quiet_if_unchanged=1 WHERE owner_id=? AND task_id=?',
+              [ownerId, childId],
+            );
+          }
+        } else {
+          suggestAssignment(
+            ctx,
+            ownerId,
+            { title: periodTitle, instruction: parent.instruction },
+            periodOptions,
+            refs,
+          );
+        }
+        if (routineSchedule) {
+          index++;
+          at = computeNextRoutineAt(routineSchedule, at);
+        } else {
+          at = periodTime(parent.anchor_at!, cadence, ++index);
+        }
       }
       ctx.events.record(ownerId, 'assistant.periods', 'task', parent.task_id);
       ctx.db.run('UPDATE personal_agent_tasks SET next_at=?,period_index=? WHERE task_id=?', [

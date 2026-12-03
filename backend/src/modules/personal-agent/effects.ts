@@ -200,6 +200,8 @@ function ensureEffect(ctx: AppContext,a: Assignment,decision: Extract<ExecutionD
   const saved = readEffects(ctx, a.owner_id, a.task_id).find((e) => e.id === result.id)!;
   return {
     id: saved.id,
+    proposalId: saved.proposal_id ?? undefined,
+    summary: saved.summary,
     pending: saved.status === 'pending',
     alreadySeen: !!prior,
     reason: decision.tool === promotionTool ? '请核对个人技能预览。' : '工作台操作 ' + decision.tool + ' · ' + saved.status,

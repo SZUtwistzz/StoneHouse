@@ -128,6 +128,9 @@ const labels: Record<string, Step> = {
   get_today_overview: ['正在核对今天的安排', '查阅今天日程'], list_tasks: ['正在查看待办', '查看待办'],
   get_ledger_summary: ['正在核对账单', '读取近期账本', '笔'], search_collections: ['正在查找收藏', '检索收藏'],
   get_homelab_status: ['正在查看设备状态', '查看设备状态'], get_life_recent: ['正在查看生活记录', '查看近期生活记录'],
+  create_routine: ['正在建立例行任务', '建立例行任务'],
+  pause_routine: ['正在暂停例行任务', '暂停例行任务'],
+  resume_routine: ['正在恢复例行任务', '恢复例行任务'],
 };
 const preview: Step = ['正在整理变更预览', '准备修改预览'];
 const fallback: Step = ['正在核对相关资料', '核对相关资料'];

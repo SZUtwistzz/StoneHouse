@@ -14,6 +14,8 @@ import { linkedReplyWatch } from './pi-source-watch.js';
 import { armWatchdog, readWatchWake, wakeWatchdogs } from './watchdog.js';
 import { mergeMaterialRefs } from './materials-access.js';
 import { reconcileEffects, requestEffect, requestWatchResult } from './effects.js';
+import { hasCurrentUrgency } from './quiet.js';
+import { emitProactiveTurn, maybeEmitMorningBriefing } from './stream-projector.js';
 import {
   ExecutionDecisionSchema,
   ReviewDecisionSchema,
@@ -246,6 +248,21 @@ function finishTask(ctx: AppContext, lease: TaskLease, output: ExecutionDecision
         reason = a.watch_event_seq < 0 && a.timeout_action === 'draft_followup'
           ? '跟进草稿已备好，请打开原待办查看。' : '请确认原待办里的下一步安排。';
         enqueueNotice(ctx,a.owner_id,a.task_id,'watch:'+a.task_id+':'+a.watch_event_seq,'待办里有一项操作等你确认。',{eventSeq:a.watch_event_seq});
+        const instRefs = JSON.parse(a.instruction_source_refs ?? '[]') as SourceRef[];
+        const safeTitle = retentionStatus(ctx, a.owner_id, instRefs) === 'readable' ? (a.source_title ?? task.title) : task.title;
+        emitProactiveTurn(ctx, a.owner_id, {
+          origin: hasCurrentUrgency(ctx, a.owner_id, now) ? 'urgent' : 'watch',
+          dedupeKey: `watch:${a.task_id}:${a.watch_event_seq}:${effect.id}`,
+          headline: '守候命中 · ' + safeTitle,
+          text: output.body,
+          citations: output.citations,
+          sourceRefs: output.sourceRefs,
+          anchor: {
+            taskId: a.task_id,
+            ...(effect.proposalId ? { proposalId: effect.proposalId } : {}),
+            watchEventSeq: a.watch_event_seq,
+          },
+        });
       }
     } else if (a.watch_event_seq !== null && (output.kind === 'action' || output.kind === 'skip')) {
       state = 'waiting';
@@ -267,6 +284,19 @@ function finishTask(ctx: AppContext, lease: TaskLease, output: ExecutionDecision
         ctx.db.run('UPDATE personal_agent_tasks SET awaiting_effect_id=? WHERE owner_id=? AND task_id=? AND lease_id=?',
           [effect.id, a.owner_id, a.task_id, lease.id]);
         enqueueNotice(ctx, a.owner_id, a.task_id, 'effect:' + effect.id, '待办里有一项操作等你确认。');
+        const instRefs = JSON.parse(a.instruction_source_refs ?? '[]') as SourceRef[];
+        const safeTitle = retentionStatus(ctx, a.owner_id, instRefs) === 'readable' ? (a.source_title ?? task.title) : task.title;
+        emitProactiveTurn(ctx, a.owner_id, {
+          origin: 'watch',
+          dedupeKey: 'effect:' + effect.id,
+          headline: '待你确认 · ' + safeTitle,
+          text: effect.summary || effect.reason,
+          sourceRefs: output.sourceRefs,
+          anchor: {
+            taskId: a.task_id,
+            ...(effect.proposalId ? { proposalId: effect.proposalId } : {}),
+          },
+        });
       } else nextAt = effect.alreadySeen ? boundedNext(now, now + 15 * minute) : now;
     } else if (output.kind === 'wait' && output.needsOwner) {
       state = 'waiting';
@@ -275,6 +305,16 @@ function finishTask(ctx: AppContext, lease: TaskLease, output: ExecutionDecision
         .update(JSON.stringify([a.task_id, question, a.clarification]))
         .digest('hex');
       enqueueNotice(ctx, a.owner_id, a.task_id, 'question:' + digest, '助手需要你补充这条待办的信息。');
+      const instRefs = JSON.parse(a.instruction_source_refs ?? '[]') as SourceRef[];
+      const safeTitle = retentionStatus(ctx, a.owner_id, instRefs) === 'readable' ? (a.source_title ?? task.title) : task.title;
+      emitProactiveTurn(ctx, a.owner_id, {
+        origin: 'watch',
+        dedupeKey: `question:${a.task_id}:${digest}`,
+        headline: '需要你确认 · ' + safeTitle,
+        text: output.sourceRefs?.length ? redactSecrets(output.reason) : question,
+        sourceRefs: output.sourceRefs,
+        anchor: { taskId: a.task_id },
+      });
     } else if (output.kind === 'wait' && watch) {
       state = 'waiting';
       reason = '等待指定来源的变化。';
@@ -442,6 +482,7 @@ export class PersonalAgentRuntime {
       if (!s.enabled || loadAiPrefsRow(ctx, owner).enabled !== 1) continue;
       const now = ctx.clock.now();
       wakeWatchdogs(ctx,owner,now);
+      maybeEmitMorningBriefing(ctx, owner);
       const dream = claimDreaming(ctx, owner, wall);
       if (dream) {
         const running = dream.finally(() => this.active.delete(running));

@@ -112,13 +112,10 @@ function candidateResult(row: Row): Result {
   return result.kind === 'deliver' ? { ...result, blocks: readBlocks(row.blocks) } : result;
 }
 
-function requiresReview(instruction: string, out: Result, refs: SourceRef[]): boolean {
+function requiresReview(instruction: string, out: Result): boolean {
   if (out.kind !== 'deliver') return false;
-  const details = [...out.citations, ...blockCitations(out.blocks)].filter((c) => !/^\/[\w-]+\/?$/.test(c.href));
   return (
     hasDataBlocks(out.blocks) || out.runIds.length > 0 ||
-    new Set(refs.map((r) => r.kind + '/' + r.id)).size > 1 ||
-    new Set(details.map((i) => i.href)).size > 1 ||
     /复核|复查成品|审稿|审阅|重要|重大|预算|月报|对账|支出|费用|成本|计算|总额|收益|决策|多源|综合分析|independent review|double.check|verify the result/i.test(
       instruction,
     ) ||
@@ -160,7 +157,7 @@ export function stageCandidate(
   );
   if (existing?.status === 'published' && getTaskRow(ctx, a.owner_id, a.task_id).completed) return 'published';
   if (existing && existing.status !== 'cancelled' && existing.status !== 'published') return 'pending';
-  const review = requiresReview(goal, result.kind === 'deliver' ? { ...result, blocks } : result, refs);
+  const review = requiresReview(goal, result.kind === 'deliver' ? { ...result, blocks } : result);
   ctx.db.run(
     `UPDATE personal_agent_candidates SET closed_from=status,status='cancelled',version=version+1,lease_until=NULL,review_claim=NULL WHERE owner_id=? AND task_id=? AND ` +
       active,

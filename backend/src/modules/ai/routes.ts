@@ -9,7 +9,15 @@ import type { AppContext } from '../../context.js';
 import { errorResponses } from '../../platform/http.js';
 import { AppError, Errors } from '../../platform/errors.js';
 import { DraftSchema } from '../messaging/service.js';
-import { deleteAssistantConversation, getAssistantConversation, listAssistantConversations, refreshRetainedReceipt, retainedAssistantTurn } from './conversations.js';
+import {
+  deleteAssistantConversation,
+  getAssistantConversation,
+  getAssistantStream,
+  listAssistantConversations,
+  markAssistantStreamRead,
+  refreshRetainedReceipt,
+  retainedAssistantTurn,
+} from './conversations.js';
 import {
   ArticleSummarySchema,
   ReplySuggestionSchema,
@@ -28,9 +36,14 @@ import {
   AssistantConversationDeleted,
   AssistantConversationDetail,
   AssistantConversationList,
+  AssistantConversationListQuery,
   AssistantConversationParams,
   AssistantPrefsPatchSchema,
   AssistantPrefsSchema,
+  AssistantStreamQuerySchema,
+  AssistantStreamReadInputSchema,
+  AssistantStreamReadResponseSchema,
+  AssistantStreamResponseSchema,
   AssistantTurnInputSchema,
   AssistantTurnResponseSchema,
   AssistantTurnEventSchema,
@@ -218,9 +231,34 @@ export function registerAiRoutes(app: FastifyInstance, ctx: AppContext): void {
     },
   });
 
+  r.get('/v1/ai/assistant/stream', {
+    schema: {
+      tags: ['ai'],
+      summary: '获取 HouseBot 单一永续对话流（支持 before 游标分页、未读主动消息计数与归档统计）',
+      querystring: AssistantStreamQuerySchema,
+      response: { 200: AssistantStreamResponseSchema, ...errorResponses },
+    },
+    handler: async req => getAssistantStream(ctx, req.ownerId, req.query),
+  });
+
+  r.post('/v1/ai/assistant/stream/read', {
+    schema: {
+      tags: ['ai'],
+      summary: '标记 HouseBot 单一对话流已读至指定消息或最新消息',
+      body: AssistantStreamReadInputSchema,
+      response: { 200: AssistantStreamReadResponseSchema, ...errorResponses },
+    },
+    handler: async req => markAssistantStreamRead(ctx, req.ownerId, req.body.throughTurnId),
+  });
+
   r.get('/v1/ai/assistant/conversations', {
-    schema: { tags: ['ai'], summary: '列出本人保留的 HouseBot 对话', response: { 200: AssistantConversationList, ...errorResponses } },
-    handler: async req => listAssistantConversations(ctx, req.ownerId),
+    schema: {
+      tags: ['ai'],
+      summary: '列出本人保留的 HouseBot 对话（支持 ?kind=archived 查看历史归档对话）',
+      querystring: AssistantConversationListQuery,
+      response: { 200: AssistantConversationList, ...errorResponses },
+    },
+    handler: async req => listAssistantConversations(ctx, req.ownerId, req.query.kind ?? 'all'),
   });
 
   r.get('/v1/ai/assistant/conversations/:id', {
