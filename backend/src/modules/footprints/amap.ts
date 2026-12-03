@@ -16,17 +16,39 @@ import { errorResponses } from '../../platform/http.js';
 
 export const AMAP_SERVICE = '/v1/life/amap-service';
 const SAFE_PATH = /^[A-Za-z0-9/_.-]{1,200}$/;
-const ipv4 = new Agent({ connect: { family: 4 } });
+const ipv4 = new Agent({ connect: { family: 4, timeout: 6_000 } });
 const connectionErrors = new Set(['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'ENETUNREACH', 'EHOSTUNREACH']);
+const IPV4_CACHE_TTL_MS = 10 * 60_000;
+const FIRST_ATTEMPT_MS = 2_500;
+const ipv4PreferredUntil = new Map<string, number>();
 
-export async function fetchAmap(url: URL, options: { signal: AbortSignal }) {
+function isLoopbackHost(hostname: string): boolean {
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1' || hostname === '[::1]';
+}
+
+function isRetryableDialError(error: unknown, outerAborted: boolean): boolean {
+  if (outerAborted) return false;
+  if (error instanceof DOMException && error.name === 'TimeoutError') return true;
+  if (error instanceof Error && error.name === 'TimeoutError') return true;
+  const cause = error instanceof TypeError ? error.cause : null;
+  if (cause instanceof Error && 'code' in cause && connectionErrors.has(String(cause.code))) return true;
+  return false;
+}
+
+export async function fetchAmap(url: URL, options: { signal: AbortSignal }, firstAttemptMs = FIRST_ATTEMPT_MS) {
+  const host = url.hostname;
+  const now = Date.now();
+  if (!isLoopbackHost(host) && (ipv4PreferredUntil.get(host) ?? 0) > now) {
+    return undiciFetch(url, { ...options, dispatcher: ipv4 });
+  }
+  const initialSignal = AbortSignal.any([options.signal, AbortSignal.timeout(firstAttemptMs)]);
   try {
-    return await fetch(url, options);
+    return await fetch(url, { ...options, signal: initialSignal });
   } catch (error) {
-    const cause = error instanceof TypeError ? error.cause : null;
-    if (options.signal.aborted || !(cause instanceof Error) || !('code' in cause) || !connectionErrors.has(String(cause.code))) throw error;
-    // A short dual-stack connection race can abandon a reachable IPv4 address.
-    // Use the remaining request deadline to try IPv4 once, before any HTTP response.
+    if (!isRetryableDialError(error, options.signal.aborted)) throw error;
+    if (!isLoopbackHost(host)) ipv4PreferredUntil.set(host, Date.now() + IPV4_CACHE_TTL_MS);
+    // A blackholed IPv6 route can burn undici's entire 10s connect timeout and race the outer deadline.
+    // Fail fast on the dual-stack attempt and retry over IPv4 with the remaining deadline.
     return undiciFetch(url, { ...options, dispatcher: ipv4 });
   }
 }
@@ -80,7 +102,7 @@ export function registerAmapRoutes(app: FastifyInstance, _ctx: AppContext, fetch
       const url = new URL(target);
       url.search = query;
       url.searchParams.set('jscode', code);
-      const res = await fetcher(url, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
+      const res = await fetcher(url, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
       if (!res) return reply.status(502).send();
       const body = Buffer.from(await res.arrayBuffer());
       return reply

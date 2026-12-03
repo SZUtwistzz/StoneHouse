@@ -23,7 +23,7 @@ function useAmap(container: RefObject<HTMLDivElement | null>, config: MapConfig)
       map = null;
       setEngine({ status: 'fallback' });
     };
-    const deadline = window.setTimeout(fallback, 15000);
+    const deadline = window.setTimeout(fallback, 20000);
     void loadAmap(config)
       .then((AMap) => {
         if (cancelled || !container.current) return;

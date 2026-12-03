@@ -150,6 +150,13 @@ describe('高德地点识别', () => {
       transport.mockRejectedValueOnce(failure);
       await expect(fetchAmap(url, options)).rejects.toBe(failure);
       expect(handler).toHaveBeenCalledTimes(1);
+
+      // A stalled dual-stack attempt hitting the short first-attempt timeout falls back to IPv4 while outer signal is live.
+      transport.mockImplementationOnce((_u, init) => new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal!.reason), { once: true });
+      }));
+      expect(await (await fetchAmap(url, { signal: AbortSignal.timeout(5000) }, 30)).text()).toBe('map data');
+      expect(handler).toHaveBeenCalledTimes(2);
     } finally {
       transport.mockRestore();
       server.closeAllConnections();
