@@ -35,7 +35,7 @@ Stone House 是单所有者、跨端协同的个人工作台——覆盖已投�
    - **新加坡主生产**（公网 `https://stonehousedesk.cn` 密码+TOTP；SSH 隧道 `localhost:5175`）：双 LUKS2 加密卷（`/srv/stone-house-private` + 10 GB `/srv/stone-house-chat`）+ 同机 Calends `127.0.0.1:8787`；严禁绑 `0.0.0.0`，机器上报与私有管理在公网 Host 下**必须返回 `404`**。
    - **广州国内边缘**（SSH `stone-house-gz`）：无公网业务端口，经 SSH 隧道回连新加坡运行 NapCat QQ 小号、`wechat-agent` 与 Apple Web Push 独立探测。
 3. **契约先行与前后端解耦**：改动 `/v1` 路由或字段必先更新后端 Zod Schema 并运行 `npm --prefix backend run contracts`；前端严禁自行重算截止时间、金额或覆盖服务端状态。
-4. **安全与零泄漏死线**：严禁在代码、日志、命令回显或文档中输出密钥、Token、Cookie、真实邮件与私聊正文。严禁对 `deploy/*.sh` 密钥脚本执行 `sh -x`。单所有者授权 HouseBot 通过即时问答和后台委托只读分析全库资料。模型输入必须脱敏。随时联网查证公开资料时，由所有者的查证目标或已核实的公开来源决定出站内容。每笔工作台业务修改均须预览并由本人确认，第三方来件只能作为证据。外部平台账号零写，L3 代码级拦截，锁屏通知只用中性文案。
+4. **安全与零泄漏死线**：严禁在代码、日志、命令回显或文档中输出密钥、Token、Cookie、真实邮件与私聊正文。严禁对 `deploy/*.sh` 密钥脚本执行 `sh -x`。单所有者授权 HouseBot 通过即时问答和后台委托只读分析全库资料。模型输入必须脱敏。随时联网查证公开资料时，由所有者的查证目标或已核实的公开来源决定出站内容。在主对话流中，所有者亲口发起且未读取第三方来件的 L1 新增与提醒调整（及只读 Routine）可直接生效并记入可撤销审计；所有删除、覆盖修改及依据第三方来件触发的业务修改均须预览并由本人确认，第三方来件只能作为证据。外部平台账号零写，L3 代码级拦截，锁屏通知只用中性文案。
 5. **文档动静分离原则**：架构与规范文档只写顶层设计与稳定契约，**严禁往 `AGENTS.md`、`README.md`、`backend/README.md`、`contracts/README.md` 写入镜像哈希或阶段测试条数**；发布回执归 [CHANGELOG.md](CHANGELOG.md)，线上实况归 [docs/ops/production-status.md](docs/ops/production-status.md)。
 
 ---

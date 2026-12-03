@@ -9,7 +9,7 @@
 }
 
 /* 晨间简报: a single quiet line above the chat column; it opens into one row of figures. */
-.housebot-morning { flex: 0 0 auto; width: min(100% - 32px, 720px); margin: 0 auto; border-bottom: 1px solid var(--border-hairline); }
+.housebot-morning { flex: 0 0 auto; width: min(100% - 48px, 920px); margin: 0 auto; border-bottom: 1px solid var(--border-hairline); }
 .housebot-morning .ui-disclosure-trigger { display: flex; width: calc(100% + 4px); min-height: 36px; font-weight: 400; }
 .housebot-morning .ui-disclosure-trigger > span { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .housebot-morning-label { flex-shrink: 0; color: var(--text-primary); font-weight: 500; }
@@ -35,7 +35,7 @@
 .housebot-bar { display: flex; flex-shrink: 0; align-items: center; gap: 8px; height: 52px; padding: 0 clamp(12px, 2vw, 24px); }
 .housebot-bar-title { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; margin: 0; font-size: var(--text-body); font-weight: 600; white-space: nowrap; }
 .housebot-bar-actions { display: flex; flex-shrink: 0; align-items: center; gap: 2px; }
-.housebot-room { display: flex; flex: 1; flex-direction: column; width: min(100% - 32px, 720px); min-height: 0; margin: 0 auto; padding-bottom: 20px; }
+.housebot-room { display: flex; flex: 1; flex-direction: column; width: min(100% - 48px, 920px); min-height: 0; margin: 0 auto; padding-bottom: 20px; }
 
 /* ---------- Stage: 小石 on its plinth, what it is saying beside it ---------- */
 .housebot-home { --pebble-stage-h: clamp(240px, 44dvh, 400px); }
@@ -118,13 +118,19 @@ button.pebble-sprite:hover .housebot-figure { translate: 0 -2px; }
 .housebot-deliveries.is-compact { flex-shrink: 0; padding: 7px 10px; font-size: var(--text-small); white-space: nowrap; }
 
 /* ---------- Perched: 小石 sits on the composer and the messages take the height ---------- */
-.housebot-perch-news { display: flex; align-items: center; gap: 8px; padding: 2px 0 10px; }
+.housebot-perch-news { display: flex; align-items: center; gap: 8px; width: min(100% - 48px, 920px); margin: 0 auto; padding: 2px 0 10px; }
+.housebot-home.is-perched .housebot-room { width: 100%; max-width: none; }
 .housebot-home.is-perched .ai-home-slot,
 .housebot-home.is-perched .ai-home-chat { flex: 1; min-height: 0; }
-.housebot-home.is-perched .ai-home-chat .ai-messages { flex: 1 1 auto; max-height: none; gap: 28px; padding: 20px 4px 84px; }
+.housebot-home.is-perched .ai-home-chat .ai-messages {
+  flex: 1 1 auto; max-height: none; gap: 24px;
+  padding: 20px max(24px, calc((100% - 920px) / 2)) 84px;
+}
 /* The composer floats on the paper: replies scroll beneath a soft fade instead of stopping at a hard edge.
    The fade is as tall as 小石 on the perch, so lines passing behind it dissolve instead of colliding. */
-.housebot-home.is-perched .ai-home-chat .ai-composer { position: relative; }
+.housebot-home.is-perched .ai-home-chat .ai-composer { position: relative; width: min(100% - 48px, 920px); margin-inline: auto; }
+.housebot-home.is-perched .ai-home-chat .ai-file-chips,
+.housebot-home.is-perched .ai-home-chat .ai-home-prompts { width: min(100% - 48px, 920px); margin-inline: auto; }
 .housebot-home.is-perched .ai-home-chat .ai-composer::before {
   content: ''; position: absolute; inset: auto 0 100% 0; height: 64px; pointer-events: none;
   background: linear-gradient(to bottom, transparent, var(--bg-main));
@@ -160,7 +166,14 @@ button.pebble-sprite:hover .housebot-figure { translate: 0 -2px; }
   .housebot-morning .ui-disclosure-body { gap: 8px; padding-bottom: 12px; }
   /* An open brief takes the top of a short screen; 小石 steps back so nothing below has to overlap. */
   .housebot-home:has(.housebot-morning .ui-disclosure-trigger[data-panel-open]) { --pebble-stage-h: clamp(84px, 12dvh, 112px); }
-  .housebot-room { width: calc(100% - 32px); padding-bottom: 12px; }
+  .housebot-morning { width: calc(100% - 24px); }
+  .housebot-room { width: calc(100% - 24px); padding-bottom: 12px; }
+  .housebot-home.is-perched .housebot-room { width: 100%; }
+  .housebot-home.is-perched .ai-home-chat .ai-messages { padding: 16px 12px 76px; }
+  .housebot-home.is-perched .ai-home-chat .ai-composer,
+  .housebot-home.is-perched .ai-home-chat .ai-file-chips,
+  .housebot-home.is-perched .ai-home-chat .ai-home-prompts,
+  .housebot-perch-news { width: calc(100% - 24px); }
   .housebot-home { --pebble-stage-h: clamp(190px, 32dvh, 270px); }
   .housebot-stage { flex-direction: column; justify-content: center; gap: 4px; padding-block: 0 12px; }
   .housebot-stage-side { flex: 0 0 auto; width: 100%; }

@@ -42,8 +42,16 @@ it('quotes a single plain line, from the bubbles when a turn has them', () => {
 });
 
 it('shows each preview as the server left it, with this tab only adding busy and failure states', () => {
-  expect(proposalView(proposal('pending'))).toMatchObject({ status: 'pending', detail: '记账 · 可撤销', diff: [{ label: '金额', before: null, after: '−¥28.00' }], destructive: false });
-  expect(proposalView(proposal('pending', { tier: 'L2', toolName: 'delete_transaction' }))).toMatchObject({ detail: '记账 · 需要确认', destructive: true });
+  const l1 = proposalView(proposal('pending'));
+  expect(l1).toMatchObject({ status: 'pending', diff: [{ label: '金额', before: null, after: '−¥28.00' }], destructive: false });
+  expect(l1.detail).toBeUndefined();
+  expect(proposalView(proposal('pending', { tier: 'L2', toolName: 'delete_transaction' }))).toMatchObject({ detail: '需确认', destructive: true });
+  expect(proposalView(proposal('pending', {
+    diff: [
+      { label: '标题', before: null, after: '交作业' },
+      { label: '截止时间', before: null, after: '无截止时间' },
+    ],
+  })).diff).toEqual([{ label: '标题', before: null, after: '交作业' }]);
   expect(proposalView(proposal('pending'), { busy: true }).status).toBe('confirming');
   expect(proposalView(proposal('committed')).status).toBe('confirmed');
   expect(proposalView(proposal('cancelled')).status).toBe('skipped');

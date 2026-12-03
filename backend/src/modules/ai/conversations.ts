@@ -754,6 +754,7 @@ export async function retainedAssistantTurn(ctx: AppContext, ownerId: string, in
   }
   return runAssistantTurn(ctx, ownerId, { ...input, focusTaskId, history }, {
     skillScope: 'chat_' + sha256(JSON.stringify([ownerId, requestKey, digest])),
+    autoExecuteDirectL1: isPrimary,
     signal: options?.signal,
     emit: options?.emit,
     complete,
