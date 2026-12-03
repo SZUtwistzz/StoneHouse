@@ -19,6 +19,57 @@ self.addEventListener('install', event => {
   event.waitUntil(self.skipWaiting());
 });
 
+// Only public build files are ever stored. Hashed /assets/ files never change under one name, so
+// they are served from cache first; icons keep their names across releases, so a cached icon is
+// shown while a fresh copy is fetched. /v1 responses, pages and non-GET requests never reach this
+// cache: the fetch handler leaves them to the network.
+const STATIC_CACHE = 'stonehouse-static-v1';
+const MAX_STATIC_ENTRIES = 200;
+const hashedAsset = /^\/assets\/[A-Za-z0-9_-][A-Za-z0-9._-]*-[A-Za-z0-9_-]{8,}\.[A-Za-z0-9]+$/;
+const publicIcon = /^\/icons\/[A-Za-z0-9_-][A-Za-z0-9._-]*\.(png|svg)$/;
+
+function staticKind(request) {
+  if (request.method !== 'GET' || request.headers.has('range')) return null;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin || url.search) return null;
+  if (hashedAsset.test(url.pathname)) return 'hashed';
+  if (publicIcon.test(url.pathname)) return 'icon';
+  return null;
+}
+
+function storable(response) {
+  return response.status === 200 && response.type === 'basic'
+    && !(response.headers.get('content-type') || '').startsWith('text/html');
+}
+
+async function trim(cache) {
+  const keys = await cache.keys();
+  await Promise.all(keys.slice(0, Math.max(0, keys.length - MAX_STATIC_ENTRIES)).map(key => cache.delete(key)));
+}
+
+self.addEventListener('activate', event => {
+  event.waitUntil(caches.keys().then(names => Promise.all(names
+    .filter(name => name.startsWith('stonehouse-static-') && name !== STATIC_CACHE)
+    .map(name => caches.delete(name)))));
+});
+
+self.addEventListener('fetch', event => {
+  const kind = staticKind(event.request);
+  if (!kind) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(STATIC_CACHE);
+    const hit = await cache.match(event.request);
+    if (hit && kind === 'hashed') return hit;
+    const fresh = fetch(event.request).then(response => {
+      if (storable(response)) event.waitUntil(cache.put(event.request, response.clone()).then(() => trim(cache)));
+      return response;
+    });
+    if (!hit) return fresh;
+    event.waitUntil(fresh.catch(() => {}));
+    return hit;
+  })());
+});
+
 self.addEventListener('push', event => {
   let data;
   try { data = event.data?.json(); } catch { /* An unreadable push still needs a visible notification. */ }

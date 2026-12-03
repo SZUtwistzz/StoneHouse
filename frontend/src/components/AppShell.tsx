@@ -467,6 +467,11 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
     });
   };
 
+  // Pointer enter fires on hover and on first touch, before the click, so the page code is already on its way.
+  const prefetchOnIntent = (key: string) => live
+    ? { onPointerEnter: () => prefetchNavChunk(key), onFocus: () => prefetchNavChunk(key) }
+    : {};
+
   const goMobileTab = (tab: MobileTab, path: string) => {
     setMobileOriginTab(tab);
     navigate(path);
@@ -528,8 +533,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
               className={`nav-item ${meta.desktopNav === item.key ? 'active' : ''}`}
               aria-current={meta.desktopNav === item.key ? 'page' : undefined}
               data-tooltip={collapsed ? item.label : undefined} data-tooltip-side="right"
-              onMouseEnter={live ? () => prefetchNavChunk(item.key) : undefined}
-              onFocus={live ? () => prefetchNavChunk(item.key) : undefined}
+              {...prefetchOnIntent(item.key)}
               onClick={item.onClick}
             >
               <span className="nav-item-left">
@@ -717,6 +721,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
             type="button"
             className={`mobile-tab-btn ${activeMobileTab === 'inbox' ? 'active' : ''}`}
             onClick={() => goMobileTab('inbox', '/inbox')}
+            {...prefetchOnIntent('inbox')}
           >
             <Inbox size={21} strokeWidth={1.7} />
             <span>收件箱</span>
@@ -724,7 +729,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
           {live && <button type="button" className={`mobile-tab-btn ${activeMobileTab === 'housebot' ? 'active' : ''}`}
             aria-current={activeMobileTab === 'housebot' ? 'page' : undefined}
             aria-label={pendingDecisions ? `HouseBot，${pendingDecisions} 件等你决定` : 'HouseBot'}
-            onClick={() => goMobileTab('housebot','/housebot')}>
+            onClick={() => goMobileTab('housebot','/housebot')} {...prefetchOnIntent('housebot')}>
             <span className="housebot-tab-mark"><HouseBotMark size={25} />
               {pendingDecisions > 0 && <span className="housebot-tab-count" aria-hidden="true">{pendingDecisions > 99 ? '99+' : pendingDecisions}</span>}
             </span><span>HouseBot</span>
@@ -733,6 +738,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
             type="button"
             className={`mobile-tab-btn ${activeMobileTab === 'messages' ? 'active' : ''}`}
             onClick={() => goMobileTab('messages', '/messages')}
+            {...prefetchOnIntent('messages')}
           >
             <MessageCircle size={21} strokeWidth={1.7} />
             <span>消息</span>
@@ -741,6 +747,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
             type="button"
             className={`mobile-tab-btn ${activeMobileTab === 'more' ? 'active' : ''}`}
             onClick={() => goMobileTab('more', '/more')}
+            {...prefetchOnIntent('more')}
           >
             <MoreHorizontal size={21} strokeWidth={1.7} />
             <span>更多</span>

@@ -10,8 +10,10 @@ import './styles/global.css';
 import './styles/ui.css';
 import { App } from './App';
 import { MotionRoot } from './components/ui/motion';
+import { prefetchRouteChunk } from './routeChunks';
 
 if (typeof navigator !== 'undefined' && !/Mac|iPhone|iPad|iPod/.test(navigator.userAgent)) void import('./styles/serif-cjk');
+prefetchRouteChunk(window.location.pathname);
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

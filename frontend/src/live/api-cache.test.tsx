@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clearResourceCache, invalidate, LiveContext, useResource } from './api';
@@ -174,6 +175,80 @@ describe('useResource in-memory SWR cache & domain-scoped invalidation', () => {
       });
       await waitFor(() => expect(screen.getByText('today-2')).toBeInTheDocument());
     } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('returning to the tab with a live stream re-checks only the session; a broken stream or coming back online reconciles everything', async () => {
+    const listeners = new Map<string, Array<(event: Event) => void>>();
+    const streams: FakeEventSource[] = [];
+    class FakeEventSource {
+      readyState = 1;
+      constructor() { streams.push(this); }
+      addEventListener(type: string, fn: (event: Event) => void) {
+        listeners.set(type, [...(listeners.get(type) ?? []), fn]);
+      }
+      close() {}
+    }
+    vi.stubGlobal('EventSource', FakeEventSource);
+    let sessionCalls = 0;
+    let todayCalls = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/v1/auth/session') {
+        sessionCalls++;
+        return jsonResponse({ owner: { id: 'owner-1', displayName: 'Test' }, session: null, devAutoLogin: true });
+      }
+      if (url === '/v1/today') return jsonResponse({ value: `today-${++todayCalls}` });
+      return jsonResponse({});
+    });
+    let clock = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => clock);
+    const returnAfter = async (event: 'focus' | 'online') => {
+      clock += 11_000;
+      await act(async () => {
+        window.dispatchEvent(new Event(event));
+        await new Promise(r => setTimeout(r, 80));
+      });
+    };
+
+    try {
+      render(<SessionGate><ResourceProbe path="/v1/today" /></SessionGate>);
+      expect(await screen.findByText('today-1')).toBeInTheDocument();
+      expect(sessionCalls).toBe(1);
+
+      await returnAfter('focus');
+      expect(sessionCalls).toBe(2);
+      expect(todayCalls).toBe(1);
+
+      streams[0]!.readyState = 0;
+      await returnAfter('focus');
+      expect(await screen.findByText('today-2')).toBeInTheDocument();
+
+      streams[0]!.readyState = 1;
+      await returnAfter('online');
+      expect(await screen.findByText('today-3')).toBeInTheDocument();
+      expect(sessionCalls).toBe(4);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('adopts the session check index.html already started and shares it across concurrent checks', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    const session = { owner: { id: 'owner-1', displayName: 'Test' }, session: null, devAutoLogin: true };
+    const boot = window as { stonehouseSession?: Promise<Response> };
+    boot.stonehouseSession = Promise.resolve(jsonResponse(session));
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      String(input) === '/v1/today' ? jsonResponse({ value: 'today' }) : jsonResponse(session));
+
+    try {
+      render(<StrictMode><SessionGate><ResourceProbe path="/v1/today" /></SessionGate></StrictMode>);
+      expect(await screen.findByText('today')).toBeInTheDocument();
+      expect(fetchMock.mock.calls.filter(([url]) => String(url) === '/v1/auth/session')).toHaveLength(0);
+      expect(boot.stonehouseSession).toBeUndefined();
+    } finally {
+      delete boot.stonehouseSession;
       vi.unstubAllGlobals();
     }
   });

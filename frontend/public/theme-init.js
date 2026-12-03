@@ -11,3 +11,12 @@
   apply();
   if (media && media.addEventListener) media.addEventListener('change', apply);
 })();
+
+// Start the session check while the app bundle is still downloading; api.tsx adopts this response
+// for its first session read. The public portfolio never checks a session.
+(function () {
+  if (!window.fetch || /^\/projects\/?$/.test(location.pathname)) return;
+  var early = fetch('/v1/auth/session', { credentials: 'same-origin', cache: 'no-store' });
+  early.catch(function () {});
+  window.stonehouseSession = early;
+})();

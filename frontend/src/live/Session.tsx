@@ -7,7 +7,7 @@ import {
   LiveContext,
   RecentChatImages,
   localSimulation,
-  read,
+  readShared,
   write,
   type Get,
   type ResourceDomain,
@@ -133,7 +133,7 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
   const check = useCallback(async () => {
     const generation = ++counter.current;
     try {
-      const current = await read<Session>('/v1/auth/session');
+      const current = await readShared<Session>('/v1/auth/session');
       if (generation !== counter.current) return;
       setSession(current); setNeedsLogin(false); setNeedsSetup(false); setFailure('');
     } catch (error) {
@@ -229,13 +229,15 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
       hasOpenedOnce = true;
       hadStreamError = false;
     });
-    const visible = (force = false) => {
+    // An open stream already delivered every change (it resumes from Last-Event-ID), so returning to
+    // the tab only re-checks the session. Coming back online or running without a stream reconciles all.
+    const visible = (reconcile: boolean) => {
       if (document.visibilityState === 'hidden') return;
       const now = Date.now();
-      if (!force && now - lastVisibleCheckAt < FOCUS_REVALIDATE_THROTTLE_MS) return;
+      if (!reconcile && now - lastVisibleCheckAt < FOCUS_REVALIDATE_THROTTLE_MS) return;
       lastVisibleCheckAt = now;
       void check();
-      scheduleRefresh();
+      if (reconcile || events?.readyState !== 1) scheduleRefresh();
     };
     const onFocus = () => visible(false);
     const onOnline = () => visible(true);
