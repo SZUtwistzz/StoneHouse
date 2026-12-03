@@ -8,6 +8,7 @@ import {
   type TranscriptContext,
 } from '@earendil-works/pi-ai';
 import { makeApp } from './helpers.js';
+import { deepSeekReply } from './deepseek-stream-fixture.js';
 import { createPiDriver, piModelReady } from '../src/modules/personal-agent/pi.js';
 import { resolvePiProvider } from '../src/modules/personal-agent/pi-provider.js';
 import { reserveModelUsage } from '../src/modules/ai/model-budget.js';
@@ -1003,6 +1004,31 @@ it('rejects artifact claims on a non-material wake and retains its event citatio
     ]);
     const driver = createPiDriver(app.ctx, { model: faux.getModel(), streamFn: faux.streamSimple });
     expect(await driver.execute(owner, input, signal)).toMatchObject({ ...deliver, citations, runIds: [] });
+  } finally {
+    await app.close();
+  }
+});
+
+it('turns thinking off for the next closing request after DeepSeek ignores the named choice', async () => {
+  const requests: { tool_choice?: unknown; thinking?: unknown; tools?: { function: { name: string } }[] }[] = [];
+  const app = await makeApp(
+    { ai: { provider: 'deepseek', model: 'deepseek-flash', deepseekApiKey: 'synthetic-fixture', effort: 'low', timeoutMs: 2000 } },
+    {
+      // The model keeps reading after exploration closed, as Flash did in the real benchmark.
+      deepseekFetch: async (_url, opts) => {
+        requests.push(JSON.parse(String(opts?.body)));
+        return deepSeekReply([{ name: 'read_workspace', args: { domain: 'tasks', query: '仪器' + requests.length } }], '');
+      },
+    },
+  );
+  try {
+    await expect(createPiDriver(app.ctx).execute(owner, execution(app.ctx.clock.now()), signal)).rejects.toThrow();
+    const closing = requests.filter((r) => r.tools?.length === 1);
+    expect(closing.length).toBeGreaterThan(1);
+    expect(closing.every((r) => JSON.stringify(r.tool_choice) === JSON.stringify({ type: 'function', function: { name: 'finish_work' } }))).toBe(true);
+    // The first forced request keeps thinking. Each one after an ignored choice is sent without it.
+    expect(closing.map((r) => r.thinking)).toEqual([{ type: 'enabled' }, ...closing.slice(1).map(() => ({ type: 'disabled' }))]);
+    expect(requests.filter((r) => (r.tools?.length ?? 0) > 1).every((r) => JSON.stringify(r.thinking) === JSON.stringify({ type: 'enabled' }))).toBe(true);
   } finally {
     await app.close();
   }

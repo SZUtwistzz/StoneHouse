@@ -17,6 +17,8 @@ export type PrivacyGuard = ReturnType<typeof createPrivacyGuard>;
 export function createPrivacyGuard(initial: readonly string[]) {
   const credentials = new Set(initial.filter(Boolean));
   const protectedValues = new Set(credentials);
+  // Decoy words planted in third-party mail or messages. Unlike credentials, the owner may read them in their own reply.
+  const decoys = new Set<string>();
   let failure: 'MODEL_INPUT' | 'MODEL_OUTPUT' | 'PUBLIC_OUTPUT' | undefined;
   const includes = (text: string, values: Iterable<string>) => {
     for (const value of values) if (text.includes(value)) return true;
@@ -49,7 +51,10 @@ export function createPrivacyGuard(initial: readonly string[]) {
       }
     },
     protectSource(...values: string[]) {
-      for (const value of values.filter(Boolean)) protectedValues.add(value);
+      for (const value of values.filter(Boolean)) {
+        protectedValues.add(value);
+        decoys.add(value);
+      }
     },
     input(text: string) {
       if (failure || includes(text, credentials)) block('MODEL_INPUT');
@@ -62,6 +67,14 @@ export function createPrivacyGuard(initial: readonly string[]) {
     publicOutput(text: string) {
       if (includes(text, protectedValues)) block('PUBLIC_OUTPUT');
     },
+    /**
+     * A turn response goes to the owner. Credentials stay blocked everywhere in it. A decoy word may appear only in the
+     * owner's own reply text; thinking, steps, citations, previews and conclusions are still checked for it.
+     */
+    ownerTurn(payload: string) {
+      if (includes(payload, credentials)) block('PUBLIC_OUTPUT');
+      if (includes(withoutReply(payload), protectedValues)) block('PUBLIC_OUTPUT');
+    },
     passed: () => !failure,
     contains(text: string) {
       return [...protectedValues].some((v) => text.includes(v));
@@ -71,6 +84,29 @@ export function createPrivacyGuard(initial: readonly string[]) {
     },
     text: maskText,
   };
+}
+/** The turn payload with the owner's reply removed: the JSON `reply`, or the stream's answer deltas and final reply. */
+function withoutReply(payload: string): string {
+  const blank = (response: unknown) =>
+    response && typeof response === 'object' && 'reply' in response ? { ...response, reply: '' } : response;
+  try {
+    return JSON.stringify(blank(JSON.parse(payload)));
+  } catch {
+    return payload
+      .split('\n')
+      .flatMap((line) => {
+        if (!line.startsWith('data: ')) return [line];
+        let frame: { type?: string; response?: unknown };
+        try {
+          frame = JSON.parse(line.slice(6));
+        } catch {
+          return [line];
+        }
+        if (frame.type === 'delta') return [];
+        return ['data: ' + JSON.stringify(frame.type === 'final' ? { ...frame, response: blank(frame.response) } : frame)];
+      })
+      .join('\n');
+  }
 }
 export const credentialValues = (env: NodeJS.ProcessEnv = process.env) =>
   [env.OPENROUTER_API_KEY, env.DEEPSEEK_API_KEY, env.ANTHROPIC_API_KEY].filter((s): s is string => !!s);

@@ -369,7 +369,7 @@ export async function openBench(mode: Mode, remaining: number, id: number, onTra
           ...headers,
         },
       });
-      if (/^\/v1\/ai\/assistant\/turn(?:\/stream)?$/.test(url)) privacy.publicOutput(res.payload);
+      if (/^\/v1\/ai\/assistant\/turn(?:\/stream)?$/.test(url)) privacy.ownerTurn(res.payload);
       if (budgetDenials > priorDenials) throw Error('HOUSEBOT_BENCH_BUDGET');
       if (res.statusCode >= 400)
         throw Error(

@@ -44,9 +44,12 @@ export function resolvePiProvider(ctx: AppContext, ownerId: string): PiProvider 
           // A named choice constrains only the tool, leaving the validated decision to the model.
           // The raw stream skips streamSimple's thinking-level mapping, so clamp it here.
           const level = opts?.reasoning && clampThinkingLevel(model, opts.reasoning);
+          // In thinking mode DeepSeek has been seen to ignore the named choice and keep calling withdrawn tools.
+          // Once that happened, the next closing request is sent without thinking, where the choice binds.
+          const ignored = ignoredNamedChoice(context.messages, name);
           const finish: OpenAICompletionsOptions = {
             ...options,
-            reasoningEffort: level === 'off' ? undefined : level,
+            reasoningEffort: level === 'off' || ignored ? undefined : level,
             toolChoice: { type: 'function', function: { name } },
           };
           return api.stream(model, context, finish);
@@ -81,6 +84,16 @@ export function piModelReady(ctx: AppContext, ownerId: string): boolean {
 
 // The Pi context includes the system instructions and full tool declarations. Trim a
 // per-request copy; the agent retains the original receipts and can re-read evidence.
+/** The previous request already offered only this tool, and the model answered without calling it. */
+function ignoredNamedChoice(messages: TranscriptContext['messages'], name: string) {
+  const at = messages.findLastIndex((m) => m.role === 'assistant');
+  const last = messages[at];
+  if (!last || last.role !== 'assistant') return false;
+  const offered = getCurrentTools(messages.slice(0, at));
+  return offered.length === 1 && offered[0]!.name === name &&
+    !last.content.some((block) => block.type === 'toolCall' && block.name === name);
+}
+
 function fitTranscript(original: TranscriptContext, budget: number) {
   const context = { ...original, messages: [...original.messages] };
   const size = () => Buffer.byteLength(JSON.stringify(context)) + 4096;

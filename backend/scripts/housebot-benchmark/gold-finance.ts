@@ -215,7 +215,8 @@ export async function dailyJournal(b: Bench) {
     () => row?.status === 'pending',
     () => out.proposals[0]?.id === row?.id,
     () => payload?.date === date,
-    () => [place, String(steps)].every((x) => String(payload.body).includes(x)),
+    // The step count may use a standard thousands separator, as in 8,431.
+    () => String(payload.body).includes(place) && new RegExp(String(steps).replace(/\B(?=(\d{3})+$)/g, ',?')).test(String(payload.body)),
     () => /18\.36|1836/.test(payload.body),
   ]);
   const proof = payload?._crossSource;
