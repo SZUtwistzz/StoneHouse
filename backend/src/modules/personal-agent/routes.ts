@@ -25,6 +25,7 @@ import {
   changeAssignment,
   clarifyAssignment,
   delegate,
+  deleteAssignment,
   listSuggestions,
   ownerState,
   preferences,
@@ -212,6 +213,18 @@ export function registerPersonalAgentRoutes(app: FastifyInstance, ctx: AppContex
     handler: async (req) => {
       changeAssignment(ctx, req.ownerId, req.params.id, req.body.action);
       return pointer(req.params.id);
+    },
+  });
+  r.delete('/v1/assistant/assignments/:id', {
+    schema: {
+      tags,
+      summary: '删除委托及其未确认草稿，原待办和已保存的改动保持不变',
+      params: z.strictObject({ id: taskId }),
+      response: { 200: z.object({ ok: z.literal(true) }), ...errorResponses },
+    },
+    handler: async (req) => {
+      deleteAssignment(ctx, req.ownerId, req.params.id);
+      return { ok: true as const };
     },
   });
   r.post('/v1/assistant/tasks/:id/effects/:effectId', {

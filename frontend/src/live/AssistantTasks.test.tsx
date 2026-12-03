@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from '../App';
 import { clearResourceCache } from './api';
 import { chooseOption } from '../test/pickers';
@@ -10,7 +10,7 @@ const taskId = 'tsk_course';
 const task = { id:taskId, title, notes:'我的备注', completed:true, due:{at:null,label:null,fullLabel:null,bucket:'someday'},
   reminderLabel:'不提醒',reminderOffsetMinutes:null, source:null,version:1,href:'/tasks/'+taskId+'/edit' };
 const initialAssignment = { id:taskId,title,instruction:'整理本周课程资料',kind:'period',state:'done',parentId:'tsk_parent' as string | null,
-  periodAt:Date.UTC(2026,10,28),nextAt:null,reason:'',question:null as string|null,cadence:null,children:[] as {id:string;title:string;state:string;periodAt:number}[],
+  periodAt:Date.UTC(2026,10,28),nextAt:null,reason:'',question:null as string|null,cadence:null as {unit:string;every:number}|null,children:[] as {id:string;title:string;state:string;periodAt:number}[],
   actions:[] as {id:string;summary:string;status:string;tier:string;auditId:string|null;copyableDraft?:boolean;diff:{label:string;before:string;after:string}[]}[],
   revisions:[] as Revision[], checkedItemIds: [] as string[] };
 it('copies the verified follow-up text from the original task without confirming or sending it',async()=>{
@@ -28,6 +28,7 @@ const detail = '/v1/assistant/tasks/'+taskId;
 
 function setup({ loggedIn = true, initial = initialAssignment, path = taskPath } = {}) {
   const assignment = structuredClone(initial);
+  let deleted = false;
   let receive: EventTarget | undefined;
   const changes: Array<{path:string;body:Record<string,unknown>; method:string}> = [];
   class Stream extends EventTarget {
@@ -49,7 +50,8 @@ function setup({ loggedIn = true, initial = initialAssignment, path = taskPath }
     if (path === '/v1/tasks/'+taskId) return Response.json(task);
     if (path === '/v1/assistant/tasks' && method === 'POST') return Response.json({taskId,href:taskPath});
     if (path === detail+'/notification-opened') return Response.json({recorded:true});
-    if (path === detail) return Response.json({assignment});
+    if (path === '/v1/assistant/assignments/'+taskId && method === 'DELETE') { deleted = true; return Response.json({ok:true}); }
+    if (path === detail) return Response.json({assignment: deleted ? null : assignment});
     if (path.startsWith(detail+'/checklist/') && method === 'PUT') {
       const itemId = path.split('/').at(-1)!;
       assignment.checkedItemIds = body.checked ? [...new Set([...assignment.checkedItemIds, itemId])]
@@ -212,4 +214,25 @@ it('renders six structured blocks and reads the same personal ticks after a revi
   chooseOption(screen.getByRole('combobox', { name: '成果版本' }), '第 1 版');
   expect(await screen.findByText('先完成实验再交接。')).toBeVisible();
   expect(screen.getByRole('checkbox', { name: '查附件' })).toBeChecked();
+});
+
+it('deletes an assignment only after the inline confirmation and keeps its original task', async () => {
+  const app = setup({initial:{...initialAssignment,kind:'once',state:'paused',parentId:null}});
+  fireEvent.click(await screen.findByRole('button',{name:'删除委托'}));
+  const confirm = screen.getByRole('group',{name:'删除委托'});
+  expect(confirm).toHaveTextContent('将移除这项委托及未确认的草稿。这条待办和已写入待办、日程等处的成果不受影响。');
+  fireEvent.click(within(confirm).getByRole('button',{name:'取消'}));
+  expect(screen.queryByRole('group',{name:'删除委托'})).not.toBeInTheDocument();
+  expect(app.changes.some(c=>c.method==='DELETE')).toBe(false);
+  fireEvent.click(screen.getByRole('button',{name:'删除委托'}));
+  fireEvent.click(within(screen.getByRole('group',{name:'删除委托'})).getByRole('button',{name:'确认删除'}));
+  await waitFor(()=>expect(screen.queryByText('整理本周课程资料')).not.toBeInTheDocument());
+  expect(screen.getByRole('button',{name:'交给助手'})).toBeVisible();
+  expect(app.changes.filter(c=>c.method==='DELETE').map(c=>c.path)).toEqual(['/v1/assistant/assignments/'+taskId]);
+});
+
+it('names the periods a standing routine loses before it is deleted', async () => {
+  setup({initial:{...initialAssignment,kind:'standing',state:'waiting',parentId:null,cadence:{unit:'week',every:1}}});
+  fireEvent.click(await screen.findByRole('button',{name:'删除委托'}));
+  expect(screen.getByRole('group',{name:'删除委托'})).toHaveTextContent('将移除这项长期委托、各期委托及未确认的草稿。各条待办');
 });

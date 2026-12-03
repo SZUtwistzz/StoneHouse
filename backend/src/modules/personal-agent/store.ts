@@ -438,6 +438,39 @@ export function changeAssignment(
   });
 }
 
+/** Removes a delegation and its routine periods. The original todos and every record an
+ * approved action already wrote stay. Deleting the row ends any active lease, so a running
+ * worker can no longer write back. */
+export function deleteAssignment(ctx: AppContext, ownerId: string, id: string): void {
+  ctx.db.tx(() => {
+    if (!findAssignment(ctx, ownerId, id)) throw Errors.notFound('助手委托');
+    const ids = [id, ...ctx.db.all<{ task_id: string }>(
+      'SELECT task_id FROM personal_agent_tasks WHERE owner_id=? AND parent_id=?', [ownerId, id]).map(r => r.task_id)];
+    const list = JSON.stringify(ids);
+    const inIds = '(SELECT value FROM json_each(?))';
+    ctx.db.run(
+      `UPDATE ai_proposals SET status='cancelled',updated_at=? WHERE owner_id=? AND status='pending' AND (
+        id IN (SELECT proposal_id FROM personal_agent_effects WHERE task_id IN ${inIds})
+        OR id IN (SELECT proposal_id FROM personal_agent_suggestions WHERE owner_id=? AND logical_key LIKE ? ESCAPE '\\'))`,
+      [ctx.clock.now(), ownerId, list, ownerId, 'period:' + id.replace(/[\\%_]/g, '\\$&') + ':%'],
+    );
+    ctx.db.run(
+      `DELETE FROM housebot_source_uses WHERE owner_id=? AND (
+        (target='assignment' AND target_id IN ${inIds})
+        OR (target='revision' AND target_id IN (SELECT id FROM personal_agent_revisions WHERE task_id IN ${inIds}))
+        OR (target='candidate' AND target_id IN (SELECT id FROM personal_agent_candidates WHERE task_id IN ${inIds})))`,
+      [ownerId, list, list, list],
+    );
+    ctx.db.run(`DELETE FROM personal_agent_tasks WHERE owner_id=? AND task_id IN ${inIds}`, [ownerId, list]);
+    // Delivered text was indexed with its todo. The todo keeps only its own words.
+    for (const taskId of ids) {
+      const t = getTaskRow(ctx, ownerId, taskId);
+      ctx.search.upsert(ownerId, 'task', taskId, t.title, t.notes);
+    }
+    notifyChange(ctx, ownerId, id);
+  });
+}
+
 function concreteAssignment(ctx: AppContext, ownerId: string, id: string): Assignment {
   const a = findAssignment(ctx, ownerId, id);
   if (!a) throw Errors.notFound('助手委托');

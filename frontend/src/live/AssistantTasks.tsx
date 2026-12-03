@@ -235,6 +235,7 @@ export function AssistantTask({ task, preview = false, receiptView, decisionOnly
   const base = '/v1/assistant/tasks/' + encodeURIComponent(task.id);
   const resource = useResource<Get<'/v1/assistant/tasks/{id}'>>(base, { viewKey: receiptView });
   const [delegating, setDelegating] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const action = useWorkbenchAction();
   const a = resource.data?.assignment;
   const discovery = useVisibleReceipt(!preview && !decisionOnly && resource.currentSnapshot && a?.id === task.id &&
@@ -251,6 +252,8 @@ export function AssistantTask({ task, preview = false, receiptView, decisionOnly
   const heading = a.kind === 'suggestion' ? '长期委托建议' : a.kind === 'standing' ? '长期委托' : a.kind === 'period' ? '本期委托' : '助手委托';
   if (preview) return <Link to={taskPath(task.id)} className="btn">{a.revisions.length ? '查看交付成果' : '查看' + heading} · {label}</Link>;
   const change = (choice: Action) => void action.run(a.id + ':' + choice, key => write('POST', base + '/action', { action: choice }, { key }), onDecision);
+  const remove = () => void action.run(a.id + ':delete', key => write('DELETE', '/v1/assistant/assignments/' + encodeURIComponent(a.id), undefined, { key }),
+    () => setConfirmingDelete(false));
   const effect = (id: string, choice: 'confirm' | 'cancel' | 'undo' | 'refresh') => void action.run(id + ':' + choice, key => write('POST',
     base + '/effects/' + encodeURIComponent(id), { action: choice }, { key }), onDecision);
   return <Section id={decisionOnly ? 'housebot-decision' : 'assistant-task'} className="assistant-task" title={a.title} action={<Badge tone={a.state === 'done' ? 'ok' : 'neutral'}>{label}</Badge>}>
@@ -278,8 +281,14 @@ export function AssistantTask({ task, preview = false, receiptView, decisionOnly
     </div>)}
     {!decisionOnly && a.children.length > 0 && <div><h3>各期记录</h3><ListGroup label="各期记录">{a.children.map(child =>
       <ListRow key={child.id} title={child.title} to={taskPath(child.id)} subtitle={child.periodAt !== null && beijingDateTimeLabel(child.periodAt)} meta={<Badge>{assignmentStateLabel[child.state]}</Badge>} />)}</ListGroup></div>}
-    {choices.length > 0 && <div className="wb-actions">{choices.filter(choice => !decisionOnly || choice === 'accept' || choice === 'dismiss').map(choice =>
-      <Button key={choice} disabled={action.busy} onClick={() => change(choice)}>{choice === 'accept' && a.kind === 'once' ? '让助手接手' : actionLabel[choice]}</Button>)}</div>}
+    {(choices.length > 0 || !decisionOnly) && <div className="wb-actions">{choices.filter(choice => !decisionOnly || choice === 'accept' || choice === 'dismiss').map(choice =>
+      <Button key={choice} disabled={action.busy} onClick={() => change(choice)}>{choice === 'accept' && a.kind === 'once' ? '让助手接手' : actionLabel[choice]}</Button>)}
+      {!decisionOnly && !confirmingDelete && <Button variant="ghost" disabled={action.busy} onClick={() => setConfirmingDelete(true)}>删除委托</Button>}</div>}
+    {!decisionOnly && confirmingDelete && <div className="ai-proposal" role="group" aria-label="删除委托">
+      <p>{a.kind === 'standing' ? '将移除这项长期委托、各期委托及未确认的草稿。各条待办' : '将移除这项委托及未确认的草稿。这条待办'}和已写入待办、日程等处的成果不受影响。</p>
+      <div className="wb-actions"><Button variant="danger" busy={action.busy} onClick={remove}>确认删除</Button>
+        <Button disabled={action.busy} onClick={() => setConfirmingDelete(false)}>取消</Button></div>
+    </div>}
     {action.error && <InlineAlert>{action.error}</InlineAlert>}
   </Section>;
 }

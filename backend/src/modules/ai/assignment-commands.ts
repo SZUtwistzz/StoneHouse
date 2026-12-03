@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { AppContext } from '../../context.js';
 import { AppError, Errors } from '../../platform/errors.js';
 import { amendAssignment, prioritizeAssignment } from '../personal-agent/housebot-store.js';
-import { assignmentContext, changeAssignment, delegate, findAssignment, ownerPublicInstruction } from '../personal-agent/store.js';
+import { assignmentContext, changeAssignment, delegate, deleteAssignment, findAssignment, ownerPublicInstruction } from '../personal-agent/store.js';
 import { Delegation, WatchOptions } from '../personal-agent/protocol.js';
 import { armWatchdog, validateWatchdog } from '../personal-agent/watchdog.js';
 import { toBjIso } from '../../platform/time.js';
@@ -56,16 +56,16 @@ type Candidate = { id: string; title: string; refs?: SourceRef[] };
 const citation = (task: Candidate) => ({ label: task.title, href: '/tasks/' + encodeURIComponent(task.id) + '/edit' });
 const clarify = (reply: string, choices: Candidate[] = []): Outcome => ({ reply, citations: choices.slice(0, 8).map(citation), sourceRefs: choices.slice(0, 8).flatMap(c => c.refs ?? []) });
 
-function matchingTasks(ctx: AppContext, ownerId: string, target: string | undefined, focus?: string): Candidate[] {
+function matchingTasks(ctx: AppContext, ownerId: string, target: string | undefined, focus?: string, closed = false): Candidate[] {
   const raw = target && !demonstrative.test(target) ? stripTarget(target) : '';
   const needle = raw.replace(/^(?:那|这)(?:个|项|份|条)/, '').replace(/(?:那一?项|的?(?:委托|任务|待办))$/, '').trim();
   if (raw && !needle || !needle && !focus) return [];
   const rows = ctx.db.all<{ id: string; title: string; instruction_source_refs: string }>(
     `SELECT t.id,COALESCE(a.source_title,t.title) AS title,a.instruction_source_refs
      FROM personal_agent_tasks a JOIN tasks t ON t.id=a.task_id AND t.owner_id=a.owner_id
-     WHERE a.owner_id=? AND ((?='' AND t.id=?) OR (?<>'' AND a.state NOT IN ('dismissed','skipped')
+     WHERE a.owner_id=? AND ((?='' AND t.id=?) OR (?<>'' AND (? OR a.state NOT IN ('dismissed','skipped'))
        AND instr(lower(COALESCE(a.source_title,t.title)),lower(?))>0))
-     ORDER BY t.updated_at DESC,t.id`, [ownerId, needle, focus ?? '', needle, needle]);
+     ORDER BY t.updated_at DESC,t.id`, [ownerId, needle, focus ?? '', needle, closed, needle]);
   const hits = rows.flatMap(({ id, title, instruction_source_refs }) => {
     const refs = JSON.parse(instruction_source_refs) as SourceRef[];
     return retentionStatus(ctx, ownerId, refs) === 'readable' ? [{ id, title, refs }] : [];
@@ -124,7 +124,7 @@ export function applyAssignmentCommands(ctx: AppContext, ownerId: string, comman
       }
       for (const command of commands) {
         if (command.kind === 'delegate') return clarify('请单独告诉我要新交办的工作。');
-        const candidates = matchingTasks(ctx, ownerId, command.target, focus);
+        const candidates = matchingTasks(ctx, ownerId, command.target, focus, command.kind === 'delete');
         if (candidates.length !== 1) return clarify(candidates.length
           ? '有多条委托符合「' + command.target + '」。请用完整标题指明要调整的那一条。'
           : '请指定一条已有委托的标题，或先打开要修改的成品。', candidates);
@@ -139,12 +139,13 @@ export function applyAssignmentCommands(ctx: AppContext, ownerId: string, comman
           ...(command.watch && { watch: command.watch }), prior: assignmentGuard(assignment, command.kind === 'watch') };
       });
       const diff = pending.map((a, i) => ({ label: actions[i]!.task.title,
-        before: a.kind === 'amend' ? a.prior.instruction || '尚无修订要求' : a.kind === 'pause' || a.kind === 'watch' ? stateLabel(a.prior.state) : String(a.prior.priority),
-        after: a.kind === 'pause' ? '暂停' : a.kind === 'prioritize' ? '最高优先级' : a.watch ? watchLabel(a.watch) : a.text,
+        before: a.kind === 'amend' ? a.prior.instruction || '尚无修订要求' : a.kind === 'prioritize' ? String(a.prior.priority) : stateLabel(a.prior.state),
+        after: a.kind === 'delete' ? '删除委托，原待办保留' : a.kind === 'pause' ? '暂停' : a.kind === 'prioritize' ? '最高优先级' : a.watch ? watchLabel(a.watch) : a.text,
       }));
       const sourceRefs = actions.flatMap(a => a.task.refs ?? []);
-      return { reply: '请确认对委托的调整。', citations: actions.map(a => citation(a.task)), sourceRefs,
-        preview: { tier: 'L1', module: 'tasks', toolName: 'assignment_commands', summary: '调整委托',
+      const deleting = pending.some(a => a.kind === 'delete');
+      return { reply: deleting ? '请确认要删除的委托。原待办和已保存的改动会保留。' : '请确认对委托的调整。', citations: actions.map(a => citation(a.task)), sourceRefs,
+        preview: { tier: deleting ? 'L2' : 'L1', module: 'tasks', toolName: 'assignment_commands', summary: deleting ? '删除委托' : '调整委托',
           diff, payload: { actions: pending, commands, focus, _sourceRefs: sourceRefs }, itemCount: actions.length,
           baseVersions: Object.fromEntries(actions.map(a => [a.task.id, getTaskRow(ctx, ownerId, a.task.id).version])) } };
 
@@ -172,14 +173,15 @@ export function commitAssignmentCommands(ctx: AppContext, ownerId: string, paylo
     return { summary: '已交办「' + brief.title + '」', entityType: 'assignment', entityId: id,
       entityHref: citation({ id, title: brief.title }).href, before: null, after: brief.title };
   }
-  const actions = z.array(z.object({ kind: z.enum(['pause', 'prioritize', 'amend', 'watch']), id: z.string(), text: z.string(), prior: z.unknown(), watch: WatchOptions.optional() })).nonempty().parse(payload.actions);
+  const actions = z.array(z.object({ kind: z.enum(['pause', 'prioritize', 'amend', 'watch', 'delete']), id: z.string(), text: z.string(), prior: z.unknown(), watch: WatchOptions.optional() })).nonempty().parse(payload.actions);
   for (const action of actions) {
     const a = findAssignment(ctx, ownerId, action.id);
     if (!a || getTaskRow(ctx, ownerId, a.task_id).version !== versions[a.task_id] || JSON.stringify(assignmentGuard(a, action.kind === 'watch')) !== JSON.stringify(action.prior))
       throw Errors.versionConflict({ message: '委托已变化，请重新预览。' });
   }
   for (const action of actions) {
-    if (action.kind === 'pause') changeAssignment(ctx, ownerId, action.id, 'pause');
+    if (action.kind === 'delete') deleteAssignment(ctx, ownerId, action.id);
+    else if (action.kind === 'pause') changeAssignment(ctx, ownerId, action.id, 'pause');
     else if (action.kind === 'prioritize') prioritizeAssignment(ctx, ownerId, action.id);
     else if (action.kind === 'watch' && action.watch) {
       const { watchEvent, timeoutAt, timeoutAction } = action.watch;
@@ -198,5 +200,5 @@ export function commitAssignmentCommands(ctx: AppContext, ownerId: string, paylo
     }
   }
   const id = actions[0]!.id;
-  return { summary: '已调整委托', entityType: 'assignment', entityId: id, entityHref: '/tasks/' + id + '/edit', before: null, after: null };
+  return { summary: actions.some(a => a.kind === 'delete') ? '已删除委托' : '已调整委托', entityType: 'assignment', entityId: id, entityHref: '/tasks/' + id + '/edit', before: null, after: null };
 }
