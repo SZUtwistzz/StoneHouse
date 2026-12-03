@@ -58,13 +58,19 @@ export function anchorFor(turn: StreamTurn): StreamAnchor {
 
 export interface CardState { busy?: boolean; error?: string; repreview?: boolean }
 
+const EMPTY_DIFF_AFTER = new Set(['', '无', '—', '无截止时间']);
+const BOILERPLATE_PREVIEW_REPLY = /^请核对(?:下方|变更)?预览后确认[。.]?$/;
+
 /** A preview the server holds, as the inline confirm card shows it. Its outcome is always the server's. */
 export function proposalView(proposal: ProposalItem, card?: CardState): StreamProposal {
+  const diff = proposal.diff
+    .filter(row => !(row.before === null && (row.after === null || EMPTY_DIFF_AFTER.has(row.after.trim()))))
+    .map(row => ({ label: row.label, before: row.before, after: row.after }));
   const base = {
     id: proposal.id,
     summary: proposal.summary,
-    detail: proposal.moduleLabel + (proposal.tier === 'L2' ? ' · 需要确认' : ' · 可撤销'),
-    diff: proposal.diff.map(row => ({ label: row.label, before: row.before, after: row.after })),
+    ...(proposal.tier === 'L2' ? { detail: '需确认' } : {}),
+    diff,
     destructive: /delete|remove|archive/i.test(proposal.toolName),
   };
   if (card?.busy) return { ...base, status: 'confirming' };
@@ -79,13 +85,14 @@ export function proposalView(proposal: ProposalItem, card?: CardState): StreamPr
 }
 
 export function turnView(turn: StreamTurn, proposals: StreamProposal[]): StreamTurnView {
+  const hideBoilerplate = proposals.length > 0 && !turn.segments?.length && BOILERPLATE_PREVIEW_REPLY.test(turn.text.trim());
   return {
     id: turn.id,
     origin: turn.origin,
     at: turn.at,
     ...(turn.headline && { headline: turn.headline }),
     ...(turn.segments?.length && { segments: turn.segments }),
-    text: turn.text,
+    text: hideBoilerplate ? '' : turn.text,
     ...(proposals.length && { proposals }),
     ...(turn.reviewNote && { reviewNote: turn.reviewNote }),
     ...(turn.replyTo && { replyTo: turn.replyTo }),

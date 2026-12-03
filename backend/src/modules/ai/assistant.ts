@@ -20,6 +20,8 @@ import {
   StreamAnchorSchema,
   StreamSegmentSchema,
   StreamTurnOriginSchema,
+  type StreamSegment,
+  type TimelineEventItem,
 } from './stream-schema.js';
 import { ActivityAudit, TurnActivity } from './chat-activity.js';
 import type { AppContext } from '../../context.js';
@@ -734,6 +736,57 @@ function dedupeCitations(list: Citation[]): Citation[] {
   return out.slice(0, 8);
 }
 
+const DIRECT_L1_CREATE_TOOLS = new Set([
+  'create_task',
+  'create_calendar_event',
+  'create_transaction',
+  'create_subscription',
+  'create_footprint',
+  'create_trip',
+  'save_collection',
+  'update_subscription_reminder',
+  'update_assignment_personal',
+]);
+const THIRD_PARTY_SOURCE_KINDS = new Set(['email', 'message', 'conversation', 'public_web', 'dream_source']);
+
+function canAutoExecuteDirectL1(dry: DryRunResult, sourceRefs: SourceRef[]): boolean {
+  if (dry.tier !== 'L1') return false;
+  if (!DIRECT_L1_CREATE_TOOLS.has(dry.toolName)) return false;
+  const boundRefs = Array.isArray(dry.payload._sourceRefs) ? dry.payload._sourceRefs as SourceRef[] : [];
+  if ([...boundRefs, ...sourceRefs].some(ref => THIRD_PARTY_SOURCE_KINDS.has(ref.kind))) return false;
+  return true;
+}
+
+function directL1TimelineEvent(dry: DryRunResult, action: ActionAuditView, now: number): TimelineEventItem {
+  const isReminder = dry.toolName === 'create_task'
+    || dry.toolName === 'create_calendar_event'
+    || dry.toolName === 'update_subscription_reminder'
+    || dry.toolName === 'update_assignment_personal';
+  const titleMap: Record<string, string> = {
+    create_task: '已记下提醒',
+    create_calendar_event: '已添加日程',
+    update_subscription_reminder: '已更新续费提醒',
+    update_assignment_personal: '已更新作业提醒',
+    create_transaction: '已记账',
+    create_subscription: '已新增订阅',
+    create_footprint: '已记录足迹',
+    create_trip: '已记录行程',
+    save_collection: '已收入收藏库',
+  };
+  const cleanDetail = action.summary
+    .replace(/^(?:已新建待办|新建待办|已新增日程|已记账|已新增订阅|已记录足迹|已记录行程|已收藏|已更新)[：:\s]*/, '')
+    .replace(/^[「『](.+)[」』]$/, '$1')
+    .trim() || action.summary;
+  return {
+    id: newId('tev'),
+    kind: isReminder ? 'reminder_set' : 'records_added',
+    title: titleMap[dry.toolName] ?? '已记录',
+    detail: redactSecrets(cleanDetail).slice(0, 120),
+    at: toBjIso(now),
+    targetId: action.entityHref ?? undefined,
+  };
+}
+
 /**
  * Local zero-cost rule parser when no DeepSeek API Key is configured yet.
  * Covers everyday Stone House queries & writes cleanly while guiding user to add DeepSeek V4.1 Flash key.
@@ -743,6 +796,8 @@ function runLocalFallback(
   ownerId: string,
   message: string,
   sourceRefs: SourceRef[] = [],
+  autoExecuteDirectL1 = false,
+  emit?: (event: ChatUpdate) => void,
 ): AssistantTurnResponse {
   const m = message.trim();
   const started = Date.now();
@@ -752,6 +807,30 @@ function runLocalFallback(
 
   const applyDry = (dry: DryRunResult, replyPrefix: string): AssistantTurnResponse => {
     if (!ownerClause(m, m)) return localReply('如需执行这项更改，请直接告诉我要改动的记录。');
+    if (autoExecuteDirectL1 && canAutoExecuteDirectL1(dry, sourceRefs)) {
+      const prop = insertProposal(ctx, ownerId, dry, sourceRefs);
+      const { action } = commitProposal(ctx, ownerId, prop.id);
+      executedActions.push(action);
+      const event = directL1TimelineEvent(dry, action, ctx.clock.now());
+      emit?.({ type: 'timeline_event', event });
+      const reply = dry.toolName.startsWith('update_') ? '已经帮你改好了。' : '记好了，已经帮你加上。';
+      const segments: StreamSegment[] = [
+        { id: newId('seg'), type: 'event', event },
+        { id: newId('seg'), type: 'text', text: reply },
+      ];
+      return {
+        reply,
+        segments,
+        engine: 'local',
+        model: null,
+        tierUsed: 'L1',
+        citations: dedupeCitations(citations),
+        proposals: [],
+        executedActions,
+        blocked: null,
+        usage: { inputTokens: null, outputTokens: null, latencyMs: Date.now() - started },
+      };
+    }
     proposals.push(insertProposal(ctx, ownerId, dry, sourceRefs));
     const reply = replyPrefix + '请核对下方预览后确认。';
     return {
@@ -974,6 +1053,7 @@ export function refreshAssistantResponse(ctx: AppContext, ownerId: string, turn:
 type History = z.infer<typeof AssistantTurnInputSchema>['history'];
 type TurnScope = {
   skillScope: string;
+  autoExecuteDirectL1?: boolean;
   signal?: AbortSignal;
   emit?: (event: ChatUpdate) => void;
   currentSources: () => SourceRef[];
@@ -1038,13 +1118,59 @@ export async function runAssistantTurn(
     audit.finish('succeeded');
     return result;
   };
-  const withProposals = (command: ReturnType<typeof applyAssignmentCommands>, writes: DryRunResult[] = [], citations: Citation[] = []) => {
+  const withProposals = (
+    command: ReturnType<typeof applyAssignmentCommands>,
+    writes: DryRunResult[] = [],
+    citations: Citation[] = [],
+    baseSegments?: StreamSegment[],
+  ) => {
     scope.observeSources(command.sourceRefs ?? []);
     scope.assertCurrent();
-    const proposals = [...(command.preview ? [command.preview] : []), ...writes]
-      .map(dry => insertProposal(ctx, ownerId, dry, scope.currentSources()));
-    const tierUsed = proposals.some(p => p.tier === 'L2') ? 'L2' : proposals.length ? 'L1' : 'L0';
-    return { ...localReply(command.reply, dedupeCitations([...command.citations, ...citations])), tierUsed, proposals } satisfies AssistantTurnResponse;
+    const sources = scope.currentSources();
+    const directDrys: DryRunResult[] = [];
+    const confirmDrys: DryRunResult[] = [];
+    for (const dry of writes) {
+      if (scope.autoExecuteDirectL1 && canAutoExecuteDirectL1(dry, sources)) directDrys.push(dry);
+      else confirmDrys.push(dry);
+    }
+    const executedActions: ActionAuditView[] = [];
+    const directEventSegments: StreamSegment[] = [];
+    for (const dry of directDrys) {
+      const prop = insertProposal(ctx, ownerId, dry, sources);
+      const { action } = commitProposal(ctx, ownerId, prop.id);
+      executedActions.push(action);
+      const event = directL1TimelineEvent(dry, action, ctx.clock.now());
+      scope.emit?.({ type: 'timeline_event', event });
+      directEventSegments.push({ id: newId('seg'), type: 'event', event });
+    }
+    const proposals = [...(command.preview ? [command.preview] : []), ...confirmDrys]
+      .map(dry => insertProposal(ctx, ownerId, dry, sources));
+    const tierUsed = proposals.some(p => p.tier === 'L2')
+      ? 'L2'
+      : (proposals.length || executedActions.length)
+        ? 'L1'
+        : 'L0';
+    const replyText = directDrys.length > 0 && proposals.length === 0 && (!command.reply || command.reply === '请核对变更预览后确认。')
+      ? '已经帮你记好了。'
+      : command.reply;
+    let segments = baseSegments;
+    if (directEventSegments.length > 0) {
+      if (baseSegments?.length) {
+        segments = [...baseSegments, ...directEventSegments];
+      } else {
+        segments = [
+          ...directEventSegments,
+          ...(replyText ? [{ id: newId('seg'), type: 'text' as const, text: replyText }] : []),
+        ];
+      }
+    }
+    return {
+      ...localReply(replyText, dedupeCitations([...command.citations, ...citations])),
+      ...(segments?.length ? { segments } : {}),
+      tierUsed,
+      proposals,
+      executedActions,
+    } satisfies AssistantTurnResponse;
   };
 
   try {
@@ -1071,7 +1197,7 @@ export async function runAssistantTurn(
       const commands = localAssignment(input.message, input.focusTaskId);
       if (commands) return withProposals(applyAssignmentCommands(ctx, ownerId, commands, input.history, input.focusTaskId));
       if (related.length) return localReply('之前聊到过。\n\n' + related.map(t => (t.role === 'user' ? '你' : '助手') + '：' + t.text).join('\n\n'));
-      return runLocalFallback(ctx, ownerId, input.message, scope.currentSources());
+      return runLocalFallback(ctx, ownerId, input.message, scope.currentSources(), Boolean(scope.autoExecuteDirectL1), scope.emit);
     });
     const timeout = AbortSignal.timeout(Math.min(105_000, Math.max(15_000, ctx.config.ai.timeoutMs * 5)));
     const signal = scope.signal ? AbortSignal.any([scope.signal, timeout]) : timeout;
@@ -1096,10 +1222,9 @@ export async function runAssistantTurn(
         ? applyAssignmentCommands(ctx, ownerId, decision.assignmentCommands, input.history, input.focusTaskId)
         : { reply: decision.writes.length ? (decision.reply || '请核对变更预览后确认。') : decision.refused
             ? '请告诉我你想调整的具体记录。' : decision.reply || '已完成处理。', citations: [] };
-      const response = withProposals(command, decision.writes, decision.citations);
+      const response = withProposals(command, decision.writes, decision.citations, decision.segments);
       return {
         ...response,
-        ...(decision.segments?.length ? { segments: decision.segments } : {}),
         engine,
         model,
         usage: usage(),

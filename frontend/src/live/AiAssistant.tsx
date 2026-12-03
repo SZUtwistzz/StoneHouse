@@ -463,9 +463,16 @@ export const AiAssistant: React.FC = () => {
     });
   }
 
-  /** A pill opens the routine or delegation it is about, beside the chat where there is room. */
+  /** A pill opens the routine, delegation or created record it is about. */
   function openEvent(event: TimelineEventItem) {
     if (!event.targetId) return;
+    if (event.targetId.startsWith('/')) {
+      const taskId = matchPath('/tasks/:id/edit', event.targetId.split(/[?#]/)[0])?.params.id;
+      if (taskId && home?.onOpenTask) { home.onOpenTask(taskId); return; }
+      navigate(event.targetId, { state: { returnTo: location.pathname } });
+      followLink();
+      return;
+    }
     if (home?.onOpenTask) { home.onOpenTask(event.targetId); return; }
     navigate('/tasks/' + encodeURIComponent(event.targetId) + '/edit', { state: { returnTo: location.pathname } });
     followLink();
@@ -517,6 +524,9 @@ export const AiAssistant: React.FC = () => {
     const proposals = (turn.proposals ?? []).map(proposal => { const current = resolve(proposal); return proposalView(current, cards[current.id]); });
     const undoing = (undoProposals[turn.id] ?? []).map(proposal => { const current = resolve(proposal); return proposalView(current, cards[current.id]); });
     const receipts = actionsFor(turn, actionOverrides, extraActions[turn.id]);
+    const hasEventPill = Boolean(turn.segments?.some(seg => seg.type === 'event'));
+    const directPillOnly = hasEventPill && proposals.length === 0;
+    const visibleReceipts = directPillOnly ? receipts.filter(act => Boolean(act.undoneAt)) : receipts;
     const stored = !/^[ua]-/.test(turn.id);
     return <div className={`ai-msg ai-msg--${turn.role}`}>
       {assistant && turn.activity && <AssistantActivityTrace record={turn.activity} settleAt={turn.id === lastId ? settleAt : undefined} />}
@@ -526,7 +536,7 @@ export const AiAssistant: React.FC = () => {
         <strong>这一步需要你本人来做</strong>
         <span>{turn.blocked.guidance || turn.blocked.reason}</span>
       </div>}
-      {receipts.map(act => <div key={act.id} className={`ai-receipt${act.undoneAt ? ' is-undone' : ''}`} data-testid={`action-${act.id}`}>
+      {visibleReceipts.map(act => <div key={act.id} className={`ai-receipt${act.undoneAt ? ' is-undone' : ''}`} data-testid={`action-${act.id}`}>
         {act.undoneAt ? <Badge>已撤销</Badge> : <Check size={15} className="ai-receipt-icon" aria-label="已生效" />}
         <span className="ai-receipt-text">{act.summary}</span>
         {act.entityHref && !act.undoneAt && <Link to={act.entityHref} onClick={event => followLink(act.entityHref!, event)}>查看记录</Link>}

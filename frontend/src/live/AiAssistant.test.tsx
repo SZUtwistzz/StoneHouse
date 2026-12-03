@@ -182,7 +182,7 @@ it('opens via ⌘J (not ⌘K), protects IME Enter, renders L1 preview diff, comm
   fireEvent.keyDown(textarea, { key: 'Enter' });
   await waitFor(() => expect(screen.getByText('记一笔支出：午饭 −¥28.00')).toBeTruthy());
   const card = screen.getByRole('region', { name: '待确定的更改' });
-  expect(card).toHaveTextContent('记账 · 可撤销');
+  expect(card).not.toHaveTextContent('可撤销');
   expect(card).toHaveTextContent('−¥28.00（支出）');
   expect(card).toHaveTextContent('餐饮');
 

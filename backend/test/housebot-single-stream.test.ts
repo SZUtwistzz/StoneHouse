@@ -547,4 +547,81 @@ describe('HouseBot single-stream runtime, routines, segmented SSE and proactive 
     expect(latestMs).toBeLessThanOrEqual(afterReal + 1000);
     expect(latestTurn.at.slice(0, 10)).toBe(realStream.body.today);
   });
+
+  it('auto-executes owner-direct L1 creations in the primary stream with timeline pills, while still requiring confirmation for deletes, overwrites, and mail-derived writes', async () => {
+    let mailStep = 0;
+    const model = new ScriptedPiModel().chat(({ message }) => {
+      if (message.includes('查看最近一封邮件并拟定标题')) {
+        return mailStep++ === 0
+          ? { reply: '', toolCalls: [{ name: 'read_workspace', args: { domain: 'email', limit: 1 } }] }
+          : { reply: '已核对邮件', toolCalls: [{ name: 'create_task', args: { clause: message, title: '邮件派生任务' } }] };
+      }
+      if (message.includes('新增订阅')) {
+        return {
+          reply: '好，帮你加上了。',
+          toolCalls: [{
+            name: 'create_subscription',
+            args: { clause: message, name: '腾讯云新加坡', amountYuan: 61, cycle: 'monthly', nextRenewalDate: '2026-12-20' },
+          }],
+        };
+      }
+      if (message.includes('删除待办')) {
+        return {
+          reply: '',
+          toolCalls: [{ name: 'delete_task', args: { clause: message, titleQuery: '测试删除目标' } }],
+        };
+      }
+      if (message.includes('完成待办')) {
+        return {
+          reply: '',
+          toolCalls: [{ name: 'update_task', args: { clause: message, titleQuery: '测试删除目标', completed: true } }],
+        };
+      }
+      return { reply: '好的。' };
+    });
+    app = await makeApp({}, { model });
+
+    // 1. Direct L1 creation via Pi on primary stream executes immediately with a centered event pill
+    const subTurn = await app.send('POST', '/v1/ai/assistant/turn', {
+      conversationId: 'primary',
+      message: '帮我新增订阅 腾讯云新加坡 61元每月 20号续费',
+    });
+    expect(subTurn.status).toBe(200);
+    expect(subTurn.body.proposals).toEqual([]);
+    expect(subTurn.body.executedActions).toHaveLength(1);
+    expect(subTurn.body.segments?.some((s: any) => s.type === 'event' && s.event.title === '已新增订阅')).toBe(true);
+    expect(app.ctx.db.all("SELECT id FROM subscriptions WHERE owner_id=? AND name='腾讯云新加坡'", [owner])).toHaveLength(1);
+
+    // 2. Direct L1 task creation via local fallback on primary stream also executes immediately
+    await app.send('POST', '/v1/tasks', { title: '测试删除目标' });
+
+    // 3. Delete (L2) STILL requires inline confirmation even in primary stream
+    const delTurn = await app.send('POST', '/v1/ai/assistant/turn', {
+      conversationId: 'primary',
+      message: '删除待办 测试删除目标',
+    });
+    expect(delTurn.status).toBe(200);
+    expect(delTurn.body.proposals).toHaveLength(1);
+    expect(delTurn.body.proposals[0].tier).toBe('L2');
+    expect(delTurn.body.executedActions).toEqual([]);
+
+    // 4. Overwrite (update_task) STILL requires inline confirmation
+    const updTurn = await app.send('POST', '/v1/ai/assistant/turn', {
+      conversationId: 'primary',
+      message: '完成待办 测试删除目标',
+    });
+    expect(updTurn.status).toBe(200);
+    expect(updTurn.body.proposals).toHaveLength(1);
+    expect(updTurn.body.executedActions).toEqual([]);
+
+    // 5. Third-party mail-derived create_task STILL stays L2 pending and does NOT auto-execute
+    const mailTurn = await app.send('POST', '/v1/ai/assistant/turn', {
+      conversationId: 'primary',
+      message: '新建待办，请先查看最近一封邮件并拟定标题',
+    });
+    expect(mailTurn.status).toBe(200);
+    expect(mailTurn.body.proposals).toMatchObject([{ tier: 'L2', status: 'pending' }]);
+    expect(mailTurn.body.executedActions).toEqual([]);
+    expect(app.ctx.db.all("SELECT id FROM tasks WHERE owner_id=? AND title='邮件派生任务'", [owner])).toHaveLength(0);
+  });
 });

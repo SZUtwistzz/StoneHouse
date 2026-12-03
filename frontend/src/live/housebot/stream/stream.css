@@ -12,7 +12,7 @@
 
 /* ---------- Bubbles ---------- */
 .hb-bubble {
-  max-width: min(100%, 640px); min-width: 0; padding: 10px 14px; border-radius: var(--radius-lg);
+  max-width: min(100%, 780px); min-width: 0; padding: 10px 14px; border-radius: var(--radius-lg);
   font-size: var(--text-body); line-height: 1.7; overflow-wrap: anywhere;
 }
 .hb-bubble.is-pebble { align-self: flex-start; border: 1px solid var(--border-hairline); background: var(--bg-raised); box-shadow: var(--shadow-xs); }
@@ -48,7 +48,7 @@
 
 /* ---------- Inline confirm ---------- */
 .hb-confirm {
-  display: grid; gap: 10px; max-width: min(100%, 640px); padding: 12px 14px;
+  display: grid; gap: 10px; max-width: min(100%, 780px); padding: 12px 14px;
   border: 1px solid var(--border-hairline); border-radius: var(--radius-lg); background: var(--bg-raised); box-shadow: var(--shadow-xs);
   transition: background var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
 }
@@ -87,7 +87,7 @@
 .hb-proactive-time { flex-shrink: 0; margin-inline-start: auto; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
 /* ---------- Review note ---------- */
-.hb-review-note { align-self: flex-start; max-width: min(100%, 640px); }
+.hb-review-note { align-self: flex-start; max-width: min(100%, 780px); }
 .hb-review-note .ui-disclosure-trigger { color: var(--text-muted); font-size: var(--text-small); font-weight: 400; }
 .hb-review-note .ui-disclosure-trigger:hover { color: var(--text-secondary); }
 .hb-review-list { display: grid; gap: 2px; margin: 0; padding: 2px 0 0 1.4em; color: var(--text-secondary); font-size: var(--text-small); line-height: 1.6; }
