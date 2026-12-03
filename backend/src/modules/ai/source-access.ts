@@ -139,10 +139,16 @@ export function sourceStatus(
       [ownerId, id],
     );
   } else if (kind === 'track') {
-    row = ctx.db.get(
-      "SELECT 'track-day' AS generation FROM footprint_points WHERE owner_id=? AND ts>=? AND ts<? LIMIT 1",
-      [ownerId, Date.parse(id + 'T00:00:00+08:00'), Date.parse(id + 'T00:00:00+08:00') + 86400000],
-    );
+    const start = Date.parse(id + 'T00:00:00+08:00');
+    row =
+      ctx.db.get(
+        "SELECT 'track-day' AS generation FROM footprint_points WHERE owner_id=? AND ts>=? AND ts<? LIMIT 1",
+        [ownerId, start, start + 86400000],
+      ) ??
+      ctx.db.get("SELECT 'track-day' AS generation FROM footprints WHERE owner_id=? AND visit_date=? LIMIT 1", [
+        ownerId,
+        id,
+      ]);
   } else if (kind === 'health' || kind === 'hour') {
     const [day, source, hour] = id.split('/');
     row = ctx.db.get(

@@ -132,10 +132,30 @@ function header(ctx: AppContext, ownerId: string, id: string) {
   return row;
 }
 
+function safeTitleFromText(ctx: AppContext, ownerId: string, raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const line = redactSecrets(raw).split(/\r?\n/)[0]?.trim().slice(0, 56) ?? '';
+  if (!line || line === undisclosed || checkHardBlockedIntent(line) || protectedAssistantText(ctx, ownerId, line)) return null;
+  return line;
+}
+
 function summary(ctx: AppContext, ownerId: string, row: Row) {
+  let title = row.title;
+  const firstUser = ctx.db.get<Turn>(
+    'SELECT ' + turnColumns + " FROM assistant_conversation_turns WHERE owner_id=? AND conversation_id=? AND role='user' ORDER BY rowid LIMIT 1",
+    [ownerId, row.id],
+  );
+  if (firstUser) {
+    const projected = projectTurn(ctx, ownerId, firstUser);
+    if (projected.text === undisclosed) {
+      title = genericTitle;
+    } else if (title === genericTitle) {
+      title = safeTitleFromText(ctx, ownerId, projected.text) ?? genericTitle;
+    }
+  }
   return {
     id: row.id,
-    title: protectedAssistantText(ctx, ownerId, row.title) ? genericTitle : row.title,
+    title: protectedAssistantText(ctx, ownerId, title) ? genericTitle : title,
     updatedAt: toBjIso(row.updated_at),
   };
 }
@@ -287,7 +307,8 @@ export async function retainedAssistantTurn(ctx: AppContext, ownerId: string, in
       const retained:Retention = { refs:[...refs.values()],conclusion:conclusion && redactSecrets(conclusion) };
       const now = Date.now();
       if (!input.conversationId) {
-        const title = safeUserText && !refs.size ? (history.find(t => t.role === 'user')?.text ?? userText).split(/\r?\n/)[0]!.slice(0, 56) : genericTitle;
+        const candidate = safeUserText ? (history.find(t => t.role === 'user')?.text ?? userText) : null;
+        const title = safeTitleFromText(ctx, ownerId, candidate) ?? genericTitle;
         ctx.db.run('INSERT INTO assistant_conversations(id,owner_id,title,updated_at) VALUES(?,?,?,?)', [id, ownerId, title, now]);
         for (const turn of history) {
           ctx.db.run('INSERT INTO assistant_conversation_turns(id,owner_id,conversation_id,role,text,ordinary,retention_json) VALUES(?,?,?,?,?,0,?)',

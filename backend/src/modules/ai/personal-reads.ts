@@ -1,6 +1,7 @@
 import type { SQLInputValue } from 'node:sqlite';
 import { z } from 'zod';
 import type { AppContext } from '../../context.js';
+import { dayView } from '../footprints/service.js';
 import { MAIL_WINDOW } from '../mail/store.js';
 import { hrefFor } from '../collections/service.js';
 import type { Evidence } from '../personal-agent/pi-workspace.js';
@@ -195,6 +196,14 @@ export function readPersonal(ctx: AppContext, ownerId: string, q: Query, exactId
             ' AND EXISTS(SELECT 1 FROM conversations v WHERE v.owner_id=m.owner_id AND v.id=m.conversation_id AND v.connection_id=m.connection_id)',
         );
       if (q.conversationId && kind === 'message') bind('m.conversation_id=?', q.conversationId);
+      if (kind === 'message') {
+        if (q.from) bind('m.sent_at>=?', Date.parse(q.from + 'T00:00:00+08:00'));
+        if (q.to) bind('m.sent_at<?', Date.parse(q.to + 'T00:00:00+08:00') + 86400000);
+        if (q.date) {
+          const start = Date.parse(q.date + 'T00:00:00+08:00');
+          bind('m.sent_at>=? AND m.sent_at<?', start, start + 86400000);
+        }
+      }
       if (q.query) bind('instr(lower(' + (kind === 'message' ? 'm.text' : 'm.title') + '),lower(?))', q.query);
       if (exactId) bind('m.id=?', exactId);
       break;
@@ -202,9 +211,17 @@ export function readPersonal(ctx: AppContext, ownerId: string, q: Query, exactId
     case 'collections':
       kind = 'collection';
       order = 'i.saved_at DESC,i.id';
-      sql = `SELECT i.id,i.title,i.format,i.extraction_status,CAST(i.saved_at AS TEXT)||':'||${collectionAuthorization} generation,
+      sql = `SELECT i.id,i.title,i.format,i.extraction_status,
+        i.saved_at AS savedAt,date(i.saved_at/1000,'unixepoch','+8 hours') AS savedDate,
+        CAST(i.saved_at AS TEXT)||':'||${collectionAuthorization} generation,
         substr(i.personal_note,1,400) note ${exactId ? ',substr(i.description,1,1300) description,substr(i.site_summary,1,1300) summary,i.canonical_url AS url,i.content' : ''} FROM collection_items i`;
       bind('i.owner_id=? AND ' + readableCollection, ownerId);
+      if (q.from) bind('i.saved_at>=?', Date.parse(q.from + 'T00:00:00+08:00'));
+      if (q.to) bind('i.saved_at<?', Date.parse(q.to + 'T00:00:00+08:00') + 86400000);
+      if (q.date) {
+        const start = Date.parse(q.date + 'T00:00:00+08:00');
+        bind('i.saved_at>=? AND i.saved_at<?', start, start + 86400000);
+      }
       if (q.query) bind('instr(lower(i.title||i.personal_note||i.description||i.site_summary),lower(?))', q.query);
       if (exactId) bind('i.id=?', exactId);
       break;
@@ -216,6 +233,8 @@ export function readPersonal(ctx: AppContext, ownerId: string, q: Query, exactId
         (exactId ? 6500 : 400) +
         ') AS body FROM journal_entries';
       bind('owner_id=?', ownerId);
+      if (q.from) bind('entry_date>=?', q.from);
+      if (q.to) bind('entry_date<=?', q.to);
       if (q.date) bind('entry_date=?', q.date);
       if (q.query) bind('instr(lower(title||body),lower(?))', q.query);
       if (exactId) bind('id=?', exactId);
@@ -279,6 +298,59 @@ export function readPersonal(ctx: AppContext, ownerId: string, q: Query, exactId
   params.push(limit + 1, offset);
   const rows = chat ? chatRows<Row>(ctx, stmt, params) : ctx.db.all<Row>(stmt, params);
   if (!rows) return { data: { status: 'unavailable', items: [] }, citations: [] };
+  if (kind === 'track') {
+    const requestedDay = exactId ?? q.date;
+    if (requestedDay && !rows.length) {
+      const manual = ctx.db.get<{ c: number }>('SELECT COUNT(*) AS c FROM footprints WHERE owner_id=? AND visit_date=?', [
+        ownerId,
+        requestedDay,
+      ]);
+      if (manual && manual.c > 0) {
+        rows.push({
+          id: requestedDay,
+          title: requestedDay,
+          generation: 'track-day',
+          samples: 0,
+          firstAt: null,
+          lastAt: null,
+          activities: null,
+          format: '',
+          extraction_status: '',
+        });
+      }
+    }
+    // Enrich daily track rows with semantic stay names & travel modes from dayView, strictly excluding GPS coordinates.
+    const enrichLimit = exactId || q.date ? rows.length : Math.min(rows.length, 7);
+    for (let i = 0; i < enrichLimit; i++) {
+      const row = rows[i]!;
+      try {
+        const view = dayView(ctx, ownerId, row.id);
+        row.stays = view.stays.map((s) => ({
+          time: s.timeLabel,
+          duration: s.durationLabel,
+          place: s.name,
+          category: s.categoryLabel,
+          placeKind: s.placeKind,
+          ...(s.course ? { course: `${s.course.title} (${s.course.room})` } : {}),
+        }));
+        row.moves = view.moves.map((m) => ({
+          time: m.timeLabel,
+          mode: m.modeLabel,
+          distance: m.distanceLabel,
+          duration: m.durationLabel,
+        }));
+        row.visits = view.visits.map((v) => ({
+          place: v.place,
+          detail: v.detail,
+          source: v.sourceLabel,
+        }));
+        row.movedLabel = view.movedLabel;
+        row.placesCount = view.placesCount;
+      } catch {
+        // Future date or unavailable dayView: keep basic sample summary.
+      }
+    }
+  }
   if (exactId && !rows.length) throw Error('原记录不可读');
   if (kind === 'collection' && exactId) {
     for (const row of rows) {
@@ -327,6 +399,29 @@ export function personalRecord(ctx: AppContext, owner: string, href: string): Ev
     const match = pattern.exec(href);
     if (match) return readPersonal(ctx, owner, ...target(match));
   }
+}
+
+/**
+ * Resolves live authorization & SourceRefs for a task created from an email or chat message.
+ * Keeps private_input tasks hidden and automatically revokes access when the backing account or original is revoked.
+ */
+export function authorizedTaskSource(ctx: AppContext, ownerId: string, taskId: string): SourceRef[] | null {
+  const row = ctx.db.get<{ type: string | null; href: string | null; account: string | null; blocked: number | null }>(
+    `SELECT t.source->>'type' AS type, t.source->>'href' AS href, t.source->>'connectionId' AS account, a.private_input AS blocked
+     FROM tasks t LEFT JOIN personal_agent_tasks a ON a.task_id=t.id AND a.owner_id=t.owner_id
+     WHERE t.owner_id=? AND t.id=?`,
+    [ownerId, taskId],
+  );
+  if (!row || row.blocked || (row.type !== 'email' && row.type !== 'message') || !row.href || !row.account) return null;
+  try {
+    const original = personalRecord(ctx, ownerId, row.href);
+    if (original?.sourceRefs?.length && original.sourceRefs[0]?.accountId === row.account) {
+      return original.sourceRefs;
+    }
+  } catch {
+    // Original unavailable or revoked
+  }
+  return null;
 }
 
 // Re-open only the exact records that produced this decision. If the input set is

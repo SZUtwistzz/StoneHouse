@@ -1,32 +1,36 @@
 import { createHash } from 'node:crypto';
-import { personalRecord, readPersonal } from './personal-reads.js';
+import { authorizedTaskSource, personalRecord, readPersonal } from './personal-reads.js';
 import type { SourceRef } from './source-access.js';
 import { taskModelAccess } from '../tasks/model-privacy.js';
 import { expireInboxSources, inboxAtTime } from '../inbox/query.js';
 import { aiCollectionById, aiCollectionRows } from './collection-privacy.js';
-import { cityById } from '../footprints/gazetteer.js';
+import { cityById, searchCities } from '../footprints/gazetteer.js';
+import { refreshFootprints } from '../footprints/routes.js';
+import { getTrip, tripSummary } from '../footprints/service.js';
 import { z } from 'zod';
 import type { AppContext } from '../../context.js';
 import { AppError, Errors } from '../../platform/errors.js';
 import { newId } from '../../platform/ids.js';
-import { bjMidnight, bjParts, dateTimeLabel, toBjIso } from '../../platform/time.js';
+import { bjMidnight, bjParts, dateTimeLabel, daysBetween, toBjIso } from '../../platform/time.js';
 import { parseJson } from '../shared.js';
 import { getConnectionRow } from '../connections/repo.js';
 import { buildTodaySchedule } from '../today/today.js';
+import { createEvent, deleteEvent, EventInputSchema, EventPatchSchema, getEvent, patchEvent, restoreEvent, type UndoSchema } from '../calendar/service.js';
+import { getAssignmentRow, listAssignmentRows, toAssignmentSummary, updatePersonal } from '../campus/assignments.js';
 import { createTask, deleteTask, getTaskRow, listTasks, patchTask, taskFromSource, toTaskView } from '../tasks/service.js';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, insertTransaction, monthRange, yuanLabel } from '../ledger/routes.js';
 import { classify } from '../ledger/classify.js';
-import { correctSubscription, SubscriptionCorrection, listSubscriptions, subscriptionView, subscriptionCharges } from '../ledger/subscriptions.js';
+import { correctSubscription, insertSubscription, SubscriptionCorrection, listSubscriptions, subscriptionView, subscriptionCharges } from '../ledger/subscriptions.js';
 import { insertFootprint } from '../life/routes.js';
-import { ensureDefaultCategories, patchItem, toSummary, type ItemRow } from '../collections/service.js';
-import { deviceView, eventSummary, getEventRow, type DeviceRow, type EventRow } from '../homelab/service.js';
+import { deleteItem, ensureDefaultCategories, parseCollectionUrlSync, patchItem, saveItemSync, setCategories, toSummary, type ItemRow } from '../collections/service.js';
+import { appView, deviceView, eventSummary, getEventRow, type AppRow, type DeviceRow, type EventRow } from '../homelab/service.js';
 import { getConversationRow, getDraft, saveDraft } from '../messaging/service.js';
 
 export type PermissionTier = 'L0' | 'L1' | 'L2' | 'L3';
 
 export const AUTO_EXECUTE_MODULES = ['tasks', 'ledger', 'subscriptions', 'inbox', 'life', 'collections'] as const;
 export type AutoExecuteModule = (typeof AUTO_EXECUTE_MODULES)[number];
-export type AssistantModule = AutoExecuteModule | 'today' | 'homelab' | 'messaging' | 'system';
+export type AssistantModule = AutoExecuteModule | 'today' | 'calendar' | 'campus' | 'homelab' | 'messaging' | 'system';
 
 export interface DiffField {
   label: string;
@@ -72,6 +76,8 @@ export interface HardBlockResult {
 
 export const MODULE_LABELS: Record<AssistantModule, string> = {
   today: '今天',
+  calendar: '日程',
+  campus: '校园',
   tasks: '待办',
   inbox: '收件箱',
   ledger: '记账',
@@ -172,11 +178,25 @@ export interface ReadToolOutput {
 }
 
 export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, rawArgs: Record<string, unknown>, forModel = false): ReadToolOutput {
-  const visibleTasks = () => listTasks(ctx, ownerId).filter(t => !forModel || taskModelAccess(ctx, ownerId, t.id) === 'public');
+  const visibleTasks = () => {
+    const sourceRefs: SourceRef[] = [];
+    const items = listTasks(ctx, ownerId).filter((t) => {
+      if (!forModel) return true;
+      if (taskModelAccess(ctx, ownerId, t.id) === 'public') return true;
+      const refs = authorizedTaskSource(ctx, ownerId, t.id);
+      if (refs) {
+        sourceRefs.push(...refs);
+        return true;
+      }
+      return false;
+    });
+    return { items, sourceRefs };
+  };
   switch (toolName) {
     case 'get_today_overview': {
       const schedule = buildTodaySchedule(ctx, ownerId);
-      const tasks = visibleTasks().filter(t => !t.completed);
+      const { items: allVisibleTasks, sourceRefs } = visibleTasks();
+      const tasks = allVisibleTasks.filter((t) => !t.completed);
       const todayOrOverdue = tasks.filter((t) => t.due.bucket === 'overdue' || t.due.bucket === 'today');
       expireInboxSources(ctx, ownerId);
       const inboxCount = ctx.db.get<{ c: number }>(`SELECT COUNT(*) AS c FROM ${inboxAtTime} WHERE owner_id = ? AND effective_status = 'pending'`, [ctx.clock.now(), ownerId])?.c ?? 0;
@@ -204,6 +224,7 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
           upcomingSubscriptions7d: subs.map((s) => ({ id: s.id, name: s.name, priceLabel: s.priceLabel, nextRenewalDate: s.nextRenewalDate, daysUntilRenewal: s.daysUntilRenewal, href: s.href })),
           firingHomelabEvents: firingEvents.map((e) => ({ id: e.id, title: e.title, statusLabel: e.statusLabel, service: e.service, href: e.href })),
         },
+        ...(sourceRefs.length ? { sourceRefs } : {}),
         citations,
       };
     }
@@ -211,7 +232,8 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
     case 'list_tasks': {
       const completed = typeof rawArgs.completed === 'string' ? rawArgs.completed : 'open';
       const query = typeof rawArgs.query === 'string' ? rawArgs.query.trim().toLowerCase() : '';
-      let items = visibleTasks();
+      const { items: rawItems, sourceRefs } = visibleTasks();
+      let items = rawItems;
       if (completed === 'open') items = items.filter((t) => !t.completed);
       else if (completed === 'done') items = items.filter((t) => t.completed);
       if (query) items = items.filter((t) => t.title.toLowerCase().includes(query) || t.notes.toLowerCase().includes(query));
@@ -228,9 +250,11 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
             bucket: t.due.bucket,
             completed: t.completed,
             version: t.version,
+            source: t.source ? { type: t.source.type, label: t.source.label, href: t.source.href } : null,
             href: t.href,
           })),
         },
+        ...(sourceRefs.length ? { sourceRefs } : {}),
         citations: [{ label: '全部待办', href: '/tasks', meta: `共 ${items.length} 条` }, ...sliced.slice(0, 3).map((t) => ({ label: t.title, href: t.href, meta: t.due.label }))],
       };
     }
@@ -461,9 +485,23 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
 
     case 'get_homelab_status': {
       const devices = ctx.db.all<DeviceRow>('SELECT * FROM hl_devices WHERE owner_id = ? ORDER BY created_at, rowid', [ownerId]).map((d) => deviceView(ctx, d));
+      const apps = ctx.db.all<AppRow>('SELECT * FROM hl_apps WHERE owner_id = ? ORDER BY rowid', [ownerId]).map((a) => appView(ctx, a));
       const events = ctx.db
         .all<EventRow>(`SELECT * FROM hl_events WHERE owner_id = ? ORDER BY status = 'firing' DESC, started_at DESC LIMIT 12`, [ownerId])
         .map((e) => eventSummary(ctx, e));
+      const PATH_LABEL = { ok: '正常', degraded: '波动', down: '中断' } as const;
+      const CONN_LABEL = { direct: '直连', relay: '中继', offline: '离线' } as const;
+      const pathRows = ctx.db.all<{ path_key: string; name: string; role: string; is_exit: number; status: 'ok' | 'degraded' | 'down'; latency_ms: number | null; updated_at: number }>(
+        'SELECT path_key, name, role, is_exit, status, latency_ms, updated_at FROM hl_network_paths WHERE owner_id = ? ORDER BY rowid',
+        [ownerId],
+      );
+      const exitRow = pathRows.filter((p) => p.is_exit).reduce<typeof pathRows[number] | undefined>((best, cur) => (!best || cur.updated_at >= best.updated_at ? cur : best), undefined) ?? pathRows[0];
+      const tailnetRows = ctx.db.all<{ node_key: string; name: string; connection: 'direct' | 'relay' | 'offline'; relay_region: string | null; path_label: string; latency_ms: number | null }>(
+        'SELECT node_key, name, connection, relay_region, path_label, latency_ms FROM hl_tailnet_nodes WHERE owner_id = ? ORDER BY rowid',
+        [ownerId],
+      );
+      const tailnetCounts = { direct: 0, relay: 0, offline: 0 };
+      for (const n of tailnetRows) tailnetCounts[n.connection]++;
       return {
         data: {
           devices: devices.map((d) => ({
@@ -477,6 +515,40 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
             lastUpdatedLabel: d.lastUpdatedLabel,
             href: d.href,
           })),
+          apps: apps.map((a) => ({
+            id: a.id,
+            name: a.name,
+            hostDevice: a.host?.name ?? null,
+            status: a.status,
+            statusLabel: a.statusLabel,
+            latencyMs: a.latencyMs,
+            latencyLabel: a.latencyMs != null ? `${Math.round(a.latencyMs)} ms` : null,
+            href: '/apps',
+          })),
+          network: {
+            exit: exitRow
+              ? { name: exitRow.name, status: exitRow.status, statusLabel: PATH_LABEL[exitRow.status], latencyMs: exitRow.latency_ms }
+              : null,
+            paths: pathRows.map((p) => ({
+              key: p.path_key,
+              name: p.name,
+              role: p.role,
+              status: p.status,
+              statusLabel: PATH_LABEL[p.status],
+              latencyMs: p.latency_ms,
+            })),
+          },
+          tailnet: {
+            counts: tailnetCounts,
+            nodes: tailnetRows.map((n) => ({
+              key: n.node_key,
+              name: n.name,
+              connection: n.connection,
+              connectionLabel: CONN_LABEL[n.connection],
+              pathLabel: n.path_label || (n.connection === 'relay' ? `DERP ${n.relay_region ?? ''}`.trim() : n.connection === 'direct' ? '直连点对点' : '离线'),
+              latencyMs: n.latency_ms,
+            })),
+          },
           firingCount: events.filter((e) => e.status === 'pending').length,
           events: events.map((e) => ({
             id: e.id,
@@ -491,6 +563,9 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
         },
         citations: [
           { label: 'Homelab 设备', href: '/devices', meta: `${devices.length} 台设备` },
+          ...(apps.length ? [{ label: 'Homelab 应用', href: '/apps', meta: `${apps.length} 项服务` }] : []),
+          ...(pathRows.length ? [{ label: '路由与代理', href: '/network', meta: `${pathRows.length} 条线路` }] : []),
+          ...(tailnetRows.length ? [{ label: 'Tailscale 与 DERP', href: '/tailscale', meta: `${tailnetRows.length} 个节点` }] : []),
           ...events.filter((e) => e.status === 'pending').slice(0, 3).map((e) => ({ label: e.title, href: e.href, meta: e.statusLabel })),
         ],
       };
@@ -555,13 +630,24 @@ export function runReadTool(ctx: AppContext, ownerId: string, toolName: string, 
 export const WRITE_TOOL_META: Record<string, { tier: 'L1' | 'L2'; module: AssistantModule }> = {
   create_task: { tier: 'L1', module: 'tasks' },
   update_task: { tier: 'L1', module: 'tasks' },
+  create_calendar_event: { tier: 'L1', module: 'calendar' },
+  update_calendar_event: { tier: 'L1', module: 'calendar' },
+  delete_calendar_event: { tier: 'L2', module: 'calendar' },
   triage_inbox_item: { tier: 'L1', module: 'inbox' },
   create_transaction: { tier: 'L1', module: 'ledger' },
+  create_subscription: { tier: 'L1', module: 'subscriptions' },
+  update_subscription: { tier: 'L1', module: 'subscriptions' },
+  delete_subscription: { tier: 'L2', module: 'subscriptions' },
   correct_subscription: { tier: 'L1', module: 'subscriptions' },
   update_subscription_reminder: { tier: 'L1', module: 'subscriptions' },
+  update_assignment_personal: { tier: 'L1', module: 'campus' },
   create_footprint: { tier: 'L1', module: 'life' },
+  create_trip: { tier: 'L1', module: 'life' },
+  update_trip: { tier: 'L1', module: 'life' },
   upsert_journal_draft: { tier: 'L1', module: 'life' },
+  save_collection: { tier: 'L1', module: 'collections' },
   update_collection_meta: { tier: 'L1', module: 'collections' },
+  delete_collection: { tier: 'L2', module: 'collections' },
   draft_reply: { tier: 'L1', module: 'messaging' },
   delete_task: { tier: 'L2', module: 'tasks' },
   update_or_delete_transaction: { tier: 'L2', module: 'ledger' },
@@ -641,6 +727,51 @@ function normalizeCategory(type: 'expense' | 'income', requested: unknown, title
   const valid: readonly string[] = type === 'expense' ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
   if (typeof requested === 'string' && valid.includes(requested.trim())) return requested.trim();
   return classify({ type, source: 'manual', title }).category;
+}
+
+function findCalendarEventByIdOrTitle(ctx: AppContext, ownerId: string, eventId?: string, titleQuery?: string) {
+  if (eventId) return getEvent(ctx, ownerId, eventId);
+  const q = titleQuery?.trim().toLowerCase();
+  if (!q) throw new AppError(400, 'INVALID_TOOL_ARGS', '请指明要操作的日程标题或编号');
+  const rows = ctx.db.all<{ id: string; title: string }>(
+    'SELECT id, title FROM calendar_events WHERE owner_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 80',
+    [ownerId],
+  );
+  const exact = rows.find((r) => r.title.toLowerCase() === q);
+  if (exact) return getEvent(ctx, ownerId, exact.id);
+  const matches = rows.filter((r) => r.title.toLowerCase().includes(q));
+  if (matches.length === 1) return getEvent(ctx, ownerId, matches[0]!.id);
+  if (matches.length === 0) throw Errors.notFound('日程');
+  throw new AppError(409, 'AMBIGUOUS_TARGET', `找到多条匹配「${titleQuery}」的日程，请更具体地说明标题或日期。`);
+}
+
+function findAssignmentByIdOrTitle(ctx: AppContext, ownerId: string, assignmentId?: string, titleQuery?: string) {
+  if (assignmentId) return getAssignmentRow(ctx, ownerId, assignmentId);
+  const q = titleQuery?.trim().toLowerCase();
+  if (!q) throw new AppError(400, 'INVALID_TOOL_ARGS', '请指明要操作的作业名称或编号');
+  const rows = listAssignmentRows(ctx, ownerId);
+  const exact = rows.find((r) => r.title.toLowerCase() === q);
+  if (exact) return exact;
+  const matches = rows.filter((r) => (r.title + ' ' + r.course_name).toLowerCase().includes(q));
+  if (matches.length === 1) return matches[0]!;
+  if (matches.length === 0) throw Errors.notFound('作业');
+  throw new AppError(409, 'AMBIGUOUS_TARGET', `找到多条匹配「${titleQuery}」的作业，请说明完整作业名。`);
+}
+
+function findTripByIdOrTitle(ctx: AppContext, ownerId: string, tripId?: string, titleQuery?: string) {
+  if (tripId) return getTrip(ctx, ownerId, tripId);
+  const q = titleQuery?.trim().toLowerCase();
+  if (!q) throw new AppError(400, 'INVALID_TOOL_ARGS', '请指明要修改的旅程名称或编号');
+  const rows = ctx.db.all<{ id: string; title: string }>(
+    'SELECT id, title FROM footprint_trips WHERE owner_id = ? AND hidden = 0 ORDER BY start_date DESC LIMIT 60',
+    [ownerId],
+  );
+  const exact = rows.find((r) => r.title.toLowerCase() === q);
+  if (exact) return getTrip(ctx, ownerId, exact.id);
+  const matches = rows.filter((r) => r.title.toLowerCase().includes(q));
+  if (matches.length === 1) return getTrip(ctx, ownerId, matches[0]!.id);
+  if (matches.length === 0) throw Errors.notFound('旅程');
+  throw new AppError(409, 'AMBIGUOUS_TARGET', `找到多段匹配「${titleQuery}」的旅程，请说明完整标题。`);
 }
 
 export function dryRunWriteTool(ctx: AppContext, ownerId: string, toolName: string, rawArgs: Record<string, unknown>): DryRunResult {
@@ -1087,6 +1218,375 @@ function prepareWrite(ctx: AppContext, ownerId: string, toolName: string, rawArg
       };
     }
 
+    case 'create_calendar_event': {
+      const parsed = EventInputSchema.parse({
+        title: rawArgs.title,
+        categoryId: rawArgs.categoryId ?? null,
+        location: rawArgs.location ?? '',
+        notes: rawArgs.notes ?? '',
+        allDay: rawArgs.allDay ?? (!rawArgs.start && !rawArgs.end),
+        date: rawArgs.date,
+        endDate: rawArgs.endDate ?? null,
+        start: rawArgs.start ?? null,
+        end: rawArgs.end ?? null,
+        recurrence: rawArgs.recurrence ?? { freq: 'none' },
+      });
+      if (!parsed.allDay && (!parsed.start || !parsed.end)) {
+        throw new AppError(400, 'INVALID_TOOL_ARGS', '非全天日程需要提供开始时间（start，如 15:30）和结束时间（end，如 17:00）');
+      }
+      const timeDesc = parsed.allDay
+        ? parsed.endDate && parsed.endDate !== parsed.date ? `${parsed.date} 至 ${parsed.endDate}（全天）` : `${parsed.date}（全天）`
+        : `${parsed.date} ${parsed.start}–${parsed.end}`;
+      const freqMap = { none: '不重复', daily: '每天', weekdays: '工作日', weekly: '每周', biweekly: '每两周', monthly: '每月' } as const;
+      return {
+        tier: 'L1',
+        module: 'calendar',
+        toolName,
+        summary: `新增日程「${parsed.title}」（${timeDesc}）`,
+        diff: [
+          { label: '标题', before: null, after: parsed.title },
+          { label: '时间', before: null, after: timeDesc },
+          ...(parsed.location ? [{ label: '地点', before: null, after: parsed.location }] : []),
+          ...(parsed.recurrence.freq !== 'none' ? [{ label: '重复', before: null, after: freqMap[parsed.recurrence.freq] }] : []),
+          ...(parsed.notes ? [{ label: '备注', before: null, after: parsed.notes }] : []),
+        ],
+        payload: { event: parsed },
+        baseVersions: {},
+        itemCount: 1,
+        entityHref: `/calendar/day?date=${parsed.date}`,
+      };
+    }
+
+    case 'update_calendar_event': {
+      const event = findCalendarEventByIdOrTitle(
+        ctx,
+        ownerId,
+        typeof rawArgs.eventId === 'string' ? rawArgs.eventId : undefined,
+        typeof rawArgs.titleQuery === 'string' ? rawArgs.titleQuery : undefined,
+      );
+      const patch = EventPatchSchema.parse({
+        scope: rawArgs.scope ?? 'all',
+        occurrence: rawArgs.occurrence,
+        title: rawArgs.title,
+        categoryId: rawArgs.categoryId,
+        location: rawArgs.location,
+        notes: rawArgs.notes,
+        allDay: rawArgs.allDay,
+        date: rawArgs.date,
+        endDate: rawArgs.endDate,
+        start: rawArgs.start,
+        end: rawArgs.end,
+        recurrence: rawArgs.recurrence,
+      });
+      const diff: DiffField[] = [];
+      if (patch.title !== undefined && patch.title !== event.title) diff.push({ label: '标题', before: event.title, after: patch.title });
+      if (patch.date !== undefined && patch.date !== event.date) diff.push({ label: '日期', before: event.date, after: patch.date });
+      if (patch.start !== undefined || patch.end !== undefined || patch.allDay !== undefined) {
+        const beforeTime = event.allDay ? '全天' : `${event.start ?? ''}–${event.end ?? ''}`;
+        const nextAllDay = patch.allDay ?? event.allDay;
+        const afterTime = nextAllDay ? '全天' : `${patch.start ?? event.start ?? ''}–${patch.end ?? event.end ?? ''}`;
+        if (beforeTime !== afterTime) diff.push({ label: '时间', before: beforeTime, after: afterTime });
+      }
+      if (patch.location !== undefined && patch.location !== event.location) diff.push({ label: '地点', before: event.location || '无', after: patch.location || '无' });
+      if (patch.notes !== undefined && patch.notes !== event.notes) diff.push({ label: '备注', before: event.notes || '无', after: patch.notes || '无' });
+      if (patch.recurrence !== undefined) diff.push({ label: '重复', before: event.recurrence.label, after: patch.recurrence.freq });
+      if (!diff.length) throw new AppError(400, 'NO_CHANGES', '未检测到需要修改的日程字段');
+      return {
+        tier: 'L1',
+        module: 'calendar',
+        toolName,
+        summary: `修改日程「${event.title}」`,
+        diff,
+        payload: { eventId: event.id, patch },
+        baseVersions: { [event.id]: event.version },
+        itemCount: 1,
+        entityHref: `/calendar/day?date=${patch.date ?? event.date}`,
+      };
+    }
+
+    case 'delete_calendar_event': {
+      const event = findCalendarEventByIdOrTitle(
+        ctx,
+        ownerId,
+        typeof rawArgs.eventId === 'string' ? rawArgs.eventId : undefined,
+        typeof rawArgs.titleQuery === 'string' ? rawArgs.titleQuery : undefined,
+      );
+      const scope = rawArgs.scope === 'this' || rawArgs.scope === 'following' ? rawArgs.scope : 'all';
+      const occurrence = typeof rawArgs.occurrence === 'string' ? rawArgs.occurrence : undefined;
+      if (event.recurrence.freq !== 'none' && scope !== 'all' && !occurrence) {
+        throw new AppError(400, 'INVALID_TOOL_ARGS', '删除重复日程的单次或后续场次时，请提供 occurrence 日期（YYYY-MM-DD）');
+      }
+      const timeDesc = event.allDay ? `${event.date}（全天）` : `${event.date} ${event.start ?? ''}–${event.end ?? ''}`;
+      return {
+        tier: 'L2',
+        module: 'calendar',
+        toolName,
+        summary: `删除日程「${event.title}」`,
+        diff: [
+          { label: '删除日程', before: `${event.title}（${timeDesc}）`, after: '已删除' },
+          ...(scope !== 'all' ? [{ label: '范围', before: event.recurrence.label, after: scope === 'this' ? `仅 ${occurrence}` : `${occurrence} 及之后` }] : []),
+        ],
+        payload: { eventId: event.id, scope, occurrence },
+        baseVersions: { [event.id]: event.version },
+        itemCount: 1,
+        entityHref: `/calendar/day?date=${event.date}`,
+      };
+    }
+
+    case 'create_subscription': {
+      const name = String(rawArgs.name ?? '').trim().slice(0, 60);
+      if (!name) throw new AppError(400, 'INVALID_TOOL_ARGS', '订阅名称不能为空');
+      const amountYuan = Number(rawArgs.amountYuan);
+      if (!Number.isFinite(amountYuan) || amountYuan <= 0 || amountYuan > 100_000) {
+        throw new AppError(400, 'INVALID_TOOL_ARGS', '订阅金额必须大于 0 且不超过 100,000 元');
+      }
+      const amountCents = Math.round(amountYuan * 100);
+      const cycle = rawArgs.cycle === 'yearly' ? 'yearly' : 'monthly';
+      const nextRenewalDate = z.iso.date().parse(rawArgs.nextRenewalDate);
+      const category = typeof rawArgs.category === 'string' ? rawArgs.category.trim().slice(0, 30) : '';
+      const note = typeof rawArgs.note === 'string' ? rawArgs.note.trim().slice(0, 500) : '';
+      const reminderDays = rawArgs.reminderDays === null
+        ? null
+        : rawArgs.reminderDays === undefined
+          ? 3
+          : Math.max(0, Math.min(60, Math.round(Number(rawArgs.reminderDays))));
+      const cycleLabel = cycle === 'yearly' ? '年付' : '月付';
+      return {
+        tier: 'L1',
+        module: 'subscriptions',
+        toolName,
+        summary: `新增订阅「${name}」（${yuanLabel(amountCents)} / ${cycleLabel}，下次续费 ${nextRenewalDate}）`,
+        diff: [
+          { label: '名称', before: null, after: name },
+          { label: '金额与周期', before: null, after: `${yuanLabel(amountCents)}（${cycleLabel}）` },
+          { label: '下次续费日', before: null, after: nextRenewalDate },
+          { label: '续费提醒', before: null, after: reminderDays === null ? '不提醒' : `提前 ${reminderDays} 天` },
+          ...(category ? [{ label: '分类', before: null, after: category }] : []),
+          ...(note ? [{ label: '备注', before: null, after: note }] : []),
+        ],
+        payload: { name, amountCents, cycle, nextRenewalDate, category, note, reminderDays },
+        baseVersions: {},
+        itemCount: 1,
+        entityHref: '/subscriptions',
+      };
+    }
+
+    case 'update_subscription': {
+      const sub = findSubByIdOrName(
+        ctx,
+        ownerId,
+        typeof rawArgs.subscriptionId === 'string' ? rawArgs.subscriptionId : undefined,
+        typeof rawArgs.nameQuery === 'string' ? rawArgs.nameQuery : undefined,
+      );
+      if (sub.source === 'calends') {
+        throw new AppError(409, 'SUBSCRIPTION_MANAGED_BY_CALENDS', '该订阅来自 Calends 只读同步，不能直接编辑；请改用 correct_subscription 或 update_subscription_reminder。');
+      }
+      const nextName = typeof rawArgs.name === 'string' && rawArgs.name.trim() ? rawArgs.name.trim().slice(0, 60) : sub.name;
+      const nextAmountCents = rawArgs.amountYuan !== undefined ? Math.round(Number(rawArgs.amountYuan) * 100) : sub.amountCents;
+      if (!Number.isFinite(nextAmountCents) || nextAmountCents <= 0 || nextAmountCents > 10_000_000) {
+        throw new AppError(400, 'INVALID_TOOL_ARGS', '订阅金额格式不正确');
+      }
+      const nextCycle = rawArgs.cycle === 'monthly' || rawArgs.cycle === 'yearly' ? rawArgs.cycle : sub.cycle;
+      const nextRenewalDate = rawArgs.nextRenewalDate !== undefined ? z.iso.date().parse(rawArgs.nextRenewalDate) : sub.nextRenewalDate;
+      const nextCategory = typeof rawArgs.category === 'string' ? rawArgs.category.trim().slice(0, 30) : sub.category;
+      const nextNote = typeof rawArgs.note === 'string' ? rawArgs.note.trim().slice(0, 500) : sub.note;
+      const nextActive = typeof rawArgs.active === 'boolean' ? rawArgs.active : sub.active;
+      const diff: DiffField[] = [];
+      if (nextName !== sub.name) diff.push({ label: '名称', before: sub.name, after: nextName });
+      if (nextAmountCents !== sub.amountCents) diff.push({ label: '金额', before: yuanLabel(sub.amountCents), after: yuanLabel(nextAmountCents) });
+      if (nextCycle !== sub.cycle) diff.push({ label: '周期', before: sub.cycleLabel, after: nextCycle === 'yearly' ? '年付' : '月付' });
+      if (nextRenewalDate !== sub.nextRenewalDate) diff.push({ label: '下次续费日', before: sub.nextRenewalDate, after: nextRenewalDate });
+      if (nextCategory !== sub.category) diff.push({ label: '分类', before: sub.category || '无', after: nextCategory || '无' });
+      if (nextNote !== sub.note) diff.push({ label: '备注', before: sub.note || '无', after: nextNote || '无' });
+      if (nextActive !== sub.active) diff.push({ label: '状态', before: sub.active ? '启用中' : '已停用', after: nextActive ? '启用中' : '已停用' });
+      if (!diff.length) throw new AppError(400, 'NO_CHANGES', '未检测到需要修改的订阅字段');
+      return {
+        tier: 'L1',
+        module: 'subscriptions',
+        toolName,
+        summary: `更新订阅「${sub.name}」`,
+        diff,
+        payload: { subscriptionId: sub.id, name: nextName, amountCents: nextAmountCents, cycle: nextCycle, nextRenewalDate, category: nextCategory, note: nextNote, active: nextActive },
+        baseVersions: { [sub.id]: sub.version },
+        itemCount: 1,
+        entityHref: sub.href,
+      };
+    }
+
+    case 'delete_subscription': {
+      const sub = findSubByIdOrName(
+        ctx,
+        ownerId,
+        typeof rawArgs.subscriptionId === 'string' ? rawArgs.subscriptionId : undefined,
+        typeof rawArgs.nameQuery === 'string' ? rawArgs.nameQuery : undefined,
+      );
+      if (sub.source === 'calends') {
+        throw new AppError(409, 'SUBSCRIPTION_MANAGED_BY_CALENDS', '该订阅来自 Calends 只读同步，请在 Calends 删除或断开 Calends 连接。');
+      }
+      return {
+        tier: 'L2',
+        module: 'subscriptions',
+        toolName,
+        summary: `删除手工订阅「${sub.name}」`,
+        diff: [
+          { label: '删除订阅', before: `${sub.name}（${sub.priceLabel} · ${sub.cycleLabel}）`, after: '已删除' },
+        ],
+        payload: { subscriptionId: sub.id },
+        baseVersions: { [sub.id]: sub.version },
+        itemCount: 1,
+        entityHref: '/subscriptions',
+      };
+    }
+
+    case 'update_assignment_personal': {
+      const row = findAssignmentByIdOrTitle(
+        ctx,
+        ownerId,
+        typeof rawArgs.assignmentId === 'string' ? rawArgs.assignmentId : undefined,
+        typeof rawArgs.titleQuery === 'string' ? rawArgs.titleQuery : undefined,
+      );
+      const summary = toAssignmentSummary(ctx, row);
+      const handled = typeof rawArgs.handled === 'boolean' ? rawArgs.handled : undefined;
+      const reminderOffsetMinutes = rawArgs.reminderOffsetMinutes === undefined
+        ? undefined
+        : rawArgs.reminderOffsetMinutes === null
+          ? null
+          : Math.max(0, Math.min(60 * 24 * 14, Math.round(Number(rawArgs.reminderOffsetMinutes))));
+      if (handled === undefined && reminderOffsetMinutes === undefined) {
+        throw new AppError(400, 'NO_CHANGES', '请指明要修改的已处理状态或提醒提前分钟数');
+      }
+      const diff: DiffField[] = [];
+      if (handled !== undefined && handled !== summary.personal.handled) {
+        diff.push({ label: '个人已处理', before: summary.personal.handled ? '已处理' : '未处理', after: handled ? '已处理' : '未处理' });
+      }
+      if (reminderOffsetMinutes !== undefined && reminderOffsetMinutes !== summary.personal.reminderOffsetMinutes) {
+        diff.push({
+          label: '个人提醒',
+          before: summary.personal.reminderLabel,
+          after: reminderOffsetMinutes === null ? '不提醒' : `提前 ${reminderOffsetMinutes} 分钟`,
+        });
+      }
+      if (!diff.length) throw new AppError(400, 'NO_CHANGES', '个人状态与当前一致，无需更新');
+      return {
+        tier: 'L1',
+        module: 'campus',
+        toolName,
+        summary: `更新作业「${row.title}」个人状态`,
+        diff,
+        payload: { assignmentId: row.id, ...(handled !== undefined ? { handled } : {}), ...(reminderOffsetMinutes !== undefined ? { reminderOffsetMinutes } : {}) },
+        baseVersions: { [row.id]: summary.personal.version },
+        itemCount: 1,
+        entityHref: summary.href,
+      };
+    }
+
+    case 'save_collection': {
+      const url = String(rawArgs.url ?? '').trim();
+      if (!url) throw new AppError(400, 'INVALID_TOOL_ARGS', '请提供要收藏的网页链接');
+      const { canonical, parsed } = parseCollectionUrlSync(url);
+      const title = typeof rawArgs.title === 'string' && rawArgs.title.trim() ? rawArgs.title.trim().slice(0, 300) : undefined;
+      const format = rawArgs.format === 'article' || rawArgs.format === 'blog' || rawArgs.format === 'video' || rawArgs.format === 'link' ? rawArgs.format : undefined;
+      const categories = Array.isArray(rawArgs.categories) ? rawArgs.categories.map((c) => String(c).trim()).filter(Boolean).slice(0, 20) : [];
+      const personalNote = typeof rawArgs.personalNote === 'string' ? rawArgs.personalNote.trim().slice(0, 5000) : '';
+      const description = typeof rawArgs.description === 'string' ? rawArgs.description.trim().slice(0, 500) : '';
+      const existing = ctx.db.get<ItemRow>('SELECT * FROM collection_items WHERE owner_id = ? AND canonical_url = ?', [ownerId, canonical]);
+      return {
+        tier: 'L1',
+        module: 'collections',
+        toolName,
+        summary: existing ? `链接已在收藏库中「${existing.title}」` : `保存链接到收藏库「${title ?? parsed.hostname}」`,
+        diff: [
+          { label: '链接', before: existing ? existing.canonical_url : null, after: canonical },
+          { label: '标题', before: existing ? existing.title : null, after: title ?? parsed.hostname },
+          ...(categories.length ? [{ label: '分类', before: null, after: categories.join('、') }] : []),
+          ...(personalNote ? [{ label: '个人备注', before: null, after: personalNote }] : []),
+        ],
+        payload: { url, title, format, categories, personalNote, description },
+        baseVersions: {},
+        itemCount: 1,
+        entityHref: '/collection',
+      };
+    }
+
+    case 'delete_collection': {
+      const itemId = typeof rawArgs.itemId === 'string' ? rawArgs.itemId : '';
+      const titleQuery = typeof rawArgs.titleQuery === 'string' ? rawArgs.titleQuery.trim().toLowerCase() : '';
+      let row: ItemRow | undefined;
+      if (itemId) row = aiCollectionById(ctx, ownerId, itemId);
+      else if (titleQuery) {
+        const matches = aiCollectionRows(ctx, ownerId).filter((r) => r.title.toLowerCase().includes(titleQuery));
+        if (matches.length === 1) row = matches[0];
+        else if (matches.length > 1) throw new AppError(409, 'AMBIGUOUS_TARGET', `找到多条匹配「${rawArgs.titleQuery}」的收藏，请提供更完整标题。`);
+      }
+      if (!row) throw Errors.notFound('收藏条目');
+      return {
+        tier: 'L2',
+        module: 'collections',
+        toolName,
+        summary: `删除收藏「${row.title}」`,
+        diff: [{ label: '删除收藏', before: row.title, after: '已删除' }],
+        payload: { itemId: row.id },
+        baseVersions: { [row.id]: row.version },
+        itemCount: 1,
+        entityHref: '/collection',
+      };
+    }
+
+    case 'create_trip': {
+      const cityQuery = String(rawArgs.city ?? '').trim();
+      if (!cityQuery) throw new AppError(400, 'INVALID_TOOL_ARGS', '请提供旅程城市名称');
+      const city = cityById(cityQuery) ?? searchCities(cityQuery, 5)[0];
+      if (!city) throw new AppError(400, 'INVALID_TOOL_ARGS', `找不到城市「${cityQuery}」`);
+      const startDate = z.iso.date().parse(rawArgs.startDate);
+      const endDate = z.iso.date().parse(rawArgs.endDate ?? startDate);
+      const today = bjParts(ctx.clock.now()).date;
+      if (endDate < startDate) throw new AppError(400, 'INVALID_TOOL_ARGS', '结束日期不能早于开始日期');
+      if (startDate > today) throw new AppError(400, 'INVALID_TOOL_ARGS', '只能补录已经去过的旅程');
+      if (daysBetween(startDate, endDate) > 366) throw new AppError(400, 'INVALID_TOOL_ARGS', '一段旅程最长一年');
+      const title = typeof rawArgs.title === 'string' && rawArgs.title.trim() ? rawArgs.title.trim().slice(0, 60) : city.name;
+      return {
+        tier: 'L1',
+        module: 'life',
+        toolName,
+        summary: `补录旅程「${title}」（${startDate} 至 ${endDate}）`,
+        diff: [
+          { label: '城市', before: null, after: city.name },
+          { label: '标题', before: null, after: title },
+          { label: '日期', before: null, after: startDate === endDate ? startDate : `${startDate} 至 ${endDate}` },
+        ],
+        payload: { cityId: city.id, startDate, endDate, title, titleFromOwner: typeof rawArgs.title === 'string' && !!rawArgs.title.trim() },
+        baseVersions: {},
+        itemCount: 1,
+        entityHref: '/footprints',
+      };
+    }
+
+    case 'update_trip': {
+      const trip = findTripByIdOrTitle(
+        ctx,
+        ownerId,
+        typeof rawArgs.tripId === 'string' ? rawArgs.tripId : undefined,
+        typeof rawArgs.titleQuery === 'string' ? rawArgs.titleQuery : undefined,
+      );
+      const title = typeof rawArgs.title === 'string' && rawArgs.title.trim() ? rawArgs.title.trim().slice(0, 60) : undefined;
+      const hidden = typeof rawArgs.hidden === 'boolean' ? rawArgs.hidden : undefined;
+      const diff: DiffField[] = [];
+      if (title !== undefined && title !== trip.title) diff.push({ label: '旅程标题', before: trip.title, after: title });
+      if (hidden !== undefined && Number(hidden) !== trip.hidden) diff.push({ label: '可见性', before: trip.hidden ? '已隐藏' : '展示中', after: hidden ? '已隐藏' : '展示中' });
+      if (!diff.length) throw new AppError(400, 'NO_CHANGES', '未检测到需要修改的旅程字段');
+      return {
+        tier: 'L1',
+        module: 'life',
+        toolName,
+        summary: `更新旅程「${trip.title}」`,
+        diff,
+        payload: { tripId: trip.id, ...(title !== undefined ? { title } : {}), ...(hidden !== undefined ? { hidden } : {}) },
+        baseVersions: { [trip.id]: trip.version },
+        itemCount: 1,
+        entityHref: `/footprints?trip=${trip.id}`,
+      };
+    }
+
     case 'resolve_homelab_event': {
       const eventId = typeof rawArgs.eventId === 'string' ? rawArgs.eventId : '';
       const row = eventId
@@ -1467,6 +1967,228 @@ export function commitWriteTool(
       });
     }
 
+    case 'create_calendar_event': {
+      const created = createEvent(ctx, ownerId, EventInputSchema.parse(payload.event));
+      return {
+        summary: `已新增日程「${created.title}」`,
+        entityType: 'calendar_event',
+        entityId: created.id,
+        entityHref: `/calendar/day?date=${created.date}`,
+        before: null,
+        after: created,
+      };
+    }
+
+    case 'update_calendar_event': {
+      const eventId = String(payload.eventId);
+      const beforeRow = ctx.db.get<Record<string, unknown>>('SELECT * FROM calendar_events WHERE id = ? AND owner_id = ? AND deleted_at IS NULL', [eventId, ownerId]);
+      if (!beforeRow) throw Errors.notFound('日程');
+      const beforeSkips = ctx.db.all<{ occurrence_date: string }>('SELECT occurrence_date FROM calendar_event_skips WHERE event_id = ?', [eventId]).map((s) => s.occurrence_date);
+      const updated = patchEvent(ctx, ownerId, eventId, EventPatchSchema.parse(payload.patch), baseVersions[eventId] ?? null);
+      return {
+        summary: `已修改日程「${updated.title}」`,
+        entityType: 'calendar_event',
+        entityId: updated.id,
+        entityHref: `/calendar/day?date=${updated.date}`,
+        before: { row: beforeRow, skips: beforeSkips, splitFromId: updated.id !== eventId ? eventId : null },
+        after: updated,
+      };
+    }
+
+    case 'delete_calendar_event': {
+      const eventId = String(payload.eventId);
+      const before = getEvent(ctx, ownerId, eventId);
+      const scope = payload.scope === 'this' || payload.scope === 'following' ? payload.scope : 'all';
+      const occurrence = typeof payload.occurrence === 'string' ? payload.occurrence : undefined;
+      const undo = deleteEvent(ctx, ownerId, eventId, scope, occurrence, baseVersions[eventId] ?? null);
+      return {
+        summary: `已删除日程「${before.title}」`,
+        entityType: 'calendar_event',
+        entityId: eventId,
+        entityHref: `/calendar/day?date=${before.date}`,
+        before: { undo },
+        after: { deleted: true, scope: undo.kind },
+      };
+    }
+
+    case 'create_subscription': {
+      return ctx.db.tx(() => {
+        const id = insertSubscription(ctx, ownerId, {
+          name: String(payload.name),
+          amountCents: Number(payload.amountCents),
+          cycle: payload.cycle === 'yearly' ? 'yearly' : 'monthly',
+          nextRenewalDate: String(payload.nextRenewalDate),
+          category: String(payload.category ?? ''),
+          note: String(payload.note ?? ''),
+          active: true,
+          reminderDays: payload.reminderDays === null || payload.reminderDays === undefined ? null : Number(payload.reminderDays),
+        });
+        ctx.events.record(ownerId, 'subscription.created', 'subscription', id);
+        const sub = subscriptionView(ctx, ctx.db.get<any>('SELECT * FROM subscriptions WHERE id = ?', [id])!);
+        return {
+          summary: `已新增订阅「${sub.name}」`,
+          entityType: 'subscription',
+          entityId: id,
+          entityHref: sub.href,
+          before: null,
+          after: sub,
+        };
+      });
+    }
+
+    case 'update_subscription': {
+      return ctx.db.tx(() => {
+        const subId = String(payload.subscriptionId);
+        const row = ctx.db.get<any>('SELECT * FROM subscriptions WHERE id = ? AND owner_id = ?', [subId, ownerId]);
+        if (!row) throw Errors.notFound('订阅');
+        if (row.source === 'calends') throw new AppError(409, 'SUBSCRIPTION_MANAGED_BY_CALENDS', 'Calends 订阅不可直接编辑');
+        if (baseVersions[subId] !== undefined && row.version !== baseVersions[subId]) throw Errors.versionConflict(subscriptionView(ctx, row));
+        ctx.db.run(
+          `UPDATE subscriptions SET name = ?, amount_cents = ?, cycle = ?, next_renewal_date = ?, category = ?, note = ?, active = ?, version = version + 1, updated_at = ? WHERE id = ?`,
+          [String(payload.name), Number(payload.amountCents), payload.cycle === 'yearly' ? 'yearly' : 'monthly', String(payload.nextRenewalDate), String(payload.category ?? ''), String(payload.note ?? ''), payload.active ? 1 : 0, Date.now(), subId],
+        );
+        ctx.events.record(ownerId, 'subscription.updated', 'subscription', subId);
+        const after = subscriptionView(ctx, ctx.db.get<any>('SELECT * FROM subscriptions WHERE id = ?', [subId])!);
+        return {
+          summary: `已更新订阅「${after.name}」`,
+          entityType: 'subscription',
+          entityId: subId,
+          entityHref: after.href,
+          before: row,
+          after,
+        };
+      });
+    }
+
+    case 'delete_subscription': {
+      return ctx.db.tx(() => {
+        const subId = String(payload.subscriptionId);
+        const row = ctx.db.get<any>('SELECT * FROM subscriptions WHERE id = ? AND owner_id = ?', [subId, ownerId]);
+        if (!row) throw Errors.notFound('订阅');
+        if (row.source === 'calends') throw new AppError(409, 'SUBSCRIPTION_MANAGED_BY_CALENDS', 'Calends 订阅不可直接删除');
+        if (baseVersions[subId] !== undefined && row.version !== baseVersions[subId]) throw Errors.versionConflict(subscriptionView(ctx, row));
+        const reminder = ctx.db.get<any>('SELECT * FROM subscription_reminders WHERE subscription_id = ?', [subId]) ?? null;
+        ctx.db.run('DELETE FROM subscriptions WHERE id = ? AND owner_id = ?', [subId, ownerId]);
+        ctx.events.record(ownerId, 'subscription.deleted', 'subscription', subId);
+        return {
+          summary: `已删除订阅「${row.name}」`,
+          entityType: 'subscription',
+          entityId: subId,
+          entityHref: '/subscriptions',
+          before: { row, reminder },
+          after: { deleted: true },
+        };
+      });
+    }
+
+    case 'update_assignment_personal': {
+      const assignmentId = String(payload.assignmentId);
+      const beforeRow = toAssignmentSummary(ctx, getAssignmentRow(ctx, ownerId, assignmentId)).personal;
+      const updated = updatePersonal(
+        ctx,
+        ownerId,
+        assignmentId,
+        {
+          ...(payload.handled !== undefined ? { handled: Boolean(payload.handled) } : {}),
+          ...(payload.reminderOffsetMinutes !== undefined ? { reminderOffsetMinutes: payload.reminderOffsetMinutes as number | null } : {}),
+        },
+        baseVersions[assignmentId] ?? null,
+      );
+      return {
+        summary: `已更新作业「${updated.title}」个人状态`,
+        entityType: 'assignment_personal',
+        entityId: assignmentId,
+        entityHref: updated.href,
+        before: { handled: beforeRow.handled, reminderOffsetMinutes: beforeRow.reminderOffsetMinutes },
+        after: updated.personal,
+      };
+    }
+
+    case 'save_collection': {
+      ensureDefaultCategories(ctx, ownerId);
+      const saved = saveItemSync(ctx, ownerId, {
+        url: String(payload.url),
+        title: typeof payload.title === 'string' ? payload.title : undefined,
+        format: payload.format as 'article' | 'blog' | 'video' | 'link' | undefined,
+        categories: Array.isArray(payload.categories) ? payload.categories.map(String) : [],
+        personalNote: String(payload.personalNote ?? ''),
+        description: String(payload.description ?? ''),
+      });
+      return {
+        summary: saved.created ? `已收藏「${saved.item.title}」` : `链接已在收藏库中「${saved.item.title}」`,
+        entityType: 'collection',
+        entityId: saved.item.id,
+        entityHref: saved.item.href,
+        before: { created: saved.created },
+        after: saved.item,
+      };
+    }
+
+    case 'delete_collection': {
+      const itemId = String(payload.itemId);
+      const row = ctx.db.get<ItemRow>('SELECT * FROM collection_items WHERE id = ? AND owner_id = ?', [itemId, ownerId]);
+      if (!row) throw Errors.notFound('收藏条目');
+      if (baseVersions[itemId] !== undefined && row.version !== baseVersions[itemId]) throw Errors.versionConflict(toSummary(ctx, row));
+      const categories = toSummary(ctx, row).categories;
+      deleteItem(ctx, ownerId, itemId);
+      return {
+        summary: `已删除收藏「${row.title}」`,
+        entityType: 'collection',
+        entityId: itemId,
+        entityHref: '/collection',
+        before: { row, categories },
+        after: { deleted: true },
+      };
+    }
+
+    case 'create_trip': {
+      return ctx.db.tx(() => {
+        const id = newId('trip');
+        const now = Date.now();
+        ctx.db.run(
+          `INSERT INTO footprint_trips (id, owner_id, title, title_from_owner, start_date, end_date, city_id, origin, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'manual', ?, ?)`,
+          [id, ownerId, String(payload.title), payload.titleFromOwner ? 1 : 0, String(payload.startDate), String(payload.endDate), String(payload.cityId), now, now],
+        );
+        refreshFootprints(ctx, ownerId);
+        ctx.events.record(ownerId, 'footprint.trip.created', 'trip', id);
+        const view = tripSummary(ctx, getTrip(ctx, ownerId, id));
+        return {
+          summary: `已补录旅程「${view.title}」`,
+          entityType: 'trip',
+          entityId: id,
+          entityHref: `/footprints?trip=${id}`,
+          before: null,
+          after: view,
+        };
+      });
+    }
+
+    case 'update_trip': {
+      return ctx.db.tx(() => {
+        const tripId = String(payload.tripId);
+        const before = getTrip(ctx, ownerId, tripId);
+        if (baseVersions[tripId] !== undefined && before.version !== baseVersions[tripId]) throw Errors.versionConflict(tripSummary(ctx, before));
+        const nextTitle = typeof payload.title === 'string' ? payload.title : before.title;
+        const nextHidden = typeof payload.hidden === 'boolean' ? Number(payload.hidden) : before.hidden;
+        ctx.db.run(
+          `UPDATE footprint_trips SET title = ?, title_from_owner = ?, hidden = ?, version = version + 1, updated_at = ? WHERE id = ?`,
+          [nextTitle, payload.title !== undefined ? 1 : before.title_from_owner, nextHidden, Date.now(), tripId],
+        );
+        refreshFootprints(ctx, ownerId);
+        ctx.events.record(ownerId, 'footprint.trip.updated', 'trip', tripId);
+        const after = tripSummary(ctx, getTrip(ctx, ownerId, tripId));
+        return {
+          summary: `已更新旅程「${after.title}」`,
+          entityType: 'trip',
+          entityId: tripId,
+          entityHref: `/footprints?trip=${tripId}`,
+          before,
+          after,
+        };
+      });
+    }
+
     case 'resolve_homelab_event': {
       return ctx.db.tx(() => {
         const eventId = String(payload.eventId);
@@ -1647,6 +2369,105 @@ export function undoWriteAction(
         saveDraft(ctx, ownerId, entityId, String(before?.text ?? ''), cur.version);
         break;
       }
+      case 'create_calendar_event': {
+        deleteEvent(ctx, ownerId, entityId, 'all', undefined, null);
+        break;
+      }
+      case 'update_calendar_event': {
+        const row = before?.row;
+        if (!row) return;
+        if (before.splitFromId && before.splitFromId !== entityId) {
+          ctx.db.run('DELETE FROM calendar_events WHERE id = ? AND owner_id = ?', [entityId, ownerId]);
+        }
+        ctx.db.run(
+          `UPDATE calendar_events SET category_id = ?, title = ?, location = ?, notes = ?, all_day = ?, start_date = ?, end_date = ?, start_min = ?, end_min = ?,
+             freq = ?, weekdays = ?, until = ?, version = version + 1, updated_at = ? WHERE id = ? AND owner_id = ?`,
+          [row.category_id, row.title, row.location, row.notes, row.all_day, row.start_date, row.end_date, row.start_min, row.end_min,
+            row.freq, row.weekdays, row.until, Date.now(), row.id, ownerId],
+        );
+        ctx.db.run('DELETE FROM calendar_event_skips WHERE event_id = ?', [row.id]);
+        for (const d of (before.skips ?? []) as string[]) {
+          ctx.db.run('INSERT OR IGNORE INTO calendar_event_skips (event_id, occurrence_date) VALUES (?, ?)', [row.id, d]);
+        }
+        ctx.events.record(ownerId, 'calendar.updated', 'calendar_event', row.id, { undo: true });
+        break;
+      }
+      case 'delete_calendar_event': {
+        if (before?.undo) restoreEvent(ctx, ownerId, entityId, before.undo as z.infer<typeof UndoSchema>);
+        break;
+      }
+      case 'create_subscription': {
+        ctx.db.run('DELETE FROM subscriptions WHERE id = ? AND owner_id = ?', [entityId, ownerId]);
+        ctx.events.record(ownerId, 'subscription.deleted', 'subscription', entityId, { undo: true });
+        break;
+      }
+      case 'update_subscription': {
+        if (!before) return;
+        ctx.db.run(
+          `UPDATE subscriptions SET name = ?, amount_cents = ?, cycle = ?, next_renewal_date = ?, category = ?, note = ?, active = ?, version = version + 1, updated_at = ? WHERE id = ? AND owner_id = ?`,
+          [before.name, before.amount_cents, before.cycle, before.next_renewal_date, before.category, before.note, before.active, Date.now(), entityId, ownerId],
+        );
+        ctx.events.record(ownerId, 'subscription.updated', 'subscription', entityId, { undo: true });
+        break;
+      }
+      case 'delete_subscription': {
+        const row = before?.row;
+        if (!row) return;
+        ctx.db.run(
+          `INSERT OR REPLACE INTO subscriptions (id, owner_id, name, amount_cents, cycle, next_renewal_date, category, note, active, source, version, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [row.id, ownerId, row.name, row.amount_cents, row.cycle, row.next_renewal_date, row.category, row.note, row.active, row.source, (row.version ?? 1) + 1, row.created_at, Date.now()],
+        );
+        if (before.reminder) {
+          ctx.db.run(
+            `INSERT OR REPLACE INTO subscription_reminders (subscription_id, owner_id, offset_days, version, updated_at) VALUES (?, ?, ?, ?, ?)`,
+            [row.id, ownerId, before.reminder.offset_days, before.reminder.version ?? 1, Date.now()],
+          );
+        }
+        ctx.events.record(ownerId, 'subscription.created', 'subscription', row.id, { undo: true });
+        break;
+      }
+      case 'update_assignment_personal': {
+        if (!before) return;
+        updatePersonal(ctx, ownerId, entityId, { handled: Boolean(before.handled), reminderOffsetMinutes: before.reminderOffsetMinutes ?? null }, null);
+        break;
+      }
+      case 'save_collection': {
+        if (before?.created) deleteItem(ctx, ownerId, entityId);
+        break;
+      }
+      case 'delete_collection': {
+        const row = before?.row as ItemRow | undefined;
+        if (!row) return;
+        ctx.db.run(
+          `INSERT OR REPLACE INTO collection_items (id, owner_id, url, canonical_url, title, title_from_owner, format_from_owner, categories_from_owner, description_from_owner, source_name, platform, format,
+             extraction_status, extraction_error, author, site_summary, ai_description, personal_note, description, content, extracted_at, version, saved_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [row.id, ownerId, row.url, row.canonical_url, row.title, row.title_from_owner, row.format_from_owner, row.categories_from_owner, row.description_from_owner,
+            row.source_name, row.platform, row.format, row.extraction_status, row.extraction_error, row.author, row.site_summary, row.ai_description, row.personal_note, row.description,
+            row.content, row.extracted_at, (row.version ?? 1) + 1, row.saved_at, Date.now()],
+        );
+        ensureDefaultCategories(ctx, ownerId);
+        if (Array.isArray(before.categories)) setCategories(ctx, ownerId, row.id, before.categories);
+        ctx.events.record(ownerId, 'collection.created', 'collection', row.id, { undo: true });
+        break;
+      }
+      case 'create_trip': {
+        ctx.db.run('DELETE FROM footprint_trips WHERE id = ? AND owner_id = ?', [entityId, ownerId]);
+        refreshFootprints(ctx, ownerId);
+        ctx.events.record(ownerId, 'footprint.trip.updated', 'trip', entityId, { undo: true });
+        break;
+      }
+      case 'update_trip': {
+        if (!before) return;
+        ctx.db.run(
+          `UPDATE footprint_trips SET title = ?, title_from_owner = ?, hidden = ?, version = version + 1, updated_at = ? WHERE id = ? AND owner_id = ?`,
+          [before.title, before.title_from_owner, before.hidden, Date.now(), entityId, ownerId],
+        );
+        refreshFootprints(ctx, ownerId);
+        ctx.events.record(ownerId, 'footprint.trip.updated', 'trip', entityId, { undo: true });
+        break;
+      }
       case 'resolve_homelab_event': {
         if (!before) return;
         ctx.db.run(`UPDATE hl_events SET status = ?, resolved_at = ?, updated_at = ? WHERE id = ? AND owner_id = ?`, [
@@ -1671,13 +2492,24 @@ export function describeWriteToolsForPrompt() {
   return [
     '- create_task { title: string, dueAt?: ISO8601(+08:00), notes?: string, reminderOffsetMinutes?: number|null }',
     '- update_task { taskId?: string, titleQuery?: string, title?: string, dueAt?: ISO8601|null, notes?: string, completed?: boolean }',
+    '- create_calendar_event { title: string, date: "YYYY-MM-DD", endDate?: "YYYY-MM-DD", allDay?: boolean, start?: "HH:MM", end?: "HH:MM", location?: string, notes?: string, recurrence?: { freq: "none"|"daily"|"weekdays"|"weekly"|"biweekly"|"monthly", weekdays?: number[], until?: "YYYY-MM-DD"|null } }',
+    '- update_calendar_event { eventId?: string, titleQuery?: string, scope?: "all"|"this"|"following", occurrence?: "YYYY-MM-DD", title?: string, date?: "YYYY-MM-DD", start?: "HH:MM", end?: "HH:MM", location?: string, notes?: string, allDay?: boolean }',
+    '- delete_calendar_event { eventId?: string, titleQuery?: string, scope?: "all"|"this"|"following", occurrence?: "YYYY-MM-DD" }',
     '- triage_inbox_item { inboxItemId?: string, titleQuery?: string, action: "done"|"snooze"|"to_task", snoozeHours?: number, taskTitle?: string }',
     `- create_transaction { type: "expense"|"income", amountYuan: number, title: string, category?: (${EXPENSE_CATEGORIES.join('/')}|${INCOME_CATEGORIES.join('/')}), occurredAt?: ISO8601(+08:00), account?: string, note?: string }`,
+    '- create_subscription { name: string, amountYuan: number, cycle: "monthly"|"yearly", nextRenewalDate: "YYYY-MM-DD", category?: string, note?: string, reminderDays?: number|null }（一次需要新增多条时可连续调用多次）',
+    '- update_subscription { subscriptionId?: string, nameQuery?: string, name?: string, amountYuan?: number, cycle?: "monthly"|"yearly", nextRenewalDate?: "YYYY-MM-DD", category?: string, note?: string, active?: boolean }（仅手工订阅；Calends 源请用 correct_subscription）',
+    '- delete_subscription { subscriptionId?: string, nameQuery?: string }（仅手工订阅）',
     '- correct_subscription {subscriptionId?: string, nameQuery?: string, amountCents?: 整数分|null, nextRenewalDate?: YYYY-MM-DD|null}。null 表示该项恢复跟随最新来源。',
     '- update_subscription_reminder { subscriptionId?: string, nameQuery?: string, offsetDays: number|null }（注：Calends 订阅本身只读，但续费提醒可独立修改）',
+    '- update_assignment_personal { assignmentId?: string, titleQuery?: string, handled?: boolean, reminderOffsetMinutes?: number|null }（仅改个人已处理和提醒，不改畅课原截止）',
     '- create_footprint { place: string, date?: "YYYY-MM-DD", detail?: string }',
+    '- create_trip { city: string, startDate: "YYYY-MM-DD", endDate?: "YYYY-MM-DD", title?: string }',
+    '- update_trip { tripId?: string, titleQuery?: string, title?: string, hidden?: boolean }',
     '- upsert_journal_draft { date?: "YYYY-MM-DD", title?: string, body: string }',
+    '- save_collection { url: string, title?: string, format?: "article"|"blog"|"video"|"link", categories?: string[], personalNote?: string, description?: string }',
     '- update_collection_meta { itemId?: string, titleQuery?: string, categories?: string[], personalNote?: string, description?: string }',
+    '- delete_collection { itemId?: string, titleQuery?: string }',
     '- draft_reply { conversationId: string, text: string }（仅限演示会话，绝不发送）',
     '- delete_task { taskId?: string, titleQuery?: string }',
     '- update_or_delete_transaction { op: "update"|"delete", transactionId?: string, titleQuery?: string, type?: "expense"|"income", amountYuan?: number, category?: string, title?: string, note?: string }',
