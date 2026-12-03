@@ -694,6 +694,7 @@ function render() {
       const d = a.dimensions[key],
         item = node('div', null, 'item');
       item.append(node('strong', label + '　' + d.score + '/2'), node('p', d.evidence));
+      if (d.reason) item.append(node('small', d.reason, 'meta'));
       j.append(item);
     }
   }
