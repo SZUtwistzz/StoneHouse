@@ -4,6 +4,15 @@
 
 ---
 
+## 2026-12-03
+
+### 14:08 · 新加坡正式版发布 `69e57d734664`（全站视觉重构、HouseBot thinking 与结构化成品/技能库上线）
+
+- 新加坡从 `main` 提交 `e2e35d8` 发布（涵盖 PR `#75`–`#85`：前端加载/思考/动效/浮层/色彩与侧栏去重重构 `#80`–`#83`，HouseBot 对话思考与工具轨迹透明化 `#75`、结构化成品与跨版本核对清单 `#76`、个人 QuickJS 技能库 `#77`、安静纸感排版与首屏主题脚本过生产 CSP `#79`、DeepSeek thinking 模式全链路开启与跨源 L2 预览 `#84`，及本机评测与 Kimi K3.1 Pro LLM-as-a-Judge `#78`/`#85`）。
+- 新加坡活动发布包为 `69e57d7346641a7ee53450ea4b98a7f4f0246633709f9ca3e6700728589e3342`，回滚点保留 `a9fd3918e3f91d234ed83535c257469a99600f2ffa8b786b878b99f985b7cafb`；工作台镜像 `sha256:306566592571e3fb8ac22a800d8758a764f74c6e9f9b93aa39dfa1d0f83ee793`，畅课镜像与线上逐字节一致 `sha256:6fcb13f65bfa602882b5112c1a7c0533324b34b4cf85298c62f34a7e5abaac5a`。
+- 打包阶段经 `./deploy/build-release.sh ... linux/amd64 --changke` 通过全量后端（97 文件 / 1157 项）、前端、集成、畅课 Python、发布管理器与监控单测；经 8 路并发 4 MB 分片上传，在新加坡通过 `SHA256SUMS` 与双 LUKS2 卷隔离副本 **旧 → 新 → 旧** SQLite 读写兼容核验（含 `housebot-deliverables`、`housebot-skills` 增量迁移）后平滑重建 `stone-house-workbench-1` 与 `stone-house-assistant-1`；广州 QQ 接收器经 `./deploy/push-workbench.sh --reconcile` 核对至协议 `v2`（`798ae5c3c7b42fb1e8a338b2eb33328bbed6a415f507871e19a4a0631db27e2c`）。
+- 线上真实回执：公网直连 `https://stonehousedesk.cn/v1/health` 返回 `200`（`0.26s`，`env: production`、`clockPinned: false`）、HTTP→HTTPS `308`、匿名 `/v1/auth/session` 与 `/v1/mail` 返回 `401`、公网 `/v1/ops/ready/chat` 与 `POST /v1/ingest/homelab/heartbeat` 返回 `404`；新加坡环回 `/v1/health` 返回 `200`、`/v1/ops/ready/chat` 返回 `{"ok":true}`、Calends 返回 `200`、Caddy `active`、双 LUKS2 加密卷挂载正常，`stone-house-workbench-1` 与 `stone-house-assistant-1` 均为 `healthy`；本机 Colima 已停止并清理临时发布包。
+
 ## 2026-11-29
 
 ### 21:56 · 新加坡足迹恢复高德底图和地名
