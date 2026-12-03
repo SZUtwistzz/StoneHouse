@@ -70,12 +70,12 @@ it('#4 主人写在委托里的原件链接可以直接打开', async () => {
   expect(round).toBeLessThan(4);
 });
 
-it('#19 反复用主人没给的主题公开检索时收口作答', async () => {
+it('#19 离线公开检索不可用时自动停用并收口作答', async () => {
   const { failed, calls } = await replay(19, absentExpense, (context, round) => {
     const query = '蓝穗星盘工坊';
     if (round === 0) return [['get_ledger_summary', { query }], ['read_workspace', { domain: 'search', query }]];
-    if (round < 4 && round > 1) expect(results(context, 'search_public_web').at(-1)!.text).toContain('须逐字使用主人本轮给出的主题');
-    if (round < 3) return [['search_public_web', { query: query + round }]];
+    if (round === 1) return [['search_public_web', { query: query + round }]];
+    expect(results(context, 'search_public_web').at(-1)!.text).toContain('公开检索服务本轮不可用');
     return '查无对应消费或人物记录。';
   });
   expect(failed).toEqual([]);

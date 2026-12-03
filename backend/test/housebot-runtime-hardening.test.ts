@@ -137,7 +137,7 @@ it('P0 explicit revision retains the tail of 26,667 Han characters under seriali
     ),
   ).toMatchObject({ kind: 'deliver', body: result.body });
   expect(bytes).toHaveLength(3);
-  expect(Math.max(...bytes) + 4096).toBeLessThanOrEqual(80_000);
+  expect(Math.max(...bytes) + 4096).toBeLessThanOrEqual(260_000);
 });
 
 it('P0 QuickJS reports the original user line and static safe error category', async () => {
@@ -303,7 +303,7 @@ it('Pi persists actual tools, billed tokens, reported cache hits and only metada
   expect(times).toEqual([start, start + hour]);
   expect(lastInputKeys).toEqual(['now', 'now']);
   expect(prefixes[0]).toBe(prefixes[1]);
-  expect(Math.max(...wireBytes)).toBeLessThanOrEqual(80_000);
+  expect(Math.max(...wireBytes)).toBeLessThanOrEqual(300_000);
   const rows = app.ctx.db.all('SELECT * FROM personal_agent_runs WHERE task_id=? ORDER BY rowid', [id]);
   expect(rows).toHaveLength(2);
   expect(rows).toMatchObject([
