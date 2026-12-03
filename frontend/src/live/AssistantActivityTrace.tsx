@@ -3,6 +3,7 @@ import { Check, ChevronRight, Minus } from 'lucide-react';
 import { ThinkingMark } from '../components/ui';
 import type { TurnResponse } from './assistantChatState';
 import type { TurnUpdate } from './assistantStream';
+import type { StreamSegment } from './housebot/stream';
 import './AssistantActivityTrace.css';
 
 export type ActivityRecord = NonNullable<TurnResponse['activity']>;
@@ -18,9 +19,18 @@ export interface LiveTurn {
   steps: TraceStep[];
   progress: string;
   text: string;
+  /** The reply as bubbles and pills, in the order they arrived. */
+  segments: StreamSegment[];
 }
 
-export const liveTurn = (now: number): LiveTurn => ({ startedAt: now, answerAt: null, phase: 'plan', thinking: '', steps: [], progress: '', text: '' });
+export const liveTurn = (now: number): LiveTurn => ({ startedAt: now, answerAt: null, phase: 'plan', thinking: '', steps: [], progress: '', text: '', segments: [] });
+
+/** Text joins the open bubble; a break opens the next one; an event sits between them. */
+function withDelta(segments: StreamSegment[], text: string): StreamSegment[] {
+  const last = segments.at(-1);
+  if (last?.type === 'text') return [...segments.slice(0, -1), { ...last, text: last.text + text }];
+  return [...segments, { id: 'live-' + segments.length, type: 'text', text }];
+}
 
 const settle = (steps: TraceStep[], now: number) => steps.some(step => step.status === 'running')
   ? steps.map(step => step.status === 'running' ? { ...step, status: 'done' as const, durationMs: now - (step.startedAt ?? now) } : step)
@@ -31,7 +41,13 @@ export function applyTurnUpdate(turn: LiveTurn, event: TurnUpdate, now: number):
     case 'progress':
       return { ...turn, progress: event.label };
     case 'delta':
-      return { ...turn, text: turn.text + event.text, answerAt: turn.answerAt ?? now, steps: settle(turn.steps, now) };
+      return { ...turn, text: turn.text + event.text, answerAt: turn.answerAt ?? now, steps: settle(turn.steps, now), segments: withDelta(turn.segments, event.text) };
+    case 'segment_break':
+      if (!turn.segments.length || turn.segments.some(segment => segment.id === event.segmentId)) return turn;
+      return { ...turn, segments: [...turn.segments, { id: event.segmentId, type: 'text', text: '' }] };
+    case 'timeline_event':
+      if (turn.segments.some(segment => segment.type === 'event' && segment.event.id === event.event.id)) return turn;
+      return { ...turn, steps: settle(turn.steps, now), segments: [...turn.segments, { id: 'event-' + event.event.id, type: 'event', event: event.event }] };
     case 'thinking': {
       if (!event.text) return { ...turn, phase: event.phase };
       const gap = turn.thinking && event.phase !== turn.phase ? '\n\n' : '';

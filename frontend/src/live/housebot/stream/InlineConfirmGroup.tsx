@@ -33,6 +33,12 @@ export function InlineConfirmGroup({ proposals, onConfirm, onSkip }: {
           <span className="hb-confirm-summary">{proposal.summary}</span>
           {proposal.detail && <span className="hb-confirm-detail">{proposal.detail}</span>}
         </div>
+        {proposal.diff?.length ? <dl className="hb-confirm-diff">
+          {proposal.diff.map((row, i) => <div key={i}>
+            <dt>{row.label}</dt>
+            <dd>{row.before != null && <del>{row.before}</del>}<span>{row.after ?? '—'}</span></dd>
+          </div>)}
+        </dl> : null}
         <span className="hb-confirm-state">
           {proposal.status === 'pending' && batch &&
             <Button size="sm" variant="ghost" className="hb-confirm-skip" disabled={busy}
@@ -42,7 +48,7 @@ export function InlineConfirmGroup({ proposals, onConfirm, onSkip }: {
           {proposal.status === 'skipped' && <span className="hb-confirm-skipped">{batch ? '已跳过' : '已取消'}</span>}
         </span>
         {proposal.status === 'failed' &&
-          <InlineAlert className="hb-confirm-error" onRetry={() => onConfirm([proposal.id])} retryLabel="重试">
+          <InlineAlert className="hb-confirm-error" onRetry={() => onConfirm([proposal.id])} retryLabel={proposal.retryLabel ?? '重试'}>
             {proposal.error ?? '这一项没能完成。'}
           </InlineAlert>}
       </li>)}
@@ -53,7 +59,7 @@ export function InlineConfirmGroup({ proposals, onConfirm, onSkip }: {
           全部确定（{waiting.length} 项）
         </Button>
         : <>
-          <Button variant="primary" onClick={() => onConfirm([single.id])}>确定</Button>
+          <Button variant={single.destructive ? 'danger' : 'primary'} onClick={() => onConfirm([single.id])}>确定</Button>
           <Button variant="ghost" onClick={() => onSkip(single.id)}>取消</Button>
         </>}
     </div>}

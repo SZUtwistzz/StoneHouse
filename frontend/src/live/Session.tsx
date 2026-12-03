@@ -37,6 +37,9 @@ const EVENT_DOMAINS: Record<string, ResourceDomain[]> = {
   'conversation.read': ['messaging', 'today', 'chrome'],
   'assistant.updated': ['assistant', 'tasks', 'chrome'],
   'assistant.conversation.updated': ['ai'],
+  // HouseBot's one conversation: 小石 spoke on its own, or another device read up to the latest line.
+  'assistant.stream.appended': ['ai'],
+  'assistant.stream.read': ['ai'],
   'assistant.conversation.deleted': ['ai'],
   'task.created': ['tasks', 'today', 'search'],
   'task.updated': ['tasks', 'today', 'search'],
