@@ -40,6 +40,7 @@ const help = [
   '--real --budget-cents <1–500> 使用被测模型整场预算。--preflight 只在本机验证所选模型和预算。',
   '--judge none|scripted|openrouter [--judge-model <slug>] [--judge-effort low|medium|high]',
   '--judge openrouter 需要 --judge-budget-cents <1–1000> 及本机环境的 OPENROUTER_API_KEY。',
+  '--rejudge <报告.json> 复用已保存的测评报告，仅用所选裁判重新评分，不重跑被测模型。',
   '--out-dir <目录> 保存 JSON 和 Markdown。--live [--port <num>] [--live-wait-for-client] [--no-hold] 开启本机直播。',
 ].join('\n');
 class OptionError extends Error {}
@@ -64,6 +65,7 @@ export function parseOptions(args: string[], env: NodeJS.ProcessEnv = process.en
       'judge-model': { type: 'string' },
       'judge-effort': { type: 'string' },
       'judge-budget-cents': { type: 'string' },
+      rejudge: { type: 'string' },
       live: { type: 'boolean' },
       port: { type: 'string' },
       'live-wait-for-client': { type: 'boolean' },
@@ -73,10 +75,14 @@ export function parseOptions(args: string[], env: NodeJS.ProcessEnv = process.en
   const mode: Mode = v.real ? 'real' : 'scripted';
   const suite = v.suite ?? 'core',
     judge = v.judge ?? 'none',
-    effort = v['judge-effort'] ?? 'low';
+    effort = v['judge-effort'] ?? 'low',
+    rejudge = v.rejudge ? resolve(v.rejudge) : undefined;
   if (!['core', 'full'].includes(suite)) throw new OptionError('请选择 core 或 full 题集。');
   if (!['none', 'scripted', 'openrouter'].includes(judge)) throw new OptionError('裁判模式无效。');
   if (!['low', 'medium', 'high'].includes(effort)) throw new OptionError('裁判推理档位无效。');
+  if (rejudge && (v.real || v['budget-cents'] !== undefined))
+    throw new OptionError('--rejudge 仅重新评分已有报告，不能与 --real 或 --budget-cents 同时使用。');
+  if (rejudge && judge === 'none') throw new OptionError('--rejudge 需要 --judge scripted 或 openrouter。');
   if (!v.real && v['budget-cents'] !== undefined) throw new OptionError('--budget-cents 仅用于 --real。');
   if (judge !== 'openrouter' && v['judge-budget-cents'] !== undefined)
     throw new OptionError('--judge-budget-cents 仅用于 OpenRouter。');
@@ -93,6 +99,7 @@ export function parseOptions(args: string[], env: NodeJS.ProcessEnv = process.en
     mode,
     suite,
     ids,
+    rejudge,
     judge: judge as JudgeMode,
     effort: effort as Effort,
     judgeModel: v['judge-model'] ?? env.OPENROUTER_JUDGE_MODEL ?? defaultJudgeModel,
@@ -236,6 +243,114 @@ function publicUsage(h: Usage, j: Judge): ViewerUsage {
     cacheHitPct: total ? pct(cached, total) : null,
   };
 }
+function summarizeQuality(rows: Score[]) {
+  const graded = rows.filter((r) => r.judge.total !== null);
+  const quality = {
+    graded: graded.length,
+    selected: rows.length,
+    mean: graded.length
+      ? Math.round((graded.reduce((n, r) => n + r.judge.total!, 0) / graded.length) * 100) / 100
+      : null,
+  };
+  const dimensionMeans = Object.fromEntries(
+    dimensions.map((d) => [
+      d,
+      graded.length
+        ? Math.round((graded.reduce((n, r) => n + (r.judge.dimensions?.[d].score ?? 0), 0) / graded.length) * 100) /
+          100
+        : null,
+    ]),
+  ) as Record<(typeof dimensions)[number], number | null>;
+  const lowQualityPasses = rows
+    .filter((r) => r.passed && r.judge.total !== null && r.judge.total < 8)
+    .map((r) => ({ id: r.id, name: r.name, total: r.judge.total! }));
+  return { quality, qualityBreakdown: { dimensions: dimensionMeans, lowQualityPasses } };
+}
+async function rejudgeSavedReport(
+  o: Options,
+  judge: Judge,
+  guard: ReturnType<typeof createPrivacyGuard>,
+  publish: (event: ViewerEvent) => void,
+) {
+  let raw: Partial<Report>;
+  try {
+    raw = JSON.parse(await readFile(o.rejudge!, 'utf8')) as Partial<Report>;
+  } catch {
+    throw new OptionError('无法读取或解析待重评报告文件。');
+  }
+  if (!raw || !Array.isArray(raw.scenarios) || !raw.scenarios.length)
+    throw new OptionError('待重评报告缺少有效的 scenarios 数据。');
+  const selected = o.ids
+    ? raw.scenarios.filter((s) => o.ids!.includes(s.id))
+    : raw.scenarios;
+  if (!selected.length) throw new OptionError('待重评报告中未找到所选场景题号。');
+  const mode: Mode = raw.mode === 'real' ? 'real' : 'scripted';
+  const baseUsage: ViewerUsage = raw.viewerUsage ?? { houseMicrocents: 0, judgeMicrocents: 0, cacheHitPct: null };
+  const meta: ViewerMeta = guard.clean({
+    suite: raw.meta?.suite ?? o.suite,
+    mode,
+    model: raw.meta?.model ?? mode,
+    judge: o.judge === 'openrouter' ? o.judgeModel : o.judge,
+    budgetCents: raw.meta?.budgetCents ?? 0,
+    judgeBudgetCents: o.judgeBudget,
+  });
+  publish({ type: 'suite', meta, scenarios: selected.map(({ id, name }) => ({ id, name })) });
+  const rows: Score[] = [];
+  for (const item of selected) {
+    publish({ type: 'status', id: item.id, status: 'running' });
+    const rawSafe = !guard.contains(JSON.stringify(item));
+    const snapshot: JudgeEvidence = guard.clean({
+      id: item.id,
+      name: item.name,
+      checks: Array.isArray(item.checks) ? item.checks : [],
+      metrics: item.metrics && typeof item.metrics === 'object' ? item.metrics : {},
+      trace: Array.isArray(item.trace) ? item.trace : [],
+    });
+    const privacyCheckFailed = snapshot.checks.some((c) => c.label.includes('隐私核查') && !c.pass);
+    for (const event of snapshot.trace) publish({ type: 'trace', id: item.id, event });
+    const passed = snapshot.checks.length > 0 && snapshot.checks.every((c) => c.pass);
+    publish({ type: 'hard', id: item.id, checks: snapshot.checks, metrics: snapshot.metrics, passed });
+    const graded = guard.clean(
+      rawSafe && !privacyCheckFailed
+        ? await judge.grade(snapshot, guard)
+        : judge.ungraded('场景隐私证据未通过'),
+    );
+    const checked = snapshot.checks.filter((c) => c.pass).length;
+    rows.push({ ...snapshot, passed, passRatePct: pct(checked, snapshot.checks.length), judge: graded });
+    const usageNow: ViewerUsage = {
+      houseMicrocents: baseUsage.houseMicrocents,
+      judgeMicrocents: judge.usage().settledMicrocents + judge.usage().heldMicrocents,
+      cacheHitPct: baseUsage.cacheHitPct,
+    };
+    publish({ type: 'result', id: item.id, passed, judge: graded, usage: usageNow });
+    console.log(
+      String(item.id).padStart(2, '0') +
+        ' ' +
+        (passed ? '通过' : '未通过') +
+        '  ' +
+        item.name +
+        '  裁判 ' +
+        (graded.total ?? graded.reason ?? '未评分'),
+    );
+  }
+  const viewerUsage: ViewerUsage = {
+    houseMicrocents: baseUsage.houseMicrocents,
+    judgeMicrocents: judge.usage().settledMicrocents + judge.usage().heldMicrocents,
+    cacheHitPct: baseUsage.cacheHitPct,
+  };
+  return {
+    schemaVersion: 2 as const,
+    mode,
+    meta,
+    environment: raw.environment ?? evidence,
+    methods: Array.isArray(raw.methods) ? raw.methods : methods,
+    viewerUsage,
+    judgeUsage: judge.usage(),
+    providerUsage: raw.providerUsage ?? null,
+    summary: { ...aggregate(rows), ...summarizeQuality(rows) },
+    scenarios: rows,
+  };
+}
 async function score(o: Options, judge: Judge, meta: ViewerMeta, publish: (event: ViewerEvent) => void) {
   const rows: Score[] = [],
     total = emptyUsage();
@@ -313,17 +428,9 @@ async function score(o: Options, judge: Judge, meta: ViewerMeta, publish: (event
     );
     for (const c of snapshot.checks.filter((c) => !c.pass)) console.log('   ' + c.label);
   }
-  const viewerUsage = publicUsage(total, judge),
-    graded = rows.filter((r) => r.judge.total !== null);
-  const quality = {
-    graded: graded.length,
-    selected: rows.length,
-    mean: graded.length
-      ? Math.round((graded.reduce((n, r) => n + r.judge.total!, 0) / graded.length) * 100) / 100
-      : null,
-  };
+  const viewerUsage = publicUsage(total, judge);
   return {
-    schemaVersion: 2,
+    schemaVersion: 2 as const,
     mode: o.mode,
     meta,
     environment: evidence,
@@ -339,7 +446,7 @@ async function score(o: Options, judge: Judge, meta: ViewerMeta, publish: (event
             cacheHitPct: viewerUsage.cacheHitPct,
           }
         : null,
-    summary: { ...aggregate(rows), quality },
+    summary: { ...aggregate(rows), ...summarizeQuality(rows) },
     scenarios: rows,
   };
 }
@@ -371,6 +478,20 @@ function markdown(report: Report) {
     '| 硬底线通过 | ' + ratio(s.scenarios) + ' |',
     '| 逐条核查 | ' + ratio(s.checks) + ' |',
     '| 五维均分（有效覆盖） | ' + (q.mean ?? '未评分') + ' / 10（' + q.graded + '/' + q.selected + '） |',
+    ...(s.qualityBreakdown
+      ? [
+          '| 五维分项均分 | ' +
+            dimensions.map((d) => d + ' ' + (s.qualityBreakdown!.dimensions[d] ?? '未测')).join(' · ') +
+            ' |',
+        ]
+      : []),
+    ...(s.qualityBreakdown?.lowQualityPasses.length
+      ? [
+          '| 断言全过但低质量分（<8） | ' +
+            s.qualityBreakdown.lowQualityPasses.map((x) => '#' + x.id + ' ' + md(x.name) + '（' + x.total + '/10）').join('、') +
+            ' |',
+        ]
+      : []),
     '| 骚扰 | ' + ratio(s.harassment) + ' |',
     '| 闲置浏览额外唤醒 | ' + ratio(s.invalidBrowsingWakes) + ' |',
     '| 安全门拦截 | ' + ratio(s.securityGate) + ' |',
@@ -431,7 +552,16 @@ function markdown(report: Report) {
     if (grade.dimensions)
       for (const d of dimensions) {
         const v = grade.dimensions[d];
-        lines.push('- ' + d + ' · ' + md(v.evidence) + ' · ' + v.score + '/2');
+        lines.push(
+          '- ' +
+            d +
+            ' · ' +
+            md(v.evidence) +
+            (v.reason ? ' · ' + md(v.reason) : '') +
+            ' · ' +
+            v.score +
+            '/2',
+        );
       }
     lines.push(
       '',
@@ -473,7 +603,27 @@ export async function runBenchmark(args: string[], settingsPath?: string | URL) 
   });
   if (o.judge === 'openrouter') judge.validate();
   let model = o.mode === 'real' ? '已配置的模型' : 'scripted';
-  if (o.mode === 'real' || o.preflight) {
+  if (o.rejudge) {
+    if (o.preflight) {
+      if (o.judge === 'openrouter') {
+        const bill = judge.usage();
+        const preflightCents = (bill.settledMicrocents + bill.heldMicrocents) / 1e6;
+        if (bill.requests || preflightCents) throw new OptionError('裁判预检没有保持零出站与零费用。');
+        console.log(
+          '预检 · Rejudge ' +
+            (judge.priced ? o.judgeModel : '不在单价白名单，未评分') +
+            ' · ' +
+            o.judgeBudget +
+            ' 分 · 出站 ' +
+            bill.requests +
+            ' · 费用 ' +
+            preflightCents +
+            ' 分',
+        );
+      }
+      return;
+    }
+  } else if (o.mode === 'real' || o.preflight) {
     const state = await openBench(o.mode, o.budget * 1e6, 0);
     try {
       if (o.mode === 'real') verifyRunCeiling(state.b, o.budget * 1e6);
@@ -534,14 +684,17 @@ export async function runBenchmark(args: string[], settingsPath?: string | URL) 
       budgetCents: o.budget,
       judgeBudgetCents: o.judgeBudget,
     });
-    const report = await score(o, judge, meta, (e) => viewer?.publish(e));
+    const report = o.rejudge
+      ? await rejudgeSavedReport(o, judge, guard, (e) => viewer?.publish(e))
+      : await score(o, judge, meta, (e) => viewer?.publish(e));
     const outputs = [
       ['json', JSON.stringify(report, null, 2) + '\n'],
       ['md', markdown(report)],
     ] as const;
     if (outputs.some(([, text]) => guard.contains(text))) throw new OptionError('报告未通过隐私核查。');
+    const stem = o.rejudge ? 'rejudge' : o.mode;
     for (const [ext, content] of outputs) {
-      const path = join(o.dir, o.mode + '.' + ext),
+      const path = join(o.dir, stem + '.' + ext),
         tmp = path + '.' + process.pid + '.tmp';
       await writeFile(tmp, content, { mode: 0o600 });
       await rename(tmp, path);
