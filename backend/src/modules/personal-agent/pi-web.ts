@@ -15,13 +15,16 @@ const newsResults = z.object({
   hits: z.array(z.object({ title: z.string().nullable(), url: z.string().nullable(), created_at: z.string() })),
 });
 
+/** The provider itself failed, so another query in this turn would fail the same way. */
+export class PublicSearchUnavailable extends Error {}
+
 async function jsonSearch(
   url: URL,
   headers: Record<string, string>,
   signal: AbortSignal,
   fetchFn: typeof fetch,
 ): Promise<unknown> {
-  const response = await fetchFn(url, {
+  const request = () => fetchFn(url, {
     signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
     redirect: 'error',
     headers: {
@@ -30,7 +33,11 @@ async function jsonSearch(
       ...headers,
     },
   });
-  if (!response.ok || !response.body) throw Error('公开搜索暂不可用');
+  const response = await request().catch((error: unknown) => {
+    if (signal.aborted) throw error;
+    throw new PublicSearchUnavailable('公开搜索暂不可用');
+  });
+  if (!response.ok || !response.body) throw new PublicSearchUnavailable('公开搜索暂不可用');
   const reader = response.body.getReader();
   const buffers: Uint8Array[] = [];
   let size = 0;

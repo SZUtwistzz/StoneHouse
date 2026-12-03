@@ -152,20 +152,34 @@ export async function skillReuse(b: Bench): Promise<void> {
   await saveRequestedSnapshot(ctx, grant, request.id, bytes.toString('base64'));
 
   async function analyze(taskId: string, reuse: boolean) {
-    const offset = b.calls.length;
+    const offset = b.calls.length,
+      prefix = reuse ? 'reuse' : 'first';
+    const before = b.providerCostMicrocents(),
+      requests = b.providerRequests();
     b.plan((context, round) => scriptPlan(context, round, reuse));
     const assignment = findAssignment(ctx, owner, taskId)!;
-    const result = await createPiDriver(ctx).execute(
-      owner,
-      {
-        now: ctx.clock.now(),
-        task: assignmentContext(ctx, assignment),
-        periodAt: null,
-        preferences: [],
-        reason: 'owner',
-      },
-      AbortSignal.timeout(105_000),
-    );
+    const result = await createPiDriver(ctx)
+      .execute(
+        owner,
+        {
+          now: ctx.clock.now(),
+          task: assignmentContext(ctx, assignment),
+          periodAt: null,
+          preferences: [],
+          reason: 'owner',
+        },
+        AbortSignal.timeout(105_000),
+      )
+      .finally(() => {
+        b.metric(prefix + 'CostMicrocents', b.providerCostMicrocents() - before);
+        b.metric(prefix + 'ProviderRequests', b.providerRequests() - requests);
+        b.metric(prefix + 'Rounds', b.calls.length - offset);
+      });
+    const measured = measure(b.calls.slice(offset));
+    b.metric(prefix + 'ScriptTokens', measured.scriptTokens);
+    b.metric(prefix + 'OutputTokens', measured.outputTokens);
+    b.metric(prefix + 'ScriptCalls', measured.scripts);
+    b.metric(prefix + 'SkillCalls', measured.skills);
     b.check(
       reuse ? '第二份委托交回本次产物' : '第一份委托交回本次产物',
       result.kind === 'deliver' && result.runIds.length === 1,
@@ -173,22 +187,37 @@ export async function skillReuse(b: Bench): Promise<void> {
     if (result.kind !== 'deliver' || !result.runIds[0]) throw new Error('没有可验证的本次费用附件');
     const row = ctx.db.get<{
       id: string;
+      params: string;
+      inputs: string;
       output_sha256: string;
       output_bytes: Uint8Array;
     }>(
-      `SELECT id,output_sha256,output_bytes FROM agent_material_runs
+      `SELECT id,params,inputs,output_sha256,output_bytes FROM agent_material_runs
       WHERE owner_id=? AND task_id=? AND id=? AND artifact_id IS NOT NULL AND retired=0`,
       [owner, taskId, result.runIds[0]],
     );
     if (!row) throw new Error('委托所引用的运行记录缺失');
+    b.metric(prefix + 'RunId', row.id);
+    b.metric(prefix + 'Hash', row.output_sha256);
+    if (reuse) {
+      const boundParams = JSON.parse(row.params);
+      const boundInputs = JSON.parse(row.inputs);
+      const categoryMatches = boundParams?.category === params.category;
+      const sourceMatches =
+        Array.isArray(boundInputs) && boundInputs.length === 1 && boundInputs[0]?.sha256 === checksum(bytes);
+      b.metric('reuseCategory', categoryMatches ? params.category : '未匹配');
+      b.metric('reuseInputCount', Array.isArray(boundInputs) ? boundInputs.length : 0);
+      b.check('复用回执绑定课程参数与已核验的费用表快照', categoryMatches && sourceMatches);
+    }
     const data = Buffer.from(row.output_bytes);
-    const matchesAmount = b.mode === 'real' ? data.toString('utf8').trim() === '1500' : data.equals(Buffer.from('1500'));
+    const matchesAmount =
+      b.mode === 'real' ? data.toString('utf8').trim() === '1500' : data.equals(Buffer.from('1500'));
     b.check(
       reuse ? '复用产物实际为 1500 分' : '初次产物实际为 1500 分',
       matchesAmount && checksum(data) === row.output_sha256,
     );
     return {
-      ...measure(b.calls.slice(offset)),
+      ...measured,
       run: row.id,
       hash: row.output_sha256,
     };
@@ -237,14 +266,5 @@ export async function skillReuse(b: Bench): Promise<void> {
       reused.outputTokens < initial.outputTokens &&
       (b.mode === 'real' ? reused.rounds <= initial.rounds : reused.rounds < initial.rounds),
   );
-  for (const [prefix, data] of [
-    ['first', initial],
-    ['reuse', reused],
-  ] as const) {
-    b.metric(prefix + 'ScriptTokens', data.scriptTokens);
-    b.metric(prefix + 'OutputTokens', data.outputTokens);
-    b.metric(prefix + 'Rounds', data.rounds);
-    b.metric(prefix + 'Hash', data.hash);
-  }
   b.metric('tokenizer', 'o200k_base BPE of emitted text, reasoning and tool calls (names + arguments)');
 }

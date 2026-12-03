@@ -506,7 +506,7 @@ export class PersonalAgentRuntime {
           const raw = await this.driver.execute(owner, input, signal);
           const sourceRefs = watchdog ? mergeMaterialRefs([...watchdog.sourceRefs, ...(input.task.workingNoteRefs ?? []),
             ...(input.task.instructionSourceRefs ?? []), ...(raw.sourceRefs ?? [])]) : raw.sourceRefs;
-          const decision = { ...ExecutionDecisionSchema.parse(raw), sourceRefs, evidence: raw.evidence };
+          const decision = { ...ExecutionDecisionSchema.parse(raw), sourceRefs, evidence: raw.evidence, crossSource: raw.crossSource };
           if (watchdog?.evidence && decision.kind === 'deliver') decision.citations = watchdog.evidence.citations;
           if (raw.sourceRefs?.length) audit.sensitiveSource();
           assertActive();

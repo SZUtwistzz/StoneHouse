@@ -270,6 +270,7 @@ export async function runPersonalSkill(
     status: result.status,
     artifact: result.artifact,
     errorCode: result.errorCode,
+    diagnostic: result.diagnostic,
   };
 }
 

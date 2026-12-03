@@ -8,6 +8,7 @@ import {
   type TranscriptContext,
 } from '@earendil-works/pi-ai';
 import { makeApp } from './helpers.js';
+import { deepSeekReply } from './deepseek-stream-fixture.js';
 import { createPiDriver, piModelReady } from '../src/modules/personal-agent/pi.js';
 import { resolvePiProvider } from '../src/modules/personal-agent/pi-provider.js';
 import { reserveModelUsage } from '../src/modules/ai/model-budget.js';
@@ -344,10 +345,10 @@ it.each(['finish_review', 'finish_work'])('requires DeepSeek to call %s when exp
       tools: [{ name, description: '提交决定', parameters: { type: 'object', properties: {} } }],
       messages: [{ role: 'user', content: '完成本次工作', timestamp: 1 }],
     });
-    const stream = await provider.streamFn(provider.model, context);
+    const stream = await provider.streamFn(provider.model, context, { reasoning: 'low' });
     await stream.result();
     expect(request.tool_choice).toEqual({ type: 'function', function: { name } });
-    expect(request.thinking).toEqual({ type: 'disabled' });
+    expect(request.thinking).toEqual({ type: 'enabled' });
   } finally {
     await app.close();
   }
@@ -359,7 +360,8 @@ it('uses the configured Pi DeepSeek transport, native tool calls and per-round t
     const body = JSON.parse(String(options?.body));
     calls.push(body);
     expect(body.model).toBe('deepseek-flash');
-    expect(body.max_tokens).toBeLessThanOrEqual(3600);
+    expect(body.max_tokens).toBeLessThanOrEqual(6000);
+    expect(body.thinking).toEqual({ type: 'enabled' });
     expect(body.tools.some((t: { function: { name: string } }) => t.function.name === 'read_workspace')).toBe(true);
     const args =
       calls.length === 1
@@ -430,7 +432,7 @@ it('uses the configured Pi DeepSeek transport, native tool calls and per-round t
     charges.forEach((c, i) => {
       expect(c).toMatchObject({ input_tokens: 280, output_tokens: 42, task: 'pi.fixture.task:task_pi_test' });
       const upper = Buffer.byteLength(JSON.stringify(calls[i]));
-      expect(c.reserved_microcents).toBeGreaterThanOrEqual(Math.ceil((upper * 0.3 + 3600 * 1.2) * 720));
+      expect(c.reserved_microcents).toBeGreaterThanOrEqual(Math.ceil((upper * 0.3 + 6000 * 1.2) * 720));
     });
   } finally {
     await app.close();
@@ -870,6 +872,163 @@ it('remembers a declined habit and asks for fresh choices using its previous sta
         signal,
       ),
     ).toEqual(review);
+  } finally {
+    await app.close();
+  }
+});
+
+it('narrows wake delivery fields and safely corrects SDK and internal validation errors in the next transcript', async () => {
+  const app = await makeApp();
+  try {
+    const input = execution(app.ctx.clock.now());
+    const citations = [{ label: '材料原件', href: '/tasks/task_pi_test/edit' }];
+    input.watchdog = {
+      kind: 'event',
+      watchEvent: { kind: 'assistant.material.ready' },
+      sourceRefs: [],
+      eventSeq: 1,
+      evidence: { data: {}, citations },
+    };
+    const faux = scripted();
+    const responses: string[] = [];
+    const body = '已从课程材料核实提交日期。';
+    const bad = 'SYNTHETIC_PRIVATE_ARGUMENT';
+    const resultText = (ctx: TranscriptContext) => {
+      const errors = ctx.messages.filter((m) => m.role === 'toolResult' && m.isError);
+      expect(errors.length).toBeGreaterThan(0);
+      expect(JSON.stringify(errors)).not.toContain(bad);
+      const last = errors.at(-1)!;
+      responses.push(JSON.stringify(last.content));
+    };
+    faux.setResponses([
+      (ctx) => {
+        const tool = getCurrentTools(ctx.messages).find((t) => t.name === 'finish_work')!;
+        const branches = (tool.parameters as any).properties.decision.oneOf;
+        const deliver = branches.find((b: any) => b.properties.kind.const === 'deliver');
+        expect(deliver.required).toEqual(['kind', 'body']);
+        return fauxAssistantMessage(fauxToolCall('list_skills', {}, { id: 'repeated-id' }));
+      },
+      () => fauxAssistantMessage(fauxToolCall('unknown_' + bad, { value: bad }, { id: 'repeated-id' })),
+      (ctx) => {
+        const original = ctx.messages.find((m) => m.role === 'toolResult' && m.toolCallId === 'repeated-id');
+        expect(original).toMatchObject({ role: 'toolResult', toolName: 'list_skills', isError: false });
+        expect(JSON.stringify(ctx.messages)).not.toContain(bad);
+        resultText(ctx);
+        return fauxAssistantMessage(fauxToolCall('finish_work', { decision: { kind: 'deliver', body, tool: bad } }));
+      },
+      (ctx) => {
+        resultText(ctx);
+        return fauxAssistantMessage(
+          fauxToolCall('finish_work', { decision: { kind: 'deliver', body: {}, blocks: bad } }),
+        );
+      },
+      (ctx) => {
+        resultText(ctx);
+        return fauxAssistantMessage(
+          fauxToolCall('finish_work', {
+            decision: { kind: 'wait', reason: '等待授权', nextCheckAt: input.now, timeoutAt: input.now + 20000 },
+          }),
+        );
+      },
+      (ctx) => {
+        resultText(ctx);
+        return fauxAssistantMessage(
+          fauxToolCall('finish_work', { decision: { kind: 'deliver', body, runIds: ['not-observed'] } }),
+        );
+      },
+      (ctx) => {
+        resultText(ctx);
+        return fauxAssistantMessage(fauxToolCall('finish_work', { decision: { kind: 'deliver', body } }));
+      },
+    ]);
+    const driver = createPiDriver(app.ctx, { model: faux.getModel(), streamFn: faux.streamSimple });
+    expect(await driver.execute(owner, input, signal)).toMatchObject({ kind: 'deliver', body, runIds: [], citations });
+    expect(responses).toHaveLength(5);
+    expect(responses[0]).toContain('finish_work');
+    expect(responses[1]).toContain('body');
+    expect(responses[2]).toContain('body');
+    expect(responses[3]).toContain('timeoutAction');
+    expect(responses[4]).toContain('runIds');
+  } finally {
+    await app.close();
+  }
+});
+
+it('directs the twentieth read and the refused twenty-first call to the closing tool', async () => {
+  const app = await makeApp();
+  try {
+    const input = execution(app.ctx.clock.now());
+    const faux = scripted();
+    const closing = { kind: 'wait', reason: '等待下一次核对', nextCheckAt: input.now + 3600000 };
+    faux.setResponses([
+      fauxAssistantMessage(Array.from({ length: 21 }, () => fauxToolCall('read_workspace', { domain: 'inbox' }))),
+      (ctx) => {
+        expect(getCurrentTools(ctx.messages).map((t) => t.name)).toEqual(['finish_work']);
+        const results = ctx.messages.filter((m) => m.role === 'toolResult');
+        expect(results).toHaveLength(21);
+        expect(JSON.stringify(results[19]!.content)).toContain('finish_work');
+        expect(results[20]!.isError).toBe(true);
+        expect(JSON.stringify(results[20]!.content)).toContain('finish_work');
+        return fauxAssistantMessage(fauxToolCall('finish_work', { decision: closing }));
+      },
+    ]);
+    const driver = createPiDriver(app.ctx, { model: faux.getModel(), streamFn: faux.streamSimple });
+    expect(await driver.execute(owner, input, signal)).toEqual(closing);
+  } finally {
+    await app.close();
+  }
+});
+
+it('rejects artifact claims on a non-material wake and retains its event citation', async () => {
+  const app = await makeApp();
+  try {
+    const input = execution(app.ctx.clock.now());
+    const citations = [{ href: '/assignments', label: '作业原件' }];
+    input.watchdog = {
+      kind: 'event',
+      watchEvent: { kind: 'assignment.updated', assignmentId: 'synthetic-assignment' },
+      eventSeq: 1,
+      sourceRefs: [],
+      evidence: { data: {}, citations },
+    };
+    const faux = scripted();
+    const deliver = { kind: 'deliver', body: '作业截止变更已核对。' };
+    faux.setResponses([
+      fauxAssistantMessage(fauxToolCall('finish_work', { decision: { ...deliver, runIds: ['unrelated-run'] } })),
+      (context) => {
+        const last = context.messages.findLast((m) => m.role === 'toolResult');
+        expect(last?.role === 'toolResult' && last.isError).toBe(true);
+        expect(JSON.stringify(last?.content)).toContain('省略 runIds');
+        return fauxAssistantMessage(fauxToolCall('finish_work', { decision: deliver }));
+      },
+    ]);
+    const driver = createPiDriver(app.ctx, { model: faux.getModel(), streamFn: faux.streamSimple });
+    expect(await driver.execute(owner, input, signal)).toMatchObject({ ...deliver, citations, runIds: [] });
+  } finally {
+    await app.close();
+  }
+});
+
+it('turns thinking off for the next closing request after DeepSeek ignores the named choice', async () => {
+  const requests: { tool_choice?: unknown; thinking?: unknown; tools?: { function: { name: string } }[] }[] = [];
+  const app = await makeApp(
+    { ai: { provider: 'deepseek', model: 'deepseek-flash', deepseekApiKey: 'synthetic-fixture', effort: 'low', timeoutMs: 2000 } },
+    {
+      // The model keeps reading after exploration closed, as Flash did in the real benchmark.
+      deepseekFetch: async (_url, opts) => {
+        requests.push(JSON.parse(String(opts?.body)));
+        return deepSeekReply([{ name: 'read_workspace', args: { domain: 'tasks', query: '仪器' + requests.length } }], '');
+      },
+    },
+  );
+  try {
+    await expect(createPiDriver(app.ctx).execute(owner, execution(app.ctx.clock.now()), signal)).rejects.toThrow();
+    const closing = requests.filter((r) => r.tools?.length === 1);
+    expect(closing.length).toBeGreaterThan(1);
+    expect(closing.every((r) => JSON.stringify(r.tool_choice) === JSON.stringify({ type: 'function', function: { name: 'finish_work' } }))).toBe(true);
+    // The first forced request keeps thinking. Each one after an ignored choice is sent without it.
+    expect(closing.map((r) => r.thinking)).toEqual([{ type: 'enabled' }, ...closing.slice(1).map(() => ({ type: 'disabled' }))]);
+    expect(requests.filter((r) => (r.tools?.length ?? 0) > 1).every((r) => JSON.stringify(r.thinking) === JSON.stringify({ type: 'enabled' }))).toBe(true);
   } finally {
     await app.close();
   }

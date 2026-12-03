@@ -1,3 +1,4 @@
+import { requiresCrossSources, renewCrossSource, verifyCrossSource } from './cross-source.js';
 import { previewSkill, promotionTool } from './skill-proposals.js';
 import { createHash } from 'node:crypto';
 import type { SourceRef } from '../ai/source-access.js';
@@ -115,7 +116,11 @@ export function requestEffect(
     return ensureEffect(ctx, a, decision, () => previewSkill(ctx, a.owner_id, a.task_id, decision.args, decision.sourceRefs));
   }
   if (!Object.hasOwn(WRITE_TOOL_META, decision.tool)) throw Errors.validation('此操作不在助手授权范围。');
-  return ensureEffect(ctx,a,decision,()=>dryRunWriteTool(ctx,a.owner_id,decision.tool,decision.args));
+  return ensureEffect(ctx,a,decision,()=>{
+    const dry=dryRunWriteTool(ctx,a.owner_id,decision.tool,decision.args);
+    return decision.crossSource || requiresCrossSources(decision.tool,a.instruction)
+      ? verifyCrossSource(ctx,a.owner_id,dry,decision.crossSource,decision.sourceRefs??[]) : dry;
+  });
 }
 
 type Delivery = Extract<ExecutionDecision,{kind:'deliver'}>;
@@ -155,13 +160,19 @@ function ensureEffect(ctx: AppContext,a: Assignment,decision: Extract<ExecutionD
   const prior = ctx.db.get<{ id: string; proposal_id: string; status: string; payload_json: string }>(
     `SELECT e.id,e.proposal_id,p.status,p.payload_json FROM personal_agent_effects e LEFT JOIN ai_proposals p ON p.id=e.proposal_id
      WHERE e.task_id=? AND e.signature=?`, [a.task_id, signature]);
-  if (prior?.status === 'pending' && decision.sourceRefs?.length) {
-    const oldRefs = (JSON.parse(prior.payload_json)._sourceRefs ?? []) as SourceRef[];
+  if (prior?.status === 'pending' && (decision.sourceRefs?.length || decision.crossSource)) {
+    const oldPayload = JSON.parse(prior.payload_json);
+    const oldRefs = (oldPayload._sourceRefs ?? []) as SourceRef[];
     const keys = new Set(oldRefs.map(ref => JSON.stringify(ref)));
-    const added = decision.sourceRefs.filter(ref => !keys.has(JSON.stringify(ref)));
-    if (added.length) ctx.db.tx(() => {
-      const dry = prepare();
-      const next = insertProposal(ctx, a.owner_id, dry, [...oldRefs, ...added], 'background');
+    const added = (decision.sourceRefs ?? []).filter(ref => !keys.has(JSON.stringify(ref)));
+    const updatedEvidence = decision.crossSource && JSON.stringify(decision.crossSource) !== JSON.stringify(oldPayload._crossSource);
+    if (added.length || updatedEvidence) ctx.db.tx(() => {
+      const combined = [...oldRefs, ...added];
+      let dry = prepare();
+      if (!decision.crossSource && oldPayload._crossSource) {
+        dry = verifyCrossSource(ctx, a.owner_id, dry, oldPayload._crossSource, combined);
+      }
+      const next = insertProposal(ctx, a.owner_id, dry, combined, 'background');
       cancelProposal(ctx, a.owner_id, prior.proposal_id);
       replacePreview(ctx, a.owner_id, a.task_id, prior.id, next);
     });
@@ -218,7 +229,7 @@ export function refreshEffectProposal(ctx: AppContext, ownerId: string, task: st
       next = insertProposal(
         ctx,
         ownerId,
-        dryRunWriteTool(ctx, ownerId, row.tool_name, args._requestedArgs),
+        renewCrossSource(ctx,ownerId,dryRunWriteTool(ctx,ownerId,row.tool_name,args._requestedArgs),args,effect.tier,effect.diff),
         args._sourceRefs,
         'background',
       );

@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
+import { Agent, fetch as undiciFetch } from 'undici';
 import { z } from 'zod';
 import { DEFAULT_DEEPSEEK_BASE_URL, DEFAULT_DEEPSEEK_MODEL } from './pricing.js';
 
@@ -182,6 +183,12 @@ export class ClaudeModelClient implements ModelClient {
   }
 }
 
+// Node's fetch gives up on connecting after 10 s, cutting AI_TIMEOUT_MS short when the TLS handshake
+// is slow. Every model call carries its own deadline, so that deadline alone ends the attempt.
+const modelDispatcher = new Agent({ connect: { timeout: 0 } });
+export const modelFetch = (base: typeof fetch = undiciFetch as unknown as typeof fetch): typeof fetch =>
+  (input, init) => base(input, { ...init, dispatcher: modelDispatcher } as RequestInit);
+
 export interface DeepSeekModelOptions {
   apiKey: string;
   model?: string;
@@ -227,7 +234,7 @@ export class DeepSeekModelClient implements ModelClient {
     this.available = this.apiKey.length > 0;
     this.model = opts.model?.trim() || DEFAULT_DEEPSEEK_MODEL;
     this.baseUrl = opts.baseUrl?.trim() || DEFAULT_DEEPSEEK_BASE_URL;
-    this.fetchImpl = opts.fetch ?? globalThis.fetch;
+    this.fetchImpl = modelFetch(opts.fetch);
   }
 
   async generate<T>(req: ModelRequest<T>, o: { timeoutMs: number }): Promise<ModelResult<T>> {

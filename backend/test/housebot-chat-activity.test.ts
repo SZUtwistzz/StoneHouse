@@ -121,7 +121,8 @@ it('drops stored reasoning once the cited email is withdrawn, keeping only step 
   const headers = { 'idempotency-key': 'activity-retention' };
   const body = { message: '请阅读这封邮件，判断是否要保留安排', route: href };
   const original = await app!.send('POST', turn, body, headers);
-  expect(original.body.activity.thinking).toContain(quote);
+  expect(original.body.activity.thinking).not.toContain(quote);
+  expect(original.body.activity.thinking).toContain('可以保留');
   expect(original.body.activity.steps).toEqual([expect.objectContaining({ title: '核对原件', status: 'done' })]);
 
   app!.ctx.db.run('UPDATE connections SET can_read=0,mail_auth_epoch=mail_auth_epoch+1 WHERE id=?', [mail.connection_id]);

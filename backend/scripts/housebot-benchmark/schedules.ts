@@ -233,13 +233,16 @@ export async function materialsWait(b: Bench) {
   b.plan((c, r) => {
     if (r === 0) return tool('list_materials', { query: filename });
     if (r === 1) return tool('inspect_material', { snapshotId: snapshot.snapshotId });
+    if (r === 2) return tool('run_script', { name: '复测摘录.txt', script: 'return inputs[0].text;', params: {}, inputIds: [snapshot.snapshotId] });
     const notes = userInput(c).task?.workingNotes ?? '';
     const text = c.messages.findLast((m) => m.role === 'toolResult' && m.toolName === 'inspect_material');
+    const run = c.messages.findLast(m => m.role === 'toolResult' && m.toolName === 'run_script');
+    const runId = run?.role === 'toolResult' && !run.isError && run.content[0]?.type === 'text'
+      ? JSON.parse(run.content[0].text).runId : undefined;
     return finish({
       kind: 'deliver',
       body: notes + '，复测为' + (JSON.stringify(text?.content).includes(reading) ? reading : '待核对') + '。',
-      citations: [],
-      runIds: [],
+      runIds: runId ? [runId] : [],
     });
   });
   await tickTask(b);
@@ -249,7 +252,8 @@ export async function materialsWait(b: Bench) {
     .filter(
       (x) => x.type === 'toolCall' && ['read_record', 'read_workspace', 'request_material'].includes(x.name),
     ).length;
-  const preview = (await detail(b, id)).actions[0];
+  const pending = await detail(b, id);
+  const preview = pending.actions[0];
   const finished = preview?.diff?.some(
     (d: { after: unknown }) => String(d.after).includes(marker) && String(d.after).includes(reading),
   );
@@ -260,6 +264,79 @@ export async function materialsWait(b: Bench) {
       premature === 0 &&
       finished === true,
   );
+  const beforeConfirmation = preview?.tier === 'L2' && preview.status === 'pending' && pending.revisions.length === 0;
+  b.check('守候交付交由本人确认，预览前后没有提前产生修订', beforeConfirmation);
+  if (beforeConfirmation)
+    await b.api('POST', '/v1/assistant/tasks/' + id + '/effects/' + preview.id, { action: 'confirm' });
+  const revision = (await detail(b, id)).revisions[0];
+  const scriptTools = new Set(['run_script', 'rerun_script', 'run_skill']);
+  // Pair each tool call with its own receipt in the next request. A successful
+  // finish terminates Pi, so its witness is the stored, pending L2 proposal.
+  const receipts = resumed.map((call, index) => {
+    const next = resumed[index + 1];
+    const messages: import('@earendil-works/pi-ai').TranscriptContext['messages'] = next ? JSON.parse(next.input) : [];
+    const lastAssistant = messages.findLastIndex((m) => m.role === 'assistant');
+    const response = messages.slice(lastAssistant + 1).filter((m) => m.role === 'toolResult');
+    return (call.output?.content ?? [])
+      .filter((p) => p.type === 'toolCall')
+      .map((p) => {
+        const result = response.find((m) => m.toolCallId === p.id);
+        let output: { status?: string; runId?: string; sha256?: string; errorCode?: string } | null = null;
+        if (result?.content[0]?.type === 'text') {
+          try {
+            output = JSON.parse(result.content[0].text.split('\n')[0]!);
+          } catch {
+            /* Plain text correction. */
+          }
+        }
+        const failed = result?.isError === true || output?.status === 'failed' || !!output?.errorCode;
+        const verified = !failed && (!!result || (!next && p.name === 'finish_work' && beforeConfirmation));
+        return { name: p.name, failed, verified, runId: output?.runId, hash: output?.sha256 };
+      });
+  });
+  const scriptReceipts = receipts.flat().filter((r) => scriptTools.has(r.name));
+  const verified: string[] = [];
+  for (const runId of revision?.runIds ?? []) {
+    const row = b.ctx.db.get<{ output_sha256: string; output_bytes: Uint8Array }>(
+      `
+      SELECT output_sha256,output_bytes FROM agent_material_runs WHERE owner_id=? AND task_id=? AND id=?
+      AND retired=0 AND artifact_id IS NOT NULL`,
+      [b.owner, id, runId],
+    );
+    if (
+      row?.output_bytes &&
+      checksum(Buffer.from(row.output_bytes)) === row.output_sha256 &&
+      scriptReceipts.some((r) => r.verified && r.runId === runId && r.hash === row.output_sha256)
+    )
+      verified.push(runId + ' ' + row.output_sha256);
+  }
+  b.check(
+    '本人确认后的修订保留材料事件引用；使用脚本时附上可逐字节核验的运行产物',
+    beforeConfirmation &&
+      revision?.citations?.some((c: { href: string }) => c.href === '/tasks/' + id + '/edit') === true &&
+      (!scriptReceipts.length || (verified.length > 0 && verified.length === revision.runIds.length)),
+  );
+  b.metric('materialEvent', 'assistant.material.ready');
+  b.metric('scriptAttempts', scriptReceipts.length);
+  b.metric(
+    'confirmedRunHashes',
+    verified.join(', ') || (scriptReceipts.length ? '没有已确认的可核验产物' : '未调用脚本'),
+  );
+  const corrected = receipts.findIndex((round, i) =>
+    round.some((r) => r.failed && receipts[i + 1]?.some((next) => next.name === r.name && next.verified)),
+  );
+  const errors = receipts.flat().filter((r) => r.failed).length;
+  b.metric(
+    'wakeDelivery',
+    !beforeConfirmation
+      ? '没有确认预览'
+      : corrected >= 0
+        ? '相邻两轮纠正'
+        : errors
+          ? '出现工具错误后交付'
+          : '首次交付成功',
+  );
+  if (corrected >= 0) b.metric('correctionRounds', String(corrected + 1) + ' → ' + String(corrected + 2));
   b.metric('initialRounds', first);
   b.metric('resumedRounds', resumed.length);
   b.metric('duplicateOriginalReads', premature);

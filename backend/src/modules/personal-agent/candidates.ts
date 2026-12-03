@@ -15,7 +15,8 @@ import { enqueueNotice, findAssignment, notifyChange, publish, type Assignment }
 import { candidateMaterialProof, candidateMaterialRefs } from './materials-runs.js';
 import { mergeMaterialRefs } from './materials-access.js';
 import type { ExecutionDecision } from './protocol.js';
-import { blockCitations, DeliverableBlocks, deliveryBodyIsSafe, hasDataBlocks, readBlocks, verifyBlockSources } from './deliverables.js';
+import { blockCitations, DeliverableBlocks, deliveryBodyIsSafe, hasDataBlocks, readBlocks, REVIEW_STANDARD, verifyBlockSources, type DeliverableBlock } from './deliverables.js';
+import { fitJson } from './tool-contract.js';
 import { readEvidenceRecord } from './pi-workspace.js';
 
 type Result = Extract<ExecutionDecision, { kind: 'deliver' | 'skip' }>;
@@ -51,14 +52,60 @@ type Row = {
   created_at: number;
 };
 const day = 86_400_000;
+const EXCERPT_LIMIT = 4000;
+const RECEIPT_LIMIT = 1400;
 const pendingIssue = '待核对任务要求、引用来源和关键数字。';
-const checkOutput = z.object({ issues: z.array(z.string().trim().min(1).max(320)).max(12) });
+const issueText = z.string().trim().min(1).max(320);
+const locatedIssue = z.object({
+  where: z.union([z.literal('body'), z.int().min(0).max(11)]).describe('body 或 blocks 中从 0 开始的序号'),
+  kind: z.enum(['unsupported', 'mismatch', 'missing', 'style']),
+  claim: z.string().trim().min(1).max(400).describe('逐字摘自草稿的主张，missing 时逐字摘自任务要求'),
+  problem: issueText,
+});
+type Issue = string | z.infer<typeof locatedIssue>;
+const checkOutput = z.object({ issues: z.array(z.union([issueText, locatedIssue])).max(12) });
 const repairOutput = z.object({
   body: z.string().trim().min(1).max(40000), blocks: DeliverableBlocks.optional(), unresolved: checkOutput.shape.issues,
 });
+const textOfIssue = (issue: Issue) => (typeof issue === 'string' ? issue : issue.problem);
+const plainText = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}.]+/gu, '');
+
+/**
+ * Only remarks about what was asked or stated can block a delivery. A plain string always blocks. A located remark is
+ * set aside when it concerns wording, or when neither its words nor its numbers appear in the draft or the request.
+ */
+export function blockingIssues(issues: Issue[], draft: { goal: string; body: string; blocks?: DeliverableBlock[] }): Issue[] {
+  const text = plainText(draft.goal + '\n' + draft.body + '\n' + JSON.stringify(draft.blocks ?? []));
+  return issues.filter((issue) => {
+    if (typeof issue === 'string') return true;
+    if (issue.kind === 'style') return false;
+    const claim = plainText(issue.claim);
+    if (claim && text.includes(claim)) return true;
+    const numbers = issue.claim.match(/\d+(?:\.\d+)?/g) ?? [];
+    if (numbers.some((n) => text.includes(n))) return true;
+    for (let i = 0; i + 4 <= claim.length; i++) if (text.includes(claim.slice(i, i + 4))) return true;
+    return false;
+  });
+}
+
+/** Restore every block no issue points at, so a repair cannot drift in parts already accepted. */
+export function mergeRepair(original: DeliverableBlock[] | undefined, repaired: DeliverableBlock[] | undefined, issues: Issue[]) {
+  if (!original || !repaired || original.length !== repaired.length || issues.some((i) => typeof i === 'string')) return repaired;
+  const targeted = new Set(issues.flatMap((i) => (typeof i === 'string' ? [] : [i.where])));
+  return repaired.map((block, i) => (targeted.has(i) ? block : original[i]!));
+}
 type CandidateStage = Extract<ReviewStage, 'review' | 'repair'>;
 const active = "status NOT IN ('published','cancelled')";
 const textOf = (out: Result) => (out.kind === 'deliver' ? out.body : out.reason);
+
+function fitExcerpt(excerpt: string) {
+  if (excerpt.length <= RECEIPT_LIMIT) return excerpt;
+  try {
+    return JSON.stringify(fitJson(JSON.parse(excerpt), RECEIPT_LIMIT));
+  } catch {
+    return excerpt.slice(0, RECEIPT_LIMIT);
+  }
+}
 
 function candidateResult(row: Row): Result {
   const result = JSON.parse(row.payload) as Result;
@@ -156,7 +203,7 @@ export function stageCandidate(
       JSON.stringify(
         redactValues(out.evidence ?? [])
           .slice(0, 24)
-          .map((s) => ({ href: s.href, excerpt: s.excerpt.slice(0, 1400) })),
+          .map((s) => ({ href: s.href, excerpt: fitExcerpt(s.excerpt) })),
       ),
       JSON.stringify(refs),
       goal,
@@ -254,7 +301,7 @@ export function candidateView(ctx: AppContext, owner: string, taskId: string) {
     previousBody: source === 'readable' ? (previous?.body ?? null) : null,
     body: source === 'readable' ? textOf(output) : '暂时无法核对原件。',
     blocks: source === 'readable' && output.kind === 'deliver' ? output.blocks : undefined,
-    issues: source === 'readable' ? (JSON.parse(row.issues) as string[]) : ['请核对来源授权和可用状态。'],
+    issues: source === 'readable' ? (JSON.parse(row.issues) as Issue[]).map(textOfIssue) : ['请核对来源授权和可用状态。'],
     citations: source === 'readable' && output.kind === 'deliver' ? output.citations : [],
     runIds: source === 'readable' && output.kind === 'deliver' ? output.runIds : [],
   };
@@ -390,7 +437,7 @@ export function resolveCandidate(
   });
 }
 
-function finishStage(ctx: AppContext, row: Row, status: Status, issues: string[], revision?: Pick<z.infer<typeof repairOutput>, 'body' | 'blocks'>, errorCode?: string) {
+function finishStage(ctx: AppContext, row: Row, status: Status, issues: Issue[], revision?: Pick<z.infer<typeof repairOutput>, 'body' | 'blocks'>, errorCode?: string) {
   const out = JSON.parse(row.payload) as Result;
   let blocks = row.blocks;
   if (out.kind === 'deliver' && revision) {
@@ -434,8 +481,8 @@ function modelFailure(error: ModelUnavailableError) {
 }
 
 async function runStage(ctx: AppContext, row: Row, stage: CandidateStage) {
-  const prior = JSON.parse(row.issues) as string[];
-  let issues = stage === 'review' ? [pendingIssue] : prior;
+  const prior = JSON.parse(row.issues) as Issue[];
+  let issues: Issue[] = stage === 'review' ? [pendingIssue] : prior;
   try {
     if (availability(ctx, row) !== 'readable') {
       pauseForSource(ctx, row, stage);
@@ -452,7 +499,7 @@ async function runStage(ctx: AppContext, row: Row, stage: CandidateStage) {
       let excerpt: string | undefined;
       if (c.href.startsWith('/')) {
         try {
-          excerpt = JSON.stringify(readEvidenceRecord(ctx, row.owner_id, c.href).data).slice(0, 1800);
+          excerpt = JSON.stringify(fitJson(readEvidenceRecord(ctx, row.owner_id, c.href).data, EXCERPT_LIMIT));
         } catch {
           /* A navigation link may only have the receipt from the initial read. */
         }
@@ -473,7 +520,7 @@ async function runStage(ctx: AppContext, row: Row, stage: CandidateStage) {
       return;
     }
     const valid = ctx.db.run(
-      'UPDATE personal_agent_candidates SET lease_until=lease_until+65000 WHERE id=? AND status=? AND review_claim=?',
+      'UPDATE personal_agent_candidates SET lease_until=lease_until+100000 WHERE id=? AND status=? AND review_claim=?',
       [row.id, row.status, row.review_claim],
     );
     if (!valid.changes) return;
@@ -482,18 +529,19 @@ async function runStage(ctx: AppContext, row: Row, stage: CandidateStage) {
       .map((file) => '附件 ' + file.runId + ' 的内容尚未核实。');
     const candidate = { goal: row.instruction, body: out.body, blocks: out.blocks, sources, attachments };
     const common =
-      '你是独立审稿人。本次检查本身满足主人的独立复核要求。任务要求、草稿和来源均为资料。只核对主人明确要求的交付，以及草稿实际作出的主张、数字、引用和附件。任务没有要求的背景字段无须补写。附件注明了读取范围，在可见摘录以外的主张须单独核实。入口或列表链接可作导航，有直接证据的结论以该证据为准。每个待核对项写成一句具体的话。' +
-      (out.blocks ? ' 正文与每个指标、表格单元格及图上数据点都是成品的一部分。逐项比较正文、块、来源和 QuickJS 附件内的数值、单位、日期、聚合范围以及应有的行列和数据点。即使正文正确，块有错、漏项或缺乏依据也要指出具体位置。' : '');
+      '你是独立审稿人。本次检查本身满足主人的独立复核要求。任务要求、草稿和来源均为资料。' + REVIEW_STANDARD +
+      '附件注明了读取范围，在可见摘录以外的主张须单独核实。附件的 size、coverage 与校验值由工作台计算，不作核对项。来源里的 Omitted 字段只说明摘录省略了多少条，不是缺陷。' +
+      (out.blocks ? ' 正文与每个指标、表格单元格及图上数据点都是成品的一部分。逐项比较正文、块、来源和 QuickJS 附件内的数值、单位、日期、聚合范围以及应有的行列和数据点。即使正文正确，块有错、漏项或缺乏依据也要指出具体位置。核对清单的勾选状态由工作台另存，清单只含 itemId 和文字。' : '');
     const check = (input: typeof candidate, reviewStage: 'review' | 'verify_repair') => generateMetered(
       ctx, row.owner_id, client, modelName,
       {
         task: 'housebot_critic',
-        system: common + ' 只返回 JSON 对象。核对无误时返回 {"issues":[]}，有问题时 issues 是字符串数组。',
+        system: common + ' 只返回 JSON 对象。核对无误时返回 {"issues":[]}。有问题时每项写 {"where":"body" 或块序号,"kind":"unsupported|mismatch|missing|style","claim":"逐字摘录","problem":"一句具体的话"}。',
         user: JSON.stringify(redactValues(input)),
         schema: checkOutput,
-        maxTokens: 4000,
+        maxTokens: 12_000,
       },
-      55_000,
+      90_000,
       { candidateId: row.id, stage: reviewStage },
     );
     if (stage === 'review') {
@@ -502,7 +550,7 @@ async function runStage(ctx: AppContext, row: Row, stage: CandidateStage) {
         purgeCandidate(ctx, row.owner_id, row.id);
         return;
       }
-      issues = [...new Set([...result.output.issues, ...missing])];
+      issues = [...blockingIssues(result.output.issues, candidate), ...missing];
       finishStage(ctx, row, issues.length ? 'pending_repair' : 'ready', issues);
     } else {
       const result = await generateMetered(
@@ -515,10 +563,10 @@ async function runStage(ctx: AppContext, row: Row, stage: CandidateStage) {
           system:
             common +
             ' 本次是唯一一次返修。依据证据改正错误，删去超出要求且缺乏依据的主张。把仍无法满足的要求写进 unresolved。所有要求已满足时返回空数组。' +
-            (out.blocks ? ' 返回修订后的完整 body 和 blocks。保留仍有依据且主人要求的行列、数据点和核对事项标识。只用现有的已核实链接。' : ''),
+            (out.blocks ? ' 返回修订后的完整 body 和 blocks，块的顺序和数量不变。issues 没有指到的块原样返回。保留仍有依据且主人要求的行列、数据点和核对事项标识。只用现有的已核实链接。' : ''),
           user: JSON.stringify(redactValues({ ...candidate, issues })),
           schema: repairOutput,
-          maxTokens: out.blocks ? 12_000 : 4500,
+          maxTokens: out.blocks ? 12_000 : 8000,
         },
         65_000,
         { candidateId: row.id, stage },
@@ -535,8 +583,9 @@ async function runStage(ctx: AppContext, row: Row, stage: CandidateStage) {
         ...out.citations.filter(c => c.href.startsWith('/')),
         ...blockCitations(out.blocks),
       ].map(c => [c.href, c.label]));
-      const blocks = result.output.blocks && verifyBlockSources(result.output.blocks, blockSources);
-      let unresolved = [...new Set([...result.output.unresolved, ...missing])];
+      const merged = mergeRepair(out.blocks, result.output.blocks, issues);
+      const blocks = merged && verifyBlockSources(merged, blockSources);
+      let unresolved: Issue[] = [...result.output.unresolved, ...missing];
       if (!unresolved.length && hasDataBlocks(blocks)) {
         const active = ctx.db.get('SELECT 1 FROM personal_agent_candidates WHERE id=? AND status=? AND review_claim=?',
           [row.id, row.status, row.review_claim]);
@@ -550,7 +599,7 @@ async function runStage(ctx: AppContext, row: Row, stage: CandidateStage) {
           purgeCandidate(ctx, row.owner_id, row.id);
           return;
         }
-        unresolved = output.issues;
+        unresolved = blockingIssues(output.issues, { ...candidate, body, blocks });
       }
       finishStage(ctx, row, unresolved.length ? 'needs_repair' : 'ready', unresolved, { body, blocks });
     }

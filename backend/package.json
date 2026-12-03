@@ -24,7 +24,8 @@
     "seed:collection-showcase": "tsx scripts/seed-collection-showcase.ts",
     "assistant:worker": "tsx --env-file-if-exists=.env.local src/cli/personal-agent.ts",
     "assistant:acceptance": "tsx --env-file-if-exists=.env.local scripts/assistant-acceptance.ts",
-    "housebot:bench": "tsx scripts/housebot-benchmark.ts"
+    "housebot:bench": "tsx scripts/housebot-benchmark.ts",
+    "housebot:bench:ui": "tsx scripts/housebot-benchmark/live-viewer.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.5.0",

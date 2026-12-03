@@ -52,13 +52,21 @@ async function run() {
         };
         const name = field('name', 32);
         const type = Object.hasOwn(messages, name) ? (name as keyof typeof messages) : 'Error';
-        const frame = /(?:^|[ (])task\.js:(\d{1,6})(?=[:)\s]|$)/m.exec(field('stack', 8192));
+        const detail = field('message', 512);
+        let message = messages[type];
+        if (type === 'TypeError' && /^cannot (?:read|set) property .* of (?:null|undefined)$/.test(detail))
+          message = '读取或设置属性前，请检查对象是否为空。';
+        else if (type === 'TypeError' && /not a function$/.test(detail))
+          message = '当前值不可作为函数调用。';
+        else if (type === 'SyntaxError' && /^unexpected token/.test(detail))
+          message = '表达式存在语法错误，请检查相邻的符号。';
+        const frame = /^\s*at (?:[^()\n]* \()?task\.js:(\d{1,6})(?::\d{1,6})?\)?$/m.exec(field('stack', 8192));
         const line = frame ? Number(frame[1]) - 1 : 0;
         return {
           errorCode: 'SCRIPT_FAILED',
           diagnostic: {
             type,
-            message: messages[type],
+            message,
             line: line > 0 && line <= script.split('\n').length ? line : null,
           },
         };

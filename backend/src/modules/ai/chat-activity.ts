@@ -7,6 +7,7 @@ import type { ActivityStep, AssistantActivity, ChatUpdate } from './chat-events.
 import { chatStepTitle, isPreviewTool } from './chat-tools.js';
 import { protectedAssistantText } from './assistant-privacy.js';
 import { redactSecrets, safeStreamingPrefix } from './redact-secrets.js';
+import { ThinkingGuard } from './thinking-guard.js';
 
 const MAX_STEPS = 24;
 const KEEP_THINKING = 2000;
@@ -30,6 +31,7 @@ export class TurnActivity {
   readonly #readable: () => boolean;
   #steps: Open[] = [];
   #results = new Set<string>();
+  readonly guard = new ThinkingGuard();
   #progress: string | null = null;
   #seq = 0;
   #rounds = 0;
@@ -130,7 +132,7 @@ export class TurnActivity {
   #model(event: AssistantMessageEvent) {
     if (event.type === 'thinking_delta') {
       this.#block += event.delta;
-      this.#flushThinking(safeStreamingPrefix(this.#block));
+      this.#flushThinking(this.guard.settled(safeStreamingPrefix(this.#block)));
     } else if (event.type === 'thinking_end' || event.type === 'done' || event.type === 'error') {
       this.#endThinking();
     }
@@ -138,7 +140,7 @@ export class TurnActivity {
 
   #endThinking() {
     if (!this.#block) return;
-    const block = redactSecrets(this.#block);
+    const block = this.guard.mask(redactSecrets(this.#block));
     this.#flushThinking(block);
     this.#thinking += (this.#thinking ? '\n\n' : '') + block.trim();
     this.#block = '';

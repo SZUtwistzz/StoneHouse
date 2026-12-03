@@ -15,7 +15,7 @@ import { saveHeader } from '../src/modules/mail/store.js';
 import { ingestInbound } from '../src/modules/messaging/service.js';
 import { applyEventSignal } from '../src/modules/homelab/service.js';
 import { createPiDriver } from '../src/modules/personal-agent/pi.js';
-import { executeMaterialScript } from '../src/modules/personal-agent/materials-runs.js';
+import { assertDeliveryRuns, executeMaterialScript, retainedMaterial } from '../src/modules/personal-agent/materials-runs.js';
 import { PersonalAgentRuntime } from '../src/modules/personal-agent/runtime.js';
 import { amendAssignment, delegate } from '../src/modules/personal-agent/store.js';
 import type { AgentDriver, ExecutionInput } from '../src/modules/personal-agent/protocol.js';
@@ -761,4 +761,112 @@ it('single-source mail can use a unique assignment explicitly named in the owner
       [id],
     ),
   ).toEqual([{ quiet_until: 0, message: '待办里有一项操作等你确认。' }]);
+});
+
+it('signs a corrected material run and replay only after the owner confirms the wake preview', async () => {
+  const bytes = Buffer.from('固定计数 42');
+  const grant = { id: 'grant_e2e', owner_id: owner, revision: 0 };
+  app.ctx.db.run(
+    "INSERT INTO agent_file_grants(id,owner_id,label,kind,token_hash,creation_key,created_at) VALUES(?,?,'合成','course','opaque-e2e','e2e',?)",
+    [grant.id, owner, start],
+  );
+  updateCatalog(app.ctx, grant, 0, [
+    { key: checksum('e2e'), name: '计数.txt', sha256: checksum(bytes), size: bytes.length },
+  ]);
+  const file = app.ctx.db.get<{ id: string }>('SELECT id FROM agent_material_files WHERE grant_id=?', [grant.id])!.id;
+  const watchEvent = { kind: 'assistant.material.ready' as const, fileId: file };
+  const other = delegate(app.ctx, owner, { title: '其他材料', instruction: '另行处理', watchEvent });
+  const foreign = await executeMaterialScript(app.ctx, owner, other, {
+    name: '其他.txt',
+    script: 'return "42";',
+    params: {},
+    inputIds: [],
+  });
+  const id = delegate(app.ctx, owner, { title: '复核计数', instruction: '读取材料并回交表格', watchEvent });
+  requestTaskMaterial(app.ctx, owner, id, file);
+  const request = app.ctx.db.get<{ id: string }>('SELECT id FROM agent_file_requests WHERE task_id=? AND file_id=?', [
+    id,
+    file,
+  ])!;
+  const snap = await saveRequestedSnapshot(app.ctx, grant, request.id, bytes.toString('base64'));
+  const faux = createFauxCore({ provider: 'fixture', models: [{ id: 'deepseek-flash' }], tokensPerSecond: 1e9 });
+  const receipt = (ctx: import('@earendil-works/pi-ai').TranscriptContext) => {
+    const last = ctx.messages.findLast((m) => m.role === 'toolResult');
+    if (last?.role !== 'toolResult' || last.content[0]?.type !== 'text') throw new Error('没有工具回执');
+    return last.content[0].text;
+  };
+  const script = (code: string) =>
+    fauxAssistantMessage(
+      fauxToolCall('run_script', { name: '计数结果.txt', script: code, inputIds: [snap.snapshotId], params: {} }),
+    );
+  const deliver = (runIds: string[]) =>
+    fauxAssistantMessage(
+      fauxToolCall('finish_work', { decision: { kind: 'deliver', body: '核对后的计数为 42。', runIds } }),
+    );
+  let good = '',
+    replay = '',
+    failed = '',
+    artifact = '';
+  const checks: string[] = [];
+  faux.setResponses([
+    script('return inputs[0].missing.unavailable;'),
+    (ctx) => {
+      const r = JSON.parse(receipt(ctx));
+      failed = r.runId;
+      checks.push(r.diagnostic.message);
+      return script('return inputs[0].text;');
+    },
+    (ctx) => {
+      const r = JSON.parse(receipt(ctx));
+      good = r.runId;
+      checks.push(r.id === good ? r.sha256 : 'missing');
+      return fauxAssistantMessage(fauxToolCall('rerun_script', { runId: good }));
+    },
+    (ctx) => {
+      const r = JSON.parse(receipt(ctx));
+      replay = r.runId;
+      artifact = r.artifactId;
+      checks.push(r.id === replay ? r.sha256 : 'missing');
+      return deliver([replay, failed]);
+    },
+    (ctx) => {
+      checks.push(receipt(ctx));
+      return deliver([good, foreign.id]);
+    },
+    (ctx) => {
+      checks.push(receipt(ctx));
+      return deliver([replay]);
+    },
+  ]);
+  const driver = createPiDriver(app.ctx, { model: faux.getModel(), streamFn: faux.streamSimple });
+  await new PersonalAgentRuntime(
+    app.ctx,
+    { review, execute: driver.execute },
+    { validateRuns: assertDeliveryRuns },
+  ).tick();
+  expect(checks).toEqual([
+    expect.stringContaining('属性'),
+    checksum(bytes),
+    checksum(bytes),
+    expect.stringContaining('runIds'),
+    expect.stringContaining('runIds'),
+  ]);
+  expect(good).toBeTruthy();
+  expect(replay).not.toBe(good);
+  const before = await detail(id);
+  expect(before.revisions).toEqual([]);
+  expect(before.actions).toMatchObject([{ tier: 'L2', status: 'pending' }]);
+  expect(
+    (await app.send('POST', '/v1/assistant/tasks/' + id + '/effects/' + before.actions[0].id, { action: 'confirm' }))
+      .status,
+  ).toBe(200);
+  expect((await detail(id)).revisions).toMatchObject([
+    { runIds: [replay], citations: [{ href: '/tasks/' + id + '/edit' }] },
+  ]);
+  const row = app.ctx.db.get('SELECT artifact_id,output_sha256 FROM agent_material_runs WHERE id=? AND task_id=?', [
+    replay,
+    id,
+  ]);
+  expect(row).toEqual({ artifact_id: artifact, output_sha256: checksum(bytes) });
+  expect(retainedMaterial(app.ctx, owner, artifact).bytes).toEqual(bytes);
 });
