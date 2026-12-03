@@ -702,7 +702,7 @@ export async function retainedAssistantTurn(ctx: AppContext, ownerId: string, in
       const safeUserText = response.tierUsed !== 'L3';
       const userText = safeUserText ? redactSecrets(input.message) : undisclosed;
       const retained:Retention = { refs:[...refs.values()],conclusion:conclusion && redactSecrets(conclusion) };
-      const now = Date.now();
+      const now = ctx.clock.now();
       if (!hasConversation) {
         const candidate = safeUserText ? (history.find(t => t.role === 'user')?.text ?? userText) : null;
         const title = safeTitleFromText(ctx, ownerId, candidate) ?? genericTitle;
