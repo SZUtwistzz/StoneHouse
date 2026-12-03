@@ -4,7 +4,7 @@ import type { Migration } from '../../platform/db/db.js';
 import { sha256 } from '../../platform/crypto.js';
 import { AppError, Errors } from '../../platform/errors.js';
 import { newId } from '../../platform/ids.js';
-import { toBjIso } from '../../platform/time.js';
+import { bjParts, toBjIso } from '../../platform/time.js';
 import { redactSecrets, redactValues } from './redact-secrets.js';
 import type { SourceRef } from './source-access.js';
 import type { ChatUpdate } from './chat-events.js';
@@ -13,10 +13,23 @@ import { protectedAssistantText } from './assistant-privacy.js';
 import { checkHardBlockedIntent } from './tools.js';
 import { conversationFocus } from './assignment-commands.js';
 import {
+  ReviewNoteSchema,
+  StreamSegmentSchema,
+  StreamTurnOriginSchema,
+  TurnMetadataAnchorSchema,
+  type StreamAnchor,
+  type StreamTurnOrigin,
+  type TurnMetadataAnchor,
+} from './stream-schema.js';
+import {
   AssistantTurnInputSchema,
+  getProposal,
   refreshAssistantResponse,
   runAssistantTurn,
+  type AssistantStreamResponse,
   type AssistantTurnResponse,
+  type ProposalView,
+  type StreamTurn,
 } from './assistant.js';
 
 export const assistantConversationMigration: Migration = {
@@ -72,41 +85,91 @@ export const assistantChatMigration: Migration = {
   `,
 };
 
+export const assistantSingleStreamMigration: Migration = {
+  id: 'housebot_single_stream_v1',
+  sql: `ALTER TABLE assistant_conversations ADD COLUMN kind TEXT NOT NULL DEFAULT 'archived' CHECK(kind IN ('primary','archived'));
+  ALTER TABLE assistant_conversations ADD COLUMN last_read_turn_rowid INTEGER NOT NULL DEFAULT 0;
+  CREATE UNIQUE INDEX assistant_primary_conversation ON assistant_conversations(owner_id) WHERE kind='primary';
+  ALTER TABLE assistant_conversation_turns ADD COLUMN origin TEXT NOT NULL DEFAULT 'reply';
+  ALTER TABLE assistant_conversation_turns ADD COLUMN headline TEXT;
+  ALTER TABLE assistant_conversation_turns ADD COLUMN segments_json TEXT;
+  ALTER TABLE assistant_conversation_turns ADD COLUMN anchor_json TEXT;
+  ALTER TABLE assistant_conversation_turns ADD COLUMN review_note_json TEXT;
+  ALTER TABLE assistant_conversation_turns ADD COLUMN dedupe_key TEXT;
+  CREATE UNIQUE INDEX assistant_stream_dedupe ON assistant_conversation_turns(owner_id, dedupe_key) WHERE dedupe_key IS NOT NULL;
+  ALTER TABLE personal_agent_tasks ADD COLUMN quiet_if_unchanged INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE personal_agent_tasks ADD COLUMN routine_schedule TEXT;
+  CREATE TABLE IF NOT EXISTS assistant_stream_summaries (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+    conversation_id TEXT NOT NULL,
+    through_rowid INTEGER NOT NULL,
+    summary TEXT NOT NULL,
+    source_refs TEXT NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY(owner_id, conversation_id) REFERENCES assistant_conversations(owner_id, id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS assistant_stream_summaries_conv ON assistant_stream_summaries(owner_id, conversation_id, through_rowid DESC);`,
+};
+
 type Input = z.infer<typeof AssistantTurnInputSchema>;
 type History = Input['history'];
-type Row = { id: string; title: string; updated_at: number };
-type Turn = History[number] & { id: string; conversation_id: string; response_json: string | null; retention_json:string|null; answered_at:number|null; request_key:string|null; };
-const turnColumns = 'id,conversation_id,role,text,response_json,retention_json,answered_at,request_key';
+type Row = { id: string; title: string; updated_at: number; kind?: 'primary' | 'archived'; last_read_turn_rowid?: number };
+type Turn = History[number] & {
+  rowid?: number;
+  id: string;
+  conversation_id: string;
+  response_json: string | null;
+  retention_json: string | null;
+  answered_at: number | null;
+  request_key: string | null;
+  origin?: string | null;
+  headline?: string | null;
+  segments_json?: string | null;
+  anchor_json?: string | null;
+  review_note_json?: string | null;
+  dedupe_key?: string | null;
+};
+const turnColumns = 'id,conversation_id,role,text,response_json,retention_json,answered_at,request_key,origin,headline,segments_json,anchor_json,review_note_json,dedupe_key';
+const PROACTIVE_ORIGINS_SQL = "('urgent','delivery','watch','briefing')";
+const PRIMARY_TITLE = 'HouseBot 主对话';
+const IMPLICIT_FOCUS_WINDOW_MS = 30 * 60_000;
 
 /** A reply whose sources are gone keeps only its dated conclusion. The process trace keeps its step titles and
  * timings, which carry no source text, and loses the model's reasoning, which may. */
 function withdrawn(stored: AssistantTurnResponse, reply: string): AssistantTurnResponse {
-  const { activity, ...rest } = stored;
+  const { activity, segments: _segments, ...rest } = stored;
   return { ...rest, reply, citations:[], proposals:[], executedActions:[], blocked:null,
     ...(activity && { activity: { ...activity, thinking: null } }) };
 }
 
-function projectTurn(ctx: AppContext, owner: string, turn: Turn, observe?: (refs:SourceRef[])=>void) {
+function projectTurnState(ctx: AppContext, owner: string, turn: Turn, observe?: (refs:SourceRef[])=>void) {
   const stored = turn.response_json ? JSON.parse(turn.response_json) as AssistantTurnResponse : undefined;
   const retention: Retention | undefined = turn.retention_json ? JSON.parse(turn.retention_json) : undefined;
   if (retention && !retention.retired && retentionStatus(ctx,owner,retention.refs)==='readable') {
     observe?.(retention.refs);
     const response = stored && refreshAssistantResponse(ctx,owner,stored);
-    return {id:turn.id,role:turn.role,text:response?.reply ?? redactSecrets(turn.text),...(response && {response})};
+    return { readable: true, projected: {id:turn.id,role:turn.role,text:response?.reply ?? redactSecrets(turn.text),...(response && {response})} };
   }
   // Historical imports do not have a reliable response date or a separately retained private conclusion.
   const text = turn.role==='assistant' ? datedConclusion(retention?.conclusion ?? null,turn.answered_at) : undisclosed;
   const response:AssistantTurnResponse|undefined = stored && withdrawn(stored,text);
   if (retention && !retention.retired && retentionStatus(ctx,owner,retention.refs)==='revoked') {
     const json = response ? JSON.stringify(response) : null;
-    const updated = ctx.db.run('UPDATE assistant_conversation_turns SET text=?,response_json=?,retention_json=? WHERE owner_id=? AND id=?',
-      [text,json,JSON.stringify({...retention,retired:true}),owner,turn.id]);
+    const updated = ctx.db.run(
+      'UPDATE assistant_conversation_turns SET text=?,response_json=?,retention_json=?,headline=NULL,segments_json=NULL,review_note_json=NULL WHERE owner_id=? AND id=?',
+      [text,json,JSON.stringify({...retention,retired:true}),owner,turn.id],
+    );
     if (turn.request_key && json) ctx.db.run("UPDATE idempotency_keys SET response_body=? WHERE owner_id=? AND key=? AND route='/v1/ai/assistant/turn' AND status_code=200",
       [json,owner,turn.request_key]);
     if (updated.changes && turn.role === 'assistant')
       ctx.events.record(owner, 'assistant.conversation.updated', 'assistant_conversation', turn.conversation_id);
   }
-  return {id:turn.id,role:turn.role,text,...(response && {response})};
+  return { readable: false, projected: {id:turn.id,role:turn.role,text,...(response && {response})} };
+}
+
+function projectTurn(ctx: AppContext, owner: string, turn: Turn, observe?: (refs:SourceRef[])=>void) {
+  return projectTurnState(ctx, owner, turn, observe).projected;
 }
 
 export function purgeRetainedTurn(ctx:AppContext,owner:string,id:string) {
@@ -127,9 +190,278 @@ const undisclosed = '这条消息含有受保护的信息。';
 const genericTitle = 'HouseBot 对话';
 
 function header(ctx: AppContext, ownerId: string, id: string) {
-  const row = ctx.db.get<Row>('SELECT id,title,updated_at FROM assistant_conversations WHERE owner_id=? AND id=?', [ownerId, id]);
+  const row = ctx.db.get<Row>('SELECT id,title,updated_at,kind,last_read_turn_rowid FROM assistant_conversations WHERE owner_id=? AND id=?', [ownerId, id]);
   if (!row) throw Errors.notFound('对话');
   return row;
+}
+
+export function ensurePrimaryConversation(ctx: AppContext, ownerId: string): Required<Row> {
+  return ctx.db.tx(() => {
+    const existing = ctx.db.get<Required<Row>>(
+      "SELECT id,title,updated_at,kind,last_read_turn_rowid FROM assistant_conversations WHERE owner_id=? AND kind='primary'",
+      [ownerId],
+    );
+    if (existing) return existing;
+    const latest = ctx.db.get<Required<Row>>(
+      'SELECT id,title,updated_at,kind,last_read_turn_rowid FROM assistant_conversations WHERE owner_id=? ORDER BY updated_at DESC,rowid DESC LIMIT 1',
+      [ownerId],
+    );
+    if (latest) {
+      const maxRow = ctx.db.get<{ max_rowid: number | null }>(
+        'SELECT MAX(rowid) AS max_rowid FROM assistant_conversation_turns WHERE owner_id=? AND conversation_id=?',
+        [ownerId, latest.id],
+      )?.max_rowid ?? 0;
+      ctx.db.run(
+        "UPDATE assistant_conversations SET kind='primary',last_read_turn_rowid=? WHERE owner_id=? AND id=?",
+        [maxRow, ownerId, latest.id],
+      );
+      return { ...latest, kind: 'primary', last_read_turn_rowid: maxRow };
+    }
+    const id = newId('ach');
+    const now = ctx.clock.now();
+    ctx.db.run(
+      "INSERT INTO assistant_conversations(id,owner_id,title,updated_at,kind,last_read_turn_rowid) VALUES(?,?,?,?,'primary',0)",
+      [id, ownerId, PRIMARY_TITLE, now],
+    );
+    return { id, title: PRIMARY_TITLE, updated_at: now, kind: 'primary', last_read_turn_rowid: 0 };
+  });
+}
+
+function parseAnchor(raw: string | null | undefined): TurnMetadataAnchor | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = TurnMetadataAnchorSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function parseOrigin(role: 'user' | 'assistant', raw: string | null | undefined): StreamTurnOrigin {
+  if (role === 'user') return 'owner';
+  const parsed = StreamTurnOriginSchema.safeParse(raw);
+  return parsed.success && parsed.data !== 'owner' ? parsed.data : 'reply';
+}
+
+function toStreamTurn(ctx: AppContext, ownerId: string, turn: Turn, observe?: (refs: SourceRef[]) => void): StreamTurn {
+  const { readable, projected } = projectTurnState(ctx, ownerId, turn, observe);
+  const anchor = parseAnchor(turn.anchor_json);
+  const origin = parseOrigin(turn.role, turn.origin);
+  const at = toBjIso(turn.answered_at ?? ctx.clock.now());
+  if (!readable) {
+    return {
+      id: turn.id,
+      role: turn.role,
+      origin,
+      at,
+      text: projected.text,
+      proposals: [],
+      citations: [],
+      executedActions: [],
+      blocked: null,
+      ...(projected.response?.activity ? { activity: projected.response.activity } : {}),
+      ...(anchor?.taskId ? { taskId: anchor.taskId } : {}),
+    };
+  }
+  let segments = projected.response?.segments;
+  if (!segments && turn.segments_json) {
+    try {
+      const parsed = StreamSegmentSchema.array().safeParse(JSON.parse(turn.segments_json));
+      if (parsed.success && parsed.data.length) segments = parsed.data;
+    } catch {
+      // ignore malformed stored segments
+    }
+  }
+  let reviewNote: StreamTurn['reviewNote'];
+  if (turn.review_note_json) {
+    try {
+      const parsed = ReviewNoteSchema.safeParse(JSON.parse(turn.review_note_json));
+      if (parsed.success) reviewNote = parsed.data;
+    } catch {
+      // ignore malformed review note
+    }
+  }
+  const proposals: ProposalView[] = [...(projected.response?.proposals ?? [])];
+  if (anchor?.proposalId && !proposals.some(p => p.id === anchor.proposalId)) {
+    try {
+      proposals.push(getProposal(ctx, ownerId, anchor.proposalId));
+    } catch {
+      // proposal may have been purged or removed
+    }
+  }
+  return {
+    id: turn.id,
+    role: turn.role,
+    origin,
+    at,
+    ...(turn.headline ? { headline: redactSecrets(turn.headline) } : {}),
+    ...(segments?.length ? { segments } : {}),
+    text: projected.text,
+    ...(proposals.length ? { proposals } : {}),
+    ...(projected.response?.citations?.length ? { citations: projected.response.citations } : {}),
+    ...(projected.response?.executedActions?.length ? { executedActions: projected.response.executedActions } : {}),
+    ...(projected.response?.blocked ? { blocked: projected.response.blocked } : {}),
+    ...(projected.response?.activity ? { activity: projected.response.activity } : {}),
+    ...(reviewNote ? { reviewNote } : {}),
+    ...(anchor?.replyTo ? { replyTo: anchor.replyTo } : {}),
+    ...(anchor?.taskId ? { taskId: anchor.taskId } : {}),
+    ...(anchor?.revisionId ? { revisionId: anchor.revisionId } : {}),
+  };
+}
+
+export function countUnreadStreamTurns(ctx: AppContext, ownerId: string, conversationId: string, lastReadRowid: number): number {
+  const row = ctx.db.get<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM assistant_conversation_turns
+     WHERE owner_id=? AND conversation_id=? AND rowid>? AND origin IN ${PROACTIVE_ORIGINS_SQL}`,
+    [ownerId, conversationId, lastReadRowid],
+  );
+  return row?.n ?? 0;
+}
+
+export function getAssistantStream(
+  ctx: AppContext,
+  ownerId: string,
+  opts: { before?: string; limit?: number } = {},
+): AssistantStreamResponse {
+  const primary = ensurePrimaryConversation(ctx, ownerId);
+  const limit = Math.max(1, Math.min(80, opts.limit ?? 40));
+  let rows: Turn[];
+  if (opts.before) {
+    const cursor = ctx.db.get<{ rowid: number }>(
+      'SELECT rowid FROM assistant_conversation_turns WHERE owner_id=? AND conversation_id=? AND id=?',
+      [ownerId, primary.id, opts.before],
+    );
+    if (!cursor) {
+      rows = [];
+    } else {
+      rows = ctx.db.all<Turn>(
+        `SELECT rowid,${turnColumns} FROM assistant_conversation_turns
+         WHERE owner_id=? AND conversation_id=? AND rowid<? ORDER BY rowid DESC LIMIT ?`,
+        [ownerId, primary.id, cursor.rowid, limit + 1],
+      );
+    }
+  } else {
+    rows = ctx.db.all<Turn>(
+      `SELECT rowid,${turnColumns} FROM assistant_conversation_turns
+       WHERE owner_id=? AND conversation_id=? ORDER BY rowid DESC LIMIT ?`,
+      [ownerId, primary.id, limit + 1],
+    );
+  }
+  const hasMore = rows.length > limit;
+  const page = (hasMore ? rows.slice(0, limit) : rows).reverse();
+  const nextCursor = hasMore && page.length ? page[0]!.id : null;
+  const unreadCount = countUnreadStreamTurns(ctx, ownerId, primary.id, primary.last_read_turn_rowid);
+  const archivedCount = ctx.db.get<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM assistant_conversations WHERE owner_id=? AND kind='archived'",
+    [ownerId],
+  )?.n ?? 0;
+  return {
+    conversationId: primary.id,
+    today: bjParts(ctx.clock.now()).date,
+    unreadCount,
+    archivedCount,
+    hasMore,
+    nextCursor,
+    turns: page.map(turn => toStreamTurn(ctx, ownerId, turn)),
+  };
+}
+
+export function markAssistantStreamRead(
+  ctx: AppContext,
+  ownerId: string,
+  throughTurnId?: string,
+): { ok: true; unreadCount: number } {
+  return ctx.db.tx(() => {
+    const primary = ensurePrimaryConversation(ctx, ownerId);
+    let targetRowid: number;
+    if (throughTurnId) {
+      const turn = ctx.db.get<{ rowid: number }>(
+        'SELECT rowid FROM assistant_conversation_turns WHERE owner_id=? AND conversation_id=? AND id=?',
+        [ownerId, primary.id, throughTurnId],
+      );
+      if (!turn) throw Errors.notFound('消息');
+      targetRowid = turn.rowid;
+    } else {
+      targetRowid = ctx.db.get<{ max_rowid: number | null }>(
+        'SELECT MAX(rowid) AS max_rowid FROM assistant_conversation_turns WHERE owner_id=? AND conversation_id=?',
+        [ownerId, primary.id],
+      )?.max_rowid ?? 0;
+    }
+    const nextRead = Math.max(primary.last_read_turn_rowid, targetRowid);
+    if (nextRead > primary.last_read_turn_rowid) {
+      ctx.db.run(
+        'UPDATE assistant_conversations SET last_read_turn_rowid=? WHERE owner_id=? AND id=?',
+        [nextRead, ownerId, primary.id],
+      );
+      ctx.events.record(ownerId, 'assistant.stream.read', 'assistant_conversation', primary.id);
+    }
+    return {
+      ok: true as const,
+      unreadCount: countUnreadStreamTurns(ctx, ownerId, primary.id, nextRead),
+    };
+  });
+}
+
+function getLatestReadableStreamSummary(
+  ctx: AppContext,
+  ownerId: string,
+  conversationId: string,
+  observe: (refs: SourceRef[]) => void,
+): string | null {
+  const row = ctx.db.get<{ id: string; summary: string; source_refs: string }>(
+    `SELECT id,summary,source_refs FROM assistant_stream_summaries
+     WHERE owner_id=? AND conversation_id=? ORDER BY through_rowid DESC LIMIT 1`,
+    [ownerId, conversationId],
+  );
+  if (!row) return null;
+  const refs = JSON.parse(row.source_refs || '[]') as SourceRef[];
+  const status = retentionStatus(ctx, ownerId, refs);
+  if (status === 'revoked') {
+    ctx.db.run('DELETE FROM assistant_stream_summaries WHERE owner_id=? AND id=?', [ownerId, row.id]);
+    return null;
+  }
+  if (status !== 'readable') return null;
+  observe(refs);
+  const text = redactSecrets(row.summary).trim();
+  if (!text || protectedAssistantText(ctx, ownerId, text)) return null;
+  return text.slice(0, 600);
+}
+
+function maybeRollStreamSummary(ctx: AppContext, ownerId: string, conversationId: string): void {
+  const lastThrough = ctx.db.get<{ through_rowid: number }>(
+    'SELECT through_rowid FROM assistant_stream_summaries WHERE owner_id=? AND conversation_id=? ORDER BY through_rowid DESC LIMIT 1',
+    [ownerId, conversationId],
+  )?.through_rowid ?? 0;
+  const pending = ctx.db.all<Turn & { rowid: number }>(
+    `SELECT rowid,${turnColumns} FROM assistant_conversation_turns
+     WHERE owner_id=? AND conversation_id=? AND rowid>? ORDER BY rowid ASC LIMIT 80`,
+    [ownerId, conversationId, lastThrough],
+  );
+  // Keep at least 20 latest turns raw in the hot window; compact earlier chunks when >= 60 accumulate.
+  if (pending.length < 60) return;
+  const chunk = pending.slice(0, 40);
+  const refs = new Map<string, SourceRef>();
+  const lines: string[] = [];
+  for (const turn of chunk) {
+    const { readable, projected } = projectTurnState(ctx, ownerId, turn, items => {
+      for (const item of items) refs.set(JSON.stringify(item), item);
+    });
+    if (!readable || projected.text === undisclosed || protectedAssistantText(ctx, ownerId, projected.text) || checkHardBlockedIntent(projected.text)) {
+      continue;
+    }
+    const line = projected.text.replace(/\s+/g, ' ').trim().slice(0, 72);
+    if (!line) continue;
+    lines.push((turn.role === 'user' ? '主人：' : '小石：') + line);
+    if (lines.length >= 8) break;
+  }
+  if (!lines.length) return;
+  const summaryText = redactSecrets(lines.join('；')).slice(0, 580);
+  const throughRowid = chunk[chunk.length - 1]!.rowid;
+  ctx.db.run(
+    `INSERT INTO assistant_stream_summaries(id,owner_id,conversation_id,through_rowid,summary,source_refs,created_at)
+     VALUES(?,?,?,?,?,?,?)`,
+    [newId('ass'), ownerId, conversationId, throughRowid, summaryText, JSON.stringify([...refs.values()]), ctx.clock.now()],
+  );
 }
 
 function safeTitleFromText(ctx: AppContext, ownerId: string, raw: string | null | undefined): string | null {
@@ -160,9 +492,10 @@ function summary(ctx: AppContext, ownerId: string, row: Row) {
   };
 }
 
-export function listAssistantConversations(ctx: AppContext, ownerId: string) {
+export function listAssistantConversations(ctx: AppContext, ownerId: string, kind: 'all' | 'archived' = 'all') {
+  const filter = kind === 'archived' ? " AND kind='archived'" : '';
   const rows = ctx.db.all<Row>(
-    'SELECT id,title,updated_at FROM assistant_conversations WHERE owner_id=? ORDER BY updated_at DESC,rowid DESC',
+    `SELECT id,title,updated_at FROM assistant_conversations WHERE owner_id=?${filter} ORDER BY updated_at DESC,rowid DESC`,
     [ownerId],
   );
   return { items: rows.map(row => summary(ctx, ownerId, row)) };
@@ -274,18 +607,62 @@ export async function retainedAssistantTurn(ctx: AppContext, ownerId: string, in
   };
   const replay = savedReply();
   if (replay) return replay;
-  const id = input.conversationId ?? newId('ach');
-  if (input.conversationId) header(ctx, ownerId, id);
+  const usePrimaryAlias = input.conversationId === 'primary';
+  const existingHeader = usePrimaryAlias
+    ? ensurePrimaryConversation(ctx, ownerId)
+    : input.conversationId
+      ? header(ctx, ownerId, input.conversationId)
+      : undefined;
+  const id = existingHeader?.id ?? newId('ach');
+  const hasConversation = !!existingHeader;
+  const isPrimary = existingHeader?.kind === 'primary';
   // An existing server conversation is authoritative. Old clients can bring their session-only
   // transcript on the first turn, but cannot inject it into another or impersonate a stored turn.
   const refs = new Map<string,SourceRef>();
   const observe = (items:SourceRef[]) => { for (const item of items) refs.set(JSON.stringify(item),item); };
   let conclusion:string|null = null;
-  const recent = input.conversationId ? ctx.db.all<Turn>(
+
+  let replyToAnchor: StreamAnchor | undefined;
+  let replyTaskId: string | undefined;
+  if (input.replyToTurnId && hasConversation) {
+    const quoted = ctx.db.get<Turn>(
+      `SELECT ${turnColumns} FROM assistant_conversation_turns WHERE owner_id=? AND conversation_id=? AND id=?`,
+      [ownerId, id, input.replyToTurnId],
+    );
+    if (quoted) {
+      const { readable, projected } = projectTurnState(ctx, ownerId, quoted, observe);
+      const anchor = parseAnchor(quoted.anchor_json);
+      if (anchor?.taskId) replyTaskId = anchor.taskId;
+      if (readable && projected.text !== undisclosed && !protectedAssistantText(ctx, ownerId, projected.text) && !checkHardBlockedIntent(projected.text)) {
+        replyToAnchor = {
+          turnId: quoted.id,
+          author: quoted.role === 'user' ? 'owner' : 'pebble',
+          excerpt: redactSecrets(projected.text).replace(/\s+/g, ' ').trim().slice(0, 120),
+        };
+      }
+    }
+  }
+
+  const recentRows = hasConversation ? ctx.db.all<Turn>(
     `SELECT ${turnColumns} FROM assistant_conversation_turns WHERE owner_id=? AND conversation_id=?
-      AND (response_json IS NULL OR response_json->>'blocked' IS NULL) ORDER BY rowid DESC LIMIT 12`, [ownerId, id],
-  ).reverse().map(turn=>projectTurn(ctx,ownerId,turn,observe)) : input.history.map(turn=>turn.role==='assistant' ? { ...turn, text: datedConclusion(null,null) } : turn);
-  const history = safeHistory(ctx, ownerId, recent);
+      AND (response_json IS NULL OR response_json->>'blocked' IS NULL) ORDER BY rowid DESC LIMIT 14`, [ownerId, id],
+  ).reverse() : [];
+  const recent = hasConversation
+    ? recentRows.map(turn => projectTurn(ctx, ownerId, turn, observe))
+    : input.history.map(turn => turn.role === 'assistant' ? { ...turn, text: datedConclusion(null, null) } : turn);
+  const assembledHistory: History = [];
+  if (isPrimary) {
+    const rollingSummary = getLatestReadableStreamSummary(ctx, ownerId, id, observe);
+    if (rollingSummary) assembledHistory.push({ role: 'assistant', text: '【较早对话摘要】' + rollingSummary });
+  }
+  if (replyToAnchor && !recentRows.some(t => t.id === replyToAnchor!.turnId)) {
+    assembledHistory.push({
+      role: replyToAnchor.author === 'owner' ? 'user' : 'assistant',
+      text: '【引用历史消息】' + replyToAnchor.excerpt,
+    });
+  }
+  assembledHistory.push(...safeHistory(ctx, ownerId, recent));
+  const history = assembledHistory;
 
   function assertCurrent() {
     options?.signal?.throwIfAborted();
@@ -293,41 +670,88 @@ export async function retainedAssistantTurn(ctx: AppContext, ownerId: string, in
     if (retentionStatus(ctx,ownerId,[...refs.values()]) !== 'readable') {
       throw Errors.conflict('ASSISTANT_SOURCE_CHANGED','原件或授权已变化，请重新核对。');
     }
-    if (input.conversationId) header(ctx, ownerId, id);
+    if (hasConversation) header(ctx, ownerId, id);
   }
+
+  let implicitFocusTaskId: string | undefined;
+  if (isPrimary && !input.focusTaskId && !replyTaskId) {
+    const latestAssistant = [...recentRows].reverse().find(t => t.role === 'assistant');
+    const latestAnchor = parseAnchor(latestAssistant?.anchor_json);
+    if (
+      latestAssistant
+      && latestAnchor?.taskId
+      && latestAssistant.answered_at !== null
+      && Math.abs(ctx.clock.now() - latestAssistant.answered_at) <= IMPLICIT_FOCUS_WINDOW_MS
+    ) {
+      const openQuestion = ctx.db.get<{ task_id: string }>(
+        "SELECT task_id FROM personal_agent_tasks WHERE owner_id=? AND task_id=? AND state='waiting' AND question IS NOT NULL",
+        [ownerId, latestAnchor.taskId],
+      );
+      if (openQuestion) implicitFocusTaskId = openQuestion.task_id;
+    }
+  }
+  const focusTaskId = input.focusTaskId ?? replyTaskId ?? implicitFocusTaskId ?? (hasConversation ? conversationFocus(ctx, ownerId, id, input.message) : undefined);
 
   function complete(makeReply: () => AssistantTurnResponse) {
     return ctx.db.tx(() => {
       assertCurrent(); // A model call can race deletion of either the open conversation or recalled material.
       const raced = savedReply();
       if (raced) return raced;
-      const response = { ...refreshAssistantResponse(ctx, ownerId, makeReply()), conversationId: id };
+      const questionId = newId('att'), answerId = newId('att');
+      const response = { ...refreshAssistantResponse(ctx, ownerId, makeReply()), conversationId: id, turnId: answerId };
       const safeUserText = response.tierUsed !== 'L3';
       const userText = safeUserText ? redactSecrets(input.message) : undisclosed;
       const retained:Retention = { refs:[...refs.values()],conclusion:conclusion && redactSecrets(conclusion) };
       const now = Date.now();
-      if (!input.conversationId) {
+      if (!hasConversation) {
         const candidate = safeUserText ? (history.find(t => t.role === 'user')?.text ?? userText) : null;
         const title = safeTitleFromText(ctx, ownerId, candidate) ?? genericTitle;
         ctx.db.run('INSERT INTO assistant_conversations(id,owner_id,title,updated_at) VALUES(?,?,?,?)', [id, ownerId, title, now]);
         for (const turn of history) {
-          ctx.db.run('INSERT INTO assistant_conversation_turns(id,owner_id,conversation_id,role,text,ordinary,retention_json) VALUES(?,?,?,?,?,0,?)',
-            [newId('att'), ownerId, id, turn.role, turn.role==='assistant'?datedConclusion(null,null):turn.text,turn.role==='user' && !refs.size ? JSON.stringify({refs:[],conclusion:null}):null]);
+          ctx.db.run(
+            'INSERT INTO assistant_conversation_turns(id,owner_id,conversation_id,role,text,ordinary,retention_json,origin) VALUES(?,?,?,?,?,0,?,?)',
+            [
+              newId('att'), ownerId, id, turn.role,
+              turn.role === 'assistant' ? datedConclusion(null, null) : turn.text,
+              turn.role === 'user' && !refs.size ? JSON.stringify({ refs: [], conclusion: null }) : null,
+              turn.role === 'user' ? 'owner' : 'reply',
+            ],
+          );
         }
       } else ctx.db.run('UPDATE assistant_conversations SET updated_at=? WHERE id=? AND owner_id=?', [now, id, ownerId]);
       const ordinary = safeUserText && response.tierUsed === 'L0' && !response.blocked && !response.proposals.length && !response.executedActions.length;
-      const questionId=newId('att'), answerId=newId('att');
-      ctx.db.run("INSERT INTO assistant_conversation_turns(id,owner_id,conversation_id,role,text,ordinary,answered_at,retention_json) VALUES(?,?,?,'user',?,?,?,?)",
-        [questionId,ownerId,id,userText,ordinary,now,JSON.stringify({...retained,conclusion:null})]);
-      ctx.db.run(`INSERT INTO assistant_conversation_turns(id,owner_id,conversation_id,role,text,response_json,ordinary,request_key,request_digest,answered_at,retention_json)
-        VALUES(?,?,?,'assistant',?,?,?,?,?,?,?)`, [answerId, ownerId,id,response.reply,JSON.stringify(response),ordinary,requestKey,digest,now,JSON.stringify(retained)]);
+      const userAnchor = replyToAnchor || focusTaskId
+        ? JSON.stringify({ ...(replyToAnchor ? { replyTo: replyToAnchor } : {}), ...(focusTaskId ? { taskId: focusTaskId } : {}) })
+        : null;
+      const segmentsJson = response.segments?.length ? JSON.stringify(response.segments) : null;
+      const assistantAnchor = focusTaskId ? JSON.stringify({ taskId: focusTaskId }) : null;
+      ctx.db.run(
+        "INSERT INTO assistant_conversation_turns(id,owner_id,conversation_id,role,text,ordinary,answered_at,retention_json,origin,anchor_json) VALUES(?,?,?,'user',?,?,?,?,'owner',?)",
+        [questionId,ownerId,id,userText,ordinary,now,JSON.stringify({...retained,conclusion:null}),userAnchor],
+      );
+      ctx.db.run(
+        `INSERT INTO assistant_conversation_turns(id,owner_id,conversation_id,role,text,response_json,ordinary,request_key,request_digest,answered_at,retention_json,origin,segments_json,anchor_json)
+         VALUES(?,?,?,'assistant',?,?,?,?,?,?,?,'reply',?,?)`,
+        [answerId, ownerId,id,response.reply,JSON.stringify(response),ordinary,requestKey,digest,now,JSON.stringify(retained),segmentsJson,assistantAnchor],
+      );
       indexSources(ctx,ownerId,'turn',questionId,retained.refs);
       indexSources(ctx,ownerId,'turn',answerId,retained.refs);
+      if (isPrimary) {
+        const answerRowid = ctx.db.get<{ rowid: number }>(
+          'SELECT rowid FROM assistant_conversation_turns WHERE owner_id=? AND id=?',
+          [ownerId, answerId],
+        )?.rowid ?? 0;
+        ctx.db.run(
+          'UPDATE assistant_conversations SET last_read_turn_rowid=MAX(last_read_turn_rowid,?) WHERE owner_id=? AND id=?',
+          [answerRowid, ownerId, id],
+        );
+        maybeRollStreamSummary(ctx, ownerId, id);
+        ctx.events.record(ownerId, 'assistant.stream.appended', 'assistant_conversation', id);
+      }
       ctx.events.record(ownerId, 'assistant.conversation.updated', 'assistant_conversation', id);
       return response;
     });
   }
-  const focusTaskId = input.focusTaskId ?? (input.conversationId ? conversationFocus(ctx, ownerId, id, input.message) : undefined);
   return runAssistantTurn(ctx, ownerId, { ...input, focusTaskId, history }, {
     skillScope: 'chat_' + sha256(JSON.stringify([ownerId, requestKey, digest])),
     signal: options?.signal,

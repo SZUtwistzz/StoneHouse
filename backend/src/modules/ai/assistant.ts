@@ -15,6 +15,12 @@ import { ownerClause } from './chat-intent.js';
 import { commitAssignmentCommands, applyAssignmentCommands, focusedAssignment } from './assignment-commands.js';
 import { z } from 'zod';
 import { AssistantActivitySchema, ChatUpdateSchema, type ChatUpdate } from './chat-events.js';
+import {
+  ReviewNoteSchema,
+  StreamAnchorSchema,
+  StreamSegmentSchema,
+  StreamTurnOriginSchema,
+} from './stream-schema.js';
 import { ActivityAudit, TurnActivity } from './chat-activity.js';
 import type { AppContext } from '../../context.js';
 import { ModelUnavailableError } from '../../connectors/ai/model.js';
@@ -136,6 +142,7 @@ export const AssistantTurnInputSchema = z.strictObject({
   route: z.string().max(120).optional(),
   conversationId: ConversationId.nullish(),
   focusTaskId: z.string().min(1).max(100).optional(),
+  replyToTurnId: z.string().min(1).max(100).optional(),
   history: z
     .array(
       z.strictObject({
@@ -149,7 +156,9 @@ export const AssistantTurnInputSchema = z.strictObject({
 
 export const AssistantTurnResponseSchema = z.object({
   conversationId: ConversationId.optional(),
+  turnId: z.string().min(1).max(100).optional(),
   reply: z.string(),
+  segments: z.array(StreamSegmentSchema).optional(),
   engine: z.enum(['deepseek', 'anthropic', 'scripted', 'local']),
   model: z.string().nullable(),
   tierUsed: z.enum(['L0', 'L1', 'L2', 'L3']),
@@ -178,6 +187,9 @@ export const AssistantTurnEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('error'), code: z.string(), message: z.string(), status: z.number().int(), retryable: z.boolean() }),
 ]);
 export const AssistantConversationParams = z.strictObject({ id: ConversationId });
+export const AssistantConversationListQuery = z.object({
+  kind: z.enum(['all', 'archived']).optional(),
+});
 export const AssistantConversationSummary = z.strictObject({
   id: ConversationId,
   title: z.string(),
@@ -193,6 +205,51 @@ export const AssistantConversationDetail = AssistantConversationSummary.extend({
   })),
 });
 export const AssistantConversationDeleted = z.strictObject({ ok: z.literal(true) });
+
+export const StreamTurnSchema = z.object({
+  id: z.string(),
+  role: z.enum(['user', 'assistant']),
+  origin: StreamTurnOriginSchema,
+  at: z.string(),
+  headline: z.string().optional(),
+  segments: z.array(StreamSegmentSchema).optional(),
+  text: z.string(),
+  proposals: z.array(ProposalViewSchema).optional(),
+  citations: z.array(CitationSchema).optional(),
+  executedActions: z.array(ActionAuditSchema).optional(),
+  blocked: AssistantTurnResponseSchema.shape.blocked.optional(),
+  activity: AssistantActivitySchema.optional(),
+  reviewNote: ReviewNoteSchema.optional(),
+  replyTo: StreamAnchorSchema.optional(),
+  taskId: z.string().optional(),
+  revisionId: z.string().optional(),
+});
+export type StreamTurn = z.infer<typeof StreamTurnSchema>;
+
+export const AssistantStreamQuerySchema = z.object({
+  before: z.string().min(1).max(100).optional(),
+  limit: z.coerce.number().int().min(1).max(80).default(40),
+});
+
+export const AssistantStreamResponseSchema = z.object({
+  conversationId: ConversationId,
+  today: z.string(),
+  unreadCount: z.number().int().nonnegative(),
+  archivedCount: z.number().int().nonnegative(),
+  hasMore: z.boolean(),
+  nextCursor: z.string().nullable(),
+  turns: z.array(StreamTurnSchema),
+});
+export type AssistantStreamResponse = z.infer<typeof AssistantStreamResponseSchema>;
+
+export const AssistantStreamReadInputSchema = z.strictObject({
+  throughTurnId: z.string().min(1).max(100).optional(),
+});
+
+export const AssistantStreamReadResponseSchema = z.strictObject({
+  ok: z.literal(true),
+  unreadCount: z.number().int().nonnegative(),
+});
 
 // ============================================================================
 // Database Row Types & Prefs
@@ -553,6 +610,7 @@ export function commitProposal(ctx: AppContext, ownerId: string, proposalId: str
       : commitWriteTool(ctx, ownerId, row.tool_name, Object.fromEntries(Object.entries(payload).filter(([key]) => !key.startsWith('_'))), baseVersions);
     const audit = recordAudit(ctx, ownerId, row.id, row.tier, row.module, row.tool_name, committed);
     ctx.db.run(`UPDATE ai_proposals SET status = 'committed', action_audit_id = ?, updated_at = ? WHERE id = ?`, [audit.id, now, row.id]);
+    ctx.events.record(ownerId, 'assistant.conversation.updated', 'proposal', row.id);
     const fresh = ctx.db.get<ProposalRow>('SELECT * FROM ai_proposals WHERE id = ?', [row.id])!;
     return { proposal: toProposalView(ctx, fresh), action: audit };
   });
@@ -608,6 +666,7 @@ export function cancelProposal(ctx: AppContext, ownerId: string, proposalId: str
     if (row.status === 'pending') {
       const now = ctx.clock.now();
       ctx.db.run(`UPDATE ai_proposals SET status='cancelled',updated_at=?,housebot_owner_cancelled_at=? WHERE id=?`, [now,byOwner ? now : null,row.id]);
+      if (byOwner) ctx.events.record(ownerId, 'assistant.conversation.updated', 'proposal', row.id);
     }
     return toProposalView(ctx, ctx.db.get<ProposalRow>('SELECT * FROM ai_proposals WHERE id = ?', [row.id])!);
   });
@@ -1035,10 +1094,17 @@ export async function runAssistantTurn(
     return finish(() => {
       const command = decision.assignmentCommands.length
         ? applyAssignmentCommands(ctx, ownerId, decision.assignmentCommands, input.history, input.focusTaskId)
-        : { reply: decision.writes.length ? '请核对变更预览后确认。' : decision.refused
+        : { reply: decision.writes.length ? (decision.reply || '请核对变更预览后确认。') : decision.refused
             ? '请告诉我你想调整的具体记录。' : decision.reply || '已完成处理。', citations: [] };
       const response = withProposals(command, decision.writes, decision.citations);
-      return { ...response, engine, model, usage: usage(), activity: activity.finish(ctx, ownerId, response.proposals.length) };
+      return {
+        ...response,
+        ...(decision.segments?.length ? { segments: decision.segments } : {}),
+        engine,
+        model,
+        usage: usage(),
+        activity: activity.finish(ctx, ownerId, response.proposals.length),
+      };
     });
   } catch (error) {
     const interrupted = scope.signal?.aborted;
