@@ -508,4 +508,43 @@ describe('HouseBot single-stream runtime, routines, segmented SSE and proactive 
     expect(implicitReply.status).toBe(200);
     expect(implicitReply.body.reply).toContain('已收到你的补充');
   });
+
+  it('aligns stream turn timestamps with the injected clock under demo time and keeps real wall clock when unpinned', async () => {
+    const model = new ScriptedPiModel().chat(({ message }) => ({ reply: '已收到：' + message }));
+    const demoClockMs = Date.parse('2026-11-19T13:40:00+08:00');
+    app = await makeApp({ demoClockMs }, { model });
+
+    const turnRes = await app.send('POST', '/v1/ai/assistant/turn', {
+      conversationId: 'primary',
+      message: '现在几点了？',
+    });
+    expect(turnRes.status).toBe(200);
+
+    const stream = await app.get('/v1/ai/assistant/stream');
+    expect(stream.status).toBe(200);
+    expect(stream.body.today).toBe('2026-11-19');
+    expect(stream.body.turns).toHaveLength(2);
+    for (const turn of stream.body.turns) {
+      expect(turn.at.slice(0, 10)).toBe(stream.body.today);
+      expect(turn.at).toBe('2026-11-19T13:40:00+08:00');
+    }
+
+    // Unpinned (production SystemClock): both today and new turn timestamps track real wall time
+    app.ctx.clock.unpin();
+    const beforeReal = Date.now();
+    const realTurn = await app.send('POST', '/v1/ai/assistant/turn', {
+      conversationId: 'primary',
+      message: '切回真实时钟',
+    });
+    expect(realTurn.status).toBe(200);
+    const afterReal = Date.now();
+
+    const realStream = await app.get('/v1/ai/assistant/stream');
+    expect(realStream.status).toBe(200);
+    const latestTurn = realStream.body.turns.at(-1);
+    const latestMs = Date.parse(latestTurn.at);
+    expect(latestMs).toBeGreaterThanOrEqual(beforeReal - 1000);
+    expect(latestMs).toBeLessThanOrEqual(afterReal + 1000);
+    expect(latestTurn.at.slice(0, 10)).toBe(realStream.body.today);
+  });
 });

@@ -198,7 +198,7 @@ try {
   textarea.dispatchEvent(new view.Event('input', { bubbles: true }));
   (await until(() => desktop.doc.querySelector('button.ai-send:not(:disabled)'), 'enabled send button')).click();
   const board = async page => (await (await page.request('/v1/assistant/housebot')).json());
-  const create = await until(() => desktop.doc.querySelector('.ai-home-chat .ai-proposal button.btn-primary') || desktop.button('确认执行') || desktop.button('确认修改'), 'assignment preview');
+  const create = await until(() => desktop.doc.querySelector('.ai-home-chat .hb-confirm button.btn-primary, .ai-home-chat .ai-proposal button.btn-primary') || desktop.button('确认执行') || desktop.button('确认修改'), 'assignment preview');
   assert.equal((await board(mobile)).tasks.filter(t => t.title.includes('公开阅读材料')).length,0);
   create.click();
   await until(async () => (await board(mobile)).tasks.some(t => t.title.includes('公开阅读材料')), 'confirmed assignment');
