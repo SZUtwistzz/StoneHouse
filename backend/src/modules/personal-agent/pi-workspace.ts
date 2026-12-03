@@ -1,7 +1,9 @@
+import type { SQLInputValue } from 'node:sqlite';
 import { z } from 'zod';
 import type { AppContext } from '../../context.js';
 import { authorizedTaskSource, pageFields, personalDomains, personalHref, personalRecord, readPersonal } from '../ai/personal-reads.js';
-import { canReadAccount,readableCollection,type SourceRef } from '../ai/source-access.js';
+import { canReadAccount, collectionAuthorization, generationFor, readableCollection, type SourceRef } from '../ai/source-access.js';
+import { hrefFor, UNCATEGORIZED } from '../collections/service.js';
 import { eventDetail, eventSummary, getEventRow, type EventRow } from '../homelab/service.js';
 import { readMailBody } from '../mail/sync.js';
 import { redactSecrets, redactValues } from '../ai/redact-secrets.js';
@@ -49,6 +51,8 @@ export const WorkspaceQuery = z.object({
     .string()
     .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
     .optional(),
+  compact: z.boolean().optional(),
+  summary: z.boolean().optional(),
 });
 
 export interface Evidence {
@@ -86,6 +90,98 @@ function transactionTitle(ctx: AppContext, ownerId: string, id: string, title: s
     [ownerId, id],
   );
   return originalImport ? title : ownerText(ctx, ownerId, title, '账单记录');
+}
+
+function readCompactCollections(
+  ctx: AppContext,
+  ownerId: string,
+  args: z.infer<typeof WorkspaceQuery>,
+): Evidence {
+  const params: SQLInputValue[] = [];
+  const predicates: string[] = [];
+  const bind = (condition: string, ...values: SQLInputValue[]) => {
+    predicates.push(condition);
+    params.push(...values);
+  };
+  bind('i.owner_id=? AND ' + readableCollection, ownerId);
+  if (args.from) bind('i.saved_at>=?', Date.parse(args.from + 'T00:00:00+08:00'));
+  if (args.to) bind('i.saved_at<?', Date.parse(args.to + 'T00:00:00+08:00') + 86400000);
+  if (args.date) {
+    const start = Date.parse(args.date + 'T00:00:00+08:00');
+    bind('i.saved_at>=? AND i.saved_at<?', start, start + 86400000);
+  }
+  if (args.query) bind('instr(lower(i.title||i.personal_note||i.description||i.site_summary),lower(?))', args.query);
+  const rows = ctx.db.all<{
+    id: string;
+    title: string;
+    format: string;
+    extraction_status: string;
+    savedDate: string;
+    savedMonth: string;
+    generation: string;
+  }>(
+    `SELECT i.id,i.title,i.format,i.extraction_status,
+      date(i.saved_at/1000,'unixepoch','+8 hours') AS savedDate,
+      substr(date(i.saved_at/1000,'unixepoch','+8 hours'),1,7) AS savedMonth,
+      CAST(i.saved_at AS TEXT)||':'||${collectionAuthorization} AS generation
+     FROM collection_items i WHERE ${predicates.join(' AND ')} ORDER BY i.saved_at DESC,i.id`,
+    params,
+  );
+  const categoryMap = new Map<string, string[]>();
+  for (const { item_id, name } of ctx.db.all<{ item_id: string; name: string }>(
+    `SELECT ic.item_id, c.name FROM collection_categories c
+     JOIN collection_item_categories ic ON ic.category_id = c.id
+     WHERE c.owner_id = ? AND c.name <> ? ORDER BY ic.item_id, c.sort_order`,
+    [ownerId, UNCATEGORIZED],
+  )) {
+    const existing = categoryMap.get(item_id);
+    if (existing) existing.push(name);
+    else categoryMap.set(item_id, [name]);
+  }
+  const byCategoryCounts = new Map<string, number>();
+  const byFormatCounts = new Map<string, number>();
+  const byMonthCounts = new Map<string, number>();
+  for (const row of rows) {
+    const cats = categoryMap.get(row.id) ?? [];
+    if (cats.length === 0) byCategoryCounts.set(UNCATEGORIZED, (byCategoryCounts.get(UNCATEGORIZED) ?? 0) + 1);
+    else for (const cat of cats) byCategoryCounts.set(cat, (byCategoryCounts.get(cat) ?? 0) + 1);
+    byFormatCounts.set(row.format, (byFormatCounts.get(row.format) ?? 0) + 1);
+    if (row.savedMonth) byMonthCounts.set(row.savedMonth, (byMonthCounts.get(row.savedMonth) ?? 0) + 1);
+  }
+  const sortCounts = (counts: Map<string, number>) =>
+    [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN'));
+  const MAX_COMPACT_ITEMS = 200;
+  const pageRows = rows.slice(0, MAX_COMPACT_ITEMS);
+  const items = pageRows.map((r) => ({
+    id: r.id,
+    title: r.title.slice(0, 120),
+    format: r.format,
+    categories: categoryMap.get(r.id) ?? [],
+    savedAt: r.savedDate,
+    href: hrefFor(r as Parameters<typeof hrefFor>[0]),
+  }));
+  const sourceRefs: SourceRef[] = pageRows.map((r) => {
+    const ref = { ownerId, kind: 'collection' as const, id: r.id };
+    return { ...ref, generation: generationFor(ctx, ref, r.generation) };
+  });
+  return redactValues({
+    data: {
+      compact: true,
+      totalCount: rows.length,
+      shownCount: items.length,
+      truncated: rows.length > MAX_COMPACT_ITEMS,
+      byCategory: sortCounts(byCategoryCounts).map(([category, count]) => ({ category, count })),
+      byFormat: sortCounts(byFormatCounts).map(([format, count]) => ({ format, count })),
+      byMonth: [...byMonthCounts.entries()]
+        .sort((a, b) => b[0].localeCompare(a[0]))
+        .slice(0, 24)
+        .map(([month, count]) => ({ month, count })),
+      items,
+    },
+    citations: [{ label: '收藏库概览', href: '/collections' }, ...items.slice(0, 40).map((i) => ({ label: i.title || '原记录', href: i.href }))],
+    collectionIds: pageRows.map((r) => r.id),
+    sourceRefs,
+  });
 }
 
 export function readWorkspace(ctx: AppContext, ownerId: string, args: z.infer<typeof WorkspaceQuery>): Evidence {
@@ -313,10 +409,12 @@ export function readWorkspace(ctx: AppContext, ownerId: string, args: z.infer<ty
         citations: [page('邮箱', '/email'), page('消息', '/messages')],
       };
     }
+    case 'collections':
+      if (args.compact || args.summary) return readCompactCollections(ctx, ownerId, args);
+      return readPersonal(ctx, ownerId, { ...args, domain: args.domain });
     case 'email':
     case 'conversations':
     case 'messages':
-    case 'collections':
     case 'journal':
     case 'trips':
     case 'places':
@@ -484,7 +582,7 @@ const used: Partial<Record<z.infer<typeof WorkspaceQuery>['domain'], string[]>> 
   subscriptions: ['month', 'query'], homelab: ['query'], connections: [],
   email: ['accountId', 'threadId', 'unread', 'sender', 'from', 'to', 'date', 'query', 'limit', 'offset'],
   conversations: ['accountId', 'query', 'limit', 'offset'], messages: ['accountId', 'conversationId', 'date', 'from', 'to', 'query', 'limit', 'offset'],
-  collections: ['date', 'from', 'to', 'query', 'limit', 'offset'], journal: ['date', 'from', 'to', 'query', 'limit', 'offset'],
+  collections: ['date', 'from', 'to', 'query', 'limit', 'offset', 'compact', 'summary'], journal: ['date', 'from', 'to', 'query', 'limit', 'offset'],
   trips: ['date', 'query', 'limit', 'offset'], places: ['query', 'limit', 'offset'],
   tracks: ['date', 'limit', 'offset'], health: ['date', 'limit', 'offset'], hourly_health: ['date', 'limit', 'offset'],
 };

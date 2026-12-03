@@ -360,7 +360,7 @@ it('uses the configured Pi DeepSeek transport, native tool calls and per-round t
     const body = JSON.parse(String(options?.body));
     calls.push(body);
     expect(body.model).toBe('deepseek-flash');
-    expect(body.max_tokens).toBeLessThanOrEqual(6000);
+    expect(body.max_tokens).toBeLessThanOrEqual(12_000);
     expect(body.thinking).toEqual({ type: 'enabled' });
     expect(body.tools.some((t: { function: { name: string } }) => t.function.name === 'read_workspace')).toBe(true);
     const args =
@@ -954,21 +954,21 @@ it('narrows wake delivery fields and safely corrects SDK and internal validation
   }
 });
 
-it('directs the twentieth read and the refused twenty-first call to the closing tool', async () => {
+it('directs the 45th read and the refused 46th call to the closing tool', async () => {
   const app = await makeApp();
   try {
     const input = execution(app.ctx.clock.now());
     const faux = scripted();
     const closing = { kind: 'wait', reason: '等待下一次核对', nextCheckAt: input.now + 3600000 };
     faux.setResponses([
-      fauxAssistantMessage(Array.from({ length: 21 }, () => fauxToolCall('read_workspace', { domain: 'inbox' }))),
+      fauxAssistantMessage(Array.from({ length: 46 }, () => fauxToolCall('read_workspace', { domain: 'inbox' }))),
       (ctx) => {
         expect(getCurrentTools(ctx.messages).map((t) => t.name)).toEqual(['finish_work']);
         const results = ctx.messages.filter((m) => m.role === 'toolResult');
-        expect(results).toHaveLength(21);
-        expect(JSON.stringify(results[19]!.content)).toContain('finish_work');
-        expect(results[20]!.isError).toBe(true);
-        expect(JSON.stringify(results[20]!.content)).toContain('finish_work');
+        expect(results).toHaveLength(46);
+        expect(JSON.stringify(results[44]!.content)).toContain('finish_work');
+        expect(results[45]!.isError).toBe(true);
+        expect(JSON.stringify(results[45]!.content)).toContain('finish_work');
         return fauxAssistantMessage(fauxToolCall('finish_work', { decision: closing }));
       },
     ]);

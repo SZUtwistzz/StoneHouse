@@ -1199,7 +1199,7 @@ export async function runAssistantTurn(
       if (related.length) return localReply('之前聊到过。\n\n' + related.map(t => (t.role === 'user' ? '你' : '助手') + '：' + t.text).join('\n\n'));
       return runLocalFallback(ctx, ownerId, input.message, scope.currentSources(), Boolean(scope.autoExecuteDirectL1), scope.emit);
     });
-    const timeout = AbortSignal.timeout(Math.min(105_000, Math.max(15_000, ctx.config.ai.timeoutMs * 5)));
+    const timeout = AbortSignal.timeout(Math.min(180_000, Math.max(30_000, ctx.config.ai.timeoutMs * 8)));
     const signal = scope.signal ? AbortSignal.any([scope.signal, timeout]) : timeout;
     const route = input.route && /^\/[\w./%-]*(?:\?highlightMessage=[\w-]+)?$/.test(input.route) && !protectedAssistantText(ctx, ownerId, input.route)
       ? input.route : undefined;

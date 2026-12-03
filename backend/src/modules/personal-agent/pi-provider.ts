@@ -94,12 +94,54 @@ function ignoredNamedChoice(messages: TranscriptContext['messages'], name: strin
     !last.content.some((block) => block.type === 'toolCall' && block.name === name);
 }
 
-function fitTranscript(original: TranscriptContext, budget: number) {
+const SOFT_RECEIPT_CHARS = 2_000;
+const KEEP_RECENT_RECEIPTS = 3;
+
+export function transcriptByteBudget(model: Pick<Model<Api>, 'contextWindow'>, outputLimit: number): number {
+  const availableTokens = Math.max(0, model.contextWindow - outputLimit);
+  if (model.contextWindow >= 200_000) return Math.min(300_000, availableTokens * 2);
+  if (model.contextWindow >= 128_000) return Math.min(260_000, availableTokens * 2);
+  return Math.min(80_000, availableTokens);
+}
+
+function summarizeReceiptText(text: string): string | null {
+  if (text.length <= SOFT_RECEIPT_CHARS) return null;
+  const trimmed = text.slice(0, SOFT_RECEIPT_CHARS).replace(/[\uD800-\uDBFF]$/, '');
+  return trimmed + '\n…[较早工具回执已节选，保留前 2000 字关键信息]';
+}
+
+function receiptText(message: TranscriptContext['messages'][number]): string | null {
+  if (message.role !== 'toolResult') return null;
+  const parts = message.content.flatMap((block) => (block.type === 'text' ? [block.text] : []));
+  return parts.length ? parts.join('\n') : null;
+}
+
+export function fitTranscript(original: TranscriptContext, budget: number) {
   const context = { ...original, messages: [...original.messages] };
   const size = () => Buffer.byteLength(JSON.stringify(context)) + 4096;
   if (size() <= budget) return context;
   const receipts = context.messages.flatMap((m, i) => (m.role === 'toolResult' ? [i] : []));
-  for (const i of receipts.slice(0, -1)) {
+  const keepRecent = Math.min(KEEP_RECENT_RECEIPTS, receipts.length);
+  const older = receipts.slice(0, receipts.length - keepRecent);
+  const recent = receipts.slice(receipts.length - keepRecent, -1);
+
+  // Stage 1: soft-summarize older large receipts first, keeping the most recent 2–3 receipts intact.
+  for (const i of older) {
+    const m = context.messages[i]!;
+    if (m.role !== 'toolResult') continue;
+    const raw = receiptText(m);
+    const shortened = raw ? summarizeReceiptText(raw) : null;
+    if (!shortened) continue;
+    context.messages[i] = {
+      ...m,
+      content: [{ type: 'text', text: shortened }],
+      details: undefined,
+    };
+    if (size() <= budget) return context;
+  }
+
+  // Stage 2: fold older receipts completely if still over budget.
+  for (const i of older) {
     const m = context.messages[i]!;
     if (m.role !== 'toolResult') continue;
     context.messages[i] = {
@@ -109,6 +151,29 @@ function fitTranscript(original: TranscriptContext, budget: number) {
     };
     if (size() <= budget) return context;
   }
+
+  // Stage 3: only under extreme pressure, compact older entries inside the recent window (still sparing the latest).
+  for (const i of recent) {
+    const m = context.messages[i]!;
+    if (m.role !== 'toolResult') continue;
+    const raw = receiptText(m);
+    const shortened = raw ? summarizeReceiptText(raw) : null;
+    if (shortened) {
+      context.messages[i] = {
+        ...m,
+        content: [{ type: 'text', text: shortened }],
+        details: undefined,
+      };
+      if (size() <= budget) return context;
+    }
+    context.messages[i] = {
+      ...m,
+      content: [{ type: 'text', text: '较早的工具回执已节选，可重新查证。' }],
+      details: undefined,
+    };
+    if (size() <= budget) return context;
+  }
+
   for (const [i, m] of context.messages.entries()) {
     if (m.role !== 'user') continue;
     const raw =
@@ -171,13 +236,13 @@ export function meteredStream(
   return (model, transcript, options) => {
     options?.signal?.throwIfAborted();
     verify();
-    // Six exploration rounds, two rounds without progress and two attempts to close.
-    if (++rounds > 10) throw new ModelUnavailableError('INVALID_OUTPUT', '本次模型轮次已用完');
+    // Up to 16 exploration rounds plus recovery and closing rounds.
+    if (++rounds > 20) throw new ModelUnavailableError('INVALID_OUTPUT', '本次模型轮次已用完');
     // Reasoning and the answer share this cap.
-    const limit = Math.min(6000, model.maxTokens);
+    const limit = Math.min(12_000, model.maxTokens);
     // Pi 1.x retains the full system prompt and tool JSON schemas in the leading SystemMessage
-    // (content/toolsAdded). Include the whole transcript and bounded provider-side framing.
-    const fitted = fitTranscript(transcript, Math.min(80_000, model.contextWindow - limit));
+    // (content/toolsAdded). Scale input byte budget to the model's context window.
+    const fitted = fitTranscript(transcript, transcriptByteBudget(model, limit));
     const inputBound = Buffer.byteLength(JSON.stringify(fitted)) + 4096;
     const hold = reserveModelUsage(ctx, ownerId, task, model.id, inputBound, limit, false, {
       cacheWriteMultiplier: model.api === 'anthropic-messages' ? 1.25 : 1,
