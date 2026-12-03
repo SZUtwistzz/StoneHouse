@@ -22,8 +22,6 @@ const SIDEBAR = 248;
 const MESSAGES_MIN_MAIN = 720;
 
 type HouseBotChatProps = {
-  /** The page shows the conversation list itself (HouseBot's column or drawer), so the composer drops its history button. */
-  historyElsewhere?: boolean;
   focusTaskId?: string | null;
   focusTitle?: string | null;
   onOpenTask?: (taskId: string) => void;
@@ -33,17 +31,9 @@ interface ChatSlot extends HouseBotChatProps {
   node: HTMLDivElement;
 }
 
-/** Where the HouseBot page shows the conversation list: a column on desktop, a drawer on phones. */
-export interface HistorySlot {
-  node: HTMLDivElement;
-  /** Called after a conversation is picked or started (the phone drawer closes). */
-  onPicked?: () => void;
-}
-
 /** What the home chat tells the HouseBot page, so 小石 can stand on the stage or sit on the composer. */
 export interface HomeChatState {
   empty: boolean;
-  title: string | null;
   perchNode: HTMLDivElement | null;
 }
 
@@ -70,8 +60,6 @@ interface AssistantState {
   takePending: (id: number) => void;
   homeSlot: ChatSlot | null;
   setHomeSlot: (slot: ChatSlot | null) => void;
-  homeRail: HistorySlot | null;
-  setHomeRail: (slot: HistorySlot | null) => void;
   homeChat: HomeChatState | null;
   setHomeChat: (state: HomeChatState | null) => void;
   homeSignals: MutableRefObject<HomeSignals>;
@@ -89,7 +77,7 @@ const Ctx = createContext<AssistantState | null>(null);
 export const useAssistant = () => useContext(Ctx);
 
 /** The shell-owned chat moves here on the HouseBot page, retaining its draft and outstanding requests. */
-export function HouseBotChatSlot({ focusTaskId, focusTitle, onOpenTask, historyElsewhere }: HouseBotChatProps) {
+export function HouseBotChatSlot({ focusTaskId, focusTitle, onOpenTask }: HouseBotChatProps) {
   const setHomeSlot = useAssistant()?.setHomeSlot;
   const openTask = useRef(onOpenTask);
   openTask.current = onOpenTask;
@@ -97,25 +85,12 @@ export function HouseBotChatSlot({ focusTaskId, focusTitle, onOpenTask, historyE
   const register = useCallback((node: HTMLDivElement | null) => {
     if (!node || !setHomeSlot) return;
     setHomeSlot({
-      node, focusTaskId, focusTitle, historyElsewhere,
+      node, focusTaskId, focusTitle,
       onOpenTask: hasTaskOpener ? id => openTask.current?.(id) : undefined,
     });
     return () => setHomeSlot(null);
-  }, [setHomeSlot, focusTaskId, focusTitle, hasTaskOpener, historyElsewhere]);
+  }, [setHomeSlot, focusTaskId, focusTitle, hasTaskOpener]);
   return <div className="ai-home-slot" ref={register} />;
-}
-
-/** The HouseBot page's conversation list; the shell-owned chat fills it so switching keeps drafts and pending replies. */
-export function HouseBotHistorySlot({ onPicked, className }: { onPicked?: () => void; className?: string }) {
-  const setHomeRail = useAssistant()?.setHomeRail;
-  const picked = useRef(onPicked);
-  picked.current = onPicked;
-  const register = useCallback((node: HTMLDivElement | null) => {
-    if (!node || !setHomeRail) return;
-    setHomeRail({ node, onPicked: () => picked.current?.() });
-    return () => setHomeRail(null);
-  }, [setHomeRail]);
-  return <div className={className ?? 'housebot-history-slot'} ref={register} />;
 }
 
 /** The visible entry button (topbar on desktop, header icon on phones). */
@@ -147,11 +122,10 @@ function useViewportWidth() {
 export function AssistantProvider({ children, pathname, pageLabel }: { children: ReactNode; pathname: string; pageLabel: string }) {
   const [available, setAvailable] = useState(false);
   const [homeSlot, setHomeSlot] = useState<ChatSlot | null>(null);
-  const [homeRail, setHomeRail] = useState<HistorySlot | null>(null);
   const [homeChat, setHomeChatState] = useState<HomeChatState | null>(null);
   const homeSignals = useRef<HomeSignals>({ focused: false, typingAt: 0 });
   const setHomeChat = useCallback((next: HomeChatState | null) => setHomeChatState(previous =>
-    previous && next && previous.empty === next.empty && previous.title === next.title && previous.perchNode === next.perchNode ? previous : next), []);
+    previous && next && previous.empty === next.empty && previous.perchNode === next.perchNode ? previous : next), []);
   const [sending, setSending] = useState(false);
   const [open, setOpenState] = useState(() => readFlag(ASSISTANT_OPEN_KEY));
   const [width, setWidthState] = useState(() => Math.min(PANEL_MAX, Math.max(PANEL_MIN, readNumber(ASSISTANT_WIDTH_KEY, PANEL_DEFAULT))));
@@ -210,9 +184,9 @@ export function AssistantProvider({ children, pathname, pageLabel }: { children:
 
   const value = useMemo<AssistantState>(() => ({
     available, setAvailable, open: available && open && !homeSlot, setOpen, toggle, close, ask, pending, takePending,
-    homeSlot, setHomeSlot, homeRail, setHomeRail, homeChat, setHomeChat, homeSignals,
+    homeSlot, setHomeSlot, homeChat, setHomeChat, homeSignals,
     sending, setSending, delegationDraft, setDelegationDraft, mode, width, setWidth, pageLabel,
-  }), [available, open, setOpen, toggle, close, ask, pending, takePending, homeSlot, homeRail, homeChat, setHomeChat, sending, delegationDraft, mode, width, setWidth, pageLabel]);
+  }), [available, open, setOpen, toggle, close, ask, pending, takePending, homeSlot, homeChat, setHomeChat, sending, delegationDraft, mode, width, setWidth, pageLabel]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

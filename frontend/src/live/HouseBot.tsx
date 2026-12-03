@@ -2,13 +2,15 @@ import { BackgroundPreviews } from './BusinessPreview';
 import { AssistantNotificationOpened } from './assistantNotification';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowUpRight, ChevronRight, ClipboardList, Files, FolderOpen, History, PanelLeftClose, PanelLeftOpen, Shirt, X } from 'lucide-react';
-import { HouseBotChatSlot, HouseBotHistorySlot, useAssistant } from '../components/assistant';
+import { Archive, ArrowUpRight, ChevronRight, ClipboardList, Files, FolderOpen, Shirt, X } from 'lucide-react';
+import { HouseBotChatSlot, useAssistant } from '../components/assistant';
 import { HouseBotMark } from '../components/HouseBotMark';
 import { Button, Disclosure, Segmented, EmptyState, IconButton, ListGroup, ListRow, PHONE_QUERY, Presence, Sheet, useMediaQuery } from '../components/ui';
 import { greeting } from '../utils/greeting';
 import { type Get, useResource } from './api';
+import { ArchivedConversations } from './ArchivedConversations';
 import { AssistantTask, assignmentStateLabel } from './AssistantTasks';
+import { STREAM_PATH, type StreamPage } from './assistantStreamView';
 import { defaultLook, HouseBotAppearance, type Look } from './HouseBotAppearance';
 import { Pebble } from './housebot/Pebble';
 import { PebbleBubble } from './housebot/PebbleBubble';
@@ -17,17 +19,8 @@ import { useOwnerProfile } from './ownerProfile';
 import { LoadNotice, type Task } from './WorkbenchShared';
 import './HouseBot.css';
 
-type Overlay = { type: 'deliveries' | 'assignments' | 'questions' | 'wardrobe' | 'history' } | { type: 'decision'; taskId: string };
+type Overlay = { type: 'deliveries' | 'assignments' | 'questions' | 'wardrobe' | 'archive' } | { type: 'decision'; taskId: string };
 const taskPath = (id: string) => '/tasks/' + encodeURIComponent(id) + '/edit';
-const RAIL_KEY = 'stonehouse.ui.housebot.rail';
-
-function readRail(): boolean {
-  try {
-    const stored = localStorage.getItem(RAIL_KEY);
-    if (stored) return stored === 'open';
-  } catch { /* preference only */ }
-  return typeof window === 'undefined' || window.innerWidth >= 1280;
-}
 
 function OriginalAssignment({ id, decisionOnly, onDecision }: { id: string; decisionOnly?: boolean; onDecision?: () => void }) {
   const original = useResource<Task>('/v1/tasks/' + encodeURIComponent(id));
@@ -43,6 +36,9 @@ export function HouseBot() {
   const morning = useResource<Get<'/v1/assistant/morning-report'>>('/v1/assistant/morning-report');
   const prefs = useResource<Get<'/v1/settings'>>('/v1/settings');
   const today = useResource<Get<'/v1/today'>>('/v1/today');
+  // The same page of the one conversation the chat below reads; here only for how many old conversations are archived.
+  const stream = useResource<StreamPage>(STREAM_PATH);
+  const archivedCount = stream.data?.archivedCount ?? 0;
   const clock = useBeijingClock();
   const report = reportWindow==='night' ? morning : daily;
   const reloadMorning = morning.reload, reloadDaily = daily.reload;
@@ -62,7 +58,6 @@ export function HouseBot() {
   const [params, setParams] = useSearchParams();
   const selectedId = params.get('task');
   const [overlay, setOverlay] = useState<Overlay | null>(null);
-  const [railOpen, setRailOpen] = useState(readRail);
   const [stageNode, setStageNode] = useState<HTMLDivElement | null>(null);
   const [composing, setComposing] = useState(false);
   const phone = useMediaQuery(PHONE_QUERY);
@@ -80,21 +75,12 @@ export function HouseBot() {
     if (deliveries.length === 1) openTask(deliveries[0]!.taskId);
     else if (deliveries.length > 1) setOverlay({ type: 'deliveries' });
   };
-  const toggleRail = () => setRailOpen(open => {
-    try { localStorage.setItem(RAIL_KEY, open ? 'closed' : 'open'); } catch { /* preference only */ }
-    return !open;
-  });
-  useEffect(() => { if (!phone && overlay?.type === 'history') close(); }, [phone]);
 
   const waiting = deliveries.length;
   const countLabel = waiting + ' 份成品';
   const selectedTitle = tasks.find(task => task.taskId === selectedId)?.title;
   const running = tasks.some(task => task.state === 'running');
   const showInspector = !!selectedId && !phone;
-  // While an original record is open beside the chat, the list steps aside unless the owner reopens it.
-  const [peek, setPeek] = useState(false);
-  useEffect(() => setPeek(false), [selectedId]);
-  const railShown = showInspector ? peek : railOpen;
   // 小石 stands on the stage for an empty thread and sits on the composer once there is a conversation.
   const perched = !!homeChat && (!homeChat.empty || (phone && composing)) && !!homeChat.perchNode;
   const host = perched ? homeChat!.perchNode : stageNode;
@@ -107,22 +93,19 @@ export function HouseBot() {
   if (phone && selectedId) return <Navigate replace to={taskPath(selectedId)} state={{ returnTo: '/housebot' }} />;
   return <div className={'housebot-workspace' + (showInspector ? ' has-inspector' : '')}>
     {board.data && board.currentSnapshot && <AssistantNotificationOpened />}
-    {!phone && <aside className={'housebot-rail' + (railShown ? '' : ' is-collapsed')} aria-label="HouseBot 对话列表">
-      <div className="housebot-rail-head">
-        <span className="housebot-rail-brand"><HouseBotMark size={20} /><span>HouseBot</span></span>
-        <IconButton size="sm" icon={railShown ? PanelLeftClose : PanelLeftOpen} label={railShown ? '收起对话列表' : '展开对话列表'}
-          onClick={() => showInspector ? setPeek(open => !open) : toggleRail()} />
-      </div>
-      <HouseBotHistorySlot />
-    </aside>}
     <div className={'housebot-home' + (perched ? ' is-perched' : ' is-stage')}>
       <header className="housebot-bar">
-        <h1 className="sr-only">HouseBot</h1>
-        {phone && <IconButton icon={History} label="对话历史" onClick={() => setOverlay({ type: 'history' })} />}
-        <p className="housebot-bar-title">{homeChat?.title ?? ''}</p>
+        <h1 className="housebot-bar-title"><HouseBotMark size={20} /><span>HouseBot</span></h1>
         <div className="housebot-bar-actions">
-          <Button size="sm" variant="ghost" icon={ClipboardList} onClick={() => setOverlay({ type: 'assignments' })}>我的委托</Button>
-          <Button size="sm" variant="ghost" icon={Shirt} onClick={() => setOverlay({ type: 'wardrobe' })}>装扮</Button>
+          {phone ? <>
+            <IconButton icon={ClipboardList} label="例行任务 / 委托" onClick={() => setOverlay({ type: 'assignments' })} />
+            <IconButton icon={Shirt} label="装扮" onClick={() => setOverlay({ type: 'wardrobe' })} />
+            {archivedCount > 0 && <IconButton icon={Archive} label="旧对话归档" onClick={() => setOverlay({ type: 'archive' })} />}
+          </> : <>
+            <Button size="sm" variant="ghost" icon={ClipboardList} onClick={() => setOverlay({ type: 'assignments' })}>例行任务 / 委托</Button>
+            <Button size="sm" variant="ghost" icon={Shirt} onClick={() => setOverlay({ type: 'wardrobe' })}>装扮</Button>
+            {archivedCount > 0 && <Button size="sm" variant="ghost" icon={Archive} onClick={() => setOverlay({ type: 'archive' })}>旧对话归档</Button>}
+          </>}
         </div>
       </header>
       {morning.data?.summary && <Disclosure className="housebot-morning"
@@ -169,7 +152,7 @@ export function HouseBot() {
           </button>}
         </div>}
         {board.error && <LoadNotice {...board} />}
-        <HouseBotChatSlot historyElsewhere focusTaskId={showInspector ? selectedId : null} focusTitle={showInspector ? selectedTitle : null} onOpenTask={openTask} />
+        <HouseBotChatSlot focusTaskId={showInspector ? selectedId : null} focusTitle={showInspector ? selectedTitle : null} onOpenTask={openTask} />
       </div>
       <Pebble host={host} mode={perched ? 'perch' : 'stage'} look={look} activity={morning.data?.activity} deliveries={waiting} working={sending || running}
         sending={sending} running={running} hour={clock.hour} dateKey={clock.dateKey} ready={!!board.data} signals={assistant?.homeSignals}
@@ -182,16 +165,14 @@ export function HouseBot() {
       <OriginalAssignment key={selectedId} id={selectedId} />
     </aside>}
     <Presence>
-      {overlay?.type === 'history' && <Sheet key="history" title="对话历史" placement="start" onClose={close}>
-        <HouseBotHistorySlot onPicked={close} />
-      </Sheet>}
+      {overlay?.type === 'archive' && <ArchivedConversations key="archive" side={!phone} onClose={close} />}
       {overlay?.type === 'deliveries' && <Sheet key="deliveries" title={countLabel} onClose={close}>
         {waiting ? <ListGroup label="待接的成品">{deliveries.map(file => <ListRow key={file.taskId} leading={<FolderOpen size={18} />}
           title={file.title} subtitle={'第 ' + file.number + ' 版'} meta={<ChevronRight size={16} />} onClick={() => openTask(file.taskId)} />)}</ListGroup> :
           <EmptyState title="成品都已接过" />}
       </Sheet>}
-      {overlay?.type === 'assignments' && <Sheet key="assignments" title="我的委托" onClose={close}>
-        {!board.data ? <LoadNotice {...board} /> : tasks.length ? <ListGroup label="我的委托">{tasks.map(task =>
+      {overlay?.type === 'assignments' && <Sheet key="assignments" title="例行任务 / 委托" onClose={close}>
+        {!board.data ? <LoadNotice {...board} /> : tasks.length ? <ListGroup label="例行任务 / 委托">{tasks.map(task =>
           <ListRow key={task.taskId} title={task.title} meta={assignmentStateLabel[task.state]} onClick={() => openTask(task.taskId)} />)}</ListGroup> :
           <EmptyState title="还没有委托" description="在对话里告诉小石你想交给它什么事。" />}
       </Sheet>}

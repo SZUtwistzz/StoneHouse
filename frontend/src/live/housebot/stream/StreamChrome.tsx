@@ -12,6 +12,14 @@ export function DateDivider({ date, today }: { date: string; today: string }) {
   </div>;
 }
 
+/** Where 小石's unread messages begin: a hairline with the count, held in place while the owner reads. */
+export function UnreadDivider({ count }: { count: number }) {
+  const label = count > 1 ? `${count} 条新消息` : '新消息';
+  return <div className="hb-date-divider is-unread" role="separator" aria-label={label}>
+    <span aria-hidden="true">{label}</span>
+  </div>;
+}
+
 const who = (anchor: StreamAnchor) => anchor.author === 'pebble' ? '小石' : '自己';
 
 /**

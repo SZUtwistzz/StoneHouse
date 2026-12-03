@@ -1,23 +1,24 @@
 import { BackgroundPreviews } from './BusinessPreview';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowDown, ArrowUp, Check, Copy, CornerDownRight, FileUp, History, PanelRightClose, Paperclip, Settings2, SquarePen, X } from 'lucide-react';
-import { actionKey, ApiError, type Get, useLive, useOwnerId, useResource, write } from './api';
+import { Archive, ArrowUp, Check, Copy, CornerDownRight, CornerUpLeft, FileUp, PanelRightClose, Paperclip, Settings2, X } from 'lucide-react';
+import { actionKey, ApiError, type Get, invalidate, read, useLive, useOwnerId, useResource, write } from './api';
 import { PANEL_MAX, PANEL_MIN, useAssistant } from '../components/assistant';
-import { Badge, Button, IconButton, Presence, Skeleton } from '../components/ui';
+import { Badge, Button, IconButton, InlineAlert, Presence, Skeleton } from '../components/ui';
 import { greeting } from '../utils/greeting';
-import { AssistantMarkdown } from './assistantMarkdown';
 import { useBillImport } from './BillImport';
 import { useOwnerProfile } from './ownerProfile';
-import { AssistantConversationHistory } from './AssistantConversationHistory';
+import { ArchivedConversations } from './ArchivedConversations';
 import { HomePrompts, useHomeImport } from './AiAssistantHome';
-import { HouseBotHistoryRail } from './HouseBotHistoryRail';
 import { handOffTimetableFile } from './importHandoff';
 import { streamAssistantTurn } from './assistantStream';
 import { applyTurnUpdate, AssistantActivityTrace, liveTurn, type LiveTurn } from './AssistantActivityTrace';
-import { conversationPath, loadChat, rememberConversation, replyEntry, saveChat, withDraft,
-  type AuditItem, type ChatEntry, type ConversationDetail, type OutgoingTurn, type ProposalItem } from './assistantChatState';
+import { loadChat, saveChat, type AuditItem, type OutgoingTurn, type ProposalItem, type TurnResponse } from './assistantChatState';
+import { actionsFor, anchorFor, beijingDay, beijingNow, liveView, mergeTurns, PRIMARY, proposalView, settledTurns, STREAM_PATH,
+  STREAM_READ_PATH, streamHasReply, streamPagePath, turnView, unreadStartId, type CardState, type StreamPage, type StreamTurn } from './assistantStreamView';
+import { DateDivider, InlineConfirmGroup, JumpToLatestPill, ReplyQuoteBar, SegmentedTurn, UnreadDivider,
+  type StreamAnchor, type TimelineEventItem } from './housebot/stream';
 import './AiAssistant.css';
 
 type AssistantPrefs = Get<'/v1/ai/assistant/prefs'>;
@@ -53,7 +54,6 @@ function quickPromptsForRoute(pathname: string): string[] {
 export { purgeAssistantConversations } from './assistantChatState';
 
 const CIRCLED = '①②③④⑤⑥⑦⑧⑨⑩';
-const statusLabel: Record<ProposalItem['status'], string> = { pending: '待确认', committed: '已执行', cancelled: '已取消', expired: '已过期' };
 
 /** Keep the panel mounted for the close transition (skipped under reduced motion). */
 function usePresence(open: boolean, ms: number) {
@@ -77,25 +77,41 @@ export const AiAssistant: React.FC = () => {
   const navigate = useNavigate();
   const prefs = useResource<AssistantPrefs>(live ? '/v1/ai/assistant/prefs' : null);
   const [restored] = useState(() => loadChat(ownerId));
-  const [conversationId, setConversationId] = useState(restored.conversationId);
-  const [drafts, setDrafts] = useState(restored.drafts);
+  const [input, setInput] = useState(restored.draft);
   const [outgoing, setOutgoing] = useState(restored.outgoing);
+  const [sentQuote, setSentQuote] = useState<StreamAnchor | null>(null);
   const [sendError, setSendError] = useState(restored.outgoing ? '上次的回复还没有收到。' : '');
-  const [showHistory, setShowHistory] = useState(false);
-  const [entries, setEntries] = useState<ChatEntry[]>(restored.entries);
-  const [cardBusy, setCardBusy] = useState<Record<string, boolean>>({});
-  const [cardError, setCardError] = useState<Record<string, string>>({});
+  const [replyTo, setReplyTo] = useState<StreamAnchor | null>(null);
+  const [showArchive, setShowArchive] = useState(false);
+  // Earlier pages, loaded on request above the newest page the server keeps current.
+  const [older, setOlder] = useState<{ turns: StreamTurn[]; cursor: string | null } | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderError, setOlderError] = useState('');
+  // A finished reply held on screen until the stream reloads with it.
+  const [held, setHeld] = useState<{ turns: StreamTurn[]; response: TurnResponse; against: StreamPage | null } | null>(null);
+  // What this tab just confirmed, cancelled or undid, shown before the stream reloads.
+  const [proposalOverrides, setProposalOverrides] = useState<Record<string, ProposalItem>>({});
+  const [undoProposals, setUndoProposals] = useState<Record<string, ProposalItem[]>>({});
+  const [actionOverrides, setActionOverrides] = useState<Record<string, AuditItem>>({});
+  const [extraActions, setExtraActions] = useState<Record<string, AuditItem[]>>({});
+  const [cards, setCards] = useState<Record<string, CardState>>({});
+  const [unreadMark, setUnreadMark] = useState<{ id: string; count: number } | null>(null);
+  const [freshBelow, setFreshBelow] = useState(false);
   const [contextHidden, setContextHidden] = useState(false);
   const [about, setAbout] = useState<string | null>(null);
   const [announce, setAnnounce] = useState('');
   const [streaming, setStreaming] = useState<LiveTurn | null>(null);
   // Until this moment the newest reply's process line stays open, then folds once in view. A deadline rather than
-  // an id, because the saved conversation reloads right after the reply and replaces the local entry.
+  // an id, because the stream reloads right after the reply and replaces the held copy.
   const [settleAt, setSettleAt] = useState(0);
   const [awayFromLatest, setAwayFromLatest] = useState(false);
   const active = useRef(true);
   const inFlight = useRef<AbortController | null>(null);
   const stickToLatest = useRef(true);
+  const keepFromBottom = useRef<number | null>(null);
+  const entered = useRef(false);
+  const readThrough = useRef<string | null>(null);
+  const lastSeenId = useRef<string | undefined>(undefined);
   const listRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
@@ -108,8 +124,6 @@ export const AiAssistant: React.FC = () => {
   const open = !!shell?.open;
   const wasPanelOpen = useRef(open);
   const visible = available && (Boolean(home) || open);
-  const input = drafts[conversationId ?? ''] ?? '';
-  const setInput = (value: string) => setDrafts(previous => withDraft(previous, conversationId ?? '', value));
   const focusTaskId = home?.focusTaskId || matchPath('/tasks/:id/edit', location.pathname)?.params.id;
   const mode = shell?.mode ?? 'overlay';
   const docked = mode === 'docked';
@@ -123,18 +137,35 @@ export const AiAssistant: React.FC = () => {
     onTimetable: file => { handOffTimetableFile(file); navigate('/campus/import'); },
   });
   const [perchNode, setPerchNode] = useState<HTMLDivElement | null>(null);
-  const detail = useResource<ConversationDetail>(available && visible && conversationId ? conversationPath(conversationId) : null, { viewKey: conversationId ?? undefined });
-  const changingCard = Object.values(cardBusy).some(Boolean);
-  const switchingDisabled = sending || changingCard;
-  const loadingThread = !!conversationId && !entries.length && detail.loading;
-  const homeEmpty = !entries.length && !outgoing && !bills.active && !loadingThread;
-  const threadTitle = conversationId && detail.data?.id === conversationId ? detail.data.title ?? null : null;
+
+  const stream = useResource<StreamPage>(visible ? STREAM_PATH : null);
+  const page = stream.data;
+  const pageRef = useRef(page);
+  pageRef.current = page;
+  const latest = useMemo(() => page?.turns ?? [], [page]);
+  const serverTurns = useMemo(() => mergeTurns(older?.turns ?? [], latest), [older, latest]);
+  const heldTurns = held && !streamHasReply(serverTurns, held.response) ? held.turns : [];
+  const turns = heldTurns.length ? [...serverTurns, ...heldTurns] : serverTurns;
+  const lastServerId = latest.at(-1)?.id;
+  const unreadCount = page?.unreadCount ?? 0;
+  const archivedCount = page?.archivedCount ?? 0;
+  const olderCursor = older ? older.cursor : page?.hasMore ? page.nextCursor : null;
+  const loadingThread = visible && !page && stream.loading;
+  // Until the first page arrives 小石 stays on the stage, so it moves at most once instead of hopping to the composer and back.
+  const homeEmpty = !turns.length && !outgoing && !bills.active;
   const setHomeChat = shell?.setHomeChat;
 
+  /** A proposal after everything this tab has done to it; a fresh preview replaces an expired one. */
+  const resolve = (proposal: ProposalItem) => {
+    let current = proposal;
+    for (let hops = 0; hops < 4 && proposalOverrides[current.id] && proposalOverrides[current.id] !== current; hops++) current = proposalOverrides[current.id]!;
+    return current;
+  };
+
   useEffect(() => { shell?.setAvailable(available); }, [shell?.setAvailable, available]);
-  // Tell the HouseBot page whether 小石 stands on the stage (empty thread) or sits on the composer.
-  useEffect(() => { setHomeChat?.(home && available ? { empty: homeEmpty, title: threadTitle, perchNode } : null); },
-    [setHomeChat, home, available, homeEmpty, threadTitle, perchNode]);
+  // Tell the HouseBot page whether 小石 stands on the stage (empty stream) or sits on the composer.
+  useEffect(() => { setHomeChat?.(home && available ? { empty: homeEmpty, perchNode } : null); },
+    [setHomeChat, home, available, homeEmpty, perchNode]);
   useEffect(() => () => setHomeChat?.(null), [setHomeChat]);
   useEffect(() => () => shell?.setAvailable(false), [shell?.setAvailable]);
 
@@ -144,29 +175,52 @@ export const AiAssistant: React.FC = () => {
       active.current = false;
       inFlight.current?.abort();
       setStreaming(null);
-      setEntries([]); setDrafts({}); setOutgoing(null); setShowHistory(false); setSending?.(false);
+      setInput(''); setOutgoing(null); setHeld(null); setOlder(null); setReplyTo(null); setShowArchive(false); setSending?.(false);
     };
     window.addEventListener('stonehouse-session-expired', expire);
     return () => { active.current = false; inFlight.current?.abort(); window.removeEventListener('stonehouse-session-expired', expire); };
   }, [setSending]);
 
   useEffect(() => {
-    if (active.current) saveChat(ownerId, { conversationId, entries, drafts, outgoing });
-  }, [ownerId, conversationId, entries, drafts, outgoing]);
+    if (active.current) saveChat(ownerId, { draft: input, outgoing });
+  }, [ownerId, input, outgoing]);
 
+  // Drop the held reply once the stream carries it (or, from a server that gives no turn id, on the next reload).
   useEffect(() => {
-    if (!active.current || switchingDisabled) return;
-    if (detail.apiError?.status === 404 && conversationId) {
-      forgetConversation(conversationId);
-      setAnnounce('这段对话已删除');
-      return;
+    if (!held || !page) return;
+    if (streamHasReply(serverTurns, held.response) || (!held.response.turnId && page !== held.against)) setHeld(null);
+  }, [held, page, serverTurns]);
+
+  // Leaving the conversation forgets where unread began; coming back starts from the server's count again.
+  useEffect(() => {
+    if (visible) return;
+    entered.current = false;
+    setUnreadMark(null);
+    setFreshBelow(false);
+  }, [visible]);
+
+  // Opening the conversation reads it; later messages are read once the owner reaches the latest line.
+  useEffect(() => {
+    if (!visible || !page || !lastServerId || !active.current) return;
+    const firstLook = !entered.current;
+    entered.current = true;
+    if (firstLook && unreadCount > 0) {
+      const id = unreadStartId(serverTurns, unreadCount);
+      if (id) setUnreadMark(mark => mark ?? { id, count: unreadCount });
     }
-    if (!outgoing && detail.currentSnapshot && detail.data?.id === conversationId && detail.data?.turns) {
-      setEntries(detail.data.turns.map(turn => turn.response
-        ? replyEntry(turn.id, turn.response)
-        : { id: turn.id, role: turn.role, text: turn.text }));
+    if (unreadCount > 0 && (firstLook || !awayFromLatest) && readThrough.current !== lastServerId) {
+      readThrough.current = lastServerId;
+      void write('POST', STREAM_READ_PATH, { throughTurnId: lastServerId }, { refresh: false })
+        .then(() => invalidate('ai'))
+        .catch(() => { readThrough.current = null; });
     }
-  }, [detail.data, detail.currentSnapshot, detail.apiError, conversationId, outgoing, switchingDisabled]);
+  }, [visible, page, lastServerId, unreadCount, awayFromLatest, serverTurns]);
+
+  // Something new arrived below while the owner was reading further up.
+  useEffect(() => {
+    if (lastSeenId.current && lastServerId && lastSeenId.current !== lastServerId && !stickToLatest.current) setFreshBelow(true);
+    lastSeenId.current = lastServerId;
+  }, [lastServerId]);
 
   useEffect(() => { setContextHidden(false); setAbout(null); }, [location.pathname, focusTaskId]);
 
@@ -177,12 +231,30 @@ export const AiAssistant: React.FC = () => {
     }
   }, [open]);
 
+  // Earlier messages go on top without moving what the owner is reading.
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (!el || keepFromBottom.current === null) return;
+    el.scrollTop = el.scrollHeight - keepFromBottom.current;
+    keepFromBottom.current = null;
+  }, [older]);
+
+  // With unread messages, open at the first of them rather than at the bottom.
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    const start = el?.querySelector<HTMLElement>('[data-unread-start]');
+    if (!el || !start || !unreadMark) return;
+    start.scrollIntoView({ block: 'start' });
+    stickToLatest.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 48;
+    setAwayFromLatest(!stickToLatest.current);
+  }, [unreadMark?.id]);
+
   useEffect(() => {
     if (stickToLatest.current && listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
-  }, [entries, sending, outgoing, streaming, home?.node, open, bills.items]);
+  }, [turns.length, sending, outgoing, streaming, home?.node, open, bills.items]);
 
   // 小石 follows the conversation: thinking, looking things up, writing, then holding a preview to confirm.
-  const latestPending = entries.at(-1)?.proposals?.some(proposal => proposal.status === 'pending') ?? false;
+  const latestPending = (turns.at(-1)?.proposals ?? []).some(proposal => resolve(proposal).status === 'pending');
   useEffect(() => {
     if (!home || !shell) return;
     const phase = !streaming ? (latestPending ? 'preview' : null)
@@ -195,7 +267,7 @@ export const AiAssistant: React.FC = () => {
   // An explicit panel close releases files. Leaving home can hand the same import to the panel on another page.
   useEffect(() => {
     if (!available || (wasPanelOpen.current && !open && !home)) bills.reset();
-    if (!visible) setShowHistory(false);
+    if (!visible) setShowArchive(false);
     wasPanelOpen.current = open;
   }, [available, open, home?.node, visible]);
 
@@ -205,7 +277,7 @@ export const AiAssistant: React.FC = () => {
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = Math.min(el.scrollHeight, 8 * 24 + 16) + 'px';
-  }, [input, present, home?.node]);
+  }, [input, present, home?.node, replyTo]);
 
   useEffect(() => {
     const el = panelRef.current;
@@ -215,40 +287,42 @@ export const AiAssistant: React.FC = () => {
   // Questions handed over from search or a page action.
   const pending = shell?.pending;
   useEffect(() => {
-    if (!pending || !available || sending || loadingThread) return;
+    if (!pending || !available || sending) return;
     shell?.takePending(pending.id);
-    setShowHistory(false);
     if (pending.contextLabel) setAbout(pending.contextLabel);
     void sendMessage(pending.text);
-  }, [pending?.id, available, sending, loadingThread]);
+  }, [pending?.id, available, sending]);
 
   if (!live || !shell) return null;
   if (!enabled) return home ? createPortal(<p className="ai-unavailable">助手对话已关闭。 <Link to="/settings#ai">去设置</Link></p>, home.node) : null;
 
   async function sendMessage(textRaw?: string) {
     const text = (textRaw ?? input).trim();
-    if (!text || inFlight.current || !active.current || loadingThread) return;
-    if (textRaw === undefined) setInput('');
-    const body: OutgoingTurn['body'] = { message: text, route: location.pathname };
-    if (conversationId) body.conversationId = conversationId;
-    else body.history = entries.filter(entry => !entry.failed).slice(-8).map(m => ({ role: m.role, text: m.text.slice(0, 600) }));
+    if (!text || inFlight.current || !active.current) return;
+    const quote = textRaw === undefined ? replyTo : null;
+    if (textRaw === undefined) { setInput(''); setReplyTo(null); }
+    const body: OutgoingTurn['body'] = { message: text, route: location.pathname, conversationId: PRIMARY };
     if (focusTaskId && !contextHidden) body.focusTaskId = focusTaskId;
+    if (quote) body.replyToTurnId = quote.turnId;
     if (outgoing && outgoing.body.message === text && outgoing.body.route === body.route
-      && outgoing.body.focusTaskId === body.focusTaskId && outgoing.body.conversationId === body.conversationId) {
-      await postTurn(outgoing);
+      && outgoing.body.focusTaskId === body.focusTaskId && outgoing.body.replyToTurnId === body.replyToTurnId) {
+      await postTurn(outgoing, quote);
       return;
     }
-    await postTurn({ key: actionKey(), body });
+    await postTurn({ key: actionKey(), body }, quote);
   }
 
-  async function postTurn(request: OutgoingTurn) {
+  async function postTurn(request: OutgoingTurn, quote: StreamAnchor | null) {
     if (inFlight.current || !active.current) return;
     const controller = new AbortController();
     inFlight.current = controller;
     stickToLatest.current = true;
     setAwayFromLatest(false);
+    setFreshBelow(false);
+    setUnreadMark(null);
     setStreaming(liveTurn(Date.now()));
     setOutgoing(request);
+    setSentQuote(quote);
     setSending?.(true);
     setSendError('');
     setAnnounce('');
@@ -259,26 +333,13 @@ export const AiAssistant: React.FC = () => {
         setStreaming(previous => previous && applyTurnUpdate(previous, event, now));
       });
       if (!active.current) return;
-      if (res.conversationId && res.conversationId !== conversationId) {
-        const id = res.conversationId;
-        rememberConversation(ownerId, id);
-        setConversationId(id);
-        // The owner can already be typing their follow-up when the first reply assigns the thread its ID.
-        setDrafts(previous => withDraft(withDraft(previous, '', ''), id, previous[''] ?? ''));
-      }
-      setEntries(previous => [...previous, { id: 'u-' + request.key, role: 'user', text: request.body.message }, replyEntry('a-' + request.key, res)]);
+      setHeld({ turns: settledTurns(request.key, request.body.message, quote ?? undefined, res, beijingNow()), response: res, against: pageRef.current ?? null });
       setSettleAt(Date.now() + 900);
       setOutgoing(null);
+      setSentQuote(null);
       setAnnounce('小石已回复');
     } catch (err) {
       if (!active.current) return;
-      if (err instanceof ApiError && err.code === 'CONVERSATION_DELETED') {
-        if (conversationId) forgetConversation(conversationId);
-        else switchConversation(null);
-        setAnnounce('这段对话已删除');
-        return;
-      }
-      if (err instanceof ApiError && err.status === 404 && conversationId) detail.reload();
       setSendError(controller.signal.aborted ? '已停止回复。' : err instanceof Error ? err.message : '没有收到回复，请重试。');
     } finally {
       inFlight.current = null;
@@ -289,76 +350,96 @@ export const AiAssistant: React.FC = () => {
     }
   }
 
-  async function handleCommit(entryId: string, proposal: ProposalItem) {
-    if (cardBusy[proposal.id]) return;
-    setCardBusy((b) => ({ ...b, [proposal.id]: true }));
-    setCardError((e) => ({ ...e, [proposal.id]: '' }));
-    try {
-      const res = await write<{ proposal: ProposalItem; action: AuditItem }>(
-        'POST',
-        `/v1/ai/assistant/proposals/${proposal.id}/commit`,
-      );
-      setEntries((prev) =>
-        prev.map((ent) => {
-          if (ent.id !== entryId) return ent;
-          return {
-            ...ent,
-            proposals: (ent.proposals ?? []).map((p) => (p.id === proposal.id ? res.proposal : p)),
-            executedActions: [...(ent.executedActions ?? []).map(act => res.action.entityType === 'undo' && res.action.entityId === act.id
-              ? { ...act, canUndo: false, undoneAt: res.action.createdAt } : act), res.action],
-          };
-        }),
-      );
-    } catch (err) {
-      const msg =
-        err instanceof ApiError && err.status === 412
-          ? '记录已变化，请重新预览。'
-          : err instanceof Error
-            ? err.message
-            : '执行失败，请重试。';
-      setCardError((e) => ({ ...e, [proposal.id]: msg }));
-    } finally {
-      setCardBusy((b) => ({ ...b, [proposal.id]: false }));
+  const setCard = (id: string, card: CardState) => setCards(previous => ({ ...previous, [id]: card }));
+
+  function findProposal(id: string) {
+    for (const turn of turns) {
+      for (const proposal of [...(turn.proposals ?? []), ...(undoProposals[turn.id] ?? [])]) {
+        const current = resolve(proposal);
+        if (current.id === id) return current;
+      }
+    }
+    return null;
+  }
+
+  function findAction(id: string) {
+    for (const turn of turns) {
+      const found = actionsFor(turn, actionOverrides, extraActions[turn.id]).find(action => action.id === id);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  /** 确定 or 全部确定: one at a time, so a failure stops nothing else and each receipt lands in order. */
+  async function confirm(turnId: string, ids: string[]) {
+    const queue = ids.map(findProposal).filter((proposal): proposal is ProposalItem => !!proposal && !cards[proposal.id]?.busy);
+    setCards(previous => ({ ...previous, ...Object.fromEntries(queue.map(proposal => [proposal.id, { busy: true }])) }));
+    for (const proposal of queue) {
+      if (!active.current) return;
+      if (proposal.status === 'expired' || cards[proposal.id]?.repreview) await settleProposal(proposal, 'preview');
+      else await commit(turnId, proposal);
     }
   }
 
-  async function handleCancel(entryId: string, proposal: ProposalItem, action: 'cancel' | 'preview' = 'cancel') {
-    if (cardBusy[proposal.id]) return;
-    setCardBusy((b) => ({ ...b, [proposal.id]: true }));
-    setCardError((e) => ({ ...e, [proposal.id]: '' }));
+  async function commit(turnId: string, proposal: ProposalItem) {
+    setCard(proposal.id, { busy: true });
+    try {
+      const res = await write<{ proposal: ProposalItem; action: AuditItem }>('POST', `/v1/ai/assistant/proposals/${proposal.id}/commit`);
+      setProposalOverrides(previous => ({ ...previous, [proposal.id]: res.proposal }));
+      if (res.action.entityType === 'undo') {
+        const undone = findAction(res.action.entityId);
+        if (undone) setActionOverrides(previous => ({ ...previous, [undone.id]: { ...undone, canUndo: false, undoneAt: res.action.createdAt } }));
+      }
+      setExtraActions(previous => ({ ...previous, [turnId]: [...(previous[turnId] ?? []), res.action] }));
+      setCard(proposal.id, {});
+    } catch (err) {
+      const changed = err instanceof ApiError && err.status === 412;
+      setCard(proposal.id, { error: changed ? '记录已变化，请重新预览。' : err instanceof Error ? err.message : '执行失败，请重试。', repreview: changed });
+    }
+  }
+
+  async function settleProposal(proposal: ProposalItem, action: 'cancel' | 'preview') {
+    setCard(proposal.id, { busy: true });
     try {
       const updated = await write<ProposalItem>('POST', `/v1/ai/assistant/proposals/${proposal.id}/${action}`);
-      setEntries((prev) =>
-        prev.map((ent) =>
-          ent.id === entryId
-            ? { ...ent, proposals: (ent.proposals ?? []).map((p) => (p.id === proposal.id ? updated : p)) }
-            : ent,
-        ),
-      );
+      setProposalOverrides(previous => ({ ...previous, [proposal.id]: updated }));
+      setCard(proposal.id, {});
     } catch (err) {
-      setCardError((e) => ({ ...e, [proposal.id]: err instanceof Error ? err.message : '取消失败' }));
-    } finally {
-      setCardBusy((b) => ({ ...b, [proposal.id]: false }));
+      setCard(proposal.id, { error: err instanceof Error ? err.message : action === 'cancel' ? '取消失败' : '重新预览失败' });
     }
   }
 
-  async function handleUndo(entryId: string, action: AuditItem) {
-    if (cardBusy[action.id]) return;
-    setCardBusy((b) => ({ ...b, [action.id]: true }));
-    setCardError((e) => ({ ...e, [action.id]: '' }));
+  function skip(id: string) {
+    const proposal = findProposal(id);
+    if (proposal && !cards[id]?.busy) void settleProposal(proposal, 'cancel');
+  }
+
+  async function undo(turnId: string, action: AuditItem) {
+    if (cards[action.id]?.busy) return;
+    setCard(action.id, { busy: true });
     try {
-      const updated = await write<ProposalItem>('POST', `/v1/ai/assistant/actions/${action.id}/undo`);
-      setEntries((prev) =>
-        prev.map((ent) =>
-          ent.id === entryId
-            ? { ...ent, proposals: [...(ent.proposals ?? []), updated] }
-            : ent,
-        ),
-      );
+      const proposal = await write<ProposalItem>('POST', `/v1/ai/assistant/actions/${action.id}/undo`);
+      setUndoProposals(previous => ({ ...previous, [turnId]: [...(previous[turnId] ?? []), proposal] }));
+      setCard(action.id, {});
     } catch (err) {
-      setCardError((e) => ({ ...e, [action.id]: err instanceof Error ? err.message : '撤销失败' }));
+      setCard(action.id, { error: err instanceof Error ? err.message : '撤销失败' });
+    }
+  }
+
+  async function loadOlder() {
+    if (!olderCursor || loadingOlder) return;
+    setLoadingOlder(true);
+    setOlderError('');
+    const el = listRef.current;
+    try {
+      const next = await read<StreamPage>(streamPagePath(olderCursor));
+      if (!active.current) return;
+      keepFromBottom.current = el ? el.scrollHeight - el.scrollTop : null;
+      setOlder(previous => ({ turns: [...next.turns, ...(previous?.turns ?? [])], cursor: next.hasMore ? next.nextCursor : null }));
+    } catch (err) {
+      setOlderError(err instanceof Error ? err.message : '暂时无法读取更早的消息。');
     } finally {
-      setCardBusy((b) => ({ ...b, [action.id]: false }));
+      setLoadingOlder(false);
     }
   }
 
@@ -382,34 +463,36 @@ export const AiAssistant: React.FC = () => {
     });
   }
 
+  /** A pill opens the routine or delegation it is about, beside the chat where there is room. */
+  function openEvent(event: TimelineEventItem) {
+    if (!event.targetId) return;
+    if (home?.onOpenTask) { home.onOpenTask(event.targetId); return; }
+    navigate('/tasks/' + encodeURIComponent(event.targetId) + '/edit', { state: { returnTo: location.pathname } });
+    followLink();
+  }
+
+  function jumpToTurn(anchor: StreamAnchor) {
+    const node = Array.from(listRef.current?.querySelectorAll<HTMLElement>('[data-turn-id]') ?? [])
+      .find(item => item.dataset.turnId === anchor.turnId);
+    if (!node) return;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    node.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+  }
+
+  function quote(turn: StreamTurn) {
+    setReplyTo(anchorFor(turn));
+    textareaRef.current?.focus();
+  }
+
   function jumpToLatest() {
     const el = listRef.current;
     stickToLatest.current = true;
     setAwayFromLatest(false);
+    setFreshBelow(false);
     if (!el) return;
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight, behavior: reduce ? 'auto' : 'smooth' });
     else el.scrollTop = el.scrollHeight;
-  }
-
-  function switchConversation(id: string | null) {
-    stickToLatest.current = true;
-    setAwayFromLatest(false);
-    rememberConversation(ownerId, id);
-    setConversationId(id); setEntries([]); setOutgoing(null); setSendError(''); setCardError({}); setAbout(null);
-    bills.reset();
-  }
-
-  function forgetConversation(id: string) {
-    setDrafts(previous => withDraft(previous, id, ''));
-    if (id === conversationId) switchConversation(null);
-  }
-
-  function newConversation() {
-    switchConversation(null);
-    setDrafts(previous => withDraft(previous, '', ''));
-    setAnnounce('已开始新对话');
-    textareaRef.current?.focus();
   }
 
   function openSettings() {
@@ -425,11 +508,57 @@ export const AiAssistant: React.FC = () => {
     : contextHidden ? null
     : home?.focusTaskId ? '当前待办 · ' + (home.focusTitle || '正在查看的成品')
     : !home && shell.pageLabel ? `当前页面：${shell.pageLabel}` : null;
-  const historyActions = <>
-    <IconButton icon={History} label="对话历史" size="sm" onClick={() => setShowHistory(true)} disabled={switchingDisabled} />
-    <IconButton icon={SquarePen} label="新对话" size="sm" onClick={newConversation} disabled={switchingDisabled} />
-  </>;
-  const emptyHome = home && !entries.length && !outgoing && !bills.active && !loadingThread && !detail.error;
+  const emptyHome = home && !turns.length && !outgoing && !bills.active && !loadingThread && !stream.error;
+  const today = page?.today ?? beijingDay(beijingNow());
+  const lastId = turns.at(-1)?.id;
+
+  function renderTurn(turn: StreamTurn) {
+    const assistant = turn.role === 'assistant';
+    const proposals = (turn.proposals ?? []).map(proposal => { const current = resolve(proposal); return proposalView(current, cards[current.id]); });
+    const undoing = (undoProposals[turn.id] ?? []).map(proposal => { const current = resolve(proposal); return proposalView(current, cards[current.id]); });
+    const receipts = actionsFor(turn, actionOverrides, extraActions[turn.id]);
+    const stored = !/^[ua]-/.test(turn.id);
+    return <div className={`ai-msg ai-msg--${turn.role}`}>
+      {assistant && turn.activity && <AssistantActivityTrace record={turn.activity} settleAt={turn.id === lastId ? settleAt : undefined} />}
+      <SegmentedTurn turn={turnView(turn, proposals)} onConfirm={confirm} onSkip={(_, id) => skip(id)}
+        onSelectEvent={openEvent} onJumpToAnchor={jumpToTurn} onNavigate={followLink} />
+      {turn.blocked && <div className="ai-blocked" role="note">
+        <strong>这一步需要你本人来做</strong>
+        <span>{turn.blocked.guidance || turn.blocked.reason}</span>
+      </div>}
+      {receipts.map(act => <div key={act.id} className={`ai-receipt${act.undoneAt ? ' is-undone' : ''}`} data-testid={`action-${act.id}`}>
+        {act.undoneAt ? <Badge>已撤销</Badge> : <Check size={15} className="ai-receipt-icon" aria-label="已生效" />}
+        <span className="ai-receipt-text">{act.summary}</span>
+        {act.entityHref && !act.undoneAt && <Link to={act.entityHref} onClick={event => followLink(act.entityHref!, event)}>查看记录</Link>}
+        {act.canUndo && <button type="button" className="ai-receipt-undo" disabled={!!cards[act.id]?.busy} onClick={() => void undo(turn.id, act)}>撤销</button>}
+        {cards[act.id]?.error && <p className="ai-card-error" role="alert">{cards[act.id]!.error}</p>}
+      </div>)}
+      {undoing.length > 0 && <InlineConfirmGroup proposals={undoing} onConfirm={ids => void confirm(turn.id, ids)} onSkip={skip} />}
+      {turn.citations && turn.citations.length > 0 && <div className="ai-sources">
+        <span className="ai-sources-label">来源</span>
+        {turn.citations.map((c, idx) => <Link key={`${c.href}-${idx}`} to={c.href} className="ai-source-chip" data-tooltip={c.meta || undefined}
+          onClick={event => followLink(c.href, event)}>
+          <span aria-hidden="true">{CIRCLED[idx] ?? idx + 1}</span>
+          <span>{c.label}</span>
+          {c.meta && <span className="sr-only"> · {c.meta}</span>}
+        </Link>)}
+      </div>}
+      {stored && <div className="ai-msg-actions">
+        {assistant && <CopyReply text={turn.text} />}
+        <IconButton size="sm" icon={CornerUpLeft} label="引用回复" onClick={() => quote(turn)} />
+      </div>}
+    </div>;
+  }
+
+  const rows: React.ReactNode[] = [];
+  let previousDay = '';
+  for (const turn of turns) {
+    const day = beijingDay(turn.at);
+    if (day !== previousDay) rows.push(<DateDivider key={'day-' + day + '-' + turn.id} date={day} today={today} />);
+    previousDay = day;
+    if (turn.id === unreadMark?.id) rows.push(<div key="unread" data-unread-start><UnreadDivider count={unreadMark.count} /></div>);
+    rows.push(<Fragment key={turn.id}>{renderTurn(turn)}</Fragment>);
+  }
 
   const panel = (
     <>
@@ -440,7 +569,7 @@ export const AiAssistant: React.FC = () => {
             aria-label={`${p.engineLabel}，本月费用 ${p.monthSpentLabel}`}>{p.engineLabel}</span>}
         </div>
         <div className="ai-head-actions">
-          {historyActions}
+          {archivedCount > 0 && <IconButton icon={Archive} label="旧对话归档" size="sm" onClick={() => setShowArchive(true)} />}
           <IconButton icon={Settings2} label="助手设置" size="sm" onClick={openSettings} />
           <IconButton icon={mode === 'sheet' ? X : PanelRightClose} label="关闭 AI 助手" tooltip="收起" size="sm" onClick={() => shell.close()} />
         </div>
@@ -458,10 +587,16 @@ export const AiAssistant: React.FC = () => {
           // Follow the reply only while the owner is at the latest line; reading back stops the pull.
           stickToLatest.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 48;
           setAwayFromLatest(!stickToLatest.current);
+          if (stickToLatest.current) setFreshBelow(false);
+          if (el.scrollTop < 64 && olderCursor && !loadingOlder && !olderError) void loadOlder();
         }}>
+        {olderCursor && <div className="ai-older">
+          {olderError ? <InlineAlert onRetry={() => void loadOlder()}>{olderError}</InlineAlert>
+            : <Button size="sm" variant="ghost" busy={loadingOlder} onClick={() => void loadOlder()}>查看更早的消息</Button>}
+        </div>}
         {loadingThread && <Skeleton lines={2} label="正在读取对话" />}
-        {detail.error && detail.apiError?.status !== 404 && <p role="alert" className="ai-card-error">暂时无法读取这段对话。 <Button size="sm" onClick={detail.reload}>重试</Button></p>}
-        {entries.length === 0 && !home && !bills.active && !outgoing && !loadingThread && !detail.error ? (
+        {stream.error && !page && <InlineAlert onRetry={stream.reload}>暂时无法读取对话。</InlineAlert>}
+        {turns.length === 0 && !home && !bills.active && !outgoing && !loadingThread && !stream.error ? (
           <div className="ai-empty">
             <p className="ai-greeting">{greeting(displayName)}</p>
             <p className="ai-intro">我可以查你的课程、作业、账本和待办，修改前都会先给你看预览。</p>
@@ -476,116 +611,20 @@ export const AiAssistant: React.FC = () => {
               ))}
             </ul>
           </div>
-        ) : entries.map((entry) => {
-          const executed = entry.executedActions ?? [];
-          const doneProposals = new Set(executed.map((a) => a.proposalId).filter(Boolean));
-          return (
-            <div key={entry.id} className={`ai-msg ai-msg--${entry.role}${entry.failed ? ' is-failed' : ''}`}>
-              {entry.role === 'assistant' && entry.activity && <AssistantActivityTrace record={entry.activity}
-                settleAt={entry === entries.at(-1) ? settleAt : undefined} />}
-              {entry.role === 'user'
-                ? <div className="ai-user-text">{entry.text}</div>
-                : <div className="ai-reply">
-                    {entry.failed && <AlertCircle size={15} className="ai-reply-icon" aria-hidden="true" />}
-                    <AssistantMarkdown text={entry.text} onNavigate={followLink} />
-                  </div>}
-
-              {entry.blocked && (
-                <div className="ai-blocked" role="note">
-                  <strong>这一步需要你本人来做</strong>
-                  <span>{entry.blocked.guidance || entry.blocked.reason}</span>
-                </div>
-              )}
-
-              {(entry.proposals ?? []).filter((prop) => !(prop.status === 'committed' && doneProposals.has(prop.id))).map((prop) => {
-                const destructive = /delete|remove|archive/i.test(prop.toolName);
-                return (
-                  <section key={prop.id} className={`ai-proposal${prop.status !== 'pending' ? ' is-settled' : ''}`} data-testid={`proposal-${prop.id}`}
-                    aria-label={`将要修改 · ${prop.moduleLabel}`}>
-                    <div className="ai-proposal-head">
-                      <span className="ai-proposal-kicker">将要修改 · {prop.moduleLabel}</span>
-                      {prop.status === 'pending'
-                        ? <Badge tone={prop.tier === 'L2' ? 'warn' : 'neutral'}>{prop.tier === 'L2' ? '需要确认' : '可撤销'}</Badge>
-                        : <Badge>{statusLabel[prop.status]}</Badge>}
-                    </div>
-                    <p className="ai-proposal-summary">{prop.summary}</p>
-                    {prop.diff.length > 0 && (
-                      <dl className="ai-diff">
-                        {prop.diff.map((row, idx) => (
-                          <div key={idx} className="ai-diff-row">
-                            <dt>{row.label}</dt>
-                            <dd>
-                              {row.before != null && <del>{row.before}</del>}
-                              <span>{row.after ?? '—'}</span>
-                            </dd>
-                          </div>
-                        ))}
-                      </dl>
-                    )}
-                    {cardError[prop.id] && <p className="ai-card-error" role="alert">{cardError[prop.id]}</p>}
-                    {(prop.status === 'expired' || (prop.status === 'pending' && cardError[prop.id])) &&
-                      <Button size="sm" disabled={!!cardBusy[prop.id]} onClick={() => void handleCancel(entry.id, prop, 'preview')}>重新预览</Button>}
-                    {prop.status === 'pending' && (
-                      <div className="ai-proposal-actions">
-                        <Button variant={destructive ? 'danger' : 'primary'} size="sm" busy={!!cardBusy[prop.id]}
-                          onClick={() => void handleCommit(entry.id, prop)}>
-                          {prop.tier === 'L2' ? '确认修改' : '确认执行'}
-                        </Button>
-                        <Button size="sm" variant="ghost" disabled={!!cardBusy[prop.id]} onClick={() => void handleCancel(entry.id, prop)}>取消</Button>
-                      </div>
-                    )}
-                  </section>
-                );
-              })}
-
-              {executed.map((act) => (
-                <div key={act.id} className={`ai-receipt${act.undoneAt ? ' is-undone' : ''}`} data-testid={`action-${act.id}`}>
-                  {act.undoneAt ? <Badge>已撤销</Badge> : <Check size={15} className="ai-receipt-icon" aria-label="已生效" />}
-                  <span className="ai-receipt-text">{act.summary}</span>
-                  {act.entityHref && !act.undoneAt && <Link to={act.entityHref} onClick={event => followLink(act.entityHref!, event)}>查看记录</Link>}
-                  {act.canUndo && (
-                    <button type="button" className="ai-receipt-undo" disabled={!!cardBusy[act.id]} onClick={() => void handleUndo(entry.id, act)}>撤销</button>
-                  )}
-                  {cardError[act.id] && <p className="ai-card-error" role="alert">{cardError[act.id]}</p>}
-                </div>
-              ))}
-
-              {entry.citations && entry.citations.length > 0 && (
-                <div className="ai-sources">
-                  <span className="ai-sources-label">来源</span>
-                  {entry.citations.map((c, idx) => (
-                    <Link key={`${c.href}-${idx}`} to={c.href} className="ai-source-chip" data-tooltip={c.meta || undefined}
-                      onClick={event => followLink(c.href, event)}>
-                      <span aria-hidden="true">{CIRCLED[idx] ?? idx + 1}</span>
-                      <span>{c.label}</span>
-                      {c.meta && <span className="sr-only"> · {c.meta}</span>}
-                    </Link>
-                  ))}
-                </div>
-              )}
-              {entry.role === 'assistant' && !entry.failed && <div className="ai-msg-actions">
-                <CopyReply text={entry.text} />
-                {typeof entry.latencyMs === 'number' && entry.latencyMs >= 100 &&
-                  <span className="ai-latency">用时 {(entry.latencyMs / 1000).toFixed(1)} 秒</span>}
-              </div>}
-            </div>
-          );
-        })}
-        {outgoing && <div className="ai-msg ai-msg--user"><div className="ai-user-text">{outgoing.body.message}</div></div>}
+        ) : rows}
+        {outgoing && <div className="ai-msg ai-msg--user">
+          <SegmentedTurn turn={{ id: 'outgoing', origin: 'owner', at: beijingNow(), text: outgoing.body.message, ...(sentQuote && { replyTo: sentQuote }) }} />
+        </div>}
         {outgoing && sendError && <div className="ai-receipt" role="alert">
-          <span className="ai-card-error">{sendError}</span><Button size="sm" onClick={() => void postTurn(outgoing)}>重试</Button>
+          <span className="ai-card-error">{sendError}</span><Button size="sm" onClick={() => void postTurn(outgoing, sentQuote)}>重试</Button>
         </div>}
         {bills.view}
         {sending && streaming && <div className="ai-msg ai-msg--assistant is-streaming" aria-busy="true">
           <AssistantActivityTrace live={streaming} />
-          {streaming.text && <div className="ai-reply"><AssistantMarkdown text={streaming.text} streaming onNavigate={followLink} /></div>}
+          {streaming.segments.length > 0 && <SegmentedTurn turn={liveView('live', streaming, beijingNow())} onSelectEvent={openEvent} onNavigate={followLink} />}
         </div>}
       </div>
-      {awayFromLatest && (entries.length > 0 || sending) && <div className="ai-jump-wrap">
-        <button type="button" className="ai-jump" onClick={jumpToLatest}>
-          <ArrowDown size={14} aria-hidden="true" />回到底部
-        </button>
-      </div>}
+      <JumpToLatestPill visible={awayFromLatest && (turns.length > 0 || sending)} fresh={freshBelow} onJump={jumpToLatest} />
       <div className="sr-only" aria-live="polite">{announce}</div>
 
       {!home && <div className="ai-tools">
@@ -597,7 +636,7 @@ export const AiAssistant: React.FC = () => {
         <Button size="sm" variant="ghost" icon={FileUp} onClick={bills.pick}>导入账单</Button>
       </div>}
       {home && homeImport.view}
-      {home && homeEmpty && !detail.error && <HomePrompts prompts={quickPrompts.slice(0, 3)} disabled={sending} onPick={prompt => void sendMessage(prompt)} />}
+      {home && homeEmpty && !stream.error && <HomePrompts prompts={quickPrompts.slice(0, 3)} disabled={sending} onPick={prompt => void sendMessage(prompt)} />}
       <form
         className="ai-composer"
         onSubmit={(e) => {
@@ -605,7 +644,8 @@ export const AiAssistant: React.FC = () => {
           void sendMessage();
         }}
       >
-        <div className="ai-input">
+        {replyTo && <ReplyQuoteBar anchor={replyTo} onClear={() => { setReplyTo(null); textareaRef.current?.focus(); }} onJump={jumpToTurn} />}
+        <div className={'ai-input' + (replyTo ? ' has-quote' : '')}>
           {home && <div className="ai-perch" ref={setPerchNode} />}
           <textarea
             ref={textareaRef}
@@ -629,7 +669,6 @@ export const AiAssistant: React.FC = () => {
           <div className="ai-input-foot">
             {home && <div className="ai-home-tools">
               <Button size="sm" variant="ghost" icon={Paperclip} onClick={homeImport.pick}>导入文件</Button>
-              {!home.historyElsewhere && historyActions}
             </div>}
             {contextChip ? <span className="ai-context-chip">
               <span>{contextChip}</span>
@@ -638,20 +677,14 @@ export const AiAssistant: React.FC = () => {
             {sending ? <button type="button" className="ai-send ai-send--stop" aria-label="停止回复" data-tooltip="停止回复" onClick={() => inFlight.current?.abort()}>
               <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="2.2" /></svg>
             </button>
-            : <button type="submit" className={`ai-send${input.trim() ? ' is-ready' : ''}`} aria-label="发送" disabled={!input.trim() || loadingThread}>
+            : <button type="submit" className={`ai-send${input.trim() ? ' is-ready' : ''}`} aria-label="发送" disabled={!input.trim()}>
               <ArrowUp size={17} strokeWidth={2.2} aria-hidden="true" />
             </button>}
           </div>
         </div>
         {!home && !input && mode !== 'sheet' && <p className="ai-input-hint">Enter 发送 · Shift+Enter 换行</p>}
       </form>
-      {createPortal(<Presence>{showHistory && <AssistantConversationHistory currentId={conversationId} onClose={() => setShowHistory(false)}
-        onOpen={id => { if (id !== conversationId) switchConversation(id); setShowHistory(false); }}
-        onDeleted={forgetConversation} />}</Presence>, document.body)}
-      {home && shell.homeRail && createPortal(<HouseBotHistoryRail currentId={conversationId} disabled={switchingDisabled}
-        onOpen={id => { if (id !== conversationId) switchConversation(id); shell.homeRail?.onPicked?.(); }}
-        onNew={() => { newConversation(); shell.homeRail?.onPicked?.(); }}
-        onDeleted={forgetConversation} />, shell.homeRail.node)}
+      {createPortal(<Presence>{showArchive && <ArchivedConversations key="archive" onClose={() => setShowArchive(false)} />}</Presence>, document.body)}
       {home && homeImport.dropping && <div className="ai-drop" aria-hidden="true"><span>松手交给小石</span></div>}
     </>
   );
@@ -660,7 +693,7 @@ export const AiAssistant: React.FC = () => {
     aria-label="HouseBot 对话" {...homeImport.dropProps}>{panel}</section>, home.node);
   if (!present) return null;
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (!showHistory && e.key === 'Escape' && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); shell.close(); }
+    if (!showArchive && e.key === 'Escape' && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); shell.close(); }
   };
   const state = open ? 'is-open' : 'is-closing';
 

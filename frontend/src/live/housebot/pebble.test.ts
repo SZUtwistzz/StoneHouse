@@ -3,7 +3,6 @@ import { canStroll, deliveredMore, DOZE_AFTER_MS, FLINCH_MS, HOP_MS, resolvePose
 import { celebrateLift, frameAt } from './pebbleFrames';
 import { faceRects, plinthRects } from './pebblePixels';
 import { RIG } from './pebbleRig.generated';
-import { groupByBeijingDay } from '../historyGroups';
 import { routeImportFile } from '../homeFileRouting';
 
 const calm: PebbleSignals = { now: 1_000_000, sending: false, running: false, deliveries: 0, hour: 14, lastInteraction: 999_000,
@@ -129,15 +128,6 @@ describe('小石 behaviour', () => {
 });
 
 describe('HouseBot helpers', () => {
-  it('groups conversations across Beijing midnight', () => {
-    const groups = groupByBeijingDay([
-      { id: 'a', updatedAt: '2026-11-29T23:50:00+08:00' },
-      { id: 'b', updatedAt: '2026-11-30T00:05:00+08:00' },
-      { id: 'c', updatedAt: '2026-11-20T09:00:00+08:00' },
-    ], '2026-11-30T00:10:00+08:00');
-    expect(groups.map(g => [g.label, g.items.map(i => i.id)])).toEqual([['今天', ['b']], ['昨天', ['a']], ['更早', ['c']]]);
-  });
-
   it('routes files by type without reading more than a PNG check', async () => {
     const file = (name: string, type = '') => new File(['x'], name, { type });
     expect(await routeImportFile(file('支付宝.csv'))).toBe('bill');

@@ -32,6 +32,22 @@ it('folds the live stream into steps and settles running steps when the answer s
   ]);
 });
 
+it('opens a new bubble at a segment break and places event pills between bubbles', () => {
+  let turn = liveTurn(1000);
+  // A break before any text has nothing to split.
+  turn = applyTurnUpdate(turn, { type: 'segment_break', segmentId: 'seg_0' }, 1050);
+  expect(turn.segments).toEqual([]);
+  turn = applyTurnUpdate(turn, { type: 'delta', text: '先建好' }, 1100);
+  turn = applyTurnUpdate(turn, { type: 'delta', text: '了。' }, 1150);
+  turn = applyTurnUpdate(turn, { type: 'timeline_event', event: { id: 'evt_1', kind: 'routine_created', title: '已建立例行任务', targetId: 'tsk_1' } }, 1200);
+  turn = applyTurnUpdate(turn, { type: 'segment_break', segmentId: 'seg_2' }, 1250);
+  turn = applyTurnUpdate(turn, { type: 'segment_break', segmentId: 'seg_2' }, 1260);
+  turn = applyTurnUpdate(turn, { type: 'delta', text: '明早 8 点跑。' }, 1300);
+  expect(turn.segments.map(segment => segment.type === 'text' ? segment.text : segment.event.title)).toEqual(['先建好了。', '已建立例行任务', '明早 8 点跑。']);
+  expect(turn.segments[2]!.id).toBe('seg_2');
+  expect(turn.text).toBe('先建好了。明早 8 点跑。');
+});
+
 it('stays open with a live timer while thinking, and names the step that is running', () => {
   const turn = applyTurnUpdate(liveTurn(Date.now() - 1800), { type: 'tool_start', stepId: 's1', title: '检索已授权邮件', status: 'running' }, Date.now());
   render(<AssistantActivityTrace live={turn} />);

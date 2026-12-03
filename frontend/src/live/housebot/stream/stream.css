@@ -69,6 +69,12 @@
 .hb-confirm-row.is-skipped .hb-confirm-summary { color: var(--text-muted); font-weight: 400; }
 .hb-confirm-row.is-skipped .hb-confirm-detail { display: none; }
 .hb-confirm-error { grid-column: 1 / -1; }
+.hb-confirm-diff { grid-column: 1 / -1; display: grid; margin: 2px 0 0; border-top: 1px solid var(--border-hairline); }
+.hb-confirm-diff > div { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--border-hairline); }
+.hb-confirm-diff dt { color: var(--text-secondary); font-size: var(--text-small); }
+.hb-confirm-diff dd { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0; font-size: var(--text-small); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.hb-confirm-diff del { color: var(--text-muted); }
+.hb-confirm-row.is-confirmed .hb-confirm-diff, .hb-confirm-row.is-skipped .hb-confirm-diff { display: none; }
 .hb-confirm-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* ---------- Proactive mark ---------- */
@@ -114,6 +120,8 @@ button.hb-reply-bar-quote:hover .hb-reply-bar-excerpt { color: var(--text-second
 /* ---------- Day divider ---------- */
 .hb-date-divider { display: flex; align-items: center; gap: 12px; color: var(--text-muted); font-size: var(--text-micro); font-variant-numeric: tabular-nums; }
 .hb-date-divider::before, .hb-date-divider::after { content: ''; flex: 1; height: 1px; background: var(--border-hairline); }
+.hb-date-divider.is-unread { color: var(--text-primary); font-weight: 500; }
+.hb-date-divider.is-unread::before, .hb-date-divider.is-unread::after { background: var(--border-strong); }
 
 /* ---------- Back to the latest ---------- */
 .hb-jump-wrap { position: relative; z-index: 3; display: flex; justify-content: center; height: 0; }

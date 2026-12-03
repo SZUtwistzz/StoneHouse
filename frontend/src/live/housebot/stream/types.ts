@@ -64,9 +64,21 @@ export interface StreamProposal {
   summary: string;
   /** Optional second line with the before → after or the source. */
   detail?: string;
+  /** Field-by-field preview of the change: what it was, what it becomes. */
+  diff?: StreamProposalDiff[];
+  /** Deletes or removes something: its 确定 reads as a warning. */
+  destructive?: boolean;
   status: StreamProposalStatus;
   /** Plain-language reason, only when status is `failed`. */
   error?: string;
+  /** The failed row's action, when it is not a plain 重试 (an expired preview asks to be previewed again). */
+  retryLabel?: string;
+}
+
+export interface StreamProposalDiff {
+  label: string;
+  before?: string | null;
+  after?: string | null;
 }
 
 /** A light note under a delivered piece of work: what was checked, folded away by default. */

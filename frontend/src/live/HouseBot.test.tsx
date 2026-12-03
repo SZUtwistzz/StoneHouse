@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { App } from '../App';
 import { clearResourceCache } from './api';
 
-function openWorkbench(phone = false, showSignals = false, urgent = false) {
+function openWorkbench(phone = false, showSignals = false, urgent = false, archivedCount = 0) {
   let answer = '';
   let dailyReads = 0;
   const question = { taskId: 'tsk_lab', title: '实验准备清单', label: '周报用哪一份材料？', kind: 'question' };
@@ -45,6 +45,8 @@ function openWorkbench(phone = false, showSignals = false, urgent = false) {
         revisions: [{ id: 'rev_' + id, number: 1, body: '原待办正文 · ' + title, createdAt: 1800000000000, citations: [], runIds: [] }] } });
       return Response.json({ id, title, notes: '', completed: true, due: { at: null, label: null, bucket: 'someday' }, reminderOffsetMinutes: null, source: null, version: 1 });
     }
+    if (path.startsWith('/v1/ai/assistant/stream?')) return Response.json({ conversationId: 'ach_primary', today: '2026-11-19', unreadCount: 0, archivedCount, hasMore: false, nextCursor: null, turns: [] });
+    if (path === '/v1/ai/assistant/stream/read') return Response.json({ ok: true, unreadCount: 0 });
     return Response.json({ items: [], counts: {}, enabled: true });
   });
   window.history.replaceState(null, '', '/tasks/new');
@@ -75,12 +77,16 @@ it('opens the compact night report and preserves the folder action during an urg
 afterEach(() => { cleanup(); clearResourceCache(); vi.unstubAllGlobals(); sessionStorage.clear(); localStorage.clear(); });
 
 it('opens HouseBot inside the existing shell and receives only the original record actually viewed in the desktop pane', async () => {
-  localStorage.setItem('stonehouse.ui.housebot.rail', 'open');
   const received = openWorkbench();
   const sidebar = await screen.findByRole('complementary', { name: '主导航' });
   fireEvent.click(within(sidebar).getByRole('button', { name: 'HouseBot' }));
   expect(await screen.findByRole('heading', { name: 'HouseBot' })).toBeVisible();
   expect(window.location.pathname).toBe('/housebot');
+  // One stream: the top bar offers routines and the wardrobe, no conversation list and no new-conversation button.
+  expect(screen.getByRole('button', { name: '例行任务 / 委托' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '装扮' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: '旧对话归档' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /新对话|对话列表|对话历史/ })).toBeNull();
   const picker = await screen.findByRole('button', { name: '查看 2 份成品' });
   fireEvent.click(picker);
   const sheet = await screen.findByRole('dialog', { name: '2 份成品' });
@@ -88,8 +94,6 @@ it('opens HouseBot inside the existing shell and receives only the original reco
   fireEvent.click(within(sheet).getByRole('button', { name: /本月账单摘要/ }));
   expect(await screen.findByText('原待办正文 · 本月账单摘要')).toBeVisible();
   expect(window.location.pathname).toBe('/housebot');
-  // The conversation list steps aside while the original record is open, and can be brought back.
-  expect(screen.getByRole('button', { name: '展开对话列表' })).toBeInTheDocument();
   await waitFor(() => expect(received).toEqual([['tsk_bill', { revisionId: 'rev_tsk_bill' }]]));
   expect(await screen.findByRole('button', { name: '查看 1 份成品' })).toBeInTheDocument();
 });

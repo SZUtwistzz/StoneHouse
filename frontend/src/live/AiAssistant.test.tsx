@@ -5,6 +5,7 @@ import { LiveContext } from './api';
 import { AiAssistant, AiAssistantSettings } from './AiAssistant';
 import { AssistantProvider, AssistantTopbarButton } from '../components/assistant';
 import { OwnerProfile } from './ownerProfile';
+import { storedTurn, streamServer } from '../test/assistantStreamServer';
 
 /** The assistant as the shell mounts it: provider, topbar entry and panel slot. */
 function Shell({ path = '/ledger' }: { path?: string }) {
@@ -25,11 +26,16 @@ function Shell({ path = '/ledger' }: { path?: string }) {
   );
 }
 
-function serve(handler: (path: string, init: RequestInit, body: unknown) => Response | Promise<Response>) {
+/** The test answers each request; the one conversation behaves like the server's (replies are stored and reloaded). */
+function serve(handler: (path: string, init: RequestInit, body: unknown) => Response | Promise<Response>, server = streamServer()) {
   const fetchMock = vi.fn(async (path: string, init: RequestInit = {}) => {
-    const response = await handler(path, init, init.body ? JSON.parse(String(init.body)) : undefined);
+    const body = init.body ? JSON.parse(String(init.body)) : undefined;
+    const stored = server.handle(path, init);
+    if (stored) return stored;
+    const response = await handler(path, init, body);
     if (path !== '/v1/ai/assistant/turn/stream' || !response.ok) return response;
-    return new Response('event: final\ndata: ' + JSON.stringify({ type: 'final', response: await response.json() }) + '\n\n',
+    const receipt = server.record(body, await response.json());
+    return new Response('event: final\ndata: ' + JSON.stringify({ type: 'final', response: receipt }) + '\n\n',
       { headers: { 'content-type': 'text/event-stream' } });
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -70,7 +76,8 @@ it('opens via ⌘J (not ⌘K), protects IME Enter, renders L1 preview diff, comm
   const fetchMock = serve((path, init, body) => {
     if (path === '/v1/ai/assistant/prefs') return json(basePrefs);
     if (path === '/v1/ai/assistant/turn/stream' && init.method === 'POST') {
-      expect((body as any).message).toBe('记一笔午饭 28 元');
+      expect(body).toMatchObject({ message: '记一笔午饭 28 元', conversationId: 'primary' });
+      expect((body as any).history).toBeUndefined();
       return json({
         reply: '已为你准备好记账预览，请核对后确认执行。',
         engine: 'deepseek',
@@ -161,7 +168,7 @@ it('opens via ⌘J (not ⌘K), protects IME Enter, renders L1 preview diff, comm
   expect(screen.getByRole('dialog', { name: 'Stone House AI 助手' })).toBeTruthy();
   // Model label comes from prefs.engineLabel (no hard-coded model name); tier jargon is gone.
   expect(screen.getByText('DeepSeek V4.1 Flash (deepseek-flash)')).toBeTruthy();
-  expect(screen.getByText(/^(早上|下午|晚上)好，斯宇$/)).toBeTruthy();
+  expect(await screen.findByText(/^(早上|下午|晚上)好，斯宇$/)).toBeTruthy();
   expect(screen.queryByText(/L[0-3]/)).toBeNull();
 
   const textarea = screen.getByPlaceholderText(/问点什么/);
@@ -174,19 +181,22 @@ it('opens via ⌘J (not ⌘K), protects IME Enter, renders L1 preview diff, comm
   // Normal Enter submits
   fireEvent.keyDown(textarea, { key: 'Enter' });
   await waitFor(() => expect(screen.getByText('记一笔支出：午饭 −¥28.00')).toBeTruthy());
-  expect(screen.getByText('可撤销')).toBeTruthy();
-  expect(screen.getByText('将要修改 · 记账')).toBeTruthy();
+  const card = screen.getByRole('region', { name: '待确定的更改' });
+  expect(card).toHaveTextContent('记账 · 可撤销');
+  expect(card).toHaveTextContent('−¥28.00（支出）');
+  expect(card).toHaveTextContent('餐饮');
 
-  // Confirm proposal
-  fireEvent.click(screen.getByRole('button', { name: '确认执行' }));
+  // Confirm in place: no dialog, no page change.
+  fireEvent.click(screen.getByRole('button', { name: '确定' }));
   await waitFor(() => expect(committed).toBe(true));
   expect(screen.getByText('已记账：午饭 −¥28.00')).toBeTruthy();
+  expect(card).toHaveTextContent('已确认');
 
   // Undo action
   fireEvent.click(screen.getByRole('button', { name: '撤销' }));
   expect(await screen.findByText('撤销午饭支出')).toBeTruthy();
   expect(undone).toBe(false);
-  fireEvent.click(screen.getByRole('button', { name: '确认执行' }));
+  fireEvent.click(screen.getByRole('button', { name: '确定' }));
   await waitFor(() => expect(undone).toBe(true));
   expect(screen.getByText('已撤销')).toBeTruthy();
 });
@@ -260,7 +270,6 @@ it('docks beside the page on wide screens and keeps the panel open when a source
   fireEvent.change(screen.getByPlaceholderText(/问点什么/), { target: { value: '本月花了多少钱？' } });
   fireEvent.click(screen.getByRole('button', { name: '发送' }));
   expect(await screen.findByText('¥142.00')).toBeTruthy();
-  expect(screen.getByText('用时 1.2 秒')).toBeTruthy();
 
   fireEvent.click(screen.getByRole('link', { name: /账单明细/ }));
   expect(screen.getByRole('complementary', { name: 'Stone House AI 助手' })).toBe(panel);
@@ -271,24 +280,25 @@ it('docks beside the page on wide screens and keeps the panel open when a source
   await waitFor(() => expect(document.activeElement).toBe(trigger));
 });
 
-it('keeps the conversation for this tab only and clears it when the session ends', async () => {
-  serve((path) => path === '/v1/ai/assistant/prefs' ? json(basePrefs) : path === '/v1/ai/assistant/turn/stream' ? json(citedReply) : json({}));
+it('keeps only the draft in this tab, reloads the conversation from the server and clears the draft when the session ends', async () => {
+  const server = streamServer([storedTurn('att_1', 'user', '本月花了多少钱？'), storedTurn('att_2', 'assistant', '本月一共支出 **¥142.00**。')]);
+  serve(path => path === '/v1/ai/assistant/prefs' ? json(basePrefs) : json({}), server);
   const first = render(<Shell />);
   fireEvent.click((await screen.findAllByRole('button', { name: '打开 Stone House AI 助手' }))[0]);
-  fireEvent.change(screen.getByPlaceholderText(/问点什么/), { target: { value: '本月花了多少钱？' } });
-  fireEvent.keyDown(screen.getByPlaceholderText(/问点什么/), { key: 'Enter' });
-  await screen.findByText('¥142.00');
-  expect(Object.keys(sessionStorage).some((key) => key.startsWith('stonehouse.ui.assistant.chat.'))).toBe(true);
-  expect(Object.keys(localStorage).every((key) => !key.includes('chat'))).toBe(true);
+  expect(await screen.findByText('¥142.00')).toBeTruthy();
+  fireEvent.change(screen.getByPlaceholderText(/问点什么/), { target: { value: '再看看餐饮' } });
+  await waitFor(() => expect(Object.keys(sessionStorage).some(key => key.startsWith('stonehouse.ui.assistant.chat.'))).toBe(true));
+  expect(Object.keys(localStorage).every(key => !key.includes('chat') && !key.includes('assistant.current'))).toBe(true);
 
-  // A refresh in the same tab restores the conversation.
+  // A refresh in the same tab restores the draft; the conversation comes back from the server.
   first.unmount();
   render(<Shell />);
   expect(await screen.findByText('¥142.00')).toBeTruthy();
+  expect(screen.getByPlaceholderText(/问点什么/)).toHaveValue('再看看餐饮');
 
   // Signing out (or an expired session) clears it.
   act(() => window.dispatchEvent(new Event('stonehouse-session-expired')));
-  expect(Object.keys(sessionStorage).some((key) => key.startsWith('stonehouse.ui.assistant.chat.'))).toBe(false);
+  expect(Object.keys(sessionStorage).some(key => key.startsWith('stonehouse.ui.assistant.chat.'))).toBe(false);
 });
 
 it('shows a plain-language block when a step must be done by the owner', async () => {
@@ -313,9 +323,14 @@ it('shows thinking and steps while a reply streams, folds them when it lands, an
     executedActions: [], blocked: null, usage: { inputTokens: 10, outputTokens: 10, latencyMs: 2600 },
     activity: { thinkingMs: 2400, thinking: '先看课表。', steps: [{ id: 's1', title: '核对课表', status: 'done', durationMs: 120, summary: '找到 2 节课' }] },
   };
-  vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+  const server = streamServer();
+  let sentBody: { message: string } | undefined;
+  vi.stubGlobal('fetch', vi.fn(async (path: string, init: RequestInit = {}) => {
     if (path === '/v1/ai/assistant/prefs') return json(basePrefs);
+    const stored = server.handle(path, init);
+    if (stored) return stored;
     if (path !== '/v1/ai/assistant/turn/stream') return json({});
+    sentBody = JSON.parse(String(init.body));
     return new Response(new ReadableStream<Uint8Array>({ start(controller) {
       push = event => controller.enqueue(encoder.encode('data: ' + JSON.stringify(event) + '\n\n'));
       end = () => controller.close();
@@ -351,20 +366,19 @@ it('shows thinking and steps while a reply streams, folds them when it lands, an
   Object.defineProperties(log, { scrollHeight: { configurable: true, value: 2000 }, clientHeight: { configurable: true, value: 400 } });
   log.scrollTop = 600;
   fireEvent.scroll(log);
-  const jump = await screen.findByRole('button', { name: '回到底部' });
+  const jump = await screen.findByRole('button', { name: '回到最新' });
   await act(async () => { push({ type: 'delta', text: '课**。' }); });
   expect(log.scrollTop).toBe(600);
 
-  await act(async () => { push({ type: 'final', response: reply }); end(); });
+  await act(async () => { push({ type: 'final', response: server.record(sentBody!, reply as never) }); end(); });
   await screen.findByText('2 节课', { selector: 'strong' });
   const settled = screen.getByRole('button', { name: /已思考 2\.4 秒 · 查阅了 1 项来源/ });
   await waitFor(() => expect(settled).toHaveAttribute('aria-expanded', 'false'), { timeout: 2000 });
   fireEvent.click(settled);
   expect(settled).toHaveAttribute('aria-expanded', 'true');
-  expect(screen.getByRole('button', { name: '复制全文' })).toBeTruthy();
-  expect(screen.getByText('用时 2.6 秒')).toBeTruthy();
+  expect(await screen.findByRole('button', { name: '复制全文' })).toBeTruthy();
 
   fireEvent.click(jump);
   expect(log.scrollTop).toBe(2000);
-  expect(screen.queryByRole('button', { name: '回到底部' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '回到最新' })).toBeNull();
 });
