@@ -70,6 +70,32 @@ it('lets a polite compound request reach native assignment tools and only applie
   expect(state(lab)).toEqual({ state: 'queued', priority: 100 });
 });
 
+it('previews deleting an assignment as L2 and removes it only after the owner confirms', async () => {
+  const clause = '把账单委托删掉';
+  await fixture(wire => wire.messages.some(m => m.role === 'tool') ? { reply: '请确认删除。' }
+    : { calls: [{ name: 'delete_assignment', args: { clause, target: '账单' } }], reply: '' });
+  const bills = await delegate('账单委托');
+  const ask = async () => {
+    const response = await app.send('POST', turn, { message: clause });
+    expect(response.status).toBe(200);
+    expect(response.body.executedActions).toEqual([]);
+    expect(response.body.proposals).toHaveLength(1);
+    return response.body.proposals[0];
+  };
+
+  const declined = await ask();
+  expect(declined.tier).toBe('L2');
+  expect(declined.diff).toEqual([{ label: '账单委托', before: '待处理', after: '删除委托，原待办保留' }]);
+  expect(state(bills)).toEqual({ state: 'queued', priority: 50 });
+  expect((await app.send('POST', '/v1/ai/assistant/proposals/' + declined.id + '/cancel')).status).toBe(200);
+  expect(state(bills)).toEqual({ state: 'queued', priority: 50 });
+
+  const accepted = await ask();
+  expect((await confirm(accepted.id)).status).toBe(200);
+  expect(findAssignment(app.ctx, owner, bills)).toBeUndefined();
+  expect((await app.get('/v1/tasks/' + bills)).status).toBe(200);
+});
+
 it('recalls a Dreaming lesson for a foreground question and records that it was used', async () => {
   const lesson = '电桥实验交稿前核对接线和采样误差';
   let prompt = '';

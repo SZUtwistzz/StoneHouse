@@ -14,6 +14,7 @@ export const assignmentTools = {
   pause_assignment: { kind: 'pause', description: '暂停已有委托。target 须取自主人的指令，也可使用当前委托。', schema: AssignmentArgs },
   prioritize_assignment: { kind: 'prioritize', description: '把已有委托提到最高优先级。', schema: AssignmentArgs },
   amend_assignment: { kind: 'amend', description: '修订已有委托的成果，可用当前委托。', schema: AssignmentArgs },
+  delete_assignment: { kind: 'delete', description: '删除已有委托或例行任务。原待办和已保存的改动保留，主人确认后才删除。', schema: AssignmentArgs },
   watch_assignment: { kind: 'watch', description: '为已有委托设置明确的守候条件。仅使用已核实的目标。', schema: AssignmentArgs.extend({ watch: WatchOptions }) },
 } as const;
 
@@ -131,15 +132,17 @@ const labels: Record<string, Step> = {
   create_routine: ['正在建立例行任务', '建立例行任务'],
   pause_routine: ['正在暂停例行任务', '暂停例行任务'],
   resume_routine: ['正在恢复例行任务', '恢复例行任务'],
+  delete_assignment: ['正在整理删除预览', '准备删除委托预览'],
 };
 const preview: Step = ['正在整理变更预览', '准备修改预览'];
 const fallback: Step = ['正在核对相关资料', '核对相关资料'];
 
 function chatStep(name: string, args: unknown): Step | null {
   if (name === 'retain_conclusion') return null;
+  if (Object.hasOwn(labels, name)) return labels[name]!;
   if (chatWrites.has(name) || name.endsWith('_assignment')) return preview;
   const domain = name === 'read_workspace' && args && typeof args === 'object' && 'domain' in args && typeof args.domain === 'string' ? args.domain : '';
-  return (Object.hasOwn(domains, domain) && domains[domain]) || (Object.hasOwn(labels, name) && labels[name]) || fallback;
+  return (Object.hasOwn(domains, domain) && domains[domain]) || fallback;
 }
 
 export function chatProgress(name: string, args: unknown) {
