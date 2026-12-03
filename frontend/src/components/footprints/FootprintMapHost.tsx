@@ -46,7 +46,12 @@ function MapFrame({ scene, focus, label, onPick, fallback }: {
       query.delete('callback');
       query.delete('jscode');
       // The child may ask only for the SDK's bootstrap response, never an arbitrary URL or API.
-      const result = await read<InitResult>('/v1/life/amap-service/v3/log/init?' + query).catch(() => ({ status: '0' }));
+      const initPath = '/v1/life/amap-service/v3/log/init?' + query;
+      let result = await read<InitResult>(initPath).catch(() => ({ status: '0' }));
+      if (current && result?.status !== '1') {
+        await new Promise(resolve => window.setTimeout(resolve, 400));
+        if (current) result = await read<InitResult>(initPath).catch(() => ({ status: '0' }));
+      }
       if (current) port.postMessage({ type: 'init-result', callback: data.callback, result } satisfies ToMap);
     };
     return () => { current = false; port.onmessage = null; };
