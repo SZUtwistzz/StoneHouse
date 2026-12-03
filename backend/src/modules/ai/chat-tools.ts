@@ -35,20 +35,58 @@ const time = z.iso.datetime({ offset: true });
 const action = z.enum(['done', 'snooze']);
 const incomeExpense = z.enum(['income', 'expense']);
 
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const recurrence = z.strictObject({
+  freq: z.enum(['none', 'daily', 'weekdays', 'weekly', 'biweekly', 'monthly']),
+  weekdays: z.array(z.int().min(1).max(7)).max(7).optional(),
+  until: date.nullish(),
+});
+
 // The shared write tools independently validate the record, versions, amounts and permissions.
 export const chatWriteArgs = {
   create_task: z.strictObject({ title: text, dueAt: time.optional(), notes: note, reminderOffsetMinutes: z.int().min(0).max(20160).nullish() }),
   update_task: z.strictObject({ taskId: target, titleQuery: target, title: target, dueAt: time.nullish(), notes: note, completed: z.boolean().optional() }),
   delete_task: z.strictObject({ taskId: target, titleQuery: target }),
+  create_calendar_event: z.strictObject({
+    title: text, date, endDate: date.nullish(), allDay: z.boolean().optional(), start: hhmm.nullish(), end: hhmm.nullish(),
+    location: z.string().max(120).optional(), notes: note, categoryId: target.nullable(), recurrence: recurrence.optional(),
+  }),
+  update_calendar_event: z.strictObject({
+    eventId: target, titleQuery: target, scope: z.enum(['all', 'this', 'following']).optional(), occurrence: date.optional(),
+    title: target, date: date.optional(), endDate: date.nullish(), allDay: z.boolean().optional(), start: hhmm.nullish(), end: hhmm.nullish(),
+    location: z.string().max(120).optional(), notes: note, categoryId: target.nullable(), recurrence: recurrence.optional(),
+  }),
+  delete_calendar_event: z.strictObject({
+    eventId: target, titleQuery: target, scope: z.enum(['all', 'this', 'following']).optional(), occurrence: date.optional(),
+  }),
   triage_inbox_item: z.strictObject({ inboxItemId: target, titleQuery: target, action: z.enum(['done', 'snooze', 'to_task']), snoozeHours: z.number().positive().optional(), taskTitle: target }),
   batch_triage_inbox: z.strictObject({ action, ids: z.array(text).max(30).optional() }),
   create_transaction: z.strictObject({ type: incomeExpense, amountYuan: z.number().positive(), title: text, category: target, occurredAt: time.optional(), account: target, note }),
   update_or_delete_transaction: z.strictObject({ op: z.enum(['update', 'delete']), transactionId: target, titleQuery: target, type: incomeExpense.optional(), amountYuan: z.number().positive().optional(), category: target, title: target, note }),
+  create_subscription: z.strictObject({
+    name: z.string().min(1).max(60), amountYuan: z.number().positive(), cycle: z.enum(['monthly', 'yearly']),
+    nextRenewalDate: date, category: z.string().max(30).optional(), note, reminderDays: z.int().min(0).max(60).nullish(),
+  }),
+  update_subscription: z.strictObject({
+    subscriptionId: target, nameQuery: target, name: z.string().min(1).max(60).optional(), amountYuan: z.number().positive().optional(),
+    cycle: z.enum(['monthly', 'yearly']).optional(), nextRenewalDate: date.optional(), category: z.string().max(30).optional(), note, active: z.boolean().optional(),
+  }),
+  delete_subscription: z.strictObject({ subscriptionId: target, nameQuery: target }),
   correct_subscription: z.strictObject({ subscriptionId: target, nameQuery: target, amountCents: z.int().nonnegative().nullish(), nextRenewalDate: date.nullish() }),
   update_subscription_reminder: z.strictObject({ subscriptionId: target, nameQuery: target, offsetDays: z.int().nonnegative().nullable() }),
+  update_assignment_personal: z.strictObject({
+    assignmentId: target, titleQuery: target, handled: z.boolean().optional(), reminderOffsetMinutes: z.int().min(0).max(20160).nullish(),
+  }),
   create_footprint: z.strictObject({ place: text, date: date.optional(), detail: note }),
+  create_trip: z.strictObject({ city: z.string().min(1).max(60), startDate: date, endDate: date.optional(), title: z.string().max(60).optional() }),
+  update_trip: z.strictObject({ tripId: target, titleQuery: target, title: z.string().min(1).max(60).optional(), hidden: z.boolean().optional() }),
   upsert_journal_draft: z.strictObject({ date: date.optional(), title: target, body: z.string().max(20_000) }),
+  save_collection: z.strictObject({
+    url: z.string().min(4).max(2000), title: z.string().max(300).optional(), format: z.enum(['article', 'blog', 'video', 'link']).optional(),
+    categories: z.array(text).max(20).optional(), personalNote: note, description: note,
+  }),
   update_collection_meta: z.strictObject({ itemId: target, titleQuery: target, categories: z.array(text).max(20).optional(), personalNote: note, description: note }),
+  delete_collection: z.strictObject({ itemId: target, titleQuery: target }),
   draft_reply: z.strictObject({ conversationId: text, text: z.string().min(1).max(2000) }),
   resolve_homelab_event: z.strictObject({ eventId: target, note }),
 };

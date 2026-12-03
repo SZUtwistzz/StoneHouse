@@ -47,10 +47,10 @@ import {
   type Evidence,
 } from './pi-workspace.js';
 import { PublicSearchUnavailable, publicResearch } from './pi-web.js';
-import { conclusionEvidence } from '../ai/personal-reads.js';
+import { authorizedTaskSource, conclusionEvidence } from '../ai/personal-reads.js';
 import { independentConclusion } from '../ai/assistant-privacy.js';
 import { recordTexts } from '../ai/thinking-guard.js';
-import { redactSecrets, redactValues, safeStreamingPrefix } from '../ai/redact-secrets.js';
+import { hasLeakedToolMarkup, redactSecrets, redactValues, safeStreamingPrefix, stripLeakedToolMarkup } from '../ai/redact-secrets.js';
 import { retainedRevision, type RetainedRevisionRow } from '../ai/source-retention.js';
 import {
   blockCitations, deliverableGuide, deliverableSizeIsValid, deliveryBodyIsSafe, expandKeptBlocks, readBlocks,
@@ -248,6 +248,7 @@ async function run(
   const previewScope = chatPreviewScope(chat?.message ?? '');
   let reply = '', conclusion: string | undefined;
   let refused = false;
+  let dsmlRecovery = false, dsmlRecovered = false;
   // A rejected preview stays open until the same clause is accepted. Two corrections per tool are allowed.
   let openPreviews: { name: string; clause?: string }[] = [];
   const previewFailures = new Map<string, number>();
@@ -454,7 +455,7 @@ async function run(
     if (
       [...refs.values()].some(ref=>sourceStatus(ctx,ownerId,ref)!=='readable') ||
       [...collections].some((id) => !collectionIsReadable(ctx, ownerId, id)) ||
-      [...workspaceTasks].some((id) => taskModelAccess(ctx, ownerId, id) === 'private') ||
+      [...workspaceTasks].some((id) => taskModelAccess(ctx, ownerId, id) === 'private' && !authorizedTaskSource(ctx, ownerId, id)) ||
       [...portfolio].some((id) => !portfolioIsReadable(ctx, ownerId, id))
     )
       throw new SourceChanged();
@@ -1138,6 +1139,32 @@ async function run(
       if (retired.size && context.tools?.some(t => retired.has(t.name)))
         context = { ...context, tools: context.tools.filter(t => !retired.has(t.name)) };
       if (chat) {
+        if (dsmlRecovery) {
+          dsmlRecovery = false;
+          finalizing = true;
+          const sanitized = context.messages.map((m) =>
+            m.role === 'assistant'
+              ? {
+                  ...m,
+                  content: m.content.map((b) =>
+                    b.type === 'text' && hasLeakedToolMarkup(b.text)
+                      ? { ...b, text: stripLeakedToolMarkup(b.text) || '（上轮回复因协议异常已清除）' }
+                      : b,
+                  ),
+                }
+              : m,
+          );
+          return {
+            context: { ...context, messages: sanitized, tools: [] },
+            messages: [
+              {
+                role: 'system',
+                content: '上一轮误输出了内部工具调用标记。当前工具已关闭，请直接用简洁自然的简体中文，基于已查到的工作台资料回答主人，不要输出任何标签或代码标记。',
+                timestamp: mode.input.now,
+              },
+            ],
+          };
+        }
         if (nudging) {
           nudging = false;
           finalizing = true;
@@ -1177,6 +1204,13 @@ async function run(
     },
     finishTurn: ({ message, toolResults }) => {
       if (chat) {
+        const msgText = message.role === 'assistant'
+          ? message.content.filter((c) => c.type === 'text').map((c) => c.text).join('')
+          : '';
+        if (!toolResults.length && message.stopReason === 'stop' && !dsmlRecovered && hasLeakedToolMarkup(msgText) && !stripLeakedToolMarkup(msgText).trim() && rounds < 9) {
+          dsmlRecovery = dsmlRecovered = true;
+          return { action: 'continue' };
+        }
         if (toolResults.length && (previewScope.complete || chatWritesReady.length + chatCommands.length >= 6 || refused ||
           [...previewFailures.values()].some(n => n > 2) || (reply && conclusion))) return { action: 'end' };
         // The owner gave several clauses and the model stopped before covering them. Offer the previews once more.
@@ -1209,7 +1243,8 @@ async function run(
     if (event.type === 'message_end' && event.message.role === 'assistant') {
       const text = event.message.content.filter(c => c.type === 'text').map(c => c.text).join('');
       const usesTools = event.message.content.some(c => c.type === 'toolCall' && c.name !== 'retain_conclusion');
-      if (text.trim() && !usesTools) reply = redactSecrets(text).trim();
+      const cleaned = stripLeakedToolMarkup(text);
+      if (cleaned.trim() && !usesTools) reply = redactSecrets(cleaned).trim();
     }
     if (!chat.emit || failure) return;
     try {
@@ -1231,7 +1266,7 @@ async function run(
       }
       if (event.type === 'message_end' && event.message.role === 'assistant' && event.message.stopReason === 'stop') {
         validateSources();
-        flush(redactSecrets(raw));
+        flush(redactSecrets(stripLeakedToolMarkup(raw)));
       }
     } catch (error) {
       failure = error;
@@ -1250,8 +1285,10 @@ async function run(
       for (const dry of chatWritesReady) {
         if (dry.payload._crossSource) verifyCrossSource(ctx, ownerId, dry, dry.payload._crossSource, [...refs.values()]);
       }
+      const finalReply = stripLeakedToolMarkup(reply).trim() ||
+        (dsmlRecovered && !chatWritesReady.length && !chatCommands.length ? '刚才整理答复时出现协议异常，请重新发一次问题，我马上再查。' : '');
       return {
-        reply, citations: [...sources].sort(([a], [b]) => Number(opened.has(b)) - Number(opened.has(a))).flatMap(([href, label]) => href.startsWith('/') || publicPageUrl(href) ? [{ href, label }] : []),
+        reply: finalReply, citations: [...sources].sort(([a], [b]) => Number(opened.has(b)) - Number(opened.has(a))).flatMap(([href, label]) => href.startsWith('/') || publicPageUrl(href) ? [{ href, label }] : []),
         assignmentCommands: assignmentFailed() ? [] : chatCommands,
         writes: chatWritesReady,
         refused: refused || openPreviews.length > 0,

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { AppContext } from '../../context.js';
-import { pageFields, personalDomains, personalHref, personalRecord, readPersonal } from '../ai/personal-reads.js';
+import { authorizedTaskSource, pageFields, personalDomains, personalHref, personalRecord, readPersonal } from '../ai/personal-reads.js';
 import { canReadAccount,readableCollection,type SourceRef } from '../ai/source-access.js';
 import { eventDetail, eventSummary, getEventRow, type EventRow } from '../homelab/service.js';
 import { readMailBody } from '../mail/sync.js';
@@ -11,10 +11,11 @@ import { findListedAssignment, listAssignmentRows, toAssignmentSummary } from '.
 import { buildCalendar } from '../calendar/service.js';
 import { resolveSearchHit } from '../search/routes.js';
 import { monthRange, shiftMonth } from '../ledger/routes.js';
-import { bjParts } from '../../platform/time.js';
+import { WEEKDAY_SHORT, bjParts, hhmm } from '../../platform/time.js';
 import { inboxAtTime } from '../inbox/query.js';
 import { listSubscriptions, subscriptionCharges } from '../ledger/subscriptions.js';
-import { getCourseRow, meetingsOf } from '../campus/courses.js';
+import { findCurrentTerm, getCourseRow, meetingsOf, teachingWeek } from '../campus/courses.js';
+import { atlasView } from '../footprints/service.js';
 import { getTaskRow, listTasks } from '../tasks/service.js';
 import { taskModelAccess } from '../tasks/model-privacy.js';
 import { buildTodaySchedule } from '../today/today.js';
@@ -111,8 +112,18 @@ export function readWorkspace(ctx: AppContext, ownerId: string, args: z.infer<ty
     case 'calendar': {
       const cal = buildCalendar(ctx, ownerId, args.view ?? 'day', args.date);
       const href = '/calendar/' + cal.view + '?date=' + cal.anchor;
+      const sourceRefs: SourceRef[] = [];
       const items = cal.items
-        .filter((i) => i.kind !== 'task' || taskModelAccess(ctx, ownerId, i.id) === 'public')
+        .filter((i) => {
+          if (i.kind !== 'task') return true;
+          if (taskModelAccess(ctx, ownerId, i.id) === 'public') return true;
+          const refs = authorizedTaskSource(ctx, ownerId, i.id);
+          if (refs) {
+            sourceRefs.push(...refs);
+            return true;
+          }
+          return false;
+        })
         .map((i) => ({
           id: i.id,
           kind: i.kind,
@@ -128,6 +139,7 @@ export function readWorkspace(ctx: AppContext, ownerId: string, args: z.infer<ty
         .slice(0, 48);
       return {
         data: { range: cal.range, label: cal.label, items },
+        ...(sourceRefs.length ? { sourceRefs } : {}),
         citations: [page('日程', href), ...items.map((i) => page(i.title, i.href))],
       };
     }
@@ -163,7 +175,11 @@ export function readWorkspace(ctx: AppContext, ownerId: string, args: z.infer<ty
           } catch { /* stale index entries have no readable original */ }
           continue;
         }
-        if(t==='task' && taskModelAccess(ctx,ownerId,id)!=='public') continue;
+        if(t==='task' && taskModelAccess(ctx,ownerId,id)!=='public') {
+          const refs = authorizedTaskSource(ctx, ownerId, id);
+          if (!refs) continue;
+          sourceRefs.push(...refs);
+        }
         if(t==='portfolio' && !portfolioIsReadable(ctx,ownerId,id)) continue;
         const h=resolveSearchHit(ctx,ownerId,t,id);
         if(h) items.push({id,type:t,title:t==='transaction'?transactionTitle(ctx,ownerId,id,h.title):h.title,href:h.href});
@@ -171,25 +187,33 @@ export function readWorkspace(ctx: AppContext, ownerId: string, args: z.infer<ty
       return redactValues({data:{items,nextCursor:hits.length>consumed?mainOffset+':'+chatOffset:null},citations:[page('搜索','/search'),...items.map(i=>page(i.title,i.href))],sourceRefs});
     }
     case 'tasks': {
-      // A task derived from private mail/chat can retain a user-edited title and notes.
+      const sourceRefs: SourceRef[] = [];
       const items = listTasks(ctx, ownerId)
-        .filter(
-          (t) =>
-            (!t.source || t.source.type === 'assignment') &&
-            find(t.title) &&
-            taskModelAccess(ctx, ownerId, t.id) === 'public',
-        )
+        .filter((t) => {
+          if (!find(t.title + ' ' + t.notes)) return false;
+          if (taskModelAccess(ctx, ownerId, t.id) === 'public') return !protectedText(ctx, ownerId, t.title);
+          const refs = authorizedTaskSource(ctx, ownerId, t.id);
+          if (refs) {
+            sourceRefs.push(...refs);
+            return true;
+          }
+          return false;
+        })
         .slice(0, 24)
-        .filter((t) => !protectedText(ctx, ownerId, t.title))
         .map((t) => ({
           id: t.id,
           title: t.title,
           due: t.due,
           completed: t.completed,
           version: t.version,
+          source: t.source ? { type: t.source.type, label: t.source.label, href: t.source.href } : null,
           href: t.href,
         }));
-      return { data: { items }, citations: [page('个人待办', '/tasks'), ...items.map((t) => page(t.title, t.href))] };
+      return {
+        data: { items },
+        ...(sourceRefs.length ? { sourceRefs } : {}),
+        citations: [page('个人待办', '/tasks'), ...items.map((t) => page(t.title, t.href))],
+      };
     }
     case 'campus': {
       const items = listAssignmentRows(ctx, ownerId)
@@ -215,15 +239,32 @@ export function readWorkspace(ctx: AppContext, ownerId: string, args: z.infer<ty
             href: a.href,
           };
         });
+      const term = findCurrentTerm(ctx, ownerId);
+      const todayDate = bjParts(ctx.clock.now()).date;
+      const currentWeek = term ? teachingWeek(term, todayDate) : null;
       const courses = ctx.db
-        .all<{ id: string; name: string }>(
-          `SELECT c.id,c.name FROM courses c JOIN terms t ON t.id=c.term_id
+        .all<{ id: string; name: string; teacher: string }>(
+          `SELECT c.id,c.name,c.teacher FROM courses c JOIN terms t ON t.id=c.term_id
         WHERE c.owner_id=? AND t.is_current=1 ORDER BY c.name LIMIT 40`,
           [ownerId],
         )
-        .filter((c) => find(c.name));
+        .filter((c) => find(c.name + ' ' + c.teacher))
+        .map((c) => ({
+          id: c.id,
+          name: c.name,
+          teacher: c.teacher,
+          meetings: meetingsOf(ctx, c.id).slice(0, 12).map((m) => ({
+            weekday: m.weekday,
+            weekdayLabel: WEEKDAY_SHORT[m.weekday] ?? `周${m.weekday}`,
+            timeLabel: `${hhmm(m.start_min)}–${hhmm(m.end_min)}`,
+            room: m.room,
+            weekFrom: m.week_from,
+            weekTo: m.week_to,
+            parity: m.parity,
+          })),
+        }));
       return {
-        data: { items, courses },
+        data: { termName: term?.name ?? null, currentWeek, items, courses },
         citations: [
           page('校园作业', '/assignments'),
           page('课表', '/calendar'),
@@ -232,15 +273,26 @@ export function readWorkspace(ctx: AppContext, ownerId: string, args: z.infer<ty
         ],
       };
     }
-    case 'inbox':
-      return {
-        data: ctx.db.all(
-          `SELECT effective_status AS status,COUNT(*) AS count FROM ${inboxAtTime}
+    case 'inbox': {
+      const counts = ctx.db.all(
+        `SELECT effective_status AS status,COUNT(*) AS count FROM ${inboxAtTime}
         WHERE owner_id=? GROUP BY effective_status`,
-          [ctx.clock.now(), ownerId],
-        ),
-        citations: [page('收件箱', '/inbox')],
+        [ctx.clock.now(), ownerId],
+      );
+      if (args.limit === undefined && !args.query) {
+        return { data: counts, citations: [page('收件箱', '/inbox')] };
+      }
+      const listed = runReadTool(ctx, ownerId, 'list_inbox', { status: 'pending' }, true);
+      const rawData = listed.data as { total: number; items: Array<{ title: string; subtitle: string; bodyPreview: string }> };
+      const items = rawData.items
+        .filter((i) => find(i.title + ' ' + i.subtitle + ' ' + i.bodyPreview))
+        .slice(0, args.limit ?? 20);
+      return {
+        data: { counts, total: rawData.total, items },
+        ...(listed.sourceRefs?.length ? { sourceRefs: listed.sourceRefs } : {}),
+        citations: [page('收件箱', '/inbox'), ...listed.citations.filter((c) => c.href !== '/inbox')],
       };
+    }
     case 'communications': {
       const mail = ctx.db.get(`SELECT COUNT(*) AS messages,COALESCE(SUM(unread),0) AS unread FROM mail_messages m
         JOIN connections c ON c.id=m.connection_id AND c.owner_id=m.owner_id
@@ -290,8 +342,27 @@ export function readWorkspace(ctx: AppContext, ownerId: string, args: z.infer<ty
     case 'life': {
       const domains=['trips','journal','health'] as const;
       const results=domains.map(domain=>readPersonal(ctx,ownerId,{domain,limit:14}));
-      return {data:Object.fromEntries(domains.map((d,i)=>[d,results[i]!.data])),citations:results.flatMap(r=>r.citations),
-        sourceRefs:results.flatMap(r=>r.sourceRefs??[])};
+      const visits = ctx.db.all<{ id: string; visit_date: string; place: string; detail: string }>(
+        'SELECT id, visit_date, place, detail FROM footprints WHERE owner_id=? ORDER BY visit_date DESC, created_at DESC LIMIT 12',
+        [ownerId],
+      ).map((v) => ({ date: v.visit_date, place: v.place, detail: v.detail }));
+      let atlasSummary: unknown = null;
+      try {
+        const atlas = atlasView(ctx, ownerId);
+        atlasSummary = {
+          homeCity: atlas.home.name,
+          totals: atlas.totals,
+          cities: atlas.cities.slice(0, 20).map((c) => ({ name: c.name, region: c.regionLabel, days: c.days, firstDate: c.firstDate, isHome: c.isHome })),
+          topPlaces: atlas.topPlaces.slice(0, 10).map((p) => ({ name: p.name, minutesLabel: p.minutesLabel, visits: p.visits })),
+        };
+      } catch {
+        // Ignore if atlas cannot be derived
+      }
+      return {
+        data: { ...Object.fromEntries(domains.map((d,i)=>[d,results[i]!.data])), visits, atlasSummary },
+        citations: [page('足迹', '/footprints'), ...results.flatMap(r=>r.citations)],
+        sourceRefs: results.flatMap(r=>r.sourceRefs??[]),
+      };
     }
     case 'ledger': {
       const { data, ledgerDay } = runReadTool(ctx, ownerId, 'get_ledger_summary', { date: args.date, month: args.month, query: args.query });
@@ -372,7 +443,7 @@ export function readWorkspace(ctx: AppContext, ownerId: string, args: z.infer<ty
     }
     case 'homelab': {
       const out = runReadTool(ctx, ownerId, 'get_homelab_status', {});
-      const summary = out.data as { devices: unknown; events: { title: string; href: string }[] };
+      const summary = out.data as { devices: unknown; apps: unknown; network: unknown; tailnet: unknown; events: { title: string; href: string }[] };
       const { firingCount } = ctx.db.get<{ firingCount: number }>(
         "SELECT COUNT(*) AS firingCount FROM hl_events WHERE owner_id=? AND status='firing'", [ownerId],
       )!;
@@ -386,8 +457,8 @@ export function readWorkspace(ctx: AppContext, ownerId: string, args: z.infer<ty
         return { id, title, service, metric, status, statusLabel, timeLabel, href };
       }) : summary.events;
       return {
-        data: { devices: summary.devices, firingCount, events, eventsShown: events.length },
-        citations: [page('Homelab 设备', '/devices'), ...events.map(e => page(e.title, e.href))],
+        data: { devices: summary.devices, apps: summary.apps, network: summary.network, tailnet: summary.tailnet, firingCount, events, eventsShown: events.length },
+        citations: [...out.citations.filter((c) => !c.href.startsWith('/events/')), ...events.map(e => page(e.title, e.href))],
       };
     }
     case 'connections':
@@ -409,11 +480,11 @@ export const opensRecord = (href: string) => RECORD.test(href) || EVENT.test(hre
 /** Which arguments each domain applies. Others are accepted by the shared schema and reported back as ignored. */
 const used: Partial<Record<z.infer<typeof WorkspaceQuery>['domain'], string[]>> = {
   today: [], calendar: ['date', 'view', 'query'], search: ['query', 'limit', 'offset', 'cursor'], tasks: ['query'], campus: ['query'],
-  inbox: [], communications: [], portfolio: ['query'], life: [], ledger: ['date', 'month', 'query'], finance: ['month'],
+  inbox: ['query', 'limit'], communications: [], portfolio: ['query'], life: [], ledger: ['date', 'month', 'query'], finance: ['month'],
   subscriptions: ['month', 'query'], homelab: ['query'], connections: [],
   email: ['accountId', 'threadId', 'unread', 'sender', 'from', 'to', 'date', 'query', 'limit', 'offset'],
-  conversations: ['accountId', 'query', 'limit', 'offset'], messages: ['accountId', 'conversationId', 'query', 'limit', 'offset'],
-  collections: ['query', 'limit', 'offset'], journal: ['date', 'query', 'limit', 'offset'],
+  conversations: ['accountId', 'query', 'limit', 'offset'], messages: ['accountId', 'conversationId', 'date', 'from', 'to', 'query', 'limit', 'offset'],
+  collections: ['date', 'from', 'to', 'query', 'limit', 'offset'], journal: ['date', 'from', 'to', 'query', 'limit', 'offset'],
   trips: ['date', 'query', 'limit', 'offset'], places: ['query', 'limit', 'offset'],
   tracks: ['date', 'limit', 'offset'], health: ['date', 'limit', 'offset'], hourly_health: ['date', 'limit', 'offset'],
 };
@@ -439,8 +510,13 @@ export function readEvidenceRecord(ctx: AppContext, ownerId: string, href: strin
   let data: unknown;
   let collectionIds: string[] | undefined;
   let publicUrls: string[] | undefined;
+  let sourceRefs: SourceRef[] | undefined;
   if (href.startsWith('/tasks/')) {
-    if (taskModelAccess(ctx, ownerId, id) !== 'public') throw Error('此任务仅可在工作台处理');
+    if (taskModelAccess(ctx, ownerId, id) !== 'public') {
+      const refs = authorizedTaskSource(ctx, ownerId, id);
+      if (!refs) throw Error('此任务仅可在工作台处理');
+      sourceRefs = refs;
+    }
     const t = getTaskRow(ctx, ownerId, id);
     title = t.title;
     data = {
@@ -468,12 +544,16 @@ export function readEvidenceRecord(ctx: AppContext, ownerId: string, href: strin
     title = c.name;
     data = {
       title,
+      teacher: c.teacher,
       meetings: meetingsOf(ctx, id)
         .slice(0, 28)
         .map((m) => ({
           weekday: m.weekday,
+          weekdayLabel: WEEKDAY_SHORT[m.weekday] ?? `周${m.weekday}`,
           startMinute: m.start_min,
           endMinute: m.end_min,
+          timeLabel: `${hhmm(m.start_min)}–${hhmm(m.end_min)}`,
+          room: m.room,
           weekFrom: m.week_from,
           weekTo: m.week_to,
           parity: m.parity,
@@ -513,7 +593,7 @@ export function readEvidenceRecord(ctx: AppContext, ownerId: string, href: strin
     title = transactionTitle(ctx, ownerId, id, t.title);
     data = { ...t, title };
   }
-  return redactValues({ data, citations: [{ label: title, href }], collectionIds, publicUrls });
+  return redactValues({ data, citations: [{ label: title, href }], collectionIds, publicUrls, ...(sourceRefs?.length ? { sourceRefs } : {}) });
 }
 
 // Only fetch a body already identified through an owner-scoped, currently authorized read.

@@ -52,8 +52,24 @@ export function redactValues<T>(value: T): T {
   ) as T;
 }
 
+// DeepSeek DSML and raw XML tool-call markup that must never leak into user-visible text.
+const dsmlBlock =
+  /<\s*[\|｜\s]*DSML[\|｜\s]*(?:function_)?calls?\s*>[\s\S]*?(?:<\/\s*[\|｜\s]*DSML[\|｜\s]*(?:function_)?calls?\s*>|$)|<\s*[\|｜\s]*DSML[\|｜\s]*invoke\b[\s\S]*?(?:<\/\s*[\|｜\s]*DSML[\|｜\s]*invoke\s*>|$)|<\s*(?:function_calls|tool_call)\s*>[\s\S]*?(?:<\/\s*(?:function_calls|tool_call)\s*>|$)/gi;
+const dsmlTag = /<\/?\s*[\|｜\s]*DSML[\|｜\s]*[a-z_]+(?:\s[^>]*)?>/gi;
+const dsmlStart = /<\s*(?:[\|｜\s]*DSML|(?:function_calls|tool_call)\b)/i;
+const dsmlPrefixTail = /<\s*(?:[\|｜\s]{0,6}(?:D(?:S(?:M(?:L)?)?)?)?|f(?:u(?:n(?:c(?:t(?:i(?:o(?:n(?:_(?:c(?:a(?:l(?:l(?:s)?)?)?)?)?)?)?)?)?)?)?)?)?|t(?:o(?:o(?:l(?:_(?:c(?:a(?:l(?:l)?)?)?)?)?)?)?)?)$/i;
+
+export function hasLeakedToolMarkup(text: string): boolean {
+  return dsmlStart.test(text);
+}
+
+export function stripLeakedToolMarkup(text: string): string {
+  if (!dsmlStart.test(text)) return text;
+  return text.replace(dsmlBlock, '').replace(dsmlTag, '').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 // Hold ambiguous suffixes until a full provider message can be redacted. In particular a
-// token split by the provider, a signed URL or a multiline key must never flash in the UI.
+// token split by the provider, a signed URL, DSML markup or a multiline key must never flash in the UI.
 const streamMarker = /-----BEGIN|https?:|otpauth:|sk[-_]|gh[pousr]_|github_pat_|glpat-|ya29\.|AIza|xox[baprs]-|shi_|she_|AKIA|ASIA|\bBearer\b|\beyJ|password|passwd|client\b|secret|credentials?|api(?:[_ -]?key|\b)|access\b|refresh\b|token|session|cookie|authorization|verification|security\b|one\b|\b(?:totp|otp)\b|密钥|密码|口令|一次性|短信码|校验码|验证码|动态码/i;
 const hanLabels = ['密钥', '密码', '口令', '一次性', '短信码', '校验码', '验证码', '动态码'];
 const codeSuffixes = ['your', 'the'].flatMap(owner => ['verification', 'security', 'one-time', 'one time']
@@ -61,8 +77,15 @@ const codeSuffixes = ['your', 'the'].flatMap(owner => ['verification', 'security
 
 export function safeStreamingPrefix(text: string): string {
   const marker = text.search(streamMarker);
+  const markup = text.search(dsmlStart);
   const partial = text.match(/[A-Za-z\d_./:-]+$/)?.[0].length ?? 0;
-  let end = Math.min(marker < 0 ? text.length : marker, text.length - partial);
+  const markupTail = dsmlPrefixTail.exec(text)?.[0].length ?? 0;
+  let end = Math.min(
+    marker < 0 ? text.length : marker,
+    markup < 0 ? text.length : markup,
+    text.length - partial,
+    text.length - markupTail,
+  );
   for (const number of text.matchAll(/\b\d{4,8}(?!\d)/g)) {
     const tail = text.slice(number.index + number[0].length);
     const suffix = /^\s{0,8}(.*)$/s.exec(tail)?.[1]?.toLowerCase();

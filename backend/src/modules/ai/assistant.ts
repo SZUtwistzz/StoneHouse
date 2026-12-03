@@ -445,11 +445,13 @@ export function insertProposal(ctx: AppContext, ownerId: string, dry: DryRunResu
 function undoState(ctx: AppContext, ownerId: string, tool: string, entityType: string, id: string, before: unknown) {
   const tables: Record<string, string> = { task: 'tasks', transaction: 'transactions', journal: 'journal_entries',
     collection: 'collection_items', homelab_event: 'hl_events', footprint: 'footprints', inbox_item: 'inbox_items',
-    subscription: 'subscriptions' };
+    subscription: 'subscriptions', calendar_event: 'calendar_events', trip: 'footprint_trips' };
   const read = (table: string, key: string) => ctx.db.get('SELECT * FROM ' + table + ' WHERE owner_id=? AND id=?', [ownerId, key]) ?? null;
   let state: unknown;
   if (tool === 'update_subscription_reminder') {
     state = ctx.db.get('SELECT * FROM subscription_reminders WHERE owner_id=? AND subscription_id=?', [ownerId, id]) ?? null;
+  } else if (entityType === 'assignment_personal') {
+    state = ctx.db.get('SELECT * FROM assignment_personal WHERE owner_id=? AND assignment_id=?', [ownerId, id]) ?? null;
   } else if (entityType === 'draft') {
     state = ctx.db.get('SELECT d.* FROM drafts d JOIN conversations c ON c.id=d.conversation_id WHERE c.owner_id=? AND c.id=?', [ownerId, id]) ?? null;
   } else if (entityType === 'inbox_batch' && Array.isArray(before)) {

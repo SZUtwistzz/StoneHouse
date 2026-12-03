@@ -327,9 +327,13 @@ export async function resolveUserUrl(ctx: AppContext, rawUrl: string): Promise<{
   return { parsed, canonical, platform };
 }
 
-/** Saves a link. The same canonical link returns the existing item untouched (keeps the note). */
-export async function saveItem(ctx: AppContext, ownerId: string, input: z.infer<typeof SaveSchema>) {
-  const { canonical, parsed, platform } = await resolveUserUrl(ctx, input.url);
+function persistItem(
+  ctx: AppContext,
+  ownerId: string,
+  input: z.infer<typeof SaveSchema>,
+  resolved: { canonical: string; parsed: URL; platform: Platform },
+) {
+  const { canonical, parsed, platform } = resolved;
   return ctx.db.tx(() => {
     const existing = ctx.db.get<ItemRow>('SELECT * FROM collection_items WHERE owner_id = ? AND canonical_url = ?', [ownerId, canonical]);
     if (existing) {
@@ -365,6 +369,23 @@ export async function saveItem(ctx: AppContext, ownerId: string, input: z.infer<
     ctx.events.record(ownerId, 'collection.created', 'collection', id);
     return { item: toDetail(ctx, row), created: true };
   });
+}
+
+/** Validates and previews a URL synchronously (without network short-link expansion). */
+export function parseCollectionUrlSync(rawUrl: string): { parsed: URL; canonical: string; platform: Platform } {
+  const { parsed, canonical } = canonicalOrThrow(rawUrl);
+  return { parsed, canonical, platform: detectPlatform(parsed) };
+}
+
+/** Synchronous save path for transactional tool commits; enqueues background extraction with SSRF guard. */
+export function saveItemSync(ctx: AppContext, ownerId: string, input: z.infer<typeof SaveSchema>) {
+  return persistItem(ctx, ownerId, input, parseCollectionUrlSync(input.url));
+}
+
+/** Saves a link. The same canonical link returns the existing item untouched (keeps the note). */
+export async function saveItem(ctx: AppContext, ownerId: string, input: z.infer<typeof SaveSchema>) {
+  const resolved = await resolveUserUrl(ctx, input.url);
+  return persistItem(ctx, ownerId, input, resolved);
 }
 
 export const PatchSchema = z.object({
