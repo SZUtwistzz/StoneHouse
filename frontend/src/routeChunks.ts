@@ -64,29 +64,45 @@ export const LazyMorePage = lazy(() => loadSettingsPages().then(m => ({ default:
 export const LazyShortcutsPage = lazy(() => loadSettingsPages().then(m => ({ default: m.ShortcutsPage })));
 export const LazyOnboardingPage = lazy(() => loadSettingsPages().then(m => ({ default: m.OnboardingPage })));
 
-const PREFETCHERS: Record<string, () => Promise<unknown>> = {
-  housebot: loadHouseBot,
-  inbox: loadInbox,
-  messages: loadMessaging,
-  email: loadMail,
-  tasks: loadTasks,
-  calendar: loadCalendar,
-  assignments: loadCampus,
-  collection: loadCollections,
-  portfolio: loadCollections,
-  journal: loadLife,
-  footprints: loadLife,
-  ledger: loadLife,
-  subscriptions: loadLife,
-  devices: loadHomelab,
-  apps: loadHomelab,
-  routes: loadHomelab,
-  tailscale: loadHomelab,
-  events: loadHomelab,
-  settings: loadSettings,
-};
+// Keyed by a route's first path segment, which is also the sidebar and tab bar item key.
+const ROUTE_CHUNKS = new Map<string, () => Promise<unknown>>([
+  ['inbox', loadInbox],
+  ['housebot', loadHouseBot],
+  ['search', loadCampus],
+  ['tasks', loadTasks],
+  ['messages', loadMessaging],
+  ['connections', loadMessaging],
+  ['email', loadMail],
+  ['calendar', loadCalendar],
+  ['timetable', loadCalendar],
+  ['courses', loadCampus],
+  ['assignments', loadCampus],
+  ['campus', loadCampus],
+  ['collection', loadCollections],
+  ['portfolio', loadCollections],
+  ['journal', loadLife],
+  ['footprints', loadLife],
+  ['health', loadLife],
+  ['ledger', loadLife],
+  ['finance', loadLife],
+  ['subscriptions', loadLife],
+  ['devices', loadHomelab],
+  ['apps', loadHomelab],
+  ['routes', loadHomelab],
+  ['tailscale', loadHomelab],
+  ['events', loadHomelab],
+  ['settings', loadSettings],
+  ['more', loadSettingsPages],
+  ['shortcuts', loadSettingsPages],
+  ['onboarding', loadSettingsPages],
+]);
 
+// A failed prefetch stays quiet; the page's own lazy load surfaces the failure if it recurs.
 export function prefetchNavChunk(key: string) {
-  const loader = PREFETCHERS[key];
-  if (loader) void loader();
+  ROUTE_CHUNKS.get(key)?.().catch(() => {});
+}
+
+/** Fetch the address bar's page code alongside the session check instead of after it. */
+export function prefetchRouteChunk(pathname: string) {
+  prefetchNavChunk(pathname.split('/')[1] ?? '');
 }

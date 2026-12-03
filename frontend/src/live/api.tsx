@@ -165,11 +165,20 @@ export function apiResponseError(path: string, status: number, error?: { code?: 
   return new ApiError(status, error?.message ?? '请求未完成', error?.details, error?.code);
 }
 
+// theme-init.js starts the session check while this bundle downloads; the first check adopts it.
+function takeEarlySession(): Promise<Response> | undefined {
+  const boot = window as { stonehouseSession?: Promise<Response> };
+  const early = boot.stonehouseSession;
+  delete boot.stonehouseSession;
+  return early;
+}
+
 async function request<T>(path: string, init: RequestInit): Promise<T> {
   if (!path.startsWith('/v1/')) throw new Error('需要同源工作台接口');
   let response: Response;
   try {
-    response = await fetch(path, { credentials: 'same-origin', cache: 'no-store', ...init });
+    response = await ((path === '/v1/auth/session' && init.method === 'GET' ? takeEarlySession() : undefined)
+      ?? fetch(path, { credentials: 'same-origin', cache: 'no-store', ...init }));
   } catch {
     init.signal?.throwIfAborted();
     throw new ApiError(0, '网络中断，请恢复连接后重试。');
@@ -205,6 +214,9 @@ function sharedRead<T>(key: string, path: string) {
   pendingReads.set(key, pending);
   return pending;
 }
+
+/** Callers asking for the same path while a read is in flight share that one request. */
+export const readShared = <T,>(path: string) => sharedRead<T>(`\u0000${path}`, path);
 
 export function useResource<T>(path: string | null, options: { freshOnly?: boolean; viewKey?: string; skipQqRead?: boolean } = {}) {
   const owner = useOwnerId();

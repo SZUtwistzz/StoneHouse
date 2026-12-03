@@ -42,6 +42,22 @@ async function serveWorkbench(server: ViteDevServer | PreviewServer) {
   await mountWorkbench(server);
 }
 
+// Libraries that change only on dependency upgrades ship as one long-cached chunk, so an app-only
+// release re-downloads just the app code. Only list packages the first screen loads in full:
+// anything listed here becomes part of the first download. lucide-react and motion stay out
+// because their page icons and animation features load lazily with the pages that use them.
+// Keep it one chunk: the integration check's module loader creates a second React when two
+// startup chunks import a third at once.
+const VENDOR_PACKAGES = new Set([
+  'react', 'react-dom', 'scheduler', 'react-router', 'react-router-dom', 'cookie', 'set-cookie-parser',
+  '@base-ui', '@floating-ui',
+]);
+const PACKAGE = /\/node_modules\/((@[^/]+)\/[^/]+|[^/]+)\//;
+function vendorChunk(id: string) {
+  const [, name = '', scope = ''] = PACKAGE.exec(id) ?? [];
+  return VENDOR_PACKAGES.has(name) || VENDOR_PACKAGES.has(scope) ? 'vendor' : undefined;
+}
+
 export default defineConfig({
   plugins: [
     react(),
@@ -57,6 +73,7 @@ export default defineConfig({
     manifest: true,
     // Subscription brand logos stay separate hashed files, fetched only when a matching subscription is on screen.
     assetsInlineLimit: (file: string) => (file.includes('/assets/brands/') ? false : undefined),
+    rollupOptions: { output: { manualChunks: vendorChunk } },
   },
   server: { host: '127.0.0.1', port: 5173 },
   test: { environment: 'jsdom', setupFiles: ['./src/test/setup.ts'], globals: true },

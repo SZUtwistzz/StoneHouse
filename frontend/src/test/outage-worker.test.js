@@ -112,3 +112,84 @@ it('collapses duplicate deliveries and opens only the original task on the workb
     expect(worker.openWindow).toHaveBeenLastCalledWith('https://stonehousedesk.cn/');
   }
 });
+
+function loadCachingWorker(network) {
+  const events = new Map();
+  const stores = new Map([['stonehouse-static-v0', new Map()], ['unrelated', new Map()]]);
+  const store = name => stores.get(name) ?? stores.set(name, new Map()).get(name);
+  const caches = {
+    keys: async () => [...stores.keys()],
+    delete: async name => stores.delete(name),
+    open: async name => {
+      const entries = store(name);
+      return {
+        match: async request => entries.get(request.url),
+        put: async (request, response) => { entries.set(request.url, response); },
+        keys: async () => [...entries.keys()].map(url => ({ url })),
+        delete: async request => entries.delete(request.url),
+      };
+    },
+  };
+  const fetch = vi.fn(async request => network(request));
+  const self = { addEventListener: (type, listener) => events.set(type, listener), location: { origin: 'https://stonehousedesk.cn' } };
+  runInNewContext(readFileSync('public/sw.js', 'utf8'), { self, URL, caches, fetch });
+  async function request(url, init = {}) {
+    const lifetimes = [];
+    let reply;
+    events.get('fetch')({
+      request: { url: new URL(url, 'https://stonehousedesk.cn').href, method: init.method ?? 'GET', headers: new Map(Object.entries(init.headers ?? {})) },
+      respondWith: promise => { reply = promise; },
+      waitUntil: promise => { lifetimes.push(promise); },
+    });
+    const response = await reply;
+    for (let i = 0; i < lifetimes.length; i++) await lifetimes[i];
+    return response;
+  }
+  async function activate() {
+    let done;
+    events.get('activate')({ waitUntil: promise => { done = promise; } });
+    await done;
+  }
+  return { request, activate, fetch, stores, cached: () => [...store('stonehouse-static-v1').keys()] };
+}
+
+const asset = (body, type = 'text/javascript') => ({
+  status: 200, type: 'basic', body, headers: new Headers({ 'content-type': type }), clone() { return this; },
+});
+
+it('serves hashed build files from its cache and never stores workbench data, pages or writes', async () => {
+  const worker = loadCachingWorker(request => asset('net:' + new URL(request.url).pathname));
+  const script = '/assets/vendor-react-DJDFGlTg.js';
+  expect((await worker.request(script)).body).toBe('net:' + script);
+  expect((await worker.request(script)).body).toBe('net:' + script);
+  expect(worker.fetch).toHaveBeenCalledOnce();
+
+  for (const [url, init] of [
+    ['/v1/auth/session'], ['/v1/today'], ['/'], ['/housebot'], ['/assets/index.html'],
+    ['/assets/index-BtvR1ybu.js?v=1'], ['/assets/no-hash.js'], ['https://elsewhere.invalid/assets/index-BtvR1ybu.js'],
+    [script, { method: 'POST' }], [script, { headers: { range: 'bytes=0-1' } }],
+  ]) expect(await worker.request(url, init), url).toBeUndefined();
+  expect(worker.cached()).toEqual(['https://stonehousedesk.cn' + script]);
+});
+
+it('does not keep an HTML fallback or a failed response under an asset name', async () => {
+  const replies = [asset('<!doctype html>', 'text/html; charset=utf-8'), { ...asset(''), status: 404 }, asset('real')];
+  const worker = loadCachingWorker(() => replies.shift());
+  const font = '/assets/source-serif-4-latin-500-normal-CUHe9xxf.woff2';
+  expect((await worker.request(font)).body).toBe('<!doctype html>');
+  expect((await worker.request(font)).status).toBe(404);
+  expect((await worker.request(font)).body).toBe('real');
+  expect(worker.cached()).toEqual(['https://stonehousedesk.cn' + font]);
+});
+
+it('shows a cached icon at once while refreshing it, and drops caches from older worker versions', async () => {
+  let version = 1;
+  const worker = loadCachingWorker(() => asset('icon-v' + version, 'image/png'));
+  const icon = '/icons/stone-house-192.png';
+  expect((await worker.request(icon)).body).toBe('icon-v1');
+  version = 2;
+  expect((await worker.request(icon)).body).toBe('icon-v1');
+  expect((await worker.request(icon)).body).toBe('icon-v2');
+  await worker.activate();
+  expect([...worker.stores.keys()].sort()).toEqual(['stonehouse-static-v1', 'unrelated']);
+});
