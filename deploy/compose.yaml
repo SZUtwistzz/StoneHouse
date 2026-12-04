@@ -15,10 +15,6 @@ services:
     environment:
       STONE_HOUSE_PUBLIC: "${STONE_HOUSE_PUBLIC:-0}"
       STONE_HOUSE_DOMAIN_ACCESS: "${STONE_HOUSE_DOMAIN_ACCESS:-0}"
-      SERPER_API_KEY:
-      TAVILY_API_KEY:
-      BRAVE_SEARCH_API_KEY:
-      SEARXNG_BASE_URL:
     network_mode: host
     read_only: true
     cap_drop: [ALL]
@@ -53,10 +49,6 @@ services:
     command: ["node", "dist/cli/personal-agent.js"]
     environment:
       STONE_HOUSE_ASSISTANT_HEARTBEAT: /tmp/stone-house-assistant-heartbeat
-      SERPER_API_KEY:
-      TAVILY_API_KEY:
-      BRAVE_SEARCH_API_KEY:
-      SEARXNG_BASE_URL:
     depends_on:
       workbench:
         condition: service_started

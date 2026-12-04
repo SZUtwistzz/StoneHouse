@@ -915,8 +915,11 @@ async function run(
             throw new ToolFeedback(auth.reason, 'ROUTINE_NOT_AUTHORIZED', 'clause');
           }
           try {
+            // A routine authorized directly from the owner's own instruction must not inherit
+            // unrelated historical sources from the eternal conversation stream, otherwise any
+            // overnight update to an old mail/collection/track triggers false SourceChanged waits.
             const res = createRoutine(ctx, ownerId, args, {
-              sourceRefs: current.currentSources(),
+              sourceRefs: [],
               ownerRequest: auth.ownerRequest,
             });
             sources.set('/tasks/' + res.taskId + '/edit', res.title);
@@ -1478,7 +1481,26 @@ async function run(
         [...blockCitations(result.blocks), ...result.citations].map(c => c.href)
       )].flatMap(href => receipts.has(href) ? [{href, excerpt: receipts.get(href)!}] : []).slice(0,24)} : {});
   } catch (err) {
-    if (err instanceof SourceChanged && mode.kind === 'work') return privateWait(mode.input.now);
+    if (err instanceof SourceChanged && mode.kind === 'work') {
+      // If the task itself is NOT private/revoked (e.g. a user routine interrupted mid-run by a
+      // routine incremental sync updating a mail/message/track), schedule a quiet automatic retry
+      // with fresh data instead of falsely alarming the owner with "含受保护的资料".
+      if (
+        !watch &&
+        !wake &&
+        task &&
+        !privateTask(ctx, ownerId, task, original) &&
+        (task.kind === 'period' || task.origin === 'user')
+      ) {
+        return {
+          kind: 'wait',
+          reason: '工作台资料刚有同步更新，稍后按最新数据自动重试。',
+          nextCheckAt: mode.input.now + 60_000,
+          needsOwner: false,
+        };
+      }
+      return privateWait(mode.input.now);
+    }
     throw err;
   } finally {
     unsubscribe?.();

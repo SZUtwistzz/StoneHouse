@@ -12,6 +12,7 @@ import { sourceStatus, type SourceRef } from '../ai/source-access.js';
 import { getTaskRow, patchTask } from '../tasks/service.js';
 import { recordDreamFeedback } from './dream-evidence.js';
 import { enqueueNotice, findAssignment, notifyChange, publish, type Assignment } from './store.js';
+import { emitProactiveTurn } from './stream-projector.js';
 import { candidateMaterialProof, candidateMaterialRefs } from './materials-runs.js';
 import { mergeMaterialRefs } from './materials-access.js';
 import type { ExecutionDecision } from './protocol.js';
@@ -374,6 +375,38 @@ export function reconcileCandidateOutcomes(ctx: AppContext, owner: string, wall:
         ]);
       }
       enqueueNotice(ctx, owner, row.task_id, 'candidate:' + row.id + ':' + row.version, '待办里有一项操作等你确认。');
+      const assignment = findAssignment(ctx, owner, row.task_id);
+      if (assignment) {
+        const taskRow = getTaskRow(ctx, owner, row.task_id);
+        const instRefs = JSON.parse(assignment.instruction_source_refs ?? '[]') as SourceRef[];
+        const safeTitle =
+          retentionStatus(ctx, owner, instRefs) === 'readable'
+            ? (assignment.source_title ?? taskRow.title)
+            : taskRow.title;
+        const candidateRefs = JSON.parse(row.source_refs ?? '[]') as SourceRef[];
+        const latestIssues = (
+          JSON.parse(
+            ctx.db.get<{ issues: string }>('SELECT issues FROM personal_agent_candidates WHERE id=?', [row.id])?.issues ??
+              row.issues,
+          ) as Issue[]
+        ).map(textOfIssue);
+        const summary =
+          source === 'readable'
+            ? row.kind === 'skip'
+              ? '本期建议跳过，请查看原因后确认。'
+              : latestIssues.length
+                ? `草稿已备好，有 ${latestIssues.length} 项待核对：${latestIssues[0]}`
+                : '草稿已备好，请核对后确认保存。'
+            : '草稿已备好，请打开委托核对来源和改动。';
+        emitProactiveTurn(ctx, owner, {
+          origin: 'watch',
+          dedupeKey: 'candidate:' + row.id + ':' + row.version,
+          headline: '草稿待确认 · ' + safeTitle,
+          text: summary,
+          sourceRefs: candidateRefs,
+          anchor: { taskId: row.task_id },
+        });
+      }
       ctx.db.run('UPDATE personal_agent_candidates SET outcome_handled=1 WHERE id=?', [row.id]);
     }
     return rows.length;

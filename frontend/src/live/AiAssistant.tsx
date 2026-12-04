@@ -1,4 +1,3 @@
-import { BackgroundPreviews } from './BusinessPreview';
 import React, { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom';
@@ -554,6 +553,13 @@ export const AiAssistant: React.FC = () => {
         </Link>)}
       </div>}
       {stored && <div className="ai-msg-actions">
+        {assistant && turn.taskId && turn.origin === 'watch' && proposals.length === 0 && <>
+          <Button size="sm" variant="ghost" onClick={() => quote(turn)}>回复此项</Button>
+          <Button size="sm" variant="ghost" onClick={() => openEvent({ id: turn.id, kind: 'delegation_started', title: turn.headline ?? '委托', targetId: turn.taskId! })}>查看委托</Button>
+        </>}
+        {assistant && turn.taskId && turn.origin === 'delivery' && (
+          <Button size="sm" variant="ghost" onClick={() => openEvent({ id: turn.id, kind: 'delegation_done', title: turn.headline ?? '成品', targetId: turn.taskId! })}>查看成品</Button>
+        )}
         {assistant && <CopyReply text={turn.text} />}
         <IconButton size="sm" icon={CornerUpLeft} label="引用回复" onClick={() => quote(turn)} />
       </div>}
@@ -585,7 +591,6 @@ export const AiAssistant: React.FC = () => {
         </div>
       </header>}
 
-      {!home && visible && <BackgroundPreviews />}
       {!home && engineNote && <div className="ai-banner">
         <span>{engineNote}</span>
         <Link to="/settings#ai" onClick={() => { if (!docked) shell.close(); }}>去设置</Link>

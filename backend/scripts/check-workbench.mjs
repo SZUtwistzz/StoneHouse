@@ -230,7 +230,12 @@ try {
   await worker.tick();
   assert.equal((await board(mobile)).deliveries.length, 0);
   assert.equal(service.ctx.db.get('SELECT COUNT(*) AS n FROM personal_agent_outbox WHERE task_id=?', [reviewTask]).n, 1);
-  (await until(() => [...mobile.doc.querySelectorAll('button.pebble-bubble-main')].find(b => b.textContent.includes('草稿')), 'decision on phone layout')).click();
+  const draftBubble = await until(
+    () => [...mobile.doc.querySelectorAll('.ai-msg--assistant')].find(el => el.textContent.includes('草稿')),
+    'inline draft decision bubble on phone layout',
+  );
+  assert.ok(!mobile.doc.body.textContent.includes('等你拍板'), 'decisions stay inline inside chat bubbles without top banner');
+  (await until(() => [...draftBubble.querySelectorAll('button')].find(b => b.textContent === '查看委托'), 'inline open-task action on phone layout')).click();
   const candidate = await until(() => mobile.doc.querySelector('[aria-label="候选草稿"]'), 'draft with review findings');
   assert.ok(candidate.textContent.includes('待核对项'));
   (await until(() => [...candidate.querySelectorAll('button')].find(b => b.textContent === '确认按此稿保存'), 'explicit save')).click();
