@@ -624,4 +624,111 @@ describe('HouseBot single-stream runtime, routines, segmented SSE and proactive 
     expect(mailTurn.body.executedActions).toEqual([]);
     expect(app.ctx.db.all("SELECT id FROM tasks WHERE owner_id=? AND title='邮件派生任务'", [owner])).toHaveLength(0);
   });
+
+  it('keeps user routines free of historical chat sourceRefs and includes yesterday workbench recap in morning briefing', async () => {
+    let step = 0;
+    const model = new ScriptedPiModel().chat(({ message }) => {
+      if (message.includes('每天早上 8 点')) {
+        if (step++ === 0) {
+          return {
+            reply: '',
+            toolCalls: [
+              { name: 'read_workspace', args: { domain: 'collections' } },
+              {
+                name: 'create_routine',
+                args: {
+                  clause: message,
+                  title: '每日晨间简报 (08:00)',
+                  instruction: '回顾昨天在工作台的全部记录并总结今天重点。',
+                  schedule: { freq: 'daily', timeHHmm: '08:00' },
+                  quietIfUnchanged: false,
+                },
+              },
+            ],
+          };
+        }
+        return { reply: '已为你建好每日晨间简报。' };
+      }
+      return { reply: '收到。' };
+    });
+    app = await makeApp({}, { model });
+    const day1 = Date.parse('2026-12-03T15:00:00+08:00');
+    app.ctx.clock.pin(day1);
+
+    // Seed yesterday's real workbench activity (completed task, collection, expense, footprint, steps, journal)
+    const doneTask = await app.send('POST', '/v1/tasks', { title: '完成分布式作业' });
+    await app.send('PATCH', `/v1/tasks/${doneTask.body.id}`, { completed: true });
+    await app.send('POST', '/v1/ledger/transactions', {
+      type: 'expense',
+      amountCents: 3850,
+      category: '餐饮',
+      title: '晚餐拉面',
+      occurredAt: '2026-12-03T18:30:00+08:00',
+    });
+    app.ctx.db.run(
+      `INSERT INTO footprints(id,owner_id,visit_date,place,detail,source,created_at) VALUES(?,?,?,?,?,?,?)`,
+      ['fp_y1', owner, '2026-12-03', '深圳大学图书馆', '晚自习', 'manual', day1],
+    );
+    app.ctx.db.run(
+      `INSERT INTO health_daily(owner_id,day,source,steps,active_minutes,updated_at) VALUES(?,?,?,?,?,?)`,
+      [owner, '2026-12-03', 'apple_health', 7820, 45, day1],
+    );
+    app.ctx.db.run(
+      `INSERT INTO journal_entries(id,owner_id,entry_date,title,body,status,version,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)`,
+      ['jrn_y1', owner, '2026-12-03', '上线复盘日记', '今天把单流上线了', 'final', 1, day1, day1],
+    );
+
+    // 1. Creating a routine even after reading collections in the same turn must keep instruction_source_refs empty & keep real title
+    const createTurn = await app.send('POST', '/v1/ai/assistant/turn', {
+      conversationId: 'primary',
+      message: '帮我建一个例行任务：每天早上 8 点发每日晨间简报',
+    });
+    expect(createTurn.status).toBe(200);
+    const routineRow = app.ctx.db.get<{ task_id: string; instruction_source_refs: string; title: string }>(
+      `SELECT a.task_id, a.instruction_source_refs, t.title FROM personal_agent_tasks a JOIN tasks t ON t.id=a.task_id
+       WHERE a.owner_id=? AND a.routine_schedule IS NOT NULL ORDER BY t.created_at DESC LIMIT 1`,
+      [owner],
+    )!;
+    expect(routineRow.title).toBe('每日晨间简报 (08:00)');
+    expect(routineRow.instruction_source_refs).toBe('[]');
+
+    // 2. Even if an older DB already had stale historical sourceRefs on a user routine, spawning a period ignores them
+    const staleRefs = JSON.stringify([{ ownerId: owner, kind: 'email', id: 'nonexistent_revoked', accountId: 'acc_old', generation: 'stale' }]);
+    app.ctx.db.run('UPDATE personal_agent_tasks SET instruction_source_refs=? WHERE task_id=?', [staleRefs, routineRow.task_id]);
+    const nextMorning0805 = Date.parse('2026-12-04T08:05:00+08:00');
+    app.ctx.clock.pin(nextMorning0805);
+
+    const { openPeriods, assignmentContext, findAssignment } = await import('../src/modules/personal-agent/store.js');
+    openPeriods(app.ctx, owner, nextMorning0805);
+    const periodRow = app.ctx.db.get<{ task_id: string; instruction_source_refs: string; title: string }>(
+      `SELECT a.task_id, a.instruction_source_refs, t.title FROM personal_agent_tasks a JOIN tasks t ON t.id=a.task_id
+       WHERE a.owner_id=? AND a.parent_id=? LIMIT 1`,
+      [owner, routineRow.task_id],
+    )!;
+    expect(periodRow.title).toContain('每日晨间简报 (08:00)');
+    expect(periodRow.instruction_source_refs).toBe('[]');
+    const ctxObj = assignmentContext(app.ctx, findAssignment(app.ctx, owner, periodRow.task_id)!);
+    expect(ctxObj.instructionSourceRefs).toEqual([]);
+
+    // 3. Morning briefing emits yesterday's workbench recap + today's top 3 priorities alongside folded night report
+    await app.send('POST', '/v1/tasks', { title: '准备算法面试', dueAt: '2026-12-04T16:00:00+08:00' });
+    app.ctx.db.run(
+      `INSERT INTO personal_agent_runs(id,owner_id,mode,trigger_reason,status,created_at,started_at,latency_ms,rounds,input_tokens,output_tokens)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+      ['run_dream_y1', owner, 'dreaming', 'night_schedule', 'succeeded', Date.parse('2026-12-04T02:00:00+08:00'), Date.parse('2026-12-04T02:00:00+08:00'), 1500, 1, 100, 50],
+    );
+    const briefing = maybeEmitMorningBriefing(app.ctx, owner);
+    expect(briefing?.created).toBe(true);
+    const stream = await app.get('/v1/ai/assistant/stream?limit=10');
+    const card = stream.body.turns.find((t: any) => t.id === briefing!.turnId);
+    expect(card.text).toContain('昨日工作台回顾（12-03）');
+    expect(card.text).toContain('完成分布式作业');
+    expect(card.text).toContain('¥38.50');
+    expect(card.text).toContain('深圳大学图书馆');
+    expect(card.text).toContain('7,820 步');
+    expect(card.text).toContain('上线复盘日记');
+    expect(card.text).toContain('今日最重要');
+    expect(card.text).toContain('准备算法面试');
+    expect(card.reviewNote?.summary).toBe('夜间运行概况');
+  });
 });

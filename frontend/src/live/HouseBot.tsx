@@ -1,4 +1,3 @@
-import { BackgroundPreviews } from './BusinessPreview';
 import { AssistantNotificationOpened } from './assistantNotification';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
@@ -19,7 +18,7 @@ import { useOwnerProfile } from './ownerProfile';
 import { LoadNotice, type Task } from './WorkbenchShared';
 import './HouseBot.css';
 
-type Overlay = { type: 'deliveries' | 'assignments' | 'questions' | 'wardrobe' | 'archive' } | { type: 'decision'; taskId: string };
+type Overlay = { type: 'deliveries' | 'assignments' | 'wardrobe' | 'archive' };
 const taskPath = (id: string) => '/tasks/' + encodeURIComponent(id) + '/edit';
 
 function OriginalAssignment({ id, decisionOnly, onDecision }: { id: string; decisionOnly?: boolean; onDecision?: () => void }) {
@@ -54,7 +53,7 @@ export function HouseBot() {
   const savedLook = prefs.data?.housebot ?? defaultLook;
   const [draftLook, setDraftLook] = useState<Look | null>(null);
   const look = draftLook ?? savedLook;
-  const { deliveries = [], decisions = [], tasks = [], spotlight } = board.data ?? {};
+  const { deliveries = [], tasks = [], spotlight } = board.data ?? {};
   const [params, setParams] = useSearchParams();
   const selectedId = params.get('task');
   const [overlay, setOverlay] = useState<Overlay | null>(null);
@@ -84,11 +83,12 @@ export function HouseBot() {
   // 小石 stands on the stage for an empty thread and sits on the composer once there is a conversation.
   const perched = !!homeChat && (!homeChat.empty || (phone && composing)) && !!homeChat.perchNode;
   const host = perched ? homeChat!.perchNode : stageNode;
-  const otherDecisions = decisions.some(item => spotlight?.kind !== 'decision' || item.taskId !== spotlight.taskId) ? decisions.length : 0;
-  const openSpotlight = () => spotlight && (spotlight.kind === 'discovery' ? openTask(spotlight.taskId) : setOverlay({ type: 'decision', taskId: spotlight.taskId }));
+  // Decisions and confirmations live inline inside the conversation bubbles, never pinned above the chat.
+  const stageSpotlight = spotlight?.kind === 'discovery' ? spotlight : null;
+  const openSpotlight = () => stageSpotlight && openTask(stageSpotlight.taskId);
   const next = (today.data as { next?: Parameters<typeof PebbleBubble>[0]['next'] } | undefined)?.next;
-  const bubble = (compact: boolean) => <PebbleBubble compact={compact} spotlight={spotlight} otherDecisions={otherDecisions}
-    greeting={greeting(displayName, clock.hour)} next={next} onSpotlight={openSpotlight} onAllDecisions={() => setOverlay({ type: 'questions' })} />;
+  const bubble = () => <PebbleBubble compact={false} spotlight={stageSpotlight} otherDecisions={0}
+    greeting={greeting(displayName, clock.hour)} next={next} onSpotlight={openSpotlight} onAllDecisions={() => setOverlay({ type: 'assignments' })} />;
 
   if (phone && selectedId) return <Navigate replace to={taskPath(selectedId)} state={{ returnTo: '/housebot' }} />;
   return <div className={'housebot-workspace' + (showInspector ? ' has-inspector' : '')}>
@@ -127,7 +127,6 @@ export function HouseBot() {
           </ul>}
         </>}
       </Disclosure>}
-      <BackgroundPreviews />
       <div className="housebot-room"
         onFocusCapture={event => { if ((event.target as HTMLElement).matches('[data-assistant-composer]')) setComposing(true); }}
         onBlurCapture={event => { if ((event.target as HTMLElement).matches('[data-assistant-composer]')) setComposing(false); }}>
@@ -137,7 +136,7 @@ export function HouseBot() {
             <button type="button" className="pebble-nameplate" aria-label="给小石换装扮" onClick={() => setOverlay({ type: 'wardrobe' })}>小石</button>
           </div>
           <div className="housebot-stage-side">
-            {bubble(false)}
+            {bubble()}
             {waiting > 0 && <button type="button" className="housebot-deliveries" onClick={openDeliveries} aria-label={'查看 ' + countLabel}>
               <Files size={18} aria-hidden="true" />
               <span className="housebot-deliveries-text"><strong>{countLabel}</strong><span>{deliveries.slice(0, 2).map(file => file.title).join('、')}</span></span>
@@ -145,11 +144,10 @@ export function HouseBot() {
             </button>}
           </div>
         </div>}
-        {perched && (spotlight || waiting > 0) && <div className="housebot-perch-news">
-          {bubble(true)}
-          {waiting > 0 && <button type="button" className="housebot-deliveries is-compact" onClick={openDeliveries} aria-label={'查看 ' + countLabel}>
+        {perched && waiting > 0 && <div className="housebot-perch-news">
+          <button type="button" className="housebot-deliveries is-compact" onClick={openDeliveries} aria-label={'查看 ' + countLabel}>
             <Files size={16} aria-hidden="true" /><span>{countLabel}</span>
-          </button>}
+          </button>
         </div>}
         {board.error && <LoadNotice {...board} />}
         <HouseBotChatSlot focusTaskId={showInspector ? selectedId : null} focusTitle={showInspector ? selectedTitle : null} onOpenTask={openTask} />
@@ -175,13 +173,6 @@ export function HouseBot() {
         {!board.data ? <LoadNotice {...board} /> : tasks.length ? <ListGroup label="例行任务 / 委托">{tasks.map(task =>
           <ListRow key={task.taskId} title={task.title} meta={assignmentStateLabel[task.state]} onClick={() => openTask(task.taskId)} />)}</ListGroup> :
           <EmptyState title="还没有委托" description="在对话里告诉小石你想交给它什么事。" />}
-      </Sheet>}
-      {overlay?.type === 'questions' && <Sheet key="questions" title="等你拍板" onClose={close}>
-        {decisions.length ? <ListGroup label="待拍板的问题">{decisions.map(item => <ListRow key={item.taskId} title={item.label} subtitle={item.title}
-          onClick={() => setOverlay({ type: 'decision', taskId: item.taskId })} />)}</ListGroup> : <EmptyState title="暂时都处理好了" />}
-      </Sheet>}
-      {overlay?.type === 'decision' && <Sheet key="decision" title="等你拍板" onClose={close}>
-        <OriginalAssignment key={overlay.taskId} id={overlay.taskId} decisionOnly onDecision={close} />
       </Sheet>}
       {overlay?.type === 'wardrobe' && <HouseBotAppearance key="wardrobe" look={savedLook} side={!phone} onDraft={setDraftLook} onClose={close} />}
     </Presence>

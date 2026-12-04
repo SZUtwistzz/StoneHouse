@@ -109,21 +109,16 @@ it('uses the central fifth-tab layout on iPhone and takes a selection to the exi
   expect(window.location.pathname).toBe('/tasks/tsk_lab/edit');
 });
 
-it('keeps the most urgent real discovery visible and preserves the chat draft while answering a different assignment', async () => {
+it('keeps pending decisions out of the top bar and inside conversation bubbles while preserving empty-stage discoveries', async () => {
   const received = openWorkbench(false, true);
   const sidebar = await screen.findByRole('complementary', { name: '主导航' });
   fireEvent.click(within(sidebar).getByRole('button', { name: 'HouseBot' }));
   const draft = await screen.findByRole('textbox', { name: '向助手提问' });
   fireEvent.change(draft, { target: { value: '等下还要继续写这句话' } });
   expect(await screen.findByRole('button', { name: '14:00 的课改到 N205' })).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: '1 件等你拍板' }));
-  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /周报用哪一份材料/ }));
-  fireEvent.change(await screen.findByRole('textbox', { name: '补充回答' }), { target: { value: '用实验记录' } });
-  fireEvent.click(screen.getByRole('button', { name: '提交补充' }));
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(screen.queryByText('等你拍板')).toBeNull();
+  expect(screen.queryByRole('button', { name: /件等你拍板/ })).toBeNull();
   expect(screen.getByRole('textbox', { name: '向助手提问' })).toHaveValue('等下还要继续写这句话');
-  expect(screen.getByRole('button', { name: '14:00 的课改到 N205' })).toBeVisible();
-  expect(screen.queryByRole('button', { name: '1 件等你拍板' })).toBeNull();
   expect(received).toEqual([]);
 });
 
@@ -140,6 +135,54 @@ it('saves mixed built-in accessories with the selected roof and resting expressi
   // Holding the finished work keeps the holding pose until the owner opens it.
   const figure = await screen.findByRole('img', { name: '捧着 2 份成品的小石' });
   expect(figure.querySelector('img')).toHaveAttribute('src', '/housebot/pebble-hold.webp');
+});
+
+it('renders pending watch decisions inline inside stream bubbles with no top decision banner when perched', async () => {
+  openWorkbench(false, true);
+  // Override fetch to include a proactive watch turn inside the primary stream so HouseBot enters perched mode
+  const prevFetch = globalThis.fetch;
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    if (path.startsWith('/v1/ai/assistant/stream?')) {
+      return Response.json({
+        conversationId: 'ach_primary',
+        today: '2026-11-19',
+        unreadCount: 1,
+        archivedCount: 0,
+        hasMore: false,
+        nextCursor: null,
+        turns: [{
+          id: 'att_watch_1',
+          role: 'assistant',
+          origin: 'watch',
+          headline: '需要你确认 · 实验准备清单',
+          at: '2026-11-19T08:00:00+08:00',
+          text: '周报用哪一份材料？',
+          taskId: 'tsk_lab',
+          proposals: [],
+          citations: [],
+          executedActions: [],
+        }],
+      });
+    }
+    if (path === '/v1/assistant/housebot') {
+      return Response.json({
+        tasks: [{ taskId: 'tsk_lab', title: '实验准备清单', origin: 'user', kind: 'once', state: 'waiting', priority: 50 }],
+        decisions: [{ taskId: 'tsk_lab', title: '实验准备清单', label: '周报用哪一份材料？', kind: 'question' }],
+        spotlight: { taskId: 'tsk_lab', title: '实验准备清单', label: '周报用哪一份材料？', kind: 'decision' },
+        deliveries: [],
+      });
+    }
+    return prevFetch(path, init);
+  });
+  const sidebar = await screen.findByRole('complementary', { name: '主导航' });
+  fireEvent.click(within(sidebar).getByRole('button', { name: 'HouseBot' }));
+  expect(await screen.findByText('周报用哪一份材料？')).toBeVisible();
+  // No top pinned "等你拍板" banner above the stream
+  expect(screen.queryByRole('group', { name: '等你拍板' })).toBeNull();
+  expect(screen.queryByText('等你拍板')).toBeNull();
+  // Inline actions live directly inside the conversation bubble
+  expect(screen.getByRole('button', { name: '回复此项' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '查看委托' })).toBeVisible();
 });
 
 it('offers the finished work from 小石 and opens the wardrobe from its nameplate', async () => {

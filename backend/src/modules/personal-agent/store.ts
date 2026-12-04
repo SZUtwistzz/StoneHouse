@@ -134,8 +134,22 @@ export function historicalSuggestions(ctx: AppContext, ownerId: string) {
     return retentionStatus(ctx, ownerId, sourceRefs) === 'readable' ? [{ key, state, ...(sourceRefs.length ? { sourceRefs } : {}) }] : [];
   });
 }
+function isUserRoutine(ctx: AppContext, row: Assignment): boolean {
+  if (row.private_input) return false;
+  if (row.origin === 'user' && !!row.routine_schedule) return true;
+  if (row.kind === 'period' && row.parent_id) {
+    const parent = findAssignment(ctx, row.owner_id, row.parent_id);
+    return !!parent && !parent.private_input && parent.origin === 'user' && !!parent.routine_schedule;
+  }
+  return false;
+}
+
 export function assignmentContext(ctx: AppContext, row: Assignment, includeWorkingNotes = true): AssignmentContext {
-  const instructionSourceRefs = JSON.parse(row.instruction_source_refs ?? '[]') as SourceRef[];
+  // User-created scheduled routines carry only the owner's own instruction; ignore any legacy
+  // conversation sourceRefs stamped by older builds so overnight updates never falsely block them.
+  const instructionSourceRefs = isUserRoutine(ctx, row)
+    ? []
+    : (JSON.parse(row.instruction_source_refs ?? '[]') as SourceRef[]);
   const instructionReadable = retentionStatus(ctx, row.owner_id, instructionSourceRefs) === 'readable';
   let workingNotes: string | undefined;
   let workingNoteRefs: SourceRef[] | undefined;
@@ -644,7 +658,8 @@ export function openPeriods(ctx: AppContext, ownerId: string, now: number): void
       const routineSchedule = parent.routine_schedule
         ? RoutineScheduleSchema.safeParse(JSON.parse(parent.routine_schedule)).data
         : undefined;
-      const refs = JSON.parse(parent.instruction_source_refs ?? '[]') as SourceRef[];
+      const isCleanUserRoutine = Boolean(routineSchedule && parent.origin === 'user' && !parent.private_input);
+      const refs = isCleanUserRoutine ? [] : (JSON.parse(parent.instruction_source_refs ?? '[]') as SourceRef[]);
       if (retentionStatus(ctx, ownerId, refs) !== 'readable') continue;
       const title = parent.source_title ?? getTaskRow(ctx, ownerId, parent.task_id).title;
       for (let opened = 0; at <= now && opened < 12; opened++) {
