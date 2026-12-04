@@ -6,6 +6,14 @@
 
 ## 2026-12-03
 
+### 22:08 · 新加坡正式版发布 `92e1673920d5`（足迹地图 IPv4 兜底、冷启动提速与 HTTP/3、委托彻底删除及 HouseBot 搜索/长任务/高能动性全面升级）
+
+- 新加坡从 `main` 提交 `bafb5f2` 发布（涵盖 PR `#95`–`#98`：高德地图代理 IPv4 优先与初始化重试 `#95`、委托与例行任务支持彻底删除含契约/内联二次确认/L2 对话删除 `#96`、冷启动会话预热/路由预加载/稳定 `vendor` 拆包/SSE 在线免全刷/SW 公开静态资源缓存与 Caddy HTTP/3 `#97`，以及 Serper/Tavily/Brave/SearXNG 多源 IPv4 搜索、干净主人直问自由检索、上下文与轮次扩容、收藏库轻量概览、`ownerClause` 误杀修复与高能动性系统提示词 `#98`）。
+- 新加坡活动发布包为 `92e1673920d5c6b71d9181e9cf3a1f33ae0975d35acd69809f437d1316aff743`，回滚点保留 `d05e025fb0774539639cd2722cc346aee658e09c818a0ce64649bf814724c7c3`；工作台镜像 `sha256:f74a0871982f2b30b5692dae245349770fc34a125fe89cf2471d104a302e8a48`，畅课镜像与线上逐字节一致 `sha256:6fcb13f65bfa602882b5112c1a7c0533324b34b4cf85298c62f34a7e5abaac5a`。
+- 打包阶段经 `./deploy/build-release.sh ... linux/amd64 --changke` 通过全量后端（101 文件 / 1,188 项 + `ai:eval` 6/6）、前端（55 文件 / 465 项 + `test:integration`）、畅课 Python（38 项）、发布管理器（8 项）、边缘接收器（13 项）与监控单测；经 2 MB 6 路并发分片上传至新加坡，通过 `SHA256SUMS` 与双 LUKS2 加密卷隔离副本 **旧 → 新 → 旧** SQLite 兼容核验并激活 `stone-house-workbench-1` 与 `stone-house-assistant-1`；广州 QQ 接收器经 `./deploy/push-workbench.sh --reconcile` 核对协议 `v2`（`798ae5c3c7b42fb1e8a338b2eb33328bbed6a415f507871e19a4a0631db27e2c`）。
+- 同步更新新加坡 `/etc/caddy/Caddyfile` 启用 `protocols h1 h2 h3` 并平滑重载（UDP 443 已监听，响应头下发 `alt-svc: h3=":443"; ma=2592000` 与 `strict-transport-security: max-age=31536000`）。
+- 线上真实回执：公网 `https://stonehousedesk.cn/v1/health` 返回 `200`（`env: production`、`clockPinned: false`）、HTTP→HTTPS `308`、匿名 `/v1/auth/session` 返回 `401`、公网 `/v1/ops/ready/chat` 与 `POST /v1/ingest/homelab/heartbeat` 返回 `404`；新分包入口（`/assets/index-pLcpQvoa.js` + `/assets/vendor-DR9NqDMm.js`、`/theme-init.js` 会话预热、`/sw.js` `stonehouse-static-v1`）在线实测命中；新加坡环回 `/v1/health` 返回 `200`、`/v1/ops/ready/chat` 返回 `{"ok":true}`、Calends 返回 `200`、Caddy `active`、双 LUKS2 加密卷挂载正常，`stone-house-workbench-1` 与 `stone-house-assistant-1` 均为 `healthy`；本机 Colima 已停止并清理临时发布包。真机 iPhone 与腾讯云安全组 UDP 443 放行状态待所有者实机核验。
+
 ### 19:55 · 新加坡正式版发布 `d05e025fb077`（HouseBot 单一永续对话流全天候智能体、一句话 Routine 与去摩擦 L1 直发上线）
 
 - 新加坡从 `main` 提交 `d74dbd4` 发布（涵盖 PR `#87`–`#93`：单流 UI 组件与分段气泡 `#87`、全工作台 6 处读盲区补齐 / 11 项写工具 / DeepSeek DSML 泄漏清洗与会话标题修复 `#88`、单流运行时迁移 `housebot_single_stream_v1` / 游标流 API / 对话式 Routine 工具 / 分段 SSE / 纯只读巡检免草稿直发 / 主动投递器 `#89`、智能体架构定义与手册 `#90`、HouseBot 首页与 `⌘J` 同源单流接线 `#91`、演示时钟对齐与集成选择器修复 `#92`，以及 920px 宽栏舒展布局、确认卡去噪与主对话流亲口 L1 新增免拍板直出居中事件条 `#93`）。
