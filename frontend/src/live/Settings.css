@@ -1,0 +1,135 @@
+/* 45 设置: a settings window. The glass sidebar and sticky pane head are the only translucent layers;
+   rows sit on solid grouped cards so text never reads through glass. */
+
+.set-shell {
+  display: grid; grid-template-columns: 232px minmax(0, 1fr);
+  max-width: 1120px; margin: 0 auto; height: calc(100dvh - var(--topbar-height) - 56px); min-height: 520px;
+  border: 1px solid var(--glass-line); border-radius: var(--radius-xl); overflow: hidden;
+  background:
+    radial-gradient(70% 55% at 0% 0%, var(--wash-a), transparent 72%),
+    radial-gradient(60% 60% at 8% 100%, var(--wash-b), transparent 70%),
+    var(--bg-main);
+  box-shadow: var(--shadow-sm);
+}
+
+/* ---------- Sidebar ---------- */
+.set-nav {
+  display: flex; flex-direction: column; min-height: 0; overflow-y: auto; padding: 22px 12px;
+  background: var(--glass-bg); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border-right: 1px solid var(--glass-line); box-shadow: inset -1px 0 0 var(--glass-edge);
+}
+.set-title { margin: 0 10px 18px; font-family: var(--font-serif); font-size: var(--text-h1); font-weight: 500; line-height: 1.1; color: var(--text-primary); }
+.set-nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.set-nav a {
+  display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: var(--radius-sm);
+  font-size: 14px; color: var(--text-secondary);
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.set-nav a svg { flex-shrink: 0; color: var(--text-muted); }
+.set-nav a:hover { background: color-mix(in oklab, var(--text-primary) 5%, transparent); color: var(--text-primary); }
+.set-nav a[aria-current="page"] {
+  background: var(--bg-raised); color: var(--text-primary); font-weight: 500;
+  box-shadow: var(--shadow-xs), 0 0 0 0.5px var(--border-hairline);
+}
+.set-nav a[aria-current="page"] svg { color: var(--text-primary); }
+.set-nav a:focus-visible { outline: 2px solid var(--focus-outline); outline-offset: -2px; }
+.set-nav-chevron { margin-left: auto; }
+
+/* ---------- Pane ---------- */
+.set-pane { position: relative; min-width: 0; min-height: 0; overflow-y: auto; background: var(--bg-main); }
+.set-pane-head {
+  position: sticky; top: 0; z-index: 2; padding: 24px 40px 14px;
+  background: var(--glass-bg); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+}
+.set-pane-head h2 { margin: 0; font-family: var(--font-serif); font-size: var(--text-h2); font-weight: 500; color: var(--text-primary); }
+.set-pane-body { display: flex; flex-direction: column; gap: 28px; max-width: 760px; padding: 6px 40px 48px; }
+
+/* ---------- Groups and rows ---------- */
+.set-group-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; padding: 0 4px 6px; }
+.set-group-head h3 { margin: 0; font-size: var(--text-small); font-weight: 500; color: var(--text-secondary); }
+.set-group-rows {
+  display: flex; flex-direction: column; background: var(--bg-raised);
+  border: 1px solid var(--border-hairline); border-radius: var(--radius-md); box-shadow: var(--shadow-xs);
+}
+.set-group-rows > * + * { border-top: 1px solid var(--border-hairline); }
+.set-group-rows:empty { display: none; }
+
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; padding: 8px 16px; }
+.set-row-label { display: flex; flex-direction: column; gap: 1px; min-width: 0; font-size: 14px; color: var(--text-primary); }
+.set-row-label small { font-size: var(--text-small); line-height: 1.45; color: var(--text-secondary); }
+.set-row-label .ui-kbd { font-size: 11px; }
+.set-row-control { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-shrink: 0; }
+.set-row-control .ui-select { width: auto; min-width: 176px; }
+.set-row-control .ui-time { width: 104px; }
+/* On a dark raised card the default thumb matches its track; lift it one step. */
+:root[data-theme="dark"] .set-row-control .ui-segmented-thumb { background: var(--bg-selected); }
+.set-row--link { color: inherit; transition: background var(--dur-fast) var(--ease-out); }
+.set-row--link:hover { background: var(--bg-hover); }
+.set-row--link:focus-visible { outline: 2px solid var(--focus-outline); outline-offset: -2px; }
+.set-group-rows > :first-child { border-top-left-radius: inherit; border-top-right-radius: inherit; }
+.set-group-rows > :last-child { border-bottom-left-radius: inherit; border-bottom-right-radius: inherit; }
+.set-row-chevron { color: var(--text-muted); }
+.set-row--stack { flex-direction: column; align-items: stretch; padding-block: 12px; }
+.set-row--stack textarea { width: 100%; resize: vertical; font-family: var(--font-mono); font-size: 13px; }
+.set-value { font-size: 14px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+.set-number { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--text-secondary); }
+.set-number .input { width: 96px; text-align: right; font-variant-numeric: tabular-nums; }
+.set-inline-form { display: flex; align-items: center; gap: 6px; }
+.set-inline-form .input { width: 220px; }
+
+/* Lists from shared rows and disclosures sit inside the card like any other row. */
+.set-group-rows > .ui-list .ui-row-main { padding-inline: 16px 8px; }
+.set-group-rows > .ui-list .ui-row::after { left: 16px; right: 0; }
+.set-group-rows > .ui-list .ui-row-title { font-size: 14px; font-weight: 400; }
+.set-group-rows > .ui-alert { margin: 10px 16px; }
+.set-disclosure > .ui-disclosure-trigger {
+  display: flex; flex-direction: row-reverse; justify-content: space-between; width: 100%; min-height: 48px;
+  margin: 0; padding: 0 16px; border-radius: inherit; color: var(--text-primary); font-size: 14px; font-weight: 400;
+}
+.set-disclosure > .ui-disclosure-trigger:hover { background: var(--bg-hover); }
+.set-disclosure > .ui-disclosure-trigger[data-panel-open] { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.set-disclosure .ui-disclosure-body { padding: 0 16px 14px; }
+.set-disclosure .ui-disclosure-body > .ai-settings-note:first-child { margin-top: 0; }
+
+.set-notifications { display: flex; flex-direction: column; gap: 16px; }
+.set-notifications .outage-notifications {
+  margin: 0; padding: 14px 16px; background: var(--bg-raised);
+  border: 1px solid var(--border-hairline); border-radius: var(--radius-md); box-shadow: var(--shadow-xs);
+}
+.set-notifications .outage-notifications h2 { font-family: var(--font-sans); font-size: 14px; font-weight: 500; }
+.set-notifications .outage-notifications p { font-size: var(--text-small); line-height: 1.55; color: var(--text-secondary); }
+
+/* No glass where the system asks for less transparency or cannot blur. */
+@media (prefers-reduced-transparency: reduce) {
+  .set-nav, .set-pane-head { background: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .set-nav, .set-pane-head { background: var(--glass-solid); }
+}
+
+/* ---------- Phone: grouped list, each section opens on its own screen ---------- */
+@media (max-width: 899px) {
+  .set-shell { display: block; height: auto; min-height: 0; border: none; border-radius: 0; overflow: visible; background: none; box-shadow: none; }
+  .set-nav { padding: 4px 0 24px; overflow: visible; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; border: none; box-shadow: none; }
+  .set-title { margin: 0 4px 16px; }
+  .set-nav ul {
+    gap: 0; background: var(--bg-raised); border: 1px solid var(--border-hairline); border-radius: var(--radius-md);
+    box-shadow: var(--shadow-xs); overflow: hidden;
+  }
+  .set-nav li + li { border-top: 1px solid var(--border-hairline); }
+  .set-nav a { height: 52px; padding: 0 14px; border-radius: 0; font-size: 16px; color: var(--text-primary); }
+  .set-nav a svg { color: var(--text-secondary); }
+  .set-pane { overflow: visible; background: none; }
+  .set-pane-head { margin: 0 -16px; padding: 0 16px 10px; }
+  .set-pane-head h2 { font-size: var(--text-h1); }
+  .set-pane-body { padding: 4px 0 32px; gap: 24px; }
+  .set-row { min-height: 52px; padding: 10px 14px; flex-wrap: wrap; }
+  .set-row-label { font-size: 16px; flex: 1 1 160px; }
+  .set-value { font-size: 15px; }
+  .set-row-control .ui-select { min-width: 150px; }
+  .set-row-control .btn { min-height: 44px; }
+  .set-inline-form { flex-wrap: wrap; width: 100%; }
+  .set-inline-form .input { width: 100%; }
+  .set-disclosure > .ui-disclosure-trigger { min-height: 52px; padding: 0 14px; font-size: 16px; }
+}

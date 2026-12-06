@@ -68,7 +68,7 @@ function browser({ standalone = true, initialPermission = 'default', serverStatu
   };
 }
 
-function setup(path = '/settings', strict = false) {
+function setup(path = '/settings#notifications', strict = false) {
   window.history.replaceState(null, '', path);
   render(strict ? <StrictMode><App /></StrictMode> : <App />);
 }
@@ -84,6 +84,7 @@ it('enters settings from the home navigation and requests permission and VAPID s
   fireEvent.click(await screen.findByRole('button', { name: /^账户菜单/ }));
   fireEvent.click(await screen.findByRole('menuitem', { name: '设置' }));
   expect(location.pathname).toBe('/settings');
+  fireEvent.click(await screen.findByRole('link', { name: '通知' }));
   const permission = await action('允许通知');
   expect(mock.register).toHaveBeenCalledWith('/sw.js', { scope: '/', updateViaCache: 'none' });
   expect(mock.requestPermission).not.toHaveBeenCalled();
@@ -202,7 +203,7 @@ it('reconciles prior consent once per StrictMode mount and makes a transient fai
   await action('关闭通知');
   mock.failNextPut();
   cleanup();
-  setup('/settings', true);
+  setup('/settings#notifications', true);
   const retry = await action('重试开启通知');
   expect(await (await panel()).findByRole('alert')).toHaveTextContent('重试');
   expect(mock.mutations().map(({ method }) => method)).toEqual(['PUT', 'PUT']);

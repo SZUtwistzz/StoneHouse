@@ -31,8 +31,8 @@ it('pauses background work, forgets a preference and manages a private device fi
   vi.stubGlobal('fetch',fetcher);
   render(<LiveContext value={{ownerId:'owner',localSimulation:true}}><MemoryRouter><PersonalAssistantSettings /></MemoryRouter></LiveContext>);
   expect(await screen.findByRole('link',{name:'每周浏览课程计划'})).toHaveAttribute('href','/tasks/tsk_offer/edit');
-  fireEvent.click(screen.getByRole('checkbox',{name:'持续查看工作台并处理委托'}));
-  expect(await screen.findByText('已暂停')).toBeVisible();
+  fireEvent.click(screen.getByRole('switch',{name:'后台助手'}));
+  expect(await screen.findByText(/^已暂停/)).toBeVisible();
   fireEvent.click(screen.getByRole('button',{name:'忘记'}));
   await waitFor(()=>expect(screen.queryByText('上午处理课程')).not.toBeInTheDocument());
   fireEvent.click(screen.getByText('项目与课程文件夹'));

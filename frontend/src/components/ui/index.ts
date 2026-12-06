@@ -12,5 +12,5 @@ export { DatePicker, MonthCalendar, PresetRow, type PickerPreset } from './DateP
 export { TimePicker, TimeList, timeSlots } from './TimePicker';
 export { DateTimePicker } from './DateTimePicker';
 export { Select, type SelectOption } from './Select';
-export { Checkbox, CheckboxBox, Disclosure, Chip, ChipGroup } from './FormControls';
+export { Checkbox, CheckboxBox, Switch, Disclosure, Chip, ChipGroup } from './FormControls';
 export { Spinner, ThinkingMark, Progress, Meter, InlineAlert, type BarTone } from './Feedback';

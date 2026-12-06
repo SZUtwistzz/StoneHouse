@@ -57,11 +57,10 @@ it('saves the owner schedule with its read version and forgets a single memory',
       </MemoryRouter>
     </LiveContext>,
   );
-  fireEvent.click(await screen.findByRole('button', { name: '夜间整理与免打扰' }));
-  const toggle = await screen.findByRole('checkbox', { name: '每天整理一次' });
-  fireEvent.click(toggle);
-  fireEvent.click(screen.getByRole('button', { name: '保存时间设置' }));
+  // Turning the switch off saves at once, against the version that was read.
+  fireEvent.click(await screen.findByRole('switch', { name: '每天整理一次' }));
   await waitFor(() => expect(schedule.dreamingEnabled).toBe(false));
+  await waitFor(() => expect(screen.queryByRole('combobox', { name: '整理时间' })).not.toBeInTheDocument());
   fireEvent.click(await screen.findByRole('button', { name: '长期记忆' }));
   expect(await screen.findByText('先核对实验地点')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '删除这条记忆' }));

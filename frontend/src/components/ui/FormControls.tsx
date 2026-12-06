@@ -43,6 +43,14 @@ function BoxInput({ checked, onChange, disabled, id, name, ariaLabel }: BoxProps
   </>;
 }
 
+/** On/off setting that takes effect at once, in place of a checkbox plus a save button. */
+export function Switch({ checked, onChange, disabled, ariaLabel }: {
+  checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean; ariaLabel: string;
+}) {
+  return <input type="checkbox" role="switch" className="ui-switch" checked={checked} disabled={disabled}
+    aria-label={ariaLabel} onChange={event => onChange(event.target.checked)} />;
+}
+
 /** A section that opens and closes under a plain-language trigger, in place of a bare `<details>`. */
 export function Disclosure({ summary, children, open, defaultOpen, onOpenChange, className = '' }: {
   summary: ReactNode; children: ReactNode; open?: boolean; defaultOpen?: boolean;
