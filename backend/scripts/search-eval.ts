@@ -85,6 +85,22 @@ function freshDb(): Db {
   return db;
 }
 
+const rawProvider = provider;
+const queryVecCache = new Map<string, Float32Array>();
+provider = {
+  id: rawProvider.id,
+  external: rawProvider.external,
+  async embed(texts, kind, signal) {
+    if (kind !== 'query') return rawProvider.embed(texts, kind, signal);
+    const missing = texts.filter((t) => !queryVecCache.has(t));
+    if (missing.length) {
+      const fresh = await rawProvider.embed(missing, 'query', signal);
+      missing.forEach((t, i) => queryVecCache.set(t, fresh[i]!));
+    }
+    return texts.map((t) => queryVecCache.get(t)!);
+  },
+};
+
 const db = freshDb();
 const fts = new SearchIndex(db);
 const vectors = new VectorIndex(db, provider, { batchSize: 32, maxPerPass: 10_000 });

@@ -199,3 +199,70 @@ it('preserves workspace summary evidence so independent critic can verify aggreg
   const evidence = (decision as { evidence?: { href: string; excerpt: string }[] }).evidence ?? [];
   expect(evidence.some((e) => e.href === 'workspace:homelab' && e.excerpt.includes('firingCount'))).toBe(true);
 });
+
+it('returns field-level schemaHint on invalid read_workspace args without echoing submitted values', async () => {
+  app = await makeApp();
+  const task = delegate(app.ctx, owner, { title: '核对账期', instruction: '查询订阅与账单' });
+  const badSecret = 'secret_invalid_domain_token';
+  const { decision, receipts } = await execute((round) => {
+    if (round === 1) return fauxAssistantMessage(fauxToolCall('read_workspace', { domain: badSecret } as never));
+    return fauxAssistantMessage(fauxToolCall('finish_work', {
+      decision: { kind: 'deliver', body: '已核对。', citations: [{ label: '核对账期', href: '/tasks/' + task + '/edit' }], runIds: [] },
+    }));
+  }, task);
+  expect(receipts[0]).toContain('domain 只能取');
+  expect(receipts[0]).not.toContain(badSecret);
+  expect(decision).toMatchObject({ kind: 'deliver' });
+});
+
+it('coerces numeric table cells emitted by housebot_repair into strings before strict block validation', async () => {
+  app = await makeApp();
+  app.ctx.config.ai.deepseekApiKey = 'local-synthetic-fixture';
+  let stage = 0;
+  app.ctx.deepseekFetch = async () => {
+    stage++;
+    if (stage === 1) {
+      return Response.json({
+        model: 'deepseek-flash',
+        choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ issues: ['金额应为 38.00 元'] }) } }],
+        usage: { prompt_tokens: 100, completion_tokens: 20 },
+      });
+    }
+    if (stage === 2) {
+      return Response.json({
+        model: 'deepseek-flash',
+        choices: [{
+          finish_reason: 'stop',
+          message: {
+            content: JSON.stringify({
+              body: '合计 38.00 元。',
+              blocks: [{ type: 'table', title: '费用', columns: [{ label: '项目' }, { label: '金额' }], rows: [['实验用品', 38]] }],
+            }),
+          },
+        }],
+        usage: { prompt_tokens: 120, completion_tokens: 35 },
+      });
+    }
+    return Response.json({
+      model: 'deepseek-flash',
+      choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ issues: [] }) } }],
+      usage: { prompt_tokens: 110, completion_tokens: 10 },
+    });
+  };
+  const taskRes = await app.send('POST', '/v1/assistant/tasks', { title: '数字表格返修', instruction: '请复核表格金额' });
+  const taskId = taskRes.body.taskId;
+  const runtime = new PersonalAgentRuntime(app.ctx, {
+    review: async (_, i) => ({ nextReviewAt: i.now + 86400000, actions: [] }),
+    execute: async () => ({
+      kind: 'deliver',
+      body: '合计 38.00 元。',
+      citations: [],
+      runIds: [],
+      blocks: [{ type: 'table', title: '费用', columns: [{ label: '项目' }, { label: '金额' }], rows: [['实验用品', '42.00']] }],
+    }),
+  });
+  await runtime.tick();
+  const detail = (await app.get('/v1/assistant/tasks/' + taskId)).body.assignment;
+  expect(detail.revisions).toHaveLength(1);
+  expect(detail.revisions[0].blocks[0].rows[0][1]).toBe('38');
+});

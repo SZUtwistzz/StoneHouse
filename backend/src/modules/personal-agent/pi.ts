@@ -551,9 +551,12 @@ async function run(
             throw new ToolFeedback('请使用不含凭据的技能名称与参数。');
           }
           const parsed = schema.safeParse(cleaned);
-          if (!parsed.success && name === finishName)
-            throw new ToolFeedback(schemaHint(name, cleaned) ?? argumentHint(name), 'SCHEMA_INVALID', 'decision');
-          if (!parsed.success) throw parsed.error;
+          if (!parsed.success) {
+            if (name === finishName || !runTools[name]) {
+              throw new ToolFeedback(schemaHint(name, cleaned) ?? argumentHint(name), 'SCHEMA_INVALID', name === finishName ? 'decision' : undefined);
+            }
+            throw parsed.error;
+          }
           const result = await fn(parsed.data);
           validateSources();
           const repeated = READS.has(name) && ledger.repeated(name, parsed.data);
@@ -1288,7 +1291,7 @@ async function run(
           const submitted = submittedArgs(context.messages, id);
           const feedback: Feedback = feedbackByCall.get(id) ?? (name === 'unavailable_tool'
             ? { text: '该工具当前不可用。' + closing, errorCode: 'UNAVAILABLE_TOOL' }
-            : { text: (name === finishName && schemaHint(name, submitted)) || argumentHint(name), errorCode: 'SCHEMA_INVALID' });
+            : { text: (!runTools[name] && schemaHint(name, submitted)) || argumentHint(name), errorCode: 'SCHEMA_INVALID' });
           // A decision that only broke its schema stays visible through the declared fields, so it can be corrected in place.
           const kept = name === finishName && feedback.errorCode === 'SCHEMA_INVALID'
             ? projectArguments(redactValues(submitted), parametersOf(name)) : {};
