@@ -12,7 +12,7 @@ import { getDaySettings } from './day-settings.js';
 import { morningReport } from './morning-report.js';
 import { buildTodaySchedule } from '../today/today.js';
 
-export type ProactiveOrigin = 'urgent' | 'delivery' | 'watch' | 'briefing';
+export type ProactiveOrigin = 'urgent' | 'delivery' | 'watch' | 'briefing' | 'reminder';
 
 export interface ProactiveTurnInput {
   origin: ProactiveOrigin;

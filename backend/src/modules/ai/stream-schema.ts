@@ -8,6 +8,7 @@ export const StreamTurnOriginSchema = z.enum([
   'delivery',
   'watch',
   'briefing',
+  'reminder',
 ]);
 export type StreamTurnOrigin = z.infer<typeof StreamTurnOriginSchema>;
 

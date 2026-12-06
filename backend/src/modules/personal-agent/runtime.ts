@@ -15,6 +15,7 @@ import { armWatchdog, readWatchWake, wakeWatchdogs } from './watchdog.js';
 import { mergeMaterialRefs } from './materials-access.js';
 import { reconcileEffects, requestEffect, requestWatchResult } from './effects.js';
 import { hasCurrentUrgency } from './quiet.js';
+import { fireDueTaskReminders } from './reminders.js';
 import { emitProactiveTurn, maybeEmitMorningBriefing } from './stream-projector.js';
 import {
   ExecutionDecisionSchema,
@@ -486,6 +487,7 @@ export class PersonalAgentRuntime {
       const s = ownerState(ctx, owner);
       if (!s.last_worker_at || wall - s.last_worker_at > 15_000)
         ctx.db.run('UPDATE personal_agent_owners SET last_worker_at=? WHERE owner_id=?', [wall, owner]);
+      fireDueTaskReminders(ctx, owner);
       if (!s.enabled || loadAiPrefsRow(ctx, owner).enabled !== 1) continue;
       const now = ctx.clock.now();
       wakeWatchdogs(ctx,owner,now);

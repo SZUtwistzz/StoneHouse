@@ -21,6 +21,20 @@ interface TaskRow {
   version: number;
   created_at: number;
   updated_at: number;
+  reminded_for: number | null;
+  reminded_at: number | null;
+}
+
+/**
+ * The single moment a todo's reminder fires: `offset` minutes before the due time, or the due time
+ * itself when that moment had already passed when the todo was created. A todo created after its due
+ * time, or without a due time or reminder, never fires.
+ */
+export function reminderFireAt(t: Pick<TaskRow, 'due_at' | 'reminder_offset_minutes' | 'created_at'>): number | null {
+  if (t.due_at == null || t.reminder_offset_minutes == null) return null;
+  const early = t.due_at - t.reminder_offset_minutes * 60_000;
+  if (early > t.created_at) return early;
+  return t.due_at > t.created_at ? t.due_at : null;
 }
 
 export const TaskViewSchema = z.object({
@@ -35,6 +49,7 @@ export const TaskViewSchema = z.object({
   }),
   reminderOffsetMinutes: z.number().int().nullable(),
   reminderLabel: z.string(),
+  remindedAt: IsoTime.nullable().describe('HouseBot 按当前截止与提醒设置提醒过的时刻；改期或改提醒后清空'),
   completed: z.boolean(),
   completedAt: IsoTime.nullable(),
   source: SourceRefSchema.nullable(),
@@ -62,6 +77,7 @@ export function toTaskView(ctx: AppContext, t: TaskRow): TaskView {
     },
     reminderOffsetMinutes: t.reminder_offset_minutes,
     reminderLabel: reminderLabel(t.reminder_offset_minutes),
+    remindedAt: t.reminded_for != null && t.reminded_for === reminderFireAt(t) ? toBjIsoOrNull(t.reminded_at) : null,
     completed: t.completed === 1,
     completedAt: toBjIsoOrNull(t.completed_at),
     source: parseJson<SourceRef | null>(t.source, null),
@@ -103,7 +119,7 @@ export function taskFromSource(ctx: AppContext, ownerId: string, input: z.infer<
       taskId = existing.id;
     } else {
       taskId = newId('tsk');
-      const now = Date.now();
+      const now = ctx.clock.now();
       ctx.db.run(
         `INSERT INTO tasks (id, owner_id, title, notes, due_at, reminder_offset_minutes, source_key, source, created_at, updated_at)
          VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?)`,
@@ -134,7 +150,7 @@ export const TaskInputSchema = z.object({
 export function createTask(ctx: AppContext, ownerId: string, input: z.infer<typeof TaskInputSchema>, actor?: 'personal_agent', modelGenerated = false): TaskView {
   return ctx.db.tx(() => {
     const id = newId('tsk');
-    const now = Date.now();
+    const now = ctx.clock.now();
     ctx.db.run(
       `INSERT INTO tasks (id, owner_id, title, notes, due_at, reminder_offset_minutes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [id, ownerId, input.title, input.notes, input.dueAt ? Date.parse(input.dueAt) : null, input.reminderOffsetMinutes, now, now],

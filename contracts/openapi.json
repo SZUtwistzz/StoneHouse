@@ -38103,6 +38103,18 @@
                               "reminderLabel": {
                                 "type": "string"
                               },
+                              "remindedAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "description": "ISO 8601 with +08:00 offset (Beijing time)"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "HouseBot 按当前截止与提醒设置提醒过的时刻；改期或改提醒后清空"
+                              },
                               "completed": {
                                 "type": "boolean"
                               },
@@ -38203,6 +38215,7 @@
                               "due",
                               "reminderOffsetMinutes",
                               "reminderLabel",
+                              "remindedAt",
                               "completed",
                               "completedAt",
                               "source",
@@ -38287,6 +38300,18 @@
                               "reminderLabel": {
                                 "type": "string"
                               },
+                              "remindedAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "description": "ISO 8601 with +08:00 offset (Beijing time)"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "HouseBot 按当前截止与提醒设置提醒过的时刻；改期或改提醒后清空"
+                              },
                               "completed": {
                                 "type": "boolean"
                               },
@@ -38387,6 +38412,7 @@
                               "due",
                               "reminderOffsetMinutes",
                               "reminderLabel",
+                              "remindedAt",
                               "completed",
                               "completedAt",
                               "source",
@@ -54387,6 +54413,18 @@
                           "reminderLabel": {
                             "type": "string"
                           },
+                          "remindedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "description": "ISO 8601 with +08:00 offset (Beijing time)"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "HouseBot 按当前截止与提醒设置提醒过的时刻；改期或改提醒后清空"
+                          },
                           "completed": {
                             "type": "boolean"
                           },
@@ -54487,6 +54525,7 @@
                           "due",
                           "reminderOffsetMinutes",
                           "reminderLabel",
+                          "remindedAt",
                           "completed",
                           "completedAt",
                           "source",
@@ -54572,6 +54611,18 @@
                           "reminderLabel": {
                             "type": "string"
                           },
+                          "remindedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "description": "ISO 8601 with +08:00 offset (Beijing time)"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "HouseBot 按当前截止与提醒设置提醒过的时刻；改期或改提醒后清空"
+                          },
                           "completed": {
                             "type": "boolean"
                           },
@@ -54672,6 +54723,7 @@
                           "due",
                           "reminderOffsetMinutes",
                           "reminderLabel",
+                          "remindedAt",
                           "completed",
                           "completedAt",
                           "source",
@@ -54756,6 +54808,18 @@
                           "reminderLabel": {
                             "type": "string"
                           },
+                          "remindedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "description": "ISO 8601 with +08:00 offset (Beijing time)"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "HouseBot 按当前截止与提醒设置提醒过的时刻；改期或改提醒后清空"
+                          },
                           "completed": {
                             "type": "boolean"
                           },
@@ -54856,6 +54920,7 @@
                           "due",
                           "reminderOffsetMinutes",
                           "reminderLabel",
+                          "remindedAt",
                           "completed",
                           "completedAt",
                           "source",
@@ -54940,6 +55005,18 @@
                           "reminderLabel": {
                             "type": "string"
                           },
+                          "remindedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "description": "ISO 8601 with +08:00 offset (Beijing time)"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "HouseBot 按当前截止与提醒设置提醒过的时刻；改期或改提醒后清空"
+                          },
                           "completed": {
                             "type": "boolean"
                           },
@@ -55040,6 +55117,7 @@
                           "due",
                           "reminderOffsetMinutes",
                           "reminderLabel",
+                          "remindedAt",
                           "completed",
                           "completedAt",
                           "source",
@@ -55845,6 +55923,18 @@
                     "reminderLabel": {
                       "type": "string"
                     },
+                    "remindedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "ISO 8601 with +08:00 offset (Beijing time)"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "HouseBot 按当前截止与提醒设置提醒过的时刻；改期或改提醒后清空"
+                    },
                     "completed": {
                       "type": "boolean"
                     },
@@ -55945,6 +56035,7 @@
                     "due",
                     "reminderOffsetMinutes",
                     "reminderLabel",
+                    "remindedAt",
                     "completed",
                     "completedAt",
                     "source",
@@ -56703,6 +56794,18 @@
                     "reminderLabel": {
                       "type": "string"
                     },
+                    "remindedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "ISO 8601 with +08:00 offset (Beijing time)"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "HouseBot 按当前截止与提醒设置提醒过的时刻；改期或改提醒后清空"
+                    },
                     "completed": {
                       "type": "boolean"
                     },
@@ -56803,6 +56906,7 @@
                     "due",
                     "reminderOffsetMinutes",
                     "reminderLabel",
+                    "remindedAt",
                     "completed",
                     "completedAt",
                     "source",
@@ -57607,6 +57711,18 @@
                     "reminderLabel": {
                       "type": "string"
                     },
+                    "remindedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "ISO 8601 with +08:00 offset (Beijing time)"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "HouseBot 按当前截止与提醒设置提醒过的时刻；改期或改提醒后清空"
+                    },
                     "completed": {
                       "type": "boolean"
                     },
@@ -57707,6 +57823,7 @@
                     "due",
                     "reminderOffsetMinutes",
                     "reminderLabel",
+                    "remindedAt",
                     "completed",
                     "completedAt",
                     "source",
@@ -59212,6 +59329,18 @@
                         "reminderLabel": {
                           "type": "string"
                         },
+                        "remindedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "description": "ISO 8601 with +08:00 offset (Beijing time)"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "HouseBot 按当前截止与提醒设置提醒过的时刻；改期或改提醒后清空"
+                        },
                         "completed": {
                           "type": "boolean"
                         },
@@ -59312,6 +59441,7 @@
                         "due",
                         "reminderOffsetMinutes",
                         "reminderLabel",
+                        "remindedAt",
                         "completed",
                         "completedAt",
                         "source",
@@ -59413,6 +59543,18 @@
                         "reminderLabel": {
                           "type": "string"
                         },
+                        "remindedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "description": "ISO 8601 with +08:00 offset (Beijing time)"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "HouseBot 按当前截止与提醒设置提醒过的时刻；改期或改提醒后清空"
+                        },
                         "completed": {
                           "type": "boolean"
                         },
@@ -59513,6 +59655,7 @@
                         "due",
                         "reminderOffsetMinutes",
                         "reminderLabel",
+                        "remindedAt",
                         "completed",
                         "completedAt",
                         "source",
@@ -202792,7 +202935,8 @@
                               "urgent",
                               "delivery",
                               "watch",
-                              "briefing"
+                              "briefing",
+                              "reminder"
                             ]
                           },
                           "at": {

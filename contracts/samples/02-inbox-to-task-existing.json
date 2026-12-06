@@ -6,7 +6,7 @@
     "body": {
       "source": {
         "type": "inbox",
-        "id": "inb_01m89ajfyp61bxem4baa0mramm"
+        "id": "inb_01m95gfsfdsftg5yaf2da3fca4"
       }
     }
   },
@@ -14,7 +14,7 @@
     "status": 200,
     "body": {
       "task": {
-        "id": "tsk_01m89ajfyn6fscvz8fsskd00q3",
+        "id": "tsk_01m95gfsfcgcvpnm43e7sp34d6",
         "title": "看新版首页稿",
         "notes": "核对桌面与 iPhone 首屏层级和回复入口。",
         "due": {
@@ -25,6 +25,7 @@
         },
         "reminderOffsetMinutes": 30,
         "reminderLabel": "提前 30 分钟",
+        "remindedAt": null,
         "completed": false,
         "completedAt": null,
         "source": {
@@ -32,14 +33,14 @@
           "connectionId": "conn_feishu",
           "connectionName": "飞书",
           "conversationId": "conv_design",
-          "messageId": "msg_01m89ajfym0km5fpxsqj51djkz",
+          "messageId": "msg_01m95gfsfby0nrm8hkh01afa99",
           "mailId": null,
           "assignmentId": null,
           "label": "设计评审 · @你 新版首页稿看一下",
-          "href": "/messages/conv_design?highlightMessage=msg_01m89ajfym0km5fpxsqj51djkz"
+          "href": "/messages/conv_design?highlightMessage=msg_01m95gfsfby0nrm8hkh01afa99"
         },
         "version": 1,
-        "href": "/tasks/tsk_01m89ajfyn6fscvz8fsskd00q3/edit"
+        "href": "/tasks/tsk_01m95gfsfcgcvpnm43e7sp34d6/edit"
       },
       "created": false
     }

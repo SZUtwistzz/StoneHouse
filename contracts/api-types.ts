@@ -12333,6 +12333,8 @@ export interface paths {
                                     };
                                     reminderOffsetMinutes: number | null;
                                     reminderLabel: string;
+                                    /** @description HouseBot 按当前截止与提醒设置提醒过的时刻；改期或改提醒后清空 */
+                                    remindedAt: string | null;
                                     completed: boolean;
                                     completedAt: string | null;
                                     source: {
@@ -12368,6 +12370,8 @@ export interface paths {
                                     };
                                     reminderOffsetMinutes: number | null;
                                     reminderLabel: string;
+                                    /** @description HouseBot 按当前截止与提醒设置提醒过的时刻；改期或改提醒后清空 */
+                                    remindedAt: string | null;
                                     completed: boolean;
                                     completedAt: string | null;
                                     source: {
@@ -17573,6 +17577,8 @@ export interface paths {
                                 };
                                 reminderOffsetMinutes: number | null;
                                 reminderLabel: string;
+                                /** @description HouseBot 按当前截止与提醒设置提醒过的时刻；改期或改提醒后清空 */
+                                remindedAt: string | null;
                                 completed: boolean;
                                 completedAt: string | null;
                                 source: {
@@ -17607,6 +17613,8 @@ export interface paths {
                                 };
                                 reminderOffsetMinutes: number | null;
                                 reminderLabel: string;
+                                /** @description HouseBot 按当前截止与提醒设置提醒过的时刻；改期或改提醒后清空 */
+                                remindedAt: string | null;
                                 completed: boolean;
                                 completedAt: string | null;
                                 source: {
@@ -17641,6 +17649,8 @@ export interface paths {
                                 };
                                 reminderOffsetMinutes: number | null;
                                 reminderLabel: string;
+                                /** @description HouseBot 按当前截止与提醒设置提醒过的时刻；改期或改提醒后清空 */
+                                remindedAt: string | null;
                                 completed: boolean;
                                 completedAt: string | null;
                                 source: {
@@ -17675,6 +17685,8 @@ export interface paths {
                                 };
                                 reminderOffsetMinutes: number | null;
                                 reminderLabel: string;
+                                /** @description HouseBot 按当前截止与提醒设置提醒过的时刻；改期或改提醒后清空 */
+                                remindedAt: string | null;
                                 completed: boolean;
                                 completedAt: string | null;
                                 source: {
@@ -17950,6 +17962,8 @@ export interface paths {
                             };
                             reminderOffsetMinutes: number | null;
                             reminderLabel: string;
+                            /** @description HouseBot 按当前截止与提醒设置提醒过的时刻；改期或改提醒后清空 */
+                            remindedAt: string | null;
                             completed: boolean;
                             completedAt: string | null;
                             source: {
@@ -18226,6 +18240,8 @@ export interface paths {
                             };
                             reminderOffsetMinutes: number | null;
                             reminderLabel: string;
+                            /** @description HouseBot 按当前截止与提醒设置提醒过的时刻；改期或改提醒后清空 */
+                            remindedAt: string | null;
                             completed: boolean;
                             completedAt: string | null;
                             source: {
@@ -18735,6 +18751,8 @@ export interface paths {
                             };
                             reminderOffsetMinutes: number | null;
                             reminderLabel: string;
+                            /** @description HouseBot 按当前截止与提醒设置提醒过的时刻；改期或改提醒后清空 */
+                            remindedAt: string | null;
                             completed: boolean;
                             completedAt: string | null;
                             source: {
@@ -19021,6 +19039,8 @@ export interface paths {
                                 };
                                 reminderOffsetMinutes: number | null;
                                 reminderLabel: string;
+                                /** @description HouseBot 按当前截止与提醒设置提醒过的时刻；改期或改提醒后清空 */
+                                remindedAt: string | null;
                                 completed: boolean;
                                 completedAt: string | null;
                                 source: {
@@ -19066,6 +19086,8 @@ export interface paths {
                                 };
                                 reminderOffsetMinutes: number | null;
                                 reminderLabel: string;
+                                /** @description HouseBot 按当前截止与提醒设置提醒过的时刻；改期或改提醒后清空 */
+                                remindedAt: string | null;
                                 completed: boolean;
                                 completedAt: string | null;
                                 source: {
@@ -66252,7 +66274,7 @@ export interface paths {
                                 /** @enum {string} */
                                 role: "user" | "assistant";
                                 /** @enum {string} */
-                                origin: "owner" | "reply" | "urgent" | "delivery" | "watch" | "briefing";
+                                origin: "owner" | "reply" | "urgent" | "delivery" | "watch" | "briefing" | "reminder";
                                 at: string;
                                 headline?: string;
                                 segments?: ({

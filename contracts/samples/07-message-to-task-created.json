@@ -6,7 +6,7 @@
     "body": {
       "source": {
         "type": "message",
-        "id": "msg_01m89ajfym0km5fpxsqj51djkw"
+        "id": "msg_01m95gfsfby0nrm8hkh01afa96"
       }
     }
   },
@@ -14,7 +14,7 @@
     "status": 201,
     "body": {
       "task": {
-        "id": "tsk_01m89ajg5tgft68tx421ejg5we",
+        "id": "tsk_01m95gfsspcjcsdc30185vwr98",
         "title": "下午三点改到 3 号会议室",
         "notes": "",
         "due": {
@@ -25,6 +25,7 @@
         },
         "reminderOffsetMinutes": 30,
         "reminderLabel": "提前 30 分钟",
+        "remindedAt": null,
         "completed": false,
         "completedAt": null,
         "source": {
@@ -32,14 +33,14 @@
           "connectionId": "conn_wechat",
           "connectionName": "微信",
           "conversationId": "conv_weekly",
-          "messageId": "msg_01m89ajfym0km5fpxsqj51djkw",
+          "messageId": "msg_01m95gfsfby0nrm8hkh01afa96",
           "mailId": null,
           "assignmentId": null,
           "label": "产品周会群 · 下午三点改到 3 号会议室",
-          "href": "/messages/conv_weekly?highlightMessage=msg_01m89ajfym0km5fpxsqj51djkw"
+          "href": "/messages/conv_weekly?highlightMessage=msg_01m95gfsfby0nrm8hkh01afa96"
         },
         "version": 1,
-        "href": "/tasks/tsk_01m89ajg5tgft68tx421ejg5we/edit"
+        "href": "/tasks/tsk_01m95gfsspcjcsdc30185vwr98/edit"
       },
       "created": true
     }

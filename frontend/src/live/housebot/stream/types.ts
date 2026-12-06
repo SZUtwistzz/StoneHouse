@@ -6,16 +6,17 @@
  * this folder recalculates a deadline, an amount or a proposal's outcome.
  */
 
-/** Who opened a turn, and why. The last four are 小石 speaking first, without being asked. */
+/** Who opened a turn, and why. The last five are 小石 speaking first, without being asked. */
 export type StreamTurnOrigin =
   | 'owner'     // the owner wrote
   | 'reply'     // 小石 answering the owner
   | 'urgent'    // 紧急插播: something needs attention now
   | 'delivery'  // 直发交付: a finished piece of delegated work
   | 'watch'     // 守候命中: a standing watch found what it was waiting for
-  | 'briefing'; // 晨间简报
+  | 'briefing'  // 晨间简报
+  | 'reminder'; // 到点提醒: a todo the owner asked to be reminded of
 
-export const PROACTIVE_ORIGINS: ReadonlySet<StreamTurnOrigin> = new Set(['urgent', 'delivery', 'watch', 'briefing']);
+export const PROACTIVE_ORIGINS: ReadonlySet<StreamTurnOrigin> = new Set(['urgent', 'delivery', 'watch', 'briefing', 'reminder']);
 
 /** Quiet things that happened in the stream, shown as a centred pill rather than a bubble. */
 export type TimelineEventKind =

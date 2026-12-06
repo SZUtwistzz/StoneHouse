@@ -17,6 +17,7 @@
 .wb-row[aria-pressed="true"], .wb-row.wb-selected { background: var(--bg-selected); border-bottom-color: transparent; }
 .wb-copy { flex: 1; min-width: 0; display: grid; gap: 3px; }
 button.wb-copy { border: none; background: transparent; padding: 0; text-align: left; color: inherit; border-radius: 4px; }
+.wb-copy > .ui-badge { justify-self: start; }
 .wb-detail p { margin: 0; }
 .wb-detail time, .wb-row time { font-variant-numeric: tabular-nums; }
 .wb-icon { color: var(--text-secondary); flex-shrink: 0; }
