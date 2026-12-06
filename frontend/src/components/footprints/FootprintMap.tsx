@@ -15,12 +15,22 @@ function useAmap(container: RefObject<HTMLDivElement | null>, config: MapConfig)
     let cancelled = false;
     let map: AMapNS = null;
     let resize: ResizeObserver | undefined;
+    const dispose = () => {
+      resize?.disconnect();
+      try {
+        map?.destroy?.();
+      } catch (error) {
+        // Safari blocks the SDK from accessing its nested frame during teardown.
+        if (!(error instanceof DOMException) || error.name !== 'SecurityError') throw error;
+        container.current?.replaceChildren();
+      } finally {
+        map = null;
+      }
+    };
     const fallback = () => {
       if (cancelled) return;
       cancelled = true;
-      resize?.disconnect();
-      map?.destroy?.();
-      map = null;
+      dispose();
       setEngine({ status: 'fallback' });
     };
     const deadline = window.setTimeout(fallback, 20000);
@@ -37,7 +47,7 @@ function useAmap(container: RefObject<HTMLDivElement | null>, config: MapConfig)
         resize.observe(container.current);
       })
       .catch(fallback);
-    return () => { cancelled = true; window.clearTimeout(deadline); resize?.disconnect(); map?.destroy?.(); };
+    return () => { cancelled = true; window.clearTimeout(deadline); dispose(); };
   }, [container, config]);
   return engine;
 }

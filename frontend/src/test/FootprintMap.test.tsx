@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DayMap, type DayMapProps } from '../components/footprints/FootprintMap';
 import { DayMap as DayMapHost } from '../components/footprints/FootprintMapHost';
@@ -68,6 +68,28 @@ it('starts with a Shenzhen overview and fits the first route received for the sa
   view.rerender(<DayMap {...props} day={stayDay} config={config} />);
   view.rerender(<DayMap {...props} day={day} config={config} />);
   expect(setFitView).toHaveBeenCalledTimes(2);
+});
+
+it('shows the map fallback when Safari blocks the SDK from cleaning up its nested frame', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('AMap', {
+    Map: class {
+      on() {}
+      destroy() { throw new DOMException('Blocked sandbox access', 'SecurityError'); }
+    },
+  });
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  try {
+    await act(async () => {
+      render(<DayMap day={{ date: '2026-11-19', isToday: true, track: { segments: [], bbox: null }, stays: [], halos: [] }}
+        focus={null} label="深圳地图" onPickStay={() => {}}
+        config={{ provider: 'amap', key: 'test', style: '', serviceHost: '' }} />);
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    expect(screen.getByText('底图暂未加载')).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it.each([false, true])('uses a newer stay for the current position (blurred=%s)', (blurred) => {
