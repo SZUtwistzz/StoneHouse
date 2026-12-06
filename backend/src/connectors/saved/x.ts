@@ -23,10 +23,19 @@ const XPost = z.object({
   text: z.string().optional(),
   author_id: XId.optional(),
   note_tweet: z.object({ text: z.string().optional() }).optional(),
+  // Link previews and media keys only add readable text: a shape X changes must not fail the bookmark sync.
+  entities: z.object({
+    urls: z.array(z.object({ title: z.string().optional(), description: z.string().optional() })).optional(),
+  }).optional().catch(undefined),
+  attachments: z.object({ media_keys: z.array(z.string()).optional() }).optional().catch(undefined),
 });
+const XMedia = z.object({ media_key: z.string(), alt_text: z.string().optional() });
 const Bookmarks = z.object({
   data: z.array(XPost).optional(),
-  includes: z.object({ users: z.array(XAuthor).optional() }).optional(),
+  includes: z.object({
+    users: z.array(XAuthor).optional(),
+    media: z.array(XMedia).optional().catch(undefined),
+  }).optional(),
   meta: z.object({
     next_token: z.string().min(1).optional(),
     result_count: z.number().int().nonnegative().optional(),
@@ -45,6 +54,25 @@ function cleanTweetText(raw: string): string {
   return withoutTrailingTco;
 }
 
+/**
+ * A media, link or Article post can carry no words of its own beyond t.co links. X then still describes the
+ * linked page (entities.urls title and description, "when available") and the image (alt_text, if the author
+ * wrote one). One line per piece: the first becomes the title snippet.
+ */
+function linkAndImageText(post: z.infer<typeof XPost>, mediaByKey: Map<string, z.infer<typeof XMedia>>): string {
+  const lines: string[] = [];
+  const add = (text: string | undefined) => {
+    const flat = text?.replace(/\s+/g, ' ').trim();
+    if (flat && !lines.includes(flat)) lines.push(flat);
+  };
+  for (const link of post.entities?.urls ?? []) {
+    add(link.title);
+    add(link.description);
+  }
+  for (const key of post.attachments?.media_keys ?? []) add(mediaByKey.get(key)?.alt_text);
+  return lines.join('\n');
+}
+
 function formatXBookmarkAuthor(author: z.infer<typeof XAuthor>): { display: string | null; short: string | null } {
   const name = author.name?.replace(/\s+/g, ' ').trim() || null;
   const handle = author.username?.trim() ? `@${author.username.trim().replace(/^@+/, '')}` : null;
@@ -56,7 +84,11 @@ function formatXBookmarkAuthor(author: z.infer<typeof XAuthor>): { display: stri
   return { display: single, short: single };
 }
 
-function buildXBookmarkEntry(post: z.infer<typeof XPost>, usersById: Map<string, z.infer<typeof XAuthor>>) {
+function buildXBookmarkEntry(
+  post: z.infer<typeof XPost>,
+  usersById: Map<string, z.infer<typeof XAuthor>>,
+  mediaByKey: Map<string, z.infer<typeof XMedia>>,
+) {
   const url = 'https://x.com/i/status/' + post.id;
   const fallback = { id: post.id, url, title: 'X 帖文 ' + post.id };
   const author = post.author_id ? usersById.get(post.author_id) : undefined;
@@ -64,7 +96,7 @@ function buildXBookmarkEntry(post: z.infer<typeof XPost>, usersById: Map<string,
   if (!author || author.protected !== false) return fallback;
   const { display, short } = formatXBookmarkAuthor(author);
   const rawText = post.note_tweet?.text ?? post.text ?? '';
-  const cleaned = cleanTweetText(rawText);
+  const cleaned = cleanTweetText(rawText) || linkAndImageText(post, mediaByKey);
   if (!cleaned) {
     return {
       id: post.id,
@@ -168,9 +200,10 @@ export class XSavedAdapter implements SavedAdapter {
     if (!XId.safeParse(target).success) throw new SavedSourceError('target');
     const url = new URL(API + '/users/' + target + '/bookmarks');
     url.searchParams.set('max_results', '100');
-    url.searchParams.set('expansions', 'author_id');
-    url.searchParams.set('tweet.fields', 'author_id,note_tweet');
+    url.searchParams.set('expansions', 'author_id,attachments.media_keys');
+    url.searchParams.set('tweet.fields', 'author_id,note_tweet,entities,attachments');
     url.searchParams.set('user.fields', 'name,username,protected');
+    url.searchParams.set('media.fields', 'alt_text');
     if (cursor !== null) url.searchParams.set('pagination_token', cursor);
     const parsed = Bookmarks.safeParse(await this.get(url.toString(), accessToken));
     if (!parsed.success) throw new SavedSourceError('temporary');
@@ -187,8 +220,9 @@ export class XSavedAdapter implements SavedAdapter {
     if (count !== undefined && count !== posts.length) throw new SavedSourceError('temporary');
     if (meta?.next_token && meta.next_token === cursor) throw new SavedSourceError('target');
     const usersById = new Map((includes?.users ?? []).map((u) => [u.id, u]));
+    const mediaByKey = new Map((includes?.media ?? []).map((m) => [m.media_key, m]));
     return {
-      items: posts.map((post) => buildXBookmarkEntry(post, usersById)),
+      items: posts.map((post) => buildXBookmarkEntry(post, usersById, mediaByKey)),
       next: meta?.next_token ?? null,
     };
   }

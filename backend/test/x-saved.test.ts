@@ -125,9 +125,10 @@ describe('X API v2 · owner bookmarks', () => {
     }
     expect(Object.fromEntries(new URL(calls[2]!.url).searchParams)).toEqual({
       max_results: '100',
-      expansions: 'author_id',
-      'tweet.fields': 'author_id,note_tweet',
+      expansions: 'author_id,attachments.media_keys',
+      'tweet.fields': 'author_id,note_tweet,entities,attachments',
       'user.fields': 'name,username,protected',
+      'media.fields': 'alt_text',
     });
     expect(new URL(calls[3]!.url).searchParams.get('pagination_token')).toBe('opaque+&=');
   });
@@ -184,6 +185,92 @@ describe('X API v2 · owner bookmarks', () => {
         summary: '',
       },
     ]);
+  });
+
+  it('reads link previews and image alt text for public posts whose own text is only t.co links', async () => {
+    const { request, adapter } = fixture();
+    const preview = {
+      start: 0, end: 23, url: 'https://t.co/link01', expanded_url: 'https://example.com/kv-cache', display_url: 'example.com/kv-cache',
+      status: 200, title: 'Serving LLMs with a paged KV cache', description: 'How paging cuts memory waste\nwhen batching requests.',
+      unwound_url: 'https://example.com/kv-cache',
+    };
+    request.mockResolvedValueOnce(Response.json({
+      data: [
+        // Link post: X resolved the page and returned its title and description.
+        { id: '2001', author_id: '601', text: 'https://t.co/link01', entities: { urls: [preview] } },
+        // Image post: only the image alt text says what it shows; the pic.x.com entity has no preview.
+        {
+          id: '2002', author_id: '601', text: 'https://t.co/pic02',
+          attachments: { media_keys: ['3_2002'] },
+          entities: { urls: [{ start: 0, end: 19, url: 'https://t.co/pic02', expanded_url: 'https://x.com/a/status/2002/photo/1', display_url: 'pic.x.com/pic02' }] },
+        },
+        // X Article: the post links to x.com/i/article and the preview carries the Article headline.
+        {
+          id: '2003', author_id: '601', text: 'https://t.co/art03',
+          entities: { urls: [{ start: 0, end: 19, url: 'https://t.co/art03', expanded_url: 'https://x.com/i/article/2003', display_url: 'x.com/i/article/2003', title: 'Notes on evaluating agents' }] },
+        },
+        // Video without alt text and a link X could not describe: nothing readable, so the summary stays empty.
+        {
+          id: '2004', author_id: '601', text: 'https://t.co/vid04 https://t.co/dead04',
+          attachments: { media_keys: ['13_2004'] },
+          entities: { urls: [{ start: 0, end: 19, url: 'https://t.co/vid04', expanded_url: 'https://x.com/a/status/2004/video/1', display_url: 'pic.x.com/vid04' },
+            { start: 20, end: 39, url: 'https://t.co/dead04', expanded_url: 'https://example.com/gone', display_url: 'example.com/gone', status: 404 }] },
+        },
+        // The post's own words win over the link preview.
+        { id: '2005', author_id: '601', text: 'Worth reading https://t.co/link01', entities: { urls: [{ ...preview, start: 14, end: 37 }] } },
+        // A protected author stays opaque even when X describes the link.
+        { id: '2006', author_id: '602', text: 'https://t.co/link01', entities: { urls: [preview] } },
+      ],
+      includes: {
+        users: [
+          { id: '601', name: 'Synthetic Writer', username: 'writer', protected: false },
+          { id: '602', name: 'Locked Writer', username: 'locked', protected: true },
+        ],
+        media: [
+          { media_key: '3_2002', type: 'photo', alt_text: 'Bar chart of GPU memory use before and after paging' },
+          { media_key: '13_2004', type: 'video' },
+        ],
+      },
+      meta: { result_count: 6 },
+    }));
+    const { items } = await adapter.page('user', '42', null);
+    const author = 'Synthetic Writer (@writer)';
+    expect(items).toEqual([
+      {
+        id: '2001', url: 'https://x.com/i/status/2001', author,
+        title: 'Synthetic Writer：Serving LLMs with a paged KV cache',
+        summary: 'Serving LLMs with a paged KV cache How paging cuts memory waste when batching requests.',
+      },
+      {
+        id: '2002', url: 'https://x.com/i/status/2002', author,
+        title: 'Synthetic Writer：Bar chart of GPU memory use before and after paging',
+        summary: 'Bar chart of GPU memory use before and after paging',
+      },
+      {
+        id: '2003', url: 'https://x.com/i/status/2003', author,
+        title: 'Synthetic Writer：Notes on evaluating agents',
+        summary: 'Notes on evaluating agents',
+      },
+      { id: '2004', url: 'https://x.com/i/status/2004', author, title: 'Synthetic Writer 的 X 帖文', summary: '' },
+      { id: '2005', url: 'https://x.com/i/status/2005', author, title: 'Synthetic Writer：Worth reading', summary: 'Worth reading' },
+      { id: '2006', url: 'https://x.com/i/status/2006', title: 'X 帖文 2006' },
+    ]);
+  });
+
+  it('keeps syncing when X changes the shape of link previews or media', async () => {
+    const { request, adapter } = fixture();
+    request.mockResolvedValueOnce(Response.json({
+      data: [{
+        id: '3001', author_id: '701', text: 'https://t.co/odd01',
+        entities: { urls: [{ start: 0, end: 19, title: { text: 'unexpected' } }] }, attachments: 'unexpected',
+      }],
+      includes: { users: [{ id: '701', name: 'Synthetic Writer', protected: false }], media: [{ alt_text: 'no key' }] },
+      meta: { result_count: 1, next_token: 'next' },
+    }));
+    expect(await adapter.page('user', '42', null)).toEqual({
+      items: [{ id: '3001', url: 'https://x.com/i/status/3001', author: 'Synthetic Writer', title: 'Synthetic Writer 的 X 帖文', summary: '' }],
+      next: 'next',
+    });
   });
 
   it('rejects a nonnumeric target before an outbound request', async () => {
