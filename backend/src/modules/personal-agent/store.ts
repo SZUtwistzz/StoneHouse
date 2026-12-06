@@ -169,8 +169,10 @@ export function assignmentContext(ctx: AppContext, row: Assignment, includeWorki
   const last = stored && retainedRevision(ctx,row.owner_id,stored);
   const lastBlocks = readBlocks(last?.blocks);
   const citations = last ? [...JSON.parse(last.citations) as { label: string; href: string }[], ...blockCitations(lastBlocks)] : [];
-  const ownerResearch = row.origin==='user' || (row.origin==='period' && row.parent_id &&
-    findAssignment(ctx,row.owner_id,row.parent_id)?.origin==='user');
+  const parent = row.origin === 'period' && row.parent_id ? findAssignment(ctx, row.owner_id, row.parent_id) : undefined;
+  const ownerResearch =
+    (!row.private_input && row.origin === 'user') ||
+    (!row.private_input && row.origin === 'period' && !!parent && !parent.private_input && parent.origin === 'user');
   const instruction = [
     row.instruction,
     row.clarification && '主人补充：' + row.clarification,
@@ -185,6 +187,7 @@ export function assignmentContext(ctx: AppContext, row: Assignment, includeWorki
     instructionSourceRefs,
     networkInstruction: row.owner_public_instruction ?? (!instructionSourceRefs.length && ownerResearch
       ? ownerPublicInstruction(ctx, row.owner_id, [row.instruction.split('\n\n与本次交办有关的讨论')[0], row.revision_instruction].filter(Boolean).join('\n')) : ''),
+    ownerDirect: Boolean(ownerResearch && !instructionSourceRefs.length),
     title: redactSecrets(instructionReadable ? row.source_title ?? t.title : t.title),
     instruction: instructionReadable ? redactSecrets(instruction) : '委托来源当前不可用。',
     kind: row.kind,

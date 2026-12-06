@@ -50,7 +50,7 @@ import {
   WorkspaceQuery,
   type Evidence,
 } from './pi-workspace.js';
-import { PublicSearchUnavailable, publicResearch } from './pi-web.js';
+import { PublicPageError, PublicSearchUnavailable, publicResearch } from './pi-web.js';
 import { authorizedTaskSource, conclusionEvidence } from '../ai/personal-reads.js';
 import { independentConclusion } from '../ai/assistant-privacy.js';
 import { recordTexts } from '../ai/thinking-guard.js';
@@ -241,8 +241,9 @@ async function run(
   const sources = new Map<string, string>();
   const retired = new Set<string>();
   const verifiedPublic = new Map<string, string>();
+  const ownerAuthored = Boolean(task && (task.origin === 'user' || task.ownerDirect));
   const ownerInstruction = task?.networkInstruction ??
-    (task?.origin==='user' && !task.instructionSourceRefs?.length ? task.instruction : '');
+    (ownerAuthored && !task?.instructionSourceRefs?.length ? task?.instruction ?? '' : '');
   const refs = new Map<string,SourceRef>([...task?.workingNoteRefs??[],...task?.instructionSourceRefs??[],...wake?.sourceRefs??[]].map(ref=>[json(ref),ref]));
   const isOwnerDirectTask =
     mode.kind === 'work' &&
@@ -250,7 +251,7 @@ async function run(
     !wake &&
     !watch &&
     !original &&
-    task.origin === 'user' &&
+    ownerAuthored &&
     !task.instructionSourceRefs?.length &&
     !task.workingNoteRefs?.length;
   let taintedByThirdParty =
@@ -606,6 +607,7 @@ async function run(
   function observed(out: Evidence, openedPublic = false, query?: string): ToolOutput {
     observeRefs(out);
     out = redactValues(out);
+    if (!taintedByThirdParty && out.publicUrls?.length) network.allow(out.publicUrls);
     const data=out.data as {items?:{href?:string}[]}|null;
     const rows=Array.isArray(data)?data:data?.items;
     for(const c of out.citations) {
@@ -701,9 +703,18 @@ async function run(
     ),
     tool(
       'read_public_page',
-      '读取主人提供、已有交付、公开检索或刚读到的文章引用的 HTTPS 原文。引用链接须打开核实后才可用作新证据。',
+      '读取主人提供、已有交付、本人收藏库、公开检索或刚读到的文章引用的 HTTPS 原文。引用链接须打开核实后才可用作新证据。',
       z.object({ url: z.string().min(1).max(2048) }),
-      async (a) => observed(await network.open(a.url), true),
+      async (a) => {
+        try {
+          return observed(await network.open(a.url), true);
+        } catch (error) {
+          if (error instanceof PublicPageError) {
+            throw new ToolFeedback(error.message, error.code, error.code === 'URL_NOT_ALLOWED' ? 'url' : undefined);
+          }
+          throw error;
+        }
+      },
     ),
   ];
   if (chat || (task?.origin === 'user' && !wake && !watch)) {

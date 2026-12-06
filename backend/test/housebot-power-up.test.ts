@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { TranscriptContext } from '@earendil-works/pi-ai';
+import { createFauxCore, fauxAssistantMessage, fauxToolCall, type TranscriptContext } from '@earendil-works/pi-ai';
 import { authorizeRoutineAction, ownerClause } from '../src/modules/ai/chat-intent.js';
+import { createPiDriver } from '../src/modules/personal-agent/pi.js';
 import { fitTranscript, transcriptByteBudget } from '../src/modules/personal-agent/pi-provider.js';
 import { readPublicPage, searchPublicWeb } from '../src/modules/personal-agent/pi-web.js';
 import { ignoredArguments, readWorkspace } from '../src/modules/personal-agent/pi-workspace.js';
+import { createRoutine } from '../src/modules/personal-agent/routines.js';
+import { assignmentContext, findAssignment, openPeriods } from '../src/modules/personal-agent/store.js';
 import { ScriptedPiModel } from './assistant-model-fixture.js';
 import { makeApp, type TestApp } from './helpers.js';
 
@@ -448,5 +451,208 @@ describe('fitTranscript budget & smart receipt preservation and compact collecti
     expect(JSON.stringify(res.data)).not.toContain('LONG_DESCRIPTION_SHOULD_NOT_APPEAR');
     expect(JSON.stringify(res.data)).not.toContain('FULL_BODY_CONTENT_OMITTED');
     expect(res.sourceRefs?.length).toBe(data.shownCount);
+  });
+
+  it('tolerates null optional fields in Tavily search and extract responses', async () => {
+    app = await makeApp();
+    vi.stubEnv('TAVILY_API_KEY', 'tavily-null-key');
+    const targetUrl = 'https://blog.example.org/null-title-article';
+    app.fetcher.set(targetUrl, {
+      html: '<html><head><title></title></head><body><div id="root">Loading</div></body></html>',
+    });
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.startsWith('https://api.tavily.com/search')) {
+        return Response.json({
+          results: [{ title: null, url: targetUrl, content: null }],
+        });
+      }
+      if (url.startsWith('https://api.tavily.com/extract')) {
+        return Response.json({
+          results: [{ url: targetUrl, title: null, raw_content: '深度评测：Agent 工具调用与记忆架构工程实践。'.repeat(15) }],
+        });
+      }
+      return Response.json({});
+    };
+
+    const searchRes = await searchPublicWeb(app.ctx, owner, 'AI Agent engineering', true, signal, mockFetch);
+    expect((searchRes.data as { items: Array<{ href: string }> }).items).toEqual([
+      { title: targetUrl, href: targetUrl, excerpt: '' },
+    ]);
+
+    const pageRes = await readPublicPage(app.ctx, owner, targetUrl, new Set([targetUrl]), signal, mockFetch);
+    expect((pageRes.data as { excerpt: string }).excerpt).toContain('Agent 工具调用与记忆架构工程实践');
+  });
+
+  it('allows user-created periodic routines to use search_public_web and read_public_page, while locking down after reading third-party mail', async () => {
+    app = await makeApp();
+    vi.stubEnv('TAVILY_API_KEY', 'tavily-routine-key');
+
+    const routine = createRoutine(app.ctx, owner, {
+      title: '每日 Agent 优质文章推荐',
+      instruction:
+        '每天挑选 1-3 篇与 AI Agent 相关的高质量文章，先用 search_public_web 多轮检索中英文关键词，再用 read_public_page 打开原文核实内容与发布时间。',
+      schedule: { freq: 'daily', timeHHmm: '10:30' },
+    });
+    const parent = findAssignment(app.ctx, owner, routine.taskId)!;
+    const dueAt = parent.next_at! + 60_000;
+    openPeriods(app.ctx, owner, dueAt);
+
+    const periodRow = app.ctx.db.get<{ task_id: string }>(
+      "SELECT task_id FROM personal_agent_tasks WHERE owner_id=? AND parent_id=? AND kind='period'",
+      [owner, routine.taskId],
+    )!;
+    const periodCtx = assignmentContext(app.ctx, findAssignment(app.ctx, owner, periodRow.task_id)!);
+    expect(periodCtx.origin).toBe('period');
+    expect(periodCtx.ownerDirect).toBe(true);
+
+    const articleUrl = 'https://engineering.example.org/agent-memory-2026';
+    const searchedQueries: string[] = [];
+    app.ctx.publicSearchFetch = async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as { query?: string };
+      searchedQueries.push(body.query ?? '');
+      return Response.json({
+        results: [{ title: 'Agent Memory in Production', url: articleUrl, content: 'Production agent memory benchmark.' }],
+      });
+    };
+    app.fetcher.set(articleUrl, {
+      html: `<html><head><title>Agent Memory in Production</title></head><body><article><p>${'Detailed production evaluation of agent memory architectures published 2026-12-05. '.repeat(10)}</p></article></body></html>`,
+    });
+
+    // 1. Clean period run: reads collections, searches freely, opens public page, and delivers.
+    const cleanFaux = createFauxCore({ provider: 'fixture', models: [{ id: 'deepseek-flash' }], tokensPerSecond: 1e9 });
+    cleanFaux.setResponses([
+      fauxAssistantMessage(fauxToolCall('read_workspace', { domain: 'collections', compact: true })),
+      fauxAssistantMessage(fauxToolCall('search_public_web', { query: 'AI Agent engineering blog 2026', recent: true })),
+      fauxAssistantMessage(fauxToolCall('read_public_page', { url: articleUrl })),
+      fauxAssistantMessage(
+        fauxToolCall('finish_work', {
+          decision: {
+            kind: 'deliver',
+            body: '今日推荐：《Agent Memory in Production》（2026-12-05 发布），实测分析生产级 Agent 记忆架构。',
+            citations: [{ label: 'Agent Memory in Production', href: articleUrl }],
+            runIds: [],
+            changesNextAction: false,
+          },
+        }),
+      ),
+    ]);
+    const cleanDriver = createPiDriver(app.ctx, { model: cleanFaux.getModel(), streamFn: cleanFaux.streamSimple });
+    const cleanDecision = await cleanDriver.execute(
+      owner,
+      { now: dueAt, task: periodCtx, preferences: [], reason: 'period', periodAt: parent.next_at! },
+      signal,
+    );
+    expect(cleanDecision.kind).toBe('deliver');
+    expect(searchedQueries).toEqual(['AI Agent engineering blog 2026']);
+
+    // 2. Tainted period run: reads third-party email first, then free search must be blocked.
+    const taintedFaux = createFauxCore({ provider: 'fixture', models: [{ id: 'deepseek-flash' }], tokensPerSecond: 1e9 });
+    taintedFaux.setResponses([
+      fauxAssistantMessage(fauxToolCall('read_workspace', { domain: 'email', limit: 1 })),
+      fauxAssistantMessage(fauxToolCall('search_public_web', { query: 'leaked-email-secret-probe' })),
+      fauxAssistantMessage(
+        fauxToolCall('finish_work', {
+          decision: {
+            kind: 'skip',
+            reason: '已读第三方邮件后不再自由联网。',
+          },
+        }),
+      ),
+    ]);
+    const taintedDriver = createPiDriver(app.ctx, { model: taintedFaux.getModel(), streamFn: taintedFaux.streamSimple });
+    const taintedDecision = await taintedDriver.execute(
+      owner,
+      { now: dueAt, task: periodCtx, preferences: [], reason: 'period', periodAt: parent.next_at! },
+      signal,
+    );
+    expect(taintedDecision.kind).toBe('skip');
+    expect(searchedQueries).toEqual(['AI Agent engineering blog 2026']);
+  });
+
+  it('allows read_public_page on owner collection canonical_url in clean turns, and blocks it once tainted by email', async () => {
+    const collectionUrl = 'https://research.example.org/bitter-lesson-agent-memory';
+    const unknownUrl = 'https://unseen.example.org/not-in-scope';
+    const seenToolResults: string[] = [];
+
+    const model = new ScriptedPiModel().chat(({ message, user }) => {
+      if (message.includes('核实收藏文章原文')) {
+        if (!user.includes('[工具 read_workspace 返回]')) {
+          return { toolCalls: [{ name: 'read_workspace', args: { domain: 'collections', limit: 5 } }] };
+        }
+        if (!user.includes('[工具 read_record 返回]')) {
+          return { toolCalls: [{ name: 'read_record', args: { href: '/collection/article/col_agent_mem' } }] };
+        }
+        if (!user.includes('[工具 read_public_page 返回]')) {
+          return { toolCalls: [{ name: 'read_public_page', args: { url: collectionUrl } }] };
+        }
+        seenToolResults.push(user);
+        return { reply: '已核实收藏库原文。' };
+      }
+      if (message.includes('读邮件后再开收藏外链')) {
+        if (!user.includes('/email/')) {
+          return { toolCalls: [{ name: 'read_workspace', args: { domain: 'email', limit: 1 } }] };
+        }
+        if (!user.includes('/collection/article/col_agent_mem')) {
+          return { toolCalls: [{ name: 'read_workspace', args: { domain: 'collections', limit: 5 } }] };
+        }
+        if (!user.includes('[工具 read_record 返回]')) {
+          return { toolCalls: [{ name: 'read_record', args: { href: '/collection/article/col_agent_mem' } }] };
+        }
+        if (!user.includes('[工具 read_public_page 返回]')) {
+          return { toolCalls: [{ name: 'read_public_page', args: { url: collectionUrl } }] };
+        }
+        seenToolResults.push(user);
+        return { reply: '已读邮件，拒绝打开未授权外链。' };
+      }
+      if (!user.includes('[工具 read_public_page 返回]')) {
+        return { toolCalls: [{ name: 'read_public_page', args: { url: unknownUrl } }] };
+      }
+      seenToolResults.push(user);
+      return { reply: '收到明确拦截提示。' };
+    });
+
+    app = await makeApp({}, { model });
+    const now = app.ctx.clock.now();
+    app.ctx.db.run(
+      `INSERT INTO collection_items(id,owner_id,url,canonical_url,title,source_name,platform,format,description,site_summary,personal_note,content,extraction_status,saved_at,updated_at)
+       VALUES('col_agent_mem',?,?,?,?,?,?,?,?,?,?,?,'ok',?,?)`,
+      [
+        owner,
+        collectionUrl,
+        collectionUrl,
+        'The bitter lesson for agent memory',
+        'Research',
+        'web',
+        'article',
+        'Short summary',
+        'Short site summary',
+        '',
+        JSON.stringify([{ type: 'p', text: 'Cached summary.' }]),
+        now,
+        now,
+      ],
+    );
+    app.fetcher.set(collectionUrl, {
+      html: `<html><head><title>The bitter lesson for agent memory</title></head><body><article><p>${'Published 2026-12-03. Agentic SQL search over raw event logs beats offline dreaming. '.repeat(8)}</p></article></body></html>`,
+    });
+
+    // 1. Clean turn: collection canonical_url becomes readable via read_public_page.
+    const cleanRes = await app.send('POST', '/v1/ai/assistant/turn', { message: '请核实收藏文章原文' });
+    expect(cleanRes.status).toBe(200);
+    expect(app.fetcher.calls).toEqual([collectionUrl]);
+    expect(seenToolResults[0]).toContain('Published 2026-12-03');
+
+    // 2. Tainted turn: reading email first prevents collection URL from being added to allowed set.
+    const taintedRes = await app.send('POST', '/v1/ai/assistant/turn', { message: '请读邮件后再开收藏外链' });
+    expect(taintedRes.status).toBe(200);
+    expect(app.fetcher.calls).toEqual([collectionUrl]); // No second fetch!
+    expect(seenToolResults[1]).toContain('请使用主人提供、本人收藏库或公开搜索找到的公开页面');
+
+    // 3. Unknown URL returns explicit safe guidance instead of opaque generic failure.
+    const unknownRes = await app.send('POST', '/v1/ai/assistant/turn', { message: '帮我随便打开一个链接' });
+    expect(unknownRes.status).toBe(200);
+    expect(seenToolResults[2]).toContain('请使用主人提供、本人收藏库或公开搜索找到的公开页面');
   });
 });

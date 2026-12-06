@@ -11,23 +11,23 @@ import type { Evidence } from './pi-workspace.js';
 const result = z.object({ title: z.string(), url: z.string(), description: z.string().optional() });
 const serperResults = z.object({
   organic: z
-    .array(z.object({ title: z.string(), link: z.string(), snippet: z.string().optional(), date: z.string().optional() }))
+    .array(z.object({ title: z.string(), link: z.string(), snippet: z.string().nullish(), date: z.string().nullish() }))
     .optional(),
 });
 const tavilyResults = z.object({
   results: z
-    .array(z.object({ title: z.string().optional(), url: z.string(), content: z.string().optional() }))
+    .array(z.object({ title: z.string().nullish(), url: z.string(), content: z.string().nullish() }))
     .optional(),
 });
 const tavilyExtractResults = z.object({
   results: z
-    .array(z.object({ url: z.string().optional(), raw_content: z.string().optional(), title: z.string().optional() }))
+    .array(z.object({ url: z.string().nullish(), raw_content: z.string().nullish(), title: z.string().nullish() }))
     .optional(),
 });
 const braveResults = z.object({ web: z.object({ results: z.array(result) }).optional() });
 const searxngResults = z.object({
   results: z
-    .array(z.object({ title: z.string().optional(), url: z.string(), content: z.string().optional() }))
+    .array(z.object({ title: z.string().nullish(), url: z.string(), content: z.string().nullish() }))
     .optional(),
 });
 const wikiResults = z.object({
@@ -43,6 +43,15 @@ const ipv4Agent = new Agent({ connect: { family: 4, timeout: 6_000 } });
 
 /** The provider itself failed, so another query in this turn would fail the same way. */
 export class PublicSearchUnavailable extends Error {}
+
+export type PublicPageErrorCode = 'URL_NOT_ALLOWED' | 'URL_FORBIDDEN' | 'PAGE_UNREADABLE';
+
+/** Fixed, safe error for read_public_page without leaking raw URLs or backend network details. */
+export class PublicPageError extends Error {
+  constructor(readonly code: PublicPageErrorCode, message: string) {
+    super(message);
+  }
+}
 
 export type SearchProviderKind = 'serper' | 'tavily' | 'brave' | 'searxng' | 'fallback';
 
@@ -219,7 +228,7 @@ export async function searchPublicWeb(
     sources = (data.results ?? []).map((item) => ({
       title: item.title || item.url,
       url: item.url,
-      description: item.content,
+      description: item.content ?? undefined,
     }));
   } else if (braveKey) {
     provider = 'Brave';
@@ -235,7 +244,7 @@ export async function searchPublicWeb(
     sources = (data.results ?? []).map((item) => ({
       title: item.title || item.url,
       url: item.url,
-      description: item.content,
+      description: item.content ?? undefined,
     }));
   } else if (recent) {
     provider = 'Hacker News';
@@ -329,9 +338,11 @@ export async function readPublicPage(
   fetchFn = fetch,
 ): Promise<Evidence> {
   const url = publicPageUrl(raw);
-  if (!url || !allowed.has(url)) throw Error('请使用主人提供或公开搜索找到的页面');
+  if (!url || !allowed.has(url)) {
+    throw new PublicPageError('URL_NOT_ALLOWED', '请使用主人提供、本人收藏库或公开搜索找到的公开页面');
+  }
   const allowUrl = (candidate: string) => !!publicPageUrl(candidate) && !protectedText(ctx, ownerId, candidate);
-  if (!allowUrl(url)) throw Error('页面不在公开范围');
+  if (!allowUrl(url)) throw new PublicPageError('URL_FORBIDDEN', '页面不在公开范围');
 
   let page: Awaited<ReturnType<AppContext['fetcher']['fetchPage']>> | null = null;
   try {
@@ -339,11 +350,11 @@ export async function readPublicPage(
   } catch (error) {
     if (signal.aborted) throw error;
     if (error instanceof FetchBlockedError && ['BLOCKED_ADDRESS', 'BLOCKED_SCHEME', 'BLOCKED_PORT'].includes(error.code)) {
-      throw Error('页面不在公开范围');
+      throw new PublicPageError('URL_FORBIDDEN', '页面不在公开范围');
     }
   }
 
-  if (page && !allowUrl(page.finalUrl)) throw Error('页面不在公开范围');
+  if (page && !allowUrl(page.finalUrl)) throw new PublicPageError('URL_FORBIDDEN', '页面不在公开范围');
 
   let title = '';
   let text = '';
@@ -375,8 +386,8 @@ export async function readPublicPage(
   }
 
   if (!text) {
-    if (page && (page.status < 200 || page.status >= 300)) throw Error('公开页面暂不可读');
-    throw Error('公开正文暂不可读');
+    if (page && (page.status < 200 || page.status >= 300)) throw new PublicPageError('PAGE_UNREADABLE', '公开页面暂不可读');
+    throw new PublicPageError('PAGE_UNREADABLE', '公开正文暂不可读');
   }
 
   const references: { label: string; href: string }[] = [];
@@ -521,6 +532,12 @@ export function publicResearch(
     },
     topics: [...topics.keys()],
     urls: [...urls],
+    allow(candidates?: readonly string[]) {
+      for (const candidate of candidates ?? []) {
+        const safe = publicPageUrl(candidate);
+        if (safe && !protectedText(ctx, owner, safe)) urls.add(safe);
+      }
+    },
     async search(query: string, recentOverride?: boolean) {
       const topicRecent = topics.get(query);
       let recent: boolean;
