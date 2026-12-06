@@ -1,11 +1,11 @@
 import { claimDreaming } from './dreaming.js';
-import { recallMemory } from './memory.js';
+import { memoryQueryVector, recallMemory } from './memory.js';
 import { suggestAssignment, suggestPreference } from './suggestions.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { AppContext } from '../../context.js';
 import { getTaskRow } from '../tasks/service.js';
 import { loadAiPrefsRow } from '../ai/model-resolver.js';
-import { redactSecrets } from '../ai/redact-secrets.js';
+import { redactSecrets, redactValues } from '../ai/redact-secrets.js';
 import type { SourceRef } from '../ai/source-access.js';
 import { retentionStatus } from '../ai/source-retention.js';
 import { RunAudit, runFailure, type RunTrigger } from './run-audit.js';
@@ -336,13 +336,20 @@ function finishTask(ctx: AppContext, lease: TaskLease, output: ExecutionDecision
     const refs = output.sourceRefs ?? [];
     const validWait = output.kind === 'wait' && task.version === lease.version &&
       retentionStatus(ctx, a.owner_id, refs) === 'readable';
-    if (validWait && output.workingNotes !== undefined) {
+    if (validWait && (output.workingNotes !== undefined || output.checkpoint !== undefined)) {
       // An unavailable disk hides its previous notes for this run. Do not overwrite
       // them with a new model's uninformed guess before the disk returns.
       const previous = JSON.parse(a.working_note_refs) as SourceRef[];
-      if (retentionStatus(ctx, a.owner_id, previous) !== 'unavailable')
-        ctx.db.run('UPDATE personal_agent_tasks SET working_notes=?,working_note_refs=? WHERE task_id=? AND lease_id=?',
-          [redactSecrets(output.workingNotes), JSON.stringify(refs), a.task_id, lease.id]);
+      if (retentionStatus(ctx, a.owner_id, previous) !== 'unavailable') {
+        if (output.workingNotes !== undefined)
+          ctx.db.run('UPDATE personal_agent_tasks SET working_notes=? WHERE task_id=? AND lease_id=?',
+            [redactSecrets(output.workingNotes), a.task_id, lease.id]);
+        if (output.checkpoint !== undefined)
+          ctx.db.run('UPDATE personal_agent_tasks SET progress_json=? WHERE task_id=? AND lease_id=?',
+            [JSON.stringify(redactValues({ ...output.checkpoint, updatedAt: now })), a.task_id, lease.id]);
+        ctx.db.run('UPDATE personal_agent_tasks SET working_note_refs=? WHERE task_id=? AND lease_id=?',
+          [JSON.stringify(refs), a.task_id, lease.id]);
+      }
     }
     const privateReason = validWait && refs.length ? redactSecrets(output.reason) : null;
     ctx.db.run(
@@ -533,11 +540,14 @@ export class PersonalAgentRuntime {
           const watchdog = await readWatchWake(ctx, a);
           assertActive();
           const task = assignmentContext(ctx, a);
+          const memoryText = task.title + '\n' + task.instruction;
+          const memoryVector = await memoryQueryVector(ctx, owner, memoryText, !task.ownerDirect);
+          assertActive();
           const input = {
             now: ctx.clock.now(),
             watchdog,
             task,
-            preferences: [...recallMemory(ctx, owner, task.title+'\n'+task.instruction), ...preferences(ctx, owner)],
+            preferences: [...recallMemory(ctx, owner, memoryText, memoryVector), ...preferences(ctx, owner)],
             periodAt: a.period_at,
             reason: a.reason,
             assertActive,

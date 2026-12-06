@@ -424,7 +424,43 @@ function getLatestReadableStreamSummary(
   observe(refs);
   const text = redactSecrets(row.summary).trim();
   if (!text || protectedAssistantText(ctx, ownerId, text)) return null;
-  return text.slice(0, 600);
+  return text.slice(0, SUMMARY_LIMIT);
+}
+
+const SUMMARY_LIMIT = 900;
+const clip = (text: string, n: number) => {
+  const chars = [...text.replace(/\s+/g, ' ').trim()];
+  return chars.length > n ? chars.slice(0, n).join('') + '…' : chars.join('');
+};
+const decided = /已(?:完成|建立|创建|保存|记录|确认|安排|设置|更新|调整|改为|提交|删除|暂停|恢复)|决定|定为|改到|改为|就按/;
+const open = /[？?]|待确认|待定|需要你|请确认|还没|尚未|未完成|稍后|等待|等你|下一步/;
+const anchor = /\/(?:tasks|assignments|courses|calendar|ledger|journal|portfolio|collection|email|messages|subscriptions|homelab|memories)\/[\w\/.%-]{1,80}|\b\d{4}-\d{2}-\d{2}\b|\d{1,2}月\d{1,2}日|(?<![\d:])\d{1,2}:\d{2}(?![\d:])|\b[A-Z]\d{3}\b/g;
+
+/**
+ * Deterministic structured compaction of an older chunk of the stream: the owner's goals,
+ * what was settled, what is still open, and the anchors (records, dates, times, rooms)
+ * a later turn would otherwise have to look up again.
+ */
+export function structuredStreamSummary(turns: { role: 'user' | 'assistant'; text: string }[]): string | null {
+  const pick = (items: string[], max: number, latest = false) => {
+    const unique = [...new Set(items.filter(Boolean))];
+    return (latest ? unique.slice(-max) : unique.slice(0, max)).map(t => clip(t, 60));
+  };
+  const sentences = (text: string) => text.split(/(?<=[。！!？?；;\n])/).map(t => t.trim()).filter(Boolean);
+  const goals = pick(turns.filter(t => t.role === 'user').map(t => sentences(t.text)[0] ?? ''), 3);
+  const assistant = turns.filter(t => t.role === 'assistant').flatMap(t => sentences(t.text));
+  const decisions = pick(assistant.filter(t => decided.test(t) && !open.test(t)), 4, true);
+  const pending = pick(turns.flatMap(t => sentences(t.text)).filter(t => open.test(t) && !decided.test(t)), 3, true);
+  const anchors = [...new Set(turns.flatMap(t => [...t.text.matchAll(anchor)].map(m => m[0])))].slice(-8);
+  const sections = [
+    ['核心目标', goals],
+    ['已确认决定', decisions],
+    ['未决事项', pending],
+    ['关键锚点', anchors],
+  ] as const;
+  if (!goals.length && !decisions.length && !pending.length && !anchors.length) return null;
+  const text = sections.map(([label, items]) => label + '：' + (items.length ? items.join('；') : '无')).join('\n');
+  return [...text].slice(0, SUMMARY_LIMIT).join('');
 }
 
 function maybeRollStreamSummary(ctx: AppContext, ownerId: string, conversationId: string): void {
@@ -441,7 +477,7 @@ function maybeRollStreamSummary(ctx: AppContext, ownerId: string, conversationId
   if (pending.length < 60) return;
   const chunk = pending.slice(0, 40);
   const refs = new Map<string, SourceRef>();
-  const lines: string[] = [];
+  const turns: { role: 'user' | 'assistant'; text: string }[] = [];
   for (const turn of chunk) {
     const { readable, projected } = projectTurnState(ctx, ownerId, turn, items => {
       for (const item of items) refs.set(JSON.stringify(item), item);
@@ -449,13 +485,11 @@ function maybeRollStreamSummary(ctx: AppContext, ownerId: string, conversationId
     if (!readable || projected.text === undisclosed || protectedAssistantText(ctx, ownerId, projected.text) || checkHardBlockedIntent(projected.text)) {
       continue;
     }
-    const line = projected.text.replace(/\s+/g, ' ').trim().slice(0, 72);
-    if (!line) continue;
-    lines.push((turn.role === 'user' ? '主人：' : '小石：') + line);
-    if (lines.length >= 8) break;
+    turns.push({ role: turn.role, text: projected.text });
   }
-  if (!lines.length) return;
-  const summaryText = redactSecrets(lines.join('；')).slice(0, 580);
+  const structured = structuredStreamSummary(turns);
+  if (!structured) return;
+  const summaryText = redactSecrets(structured);
   const throughRowid = chunk[chunk.length - 1]!.rowid;
   ctx.db.run(
     `INSERT INTO assistant_stream_summaries(id,owner_id,conversation_id,through_rowid,summary,source_refs,created_at)

@@ -18,7 +18,7 @@ import { redactSecrets, redactValues } from '../ai/redact-secrets.js';
 import { blockCitations, DeliverableBlocks, readBlocks } from './deliverables.js';
 import { checkedItems } from './checklist.js';
 import { candidateView, cancelCandidateForAmendment, hasCancelledCandidate } from './candidates.js';
-import { Delegation } from './protocol.js';
+import { Delegation, TaskCheckpoint } from './protocol.js';
 import { computeNextRoutineAt, RoutineScheduleSchema } from './routines.js';
 import { emitProactiveTurn } from './stream-projector.js';
 import type {
@@ -47,6 +47,7 @@ export interface Assignment {
   wait_source_refs: string;
   working_notes: string | null;
   working_note_refs: string;
+  progress_json?: string | null;
   owner_id: string;
   logical_key: string;
   kind: Kind;
@@ -153,15 +154,19 @@ export function assignmentContext(ctx: AppContext, row: Assignment, includeWorki
   const instructionReadable = retentionStatus(ctx, row.owner_id, instructionSourceRefs) === 'readable';
   let workingNotes: string | undefined;
   let workingNoteRefs: SourceRef[] | undefined;
-  if (includeWorkingNotes && row.working_notes) {
+  let checkpoint: TaskCheckpoint | undefined;
+  if (includeWorkingNotes && (row.working_notes || row.progress_json)) {
     const refs = JSON.parse(row.working_note_refs) as SourceRef[];
     const status = retentionStatus(ctx, row.owner_id, refs);
     if (status === 'revoked') {
-      ctx.db.run("UPDATE personal_agent_tasks SET working_notes=NULL,working_note_refs='[]' WHERE task_id=? AND owner_id=? AND working_note_refs=? AND working_notes=?",
-        [row.task_id,row.owner_id,row.working_note_refs,row.working_notes]);
+      // The structured checkpoint shares the notes' lineage and is withdrawn with them.
+      ctx.db.run("UPDATE personal_agent_tasks SET working_notes=NULL,progress_json=NULL,working_note_refs='[]' WHERE task_id=? AND owner_id=? AND working_note_refs=?",
+        [row.task_id,row.owner_id,row.working_note_refs]);
     } else if (status === 'readable') {
-      workingNotes = row.working_notes;
-      workingNoteRefs = refs;
+      workingNotes = row.working_notes ?? undefined;
+      const parsed = row.progress_json ? TaskCheckpoint.safeParse(JSON.parse(row.progress_json)) : undefined;
+      checkpoint = parsed?.success ? parsed.data : undefined;
+      if (workingNotes !== undefined || checkpoint) workingNoteRefs = refs;
     }
   }
   const t = getTaskRow(ctx, row.owner_id, row.task_id);
@@ -184,6 +189,7 @@ export function assignmentContext(ctx: AppContext, row: Assignment, includeWorki
     id: t.id,
     workingNotes,
     workingNoteRefs,
+    checkpoint,
     instructionSourceRefs,
     networkInstruction: row.owner_public_instruction ?? (!instructionSourceRefs.length && ownerResearch
       ? ownerPublicInstruction(ctx, row.owner_id, [row.instruction.split('\n\n与本次交办有关的讨论')[0], row.revision_instruction].filter(Boolean).join('\n')) : ''),

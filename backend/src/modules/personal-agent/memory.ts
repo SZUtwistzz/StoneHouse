@@ -1,5 +1,7 @@
 import type { AppContext } from '../../context.js';
+import { blobToVector, EmbeddingUnavailableError, vectorToBlob } from '../../platform/embeddings.js';
 import { newId } from '../../platform/ids.js';
+import { redactSecrets } from '../ai/redact-secrets.js';
 import type { SourceRef } from '../ai/source-access.js';
 import { indexSources, retentionStatus } from '../ai/source-retention.js';
 import {
@@ -10,6 +12,8 @@ import {
   type DreamRecord,
   type MemoryEvidence,
 } from './dream-evidence.js';
+import { bodyLines, effectiveRefs, readableMemoryFiles } from './memory-files.js';
+import { protectedText } from './pi-guard.js';
 
 export type MemoryKind = 'playbook' | 'knowledge_link' | 'lesson';
 type MemoryRow = {
@@ -124,7 +128,7 @@ export function purgeDreamSource(
     ctx.db.run('DELETE FROM personal_agent_memory WHERE owner_id=? AND id=?', [owner, id]);
 }
 
-function readableRows(ctx: AppContext, owner: string) {
+export function readableRows(ctx: AppContext, owner: string) {
   return ctx.db
     .all<MemoryRow>('SELECT * FROM personal_agent_memory WHERE owner_id=? ORDER BY updated_at DESC,id', [owner])
     .filter((row) => {
@@ -307,33 +311,169 @@ function words(text: string) {
   return terms;
 }
 
-// The Pi preference channel revalidates these refs again before every model/tool call.
-// Reading the settings page never counts as actually using a memory.
-export function recallMemory(ctx: AppContext, owner: string, taskText: string) {
-  const terms = words(taskText);
-  if (!terms.size) return [];
-  return ctx.db.tx(() => {
-    const matches = readableRows(ctx, owner)
-      .map((row) => {
-        const score = [...words(row.summary)].filter((term) => terms.has(term)).length;
-        return { row, score };
-      })
-      .filter((m) => m.score > 0)
-      .sort((a, b) => b.score - a.score || b.row.confidence - a.row.confidence || b.row.updated_at - a.row.updated_at)
-      .slice(0, 3);
-    return matches.map(({ row }) => {
-      ctx.db.run('UPDATE personal_agent_memory SET last_used_at=? WHERE owner_id=? AND id=?', [
-        ctx.clock.now(),
-        owner,
-        row.id,
-      ]);
-      const refs = (JSON.parse(row.evidence) as MemoryEvidence[]).flatMap((e) => e.refs);
-      const sourceRefs: SourceRef[] = [{ ownerId: owner, kind: 'memory', id: row.id, generation: row.generation }, ...refs];
-      return {
-        key: '以往经验 · ' + { lesson: '修订经验', knowledge_link: '关联资料', playbook: '处理步骤' }[row.kind],
-        value: row.summary,
-        sourceRefs,
-      };
+export type MemoryQueryVector = { model: string; vector: Float32Array } | null;
+export const RECALL_WEIGHTS = { semantic: 0.55, lexical: 0.3, recency: 0.1, salience: 0.05 } as const;
+/** Below this cosine a memory with no shared term is not relevant, whatever its recency. */
+export const SEMANTIC_FLOOR = 0.45;
+
+export function memoryTerms(text: string) {
+  return words(text);
+}
+function lexicalOverlap(query: Set<string>, text: string) {
+  if (!query.size) return 0;
+  let shared = 0;
+  for (const term of words(text)) if (query.has(term)) shared++;
+  return shared / query.size;
+}
+function cosine(a: Float32Array, b: Float32Array) {
+  if (a.length !== b.length) return 0;
+  let dot = 0;
+  for (let i = 0; i < a.length; i++) dot += a[i]! * b[i]!;
+  return dot;
+}
+/** Confidence and how often the memory proved useful, both in [0, 1]. */
+const salience = (confidence: number, hits: number) => 0.5 * confidence + 0.5 * Math.min(1, Math.log1p(hits) / Math.log1p(20));
+
+/**
+ * The query vector, when an embedding provider is configured and the text may leave the process.
+ * External providers never see a tainted turn's query or protected text. Null keeps lexical recall.
+ */
+export async function memoryQueryVector(ctx: AppContext, owner: string, text: string, tainted: boolean): Promise<MemoryQueryVector> {
+  const provider = ctx.hybrid.vectors?.provider;
+  if (!provider) return null;
+  if (provider.external && (tainted || protectedText(ctx, owner, text))) return null;
+  const vector = await ctx.hybrid.embedQuery(redactSecrets(text).slice(0, 1000));
+  return vector ? { model: provider.id, vector } : null;
+}
+
+/** Embeds Tier-2 files whose text changed. Files with protected text or third-party lineage stay local-only. */
+export async function refreshMemoryVectors(ctx: AppContext, owner: string): Promise<number> {
+  const provider = ctx.hybrid.vectors?.provider;
+  if (!provider) return 0;
+  const stale = ctx.db.tx(() =>
+    readableMemoryFiles(ctx, owner).filter((f) => {
+      const text = f.title + '\n' + f.content;
+      if (provider.external && (protectedText(ctx, owner, text) || f.sourceRefs.some((r) => ['email', 'message', 'conversation', 'dream_source'].includes(r.kind))))
+        return false;
+      const row = ctx.db.get<{ content_sha256: string }>(
+        'SELECT v.content_sha256 FROM personal_agent_memory_vectors v JOIN personal_agent_memory_files f USING(owner_id,path) WHERE v.owner_id=? AND v.path=? AND v.model=? AND v.content_sha256=f.content_sha256',
+        [owner, f.path, provider.id],
+      );
+      return !row;
+    }),
+  );
+  if (!stale.length) return 0;
+  try {
+    const vectors = await provider.embed(stale.map((f) => redactSecrets(f.title + '\n' + f.content)), 'document', AbortSignal.timeout(15_000));
+    ctx.db.tx(() => {
+      stale.forEach((f, i) => {
+        const v = vectors[i];
+        const live = ctx.db.get<{ content_sha256: string }>('SELECT content_sha256 FROM personal_agent_memory_files WHERE owner_id=? AND path=?', [owner, f.path]);
+        if (!v || !live) return;
+        ctx.db.run(
+          `INSERT INTO personal_agent_memory_vectors VALUES(?,?,?,?,?,?,?) ON CONFLICT(owner_id,path,model) DO UPDATE SET
+          dims=excluded.dims,content_sha256=excluded.content_sha256,vector=excluded.vector,updated_at=excluded.updated_at`,
+          [owner, f.path, provider.id, v.length, live.content_sha256, vectorToBlob(v), ctx.clock.now()],
+        );
+      });
     });
-  });
+    return stale.length;
+  } catch (err) {
+    ctx.log.warn({ code: err instanceof EmbeddingUnavailableError ? err.code : 'embedding_failed' }, '长期记忆向量暂未更新，召回使用词面匹配');
+    return 0;
+  }
+}
+
+type Recalled = { key: string; value: string; sourceRefs: SourceRef[]; path?: string; score: number };
+
+/**
+ * Hybrid recall over Tier-2 files and legacy rows Dreaming has not organized yet:
+ * 0.55 semantic + 0.30 lexical + 0.10 recency + 0.05 salience. A memory must share a term
+ * with the task, or clear SEMANTIC_FLOOR, before recency and salience can rank it.
+ * The Pi preference channel revalidates the returned refs before every model/tool call.
+ * Reading the settings page never counts as actually using a memory.
+ */
+export function scoreMemory(ctx: AppContext, owner: string, taskText: string, query: MemoryQueryVector = null, limit = 3): Recalled[] {
+  const terms = words(taskText);
+  if (!terms.size && !query) return [];
+  const now = ctx.clock.now();
+  const files = readableMemoryFiles(ctx, owner).filter((f) => f.tier === 2);
+  const covered = new Set(files.flatMap((f) => f.lines.map((l) => l.memoryId)));
+  const vectors = new Map<string, Float32Array>();
+  if (query)
+    for (const v of ctx.db.all<{ path: string; vector: Uint8Array }>(
+      `SELECT v.path,v.vector FROM personal_agent_memory_vectors v JOIN personal_agent_memory_files f USING(owner_id,path)
+      WHERE v.owner_id=? AND v.model=? AND v.content_sha256=f.content_sha256`,
+      [owner, query.model],
+    ))
+      vectors.set(v.path, blobToVector(v.vector));
+  const score = (lexical: number, semantic: number, updatedAt: number, confidence: number, hits: number) => {
+    if (lexical === 0 && semantic < SEMANTIC_FLOOR) return null;
+    const recency = Math.exp(-Math.max(0, now - updatedAt) / day / 60);
+    return (
+      RECALL_WEIGHTS.semantic * semantic +
+      RECALL_WEIGHTS.lexical * lexical +
+      RECALL_WEIGHTS.recency * recency +
+      RECALL_WEIGHTS.salience * salience(confidence, hits)
+    );
+  };
+  const out: (Recalled & { confidence: number; updatedAt: number })[] = [];
+  for (const f of files) {
+    const vector = vectors.get(f.path);
+    const s = score(
+      lexicalOverlap(terms, f.title + '\n' + f.content),
+      query && vector ? cosine(query.vector, vector) : 0,
+      f.updatedAt,
+      f.confidence,
+      f.recallHits,
+    );
+    if (s === null) continue;
+    const lines = bodyLines(f.content);
+    const best = lines.reduce((a, b) => (lexicalOverlap(terms, b) > lexicalOverlap(terms, a) ? b : a), lines[0] ?? f.title);
+    out.push({
+      key: '长期记忆 · ' + f.title + ' · ' + f.path,
+      value: best,
+      path: f.path,
+      sourceRefs: effectiveRefs(ctx, owner, f),
+      score: s,
+      confidence: f.confidence,
+      updatedAt: f.updatedAt,
+    });
+  }
+  for (const row of readableRows(ctx, owner)) {
+    if (covered.has(row.id)) continue;
+    const s = score(lexicalOverlap(terms, row.summary), 0, row.updated_at, row.confidence, 0);
+    if (s === null) continue;
+    const refs = (JSON.parse(row.evidence) as MemoryEvidence[]).flatMap((e) => e.refs);
+    out.push({
+      key: '以往经验 · ' + { lesson: '修订经验', knowledge_link: '关联资料', playbook: '处理步骤' }[row.kind],
+      value: row.summary,
+      sourceRefs: [{ ownerId: owner, kind: 'memory', id: row.id, generation: row.generation }, ...refs],
+      score: s,
+      confidence: row.confidence,
+      updatedAt: row.updated_at,
+    });
+  }
+  return out
+    .sort((a, b) => b.score - a.score || b.confidence - a.confidence || b.updatedAt - a.updatedAt)
+    .slice(0, limit);
+}
+
+export function recallMemory(ctx: AppContext, owner: string, taskText: string, query: MemoryQueryVector = null) {
+  return ctx.db.tx(() =>
+    scoreMemory(ctx, owner, taskText, query).map((hit) => {
+      const now = ctx.clock.now();
+      if (hit.path)
+        ctx.db.run('UPDATE personal_agent_memory_files SET recall_hits=recall_hits+1,last_used_at=? WHERE owner_id=? AND path=?', [
+          now,
+          owner,
+          hit.path,
+        ]);
+      // A file hit is also a use of every Dreaming row it carries, so their own horizon keeps moving.
+      for (const ref of hit.sourceRefs)
+        if (ref.kind === 'memory')
+          ctx.db.run('UPDATE personal_agent_memory SET last_used_at=? WHERE owner_id=? AND id=?', [now, owner, ref.id]);
+      return { key: hit.key, value: hit.value, sourceRefs: hit.sourceRefs };
+    }),
+  );
 }

@@ -20,7 +20,8 @@ import {
 import { dueDreamSlot } from './dream-schedule.js';
 import { hydrateDreamMail } from './dream-mail.js';
 import { offerDreamDiscovery } from './dream-discovery.js';
-import { pruneDreamMemory, retainDreamMemory, type MemoryKind } from './memory.js';
+import { pruneDreamMemory, refreshMemoryVectors, retainDreamMemory, type MemoryKind } from './memory.js';
+import { organizeMemory } from './memory-organizer.js';
 import { runFailure } from './run-audit.js';
 
 const day = 86_400_000;
@@ -476,12 +477,23 @@ export function claimDreaming(ctx: AppContext, owner: string, wall: number): Pro
           for (const r of candidate.records)
             ctx.db.run('UPDATE personal_agent_dream_sources SET cited=cited+1 WHERE run_id=? AND domain=?', [id, r.domain]);
         }
+        // Stages 2–3: consolidate the staging copy of /memories. A failed gate abandons only that copy.
+        try {
+          const organized = organizeMemory(ctx, owner);
+          if (organized.committed && (organized.ops.length || organized.retired.length)) {
+            tool('organize_memory');
+            changed = true;
+          }
+        } catch (err) {
+          ctx.log.warn({ code: runFailure(err).code }, '夜间记忆整理未提交，本次保留原有记忆目录');
+        }
         ctx.db.run('UPDATE personal_agent_dream_days SET coverage=? WHERE run_id=?', [
           unavailable.size ? 'partial' : 'complete',
           id,
         ]);
         finish('succeeded', discovered ? 'discovery' : changed ? 'memory' : 'skip', null);
       });
+      await refreshMemoryVectors(ctx, owner);
     } catch (err) {
       finish(
         err instanceof DreamClosed ? 'interrupted' : 'failed',

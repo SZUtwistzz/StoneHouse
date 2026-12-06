@@ -8,7 +8,7 @@ import { protectedAssistantText } from './assistant-privacy.js';
 import { redactSecrets, redactValues } from './redact-secrets.js';
 import { sourceStatus,type SourceRef } from './source-access.js';
 import { runFailure } from '../personal-agent/run-audit.js';
-import { recallMemory } from '../personal-agent/memory.js';
+import { memoryQueryVector, recallMemory } from '../personal-agent/memory.js';
 import { preferences } from '../personal-agent/store.js';
 import type { AssignmentCommand } from './chat-tools.js';
 import { ownerClause } from './chat-intent.js';
@@ -1203,11 +1203,13 @@ export async function runAssistantTurn(
     const signal = scope.signal ? AbortSignal.any([scope.signal, timeout]) : timeout;
     const route = input.route && /^\/[\w./%-]*(?:\?highlightMessage=[\w-]+)?$/.test(input.route) && !protectedAssistantText(ctx, ownerId, input.route)
       ? input.route : undefined;
+    // The owner's own message may reach an embedding endpoint; protected text never does.
+    const memoryVector = await memoryQueryVector(ctx, ownerId, input.message, false);
     const decision = await runPiChat(ctx, ownerId, {
       now: ctx.clock.now(), message: input.message, route, skillScope: scope.skillScope,
       history: [...input.history, ...related],
       focus: focus ? { id: focus.id, title: focus.title, state: focus.state, instruction: focus.instruction, result: focus.result } : undefined,
-      preferences: [...activity.instant('召回长期记忆', () => recallMemory(ctx, ownerId, input.message), items => items.length,
+      preferences: [...activity.instant('召回长期记忆', () => recallMemory(ctx, ownerId, input.message, memoryVector), items => items.length,
         n => `已召回 ${n} 条经验`), ...preferences(ctx, ownerId)],
       assertActive: scope.assertCurrent, currentSources: scope.currentSources, observeSources: scope.observeSources,
       observeText: (text, trusted) => trusted ? activity.guard.trust(text) : activity.guard.observe(text),

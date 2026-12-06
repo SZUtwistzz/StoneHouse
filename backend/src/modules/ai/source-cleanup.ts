@@ -2,6 +2,7 @@ import type { AppContext } from '../../context.js';
 import type { DomainEvent } from '../../platform/events.js';
 import { purgeSkillSource } from '../personal-agent/skills-retention.js';
 import { purgeDreamSource } from '../personal-agent/memory.js';
+import { purgeMemoryFileSource } from '../personal-agent/memory-files.js';
 import { materialAccess } from '../personal-agent/materials-access.js';
 import { purgeCandidate } from '../personal-agent/candidates.js';
 import { purgeRetainedTurn } from './conversations.js';
@@ -26,6 +27,7 @@ export function cleanSourceDerivatives(ctx: AppContext, event: DomainEvent) {
       if (item.target === 'skill' || item.target === 'skill_preview') purgeSkillSource(ctx, event.ownerId, item.target_id, item.target);
       if (item.target === 'memory' || item.target === 'dream_feedback' || item.target === 'dream_source')
         purgeDreamSource(ctx, event.ownerId, item.target_id, item.target);
+      if (item.target === 'memory_file') purgeMemoryFileSource(ctx, event.ownerId, item.target_id);
       if (item.target === 'preference') {
         const p = ctx.db.get<{ source_refs: string }>(
           'SELECT source_refs FROM personal_agent_preferences WHERE owner_id=? AND key=?',
