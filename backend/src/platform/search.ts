@@ -58,6 +58,7 @@ export class SearchIndex {
     if (!this.reconciled.has(fts)) {
       this.reconcile(fts, map);
       this.reconciled.add(fts);
+      this.db.afterRollback(() => this.reconciled.delete(fts));
     }
     return { fts, map };
   }

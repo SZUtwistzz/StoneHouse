@@ -163,4 +163,28 @@ describe('search rowid map', () => {
     small.close();
     big.close();
   });
+
+  it('re-reconciles on the next write if the first transaction that reconciled rolls back', () => {
+    const db = freshDb();
+    // Simulate a row written by an older release without populating search_rowid_map.
+    db.run('INSERT INTO search_index (owner_id, entity_type, entity_id, title, body) VALUES (?, ?, ?, ?, ?)', [
+      O, 'task', 'legacy', '旧版任务', '正文',
+    ]);
+    const s = new SearchIndex(db);
+    expect(() =>
+      db.tx(() => {
+        s.upsert(O, 'task', 'rolled-back', '回滚任务', '正文');
+        throw new Error('force rollback');
+      }),
+    ).toThrow('force rollback');
+    expect(mapRows(db)).toHaveLength(0);
+
+    // Next committed write must reconcile again so the legacy row is tracked and replaced cleanly.
+    s.upsert(O, 'task', 'legacy', '新版任务', '已更新');
+    expect(rowsFor(db, 'task', 'legacy')).toHaveLength(1);
+    expect(s.query(O, '新版任务', ['task'], 10).map((r) => r.entityId)).toEqual(['legacy']);
+    expect(s.query(O, '旧版任务', ['task'], 10)).toEqual([]);
+    expectMapInSync(db);
+    db.close();
+  });
 });

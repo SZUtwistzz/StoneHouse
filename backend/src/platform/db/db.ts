@@ -25,6 +25,7 @@ export class Db {
   private readonly cache = new Map<string, StatementSync>();
   private depth = 0;
   private pendingAfterCommit: Array<() => void> = [];
+  private pendingAfterRollback: Array<() => void> = [];
 
   private chatAttached = false;
   private journalGuard?: JournalGuard;
@@ -133,7 +134,8 @@ export class Db {
     this.journalGuard?.check();
     const outer = this.depth === 0;
     const sp = `sp_${this.depth}`;
-    const pending = this.pendingAfterCommit.length;
+    const pendingCommit = this.pendingAfterCommit.length;
+    const pendingRollback = this.pendingAfterRollback.length;
     this.raw.exec(outer ? 'BEGIN IMMEDIATE' : `SAVEPOINT ${sp}`);
     this.depth++;
     let result: T;
@@ -145,13 +147,24 @@ export class Db {
       // cleanup I/O errors. Do not acknowledge or continue using a failed guard.
       this.journalGuard?.check();
     } catch (err) {
-      this.pendingAfterCommit.length = pending;
+      this.pendingAfterCommit.length = pendingCommit;
+      const rollbacks = this.pendingAfterRollback.splice(pendingRollback);
       if (this.raw.isTransaction !== false) this.raw.exec(outer ? 'ROLLBACK' : `ROLLBACK TO ${sp}; RELEASE ${sp}`);
+      for (let i = rollbacks.length - 1; i >= 0; i--) {
+        try {
+          rollbacks[i]!();
+        } catch {
+          // rollback hooks clean up in-memory caches; preserve the original transaction error
+        }
+      }
       throw err;
     } finally {
       this.depth--;
     }
-    if (outer) this.flushAfterCommit();
+    if (outer) {
+      this.pendingAfterRollback.length = 0;
+      this.flushAfterCommit();
+    }
     return result;
   }
 
@@ -159,6 +172,11 @@ export class Db {
   afterCommit(fn: () => void): void {
     if (this.depth === 0) fn();
     else this.pendingAfterCommit.push(fn);
+  }
+
+  /** Schedules in-memory cleanup if the current transaction or savepoint rolls back. */
+  afterRollback(fn: () => void): void {
+    if (this.depth > 0) this.pendingAfterRollback.push(fn);
   }
 
   private flushAfterCommit(): void {
