@@ -208,6 +208,20 @@ function stripJsonCodeFences(raw: string): string {
   return fenced ? fenced[1]!.trim() : trimmed;
 }
 
+function parseJsonObjectText(raw: string): unknown {
+  const cleaned = stripJsonCodeFences(raw);
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    }
+    throw new SyntaxError('No JSON object found');
+  }
+}
+
 function schemaPromptHint(schema: z.ZodType): string {
   try {
     const jsonSchema = z.toJSONSchema(schema);
@@ -294,7 +308,7 @@ export class DeepSeekModelClient implements ModelClient {
       }
       let jsonValue: unknown;
       try {
-        jsonValue = JSON.parse(stripJsonCodeFences(rawText));
+        jsonValue = parseJsonObjectText(rawText);
       } catch {
         throw new ModelUnavailableError('INVALID_OUTPUT', 'DeepSeek returned non-JSON output', latencyMs, usage);
       }

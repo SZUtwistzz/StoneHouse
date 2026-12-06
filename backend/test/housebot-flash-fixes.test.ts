@@ -7,6 +7,7 @@ import { createPrivacyGuard, createTrace } from '../scripts/housebot-benchmark/t
 import { DeepSeekModelClient, modelFetch } from '../src/connectors/ai/model.js';
 import { checksum, updateCatalog } from '../src/modules/personal-agent/materials-files.js';
 import { createPiDriver } from '../src/modules/personal-agent/pi.js';
+import { PersonalAgentRuntime } from '../src/modules/personal-agent/runtime.js';
 import { assignmentContext, delegate, findAssignment } from '../src/modules/personal-agent/store.js';
 import { makeApp, type TestApp } from './helpers.js';
 
@@ -119,4 +120,82 @@ it('leaves the connection phase to the call deadline and keeps thinking on for J
   }
   expect(bodies[0]).toMatchObject({ max_tokens: 550 });
   expect(bodies[0]).not.toHaveProperty('thinking');
+});
+
+it('compacts identical repeated workspace reads and guides NOT_A_RECORD calls toward openable records', async () => {
+  app = await makeApp();
+  const task = delegate(app.ctx, owner, { title: '核对订阅与作业', instruction: '先查作业和订阅再交付' });
+  const { decision, receipts, errors } = await execute((round) => {
+    if (round === 1) return fauxAssistantMessage(fauxToolCall('read_workspace', { domain: 'campus' }));
+    if (round === 2) return fauxAssistantMessage(fauxToolCall('read_workspace', { domain: 'campus' }));
+    if (round === 3) return fauxAssistantMessage(fauxToolCall('read_record', { href: '/subscriptions' }));
+    return fauxAssistantMessage(fauxToolCall('finish_work', {
+      decision: { kind: 'deliver', body: '已核对校园与订阅。', citations: [{ label: '校园作业', href: '/assignments' }], runIds: [] },
+    }));
+  }, task);
+  const firstRead = JSON.parse(receipts[0]!);
+  const secondRead = JSON.parse(receipts[1]!);
+  expect(firstRead).toHaveProperty('data');
+  expect(secondRead).toMatchObject({ repeated: true, notice: expect.stringContaining('不要重复查询') });
+  expect(secondRead).not.toHaveProperty('data');
+  expect(errors[0]).toContain('NOT_A_RECORD');
+  expect(receipts[2]).toContain('本轮可打开的单条原件有：');
+  expect(receipts[2]).toContain('/assignments/');
+  expect(decision).toMatchObject({ kind: 'deliver' });
+});
+
+it('extracts JSON objects wrapped in brief prose while still rejecting non-JSON output', async () => {
+  const mk = (content: string) =>
+    new DeepSeekModelClient({
+      apiKey: 'test',
+      fetch: async () => Response.json({ choices: [{ finish_reason: 'stop', message: { content } }] }),
+    });
+  const req = { task: 'probe', system: 's', user: 'u', schema: z.object({ ok: z.boolean() }), maxTokens: 200 };
+  expect((await mk('已核对完毕：\n{"ok":true}\n以上。').generate(req, { timeoutMs: 3000 })).output).toEqual({ ok: true });
+  await expect(mk('纯文字没有对象').generate(req, { timeoutMs: 3000 })).rejects.toMatchObject({ code: 'INVALID_OUTPUT' });
+});
+
+it('defaults omitted unresolved array in housebot_repair so valid repaired drafts publish cleanly', async () => {
+  app = await makeApp();
+  app.ctx.config.ai.deepseekApiKey = 'local-synthetic-fixture';
+  let stage = 0;
+  app.ctx.deepseekFetch = async () => {
+    stage++;
+    if (stage === 1) {
+      return Response.json({
+        model: 'deepseek-flash',
+        choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ issues: ['金额应为 38.00 元'] }) } }],
+        usage: { prompt_tokens: 100, completion_tokens: 20 },
+      });
+    }
+    return Response.json({
+      model: 'deepseek-flash',
+      choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ body: '合计 38.00 元。' }) } }],
+      usage: { prompt_tokens: 120, completion_tokens: 25 },
+    });
+  };
+  const taskRes = await app.send('POST', '/v1/assistant/tasks', { title: '金额复核', instruction: '请独立复核本次 38 元金额' });
+  const taskId = taskRes.body.taskId;
+  const runtime = new PersonalAgentRuntime(app.ctx, {
+    review: async (_, i) => ({ nextReviewAt: i.now + 86400000, actions: [] }),
+    execute: async () => ({ kind: 'deliver', body: '合计 42.00 元。', citations: [], runIds: [] }),
+  });
+  await runtime.tick();
+  const detail = (await app.get('/v1/assistant/tasks/' + taskId)).body.assignment;
+  expect(detail.revisions).toHaveLength(1);
+  expect(detail.revisions[0].body).toBe('合计 38.00 元。');
+});
+
+it('preserves workspace summary evidence so independent critic can verify aggregate counts', async () => {
+  app = await makeApp();
+  const task = delegate(app.ctx, owner, { title: '核对全站告警计数', instruction: '读取 homelab 状态并交付结论' });
+  const { decision } = await execute((round) => {
+    if (round === 1) return fauxAssistantMessage(fauxToolCall('read_workspace', { domain: 'homelab' }));
+    return fauxAssistantMessage(fauxToolCall('finish_work', {
+      decision: { kind: 'deliver', body: '已核对告警总数。', citations: [{ label: '核对全站告警计数', href: '/tasks/' + task + '/edit' }], runIds: [] },
+    }));
+  }, task);
+  expect(decision.kind).toBe('deliver');
+  const evidence = (decision as { evidence?: { href: string; excerpt: string }[] }).evidence ?? [];
+  expect(evidence.some((e) => e.href === 'workspace:homelab' && e.excerpt.includes('firingCount'))).toBe(true);
 });

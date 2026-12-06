@@ -292,7 +292,9 @@ export function meteredStream(
             return options?.onProviderStreamEvent?.(data, responseModel);
           },
           maxRetries: 0,
-          timeoutMs: ctx.config.ai.timeoutMs,
+          // Preserve explicit short test timeouts (<20s), but give real streaming turns (with thinking)
+          // at least 90s so long multi-source responses do not abort mid-stream with unsettled holds.
+          timeoutMs: ctx.config.ai.timeoutMs >= 20_000 ? Math.max(ctx.config.ai.timeoutMs, 90_000) : ctx.config.ai.timeoutMs,
           onResponse: (response, responseModel) => {
             status = response.status;
             // With retries disabled this status belongs to the one HTTP request covered by the hold.
