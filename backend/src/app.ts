@@ -40,6 +40,9 @@ import { cloudChatDatabase } from './platform/feishu-cloud.js';
 import { genRequestId, installAuth, installErrorHandling, installIdempotency, purgeExpiredIdempotencyKeys } from './platform/http.js';
 import { JobQueue } from './platform/jobs.js';
 import { SearchIndex } from './platform/search.js';
+import { createEmbeddingProvider, type EmbeddingProvider } from './platform/embeddings.js';
+import { VectorIndex } from './platform/vector-index.js';
+import { HybridSearch } from './platform/hybrid-search.js';
 import { registerAuthRoutes } from './modules/auth/routes.js';
 import { registerCampusRoutes } from './modules/campus/routes.js';
 import { calendarMigration } from './modules/calendar/service.js';
@@ -69,7 +72,7 @@ import { assistantClarificationMigration, housebotMigration, personalAgentMigrat
 import { registerAssistantDay } from './modules/personal-agent/day-routes.js';
 import { registerPersonalAgentRoutes } from './modules/personal-agent/routes.js';
 import { registerTaskRoutes } from './modules/tasks/routes.js';
-import { taskModelPrivacyMigration } from './modules/tasks/model-privacy.js';
+import { taskModelAccess, taskModelPrivacyMigration } from './modules/tasks/model-privacy.js';
 import { registerInboxRoutes } from './modules/inbox/routes.js';
 import { registerMailRoutes } from './modules/mail/routes.js';
 import { registerMailAccountRoutes } from './modules/mail/accounts.js';
@@ -152,6 +155,9 @@ export interface AppDeps {
   fetcher?: ContentFetcher;
   model?: ModelClient;
   deepseekFetch?: typeof fetch;
+  /** Overrides the configured embedding provider (null = FTS5 only). */
+  embeddingProvider?: EmbeddingProvider | null;
+  embeddingFetch?: typeof fetch;
   piProvider?: AppContext['piProvider'];
   mail?: MailGateway;
   assistantMailReader?: Pick<MailGateway, 'readBody'>;
@@ -292,6 +298,19 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   const useRealGithub = personalMail || !config.devRoutesEnabled || !!deps.github || !!deps.githubFetch;
   adapters.preferred.set('github', useRealGithub ? 'github-public' : 'mock-github');
 
+  const search = new SearchIndex(db);
+  const embedder = deps.embeddingProvider !== undefined
+    ? deps.embeddingProvider
+    : createEmbeddingProvider(config.search?.embedding, deps.embeddingFetch);
+  const vectors = embedder ? new VectorIndex(db, embedder, { log: app.log.child({ component: 'search-vectors' }) }) : null;
+  if (vectors) search.observe(vectors);
+  const hybrid = new HybridSearch(search, vectors, {
+    rrfK: config.search?.rrfK,
+    vectorWeight: config.search?.vectorWeight,
+    minSimilarity: config.search?.minSimilarity,
+    queryTimeoutMs: config.search?.queryTimeoutMs,
+    log: app.log,
+  });
   const ctx: AppContext = {
     config,
     db,
@@ -302,7 +321,8 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
     publicSearchFetch: deps.publicSearchFetch,
     clock: new SwitchableClock(config.demoClockMs !== null ? new FixedClock(config.demoClockMs) : new SystemClock()),
     events: new EventLog(db),
-    search: new SearchIndex(db),
+    search,
+    hybrid,
     jobs: new JobQueue(db, app.log.child({ component: 'jobs' }), config.jobPollMs),
     secrets: new SecretBox(config.credentialsKey),
     savedSources: deps.savedSources ?? {},
@@ -334,6 +354,8 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
     log: app.log,
   };
 
+  // Tasks drawn from private mail or chat never leave the process for an external embedder.
+  vectors?.setPrivacyGate((ownerId, type, id) => type !== 'task' || taskModelAccess(ctx, ownerId, id) === 'public');
   adapters.register('feishu-user', createFeishuAdapter(ctx));
   adapters.register('edge', new EdgeChatAdapter(ctx));
 
@@ -445,6 +467,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
       maintainSavedCollections(ctx);
       stopChat = startFeishuSync(ctx);
       ctx.jobs.start();
+      vectors?.start();
       maintenance = setInterval(() => purgeExpiredIdempotencyKeys(db), 60 * 60_000);
       maintenance.unref();
       minutely = setInterval(() => {
@@ -489,6 +512,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
       if (minutely) clearInterval(minutely);
       stopChat?.();
       ctx.mailReads.close();
+      await vectors?.stop();
       await ctx.jobs.stop();
       await app.close();
       db.close();

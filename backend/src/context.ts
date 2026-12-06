@@ -15,6 +15,7 @@ import type { Db } from './platform/db/db.js';
 import type { EventLog } from './platform/events.js';
 import type { JobQueue } from './platform/jobs.js';
 import type { SearchIndex } from './platform/search.js';
+import type { HybridSearch } from './platform/hybrid-search.js';
 
 /** Everything a module needs, passed explicitly (no globals) so tests can build isolated apps. */
 export interface AppContext {
@@ -27,6 +28,8 @@ export interface AppContext {
   clock: SwitchableClock;
   events: EventLog;
   search: SearchIndex;
+  /** FTS5 + vector RRF; identical to `search` when no embedding provider is configured. */
+  hybrid: HybridSearch;
   jobs: JobQueue;
   secrets: SecretBox;
   adapters: AdapterRegistry;

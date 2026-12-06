@@ -2,16 +2,28 @@ import type { Db } from './db/db.js';
 
 export type SearchEntityType = 'assignment' | 'course' | 'email' | 'message' | 'task' | 'collection' | 'portfolio' | 'journal' | 'transaction';
 
+/** Notified inside the same synchronous write as the FTS change (e.g. the vector index). */
+export interface SearchObserver {
+  upserted(ownerId: string, entityType: SearchEntityType, entityId: string, title: string, body: string): void;
+  removed(ownerId: string, entityType: SearchEntityType, entityId: string): void;
+}
+
 /**
  * Full-text index (SQLite FTS5, trigram tokenizer so Chinese substrings like「数据库」match).
  * Cached mail is indexed in full; results are always re-read from the owning table
  * so a hit can never show a stale deadline or status.
  */
 export class SearchIndex {
+  private readonly observers: SearchObserver[] = [];
+
   constructor(private readonly db: Db) {}
 
+  observe(o: SearchObserver): void {
+    this.observers.push(o);
+  }
+
   upsert(ownerId: string, entityType: SearchEntityType, entityId: string, title: string, body = ''): void {
-    this.remove(ownerId, entityType, entityId);
+    this.deleteRow(ownerId, entityType, entityId);
     this.db.run(`INSERT INTO ${this.indexFor(entityType)} (owner_id, entity_type, entity_id, title, body) VALUES (?, ?, ?, ?, ?)`, [
       ownerId,
       entityType,
@@ -19,6 +31,7 @@ export class SearchIndex {
       title,
       entityType === 'email' ? body : body.slice(0, 4000),
     ]);
+    for (const o of this.observers) o.upserted(ownerId, entityType, entityId, title, entityType === 'email' ? body : body.slice(0, 4000));
   }
 
   private indexFor(type: SearchEntityType): string {
@@ -26,6 +39,11 @@ export class SearchIndex {
   }
 
   remove(ownerId: string, entityType: SearchEntityType, entityId: string): void {
+    this.deleteRow(ownerId, entityType, entityId);
+    for (const o of this.observers) o.removed(ownerId, entityType, entityId);
+  }
+
+  private deleteRow(ownerId: string, entityType: SearchEntityType, entityId: string): void {
     this.db.run(`DELETE FROM ${this.indexFor(entityType)} WHERE owner_id = ? AND entity_type = ? AND entity_id = ?`, [ownerId, entityType, entityId]);
   }
 

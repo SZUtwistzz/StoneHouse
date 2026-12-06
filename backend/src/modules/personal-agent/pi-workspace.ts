@@ -12,6 +12,8 @@ import { runReadTool, type LedgerDayReceipt } from '../ai/tools.js';
 import { findListedAssignment, listAssignmentRows, toAssignmentSummary } from '../campus/assignments.js';
 import { buildCalendar } from '../calendar/service.js';
 import { resolveSearchHit } from '../search/routes.js';
+import type { SearchEntityType } from '../../platform/search.js';
+import type { VectorHit } from '../../platform/vector-index.js';
 import { monthRange, shiftMonth } from '../ledger/routes.js';
 import { WEEKDAY_SHORT, bjParts, hhmm } from '../../platform/time.js';
 import { inboxAtTime } from '../inbox/query.js';
@@ -43,7 +45,7 @@ export const WorkspaceQuery = z.object({
     'connections',
   ]),
   ...pageFields,
-  cursor:z.string().regex(/^\d{1,9}:\d{1,9}$/).optional(),
+  cursor:z.string().regex(/^(?:\d{1,9}:\d{1,9}|h\d{1,9})$/).optional(),
   query: z.string().max(120).optional(),
   date: z.iso.date().optional(),
   view: z.enum(['day', '3day', 'week', 'month']).optional(),
@@ -184,7 +186,23 @@ function readCompactCollections(
   });
 }
 
-export function readWorkspace(ctx: AppContext, ownerId: string, args: z.infer<typeof WorkspaceQuery>): Evidence {
+export const MAIN_SEARCH_TYPES: SearchEntityType[] = ['assignment','course','email','journal','task','collection','portfolio','transaction'];
+
+/**
+ * A HouseBot search query reaches an external embedding endpoint only from a clean turn and
+ * only when it carries no protected text, the same rule outbound public research follows:
+ * third-party mail or chat can be evidence, never the author of an outbound request.
+ */
+export function mayEmbedQuery(ctx: AppContext, ownerId: string, query: string, taintedByThirdParty: boolean): boolean {
+  if (!ctx.hybrid.vectors?.provider.external) return true;
+  return !taintedByThirdParty && !protectedText(ctx, ownerId, query);
+}
+
+/**
+ * `semantic` is the pre-computed vector side for domain 'search' (see HybridSearch.semanticHits).
+ * Omitted or null keeps the FTS5-only behaviour and its `main:chat` cursor.
+ */
+export function readWorkspace(ctx: AppContext, ownerId: string, args: z.infer<typeof WorkspaceQuery>, semantic?: VectorHit[] | null): Evidence {
   const find = (s: string) => !args.query || s.toLowerCase().includes(args.query.trim().toLowerCase());
   const page = (label: string, href: string) => ({ label, href });
   const calendarTitle = (item: { kind: string; title: string }) =>
@@ -242,25 +260,37 @@ export function readWorkspace(ctx: AppContext, ownerId: string, args: z.infer<ty
     case 'search': {
       if (!args.query?.trim()) return { data: { items: [] }, citations: [page('搜索', '/search')] };
       const limit = Math.min(40,args.limit ?? 20);
-      const [mainStart=0,chatStart=0]=(args.cursor??'0:0').split(':').map(Number);
-      let mainOffset=mainStart,chatOffset=chatStart;
       if(args.offset && !args.cursor) throw Error('跨域搜索请使用上一页的 nextCursor');
-      const mainHits = ctx.search.queryMainPage(ownerId,args.query,['assignment','course','email','journal','task','collection','portfolio','transaction'],limit+1,mainOffset);
-      // Search the active chat index directly, including the worker's read-only disk.
       const text = args.query.trim();
       const match = [...text].length>=3;
-      const chatHits = chatRows<{entityId:string;rank:number}>(ctx,
+      // Search the active chat index directly, including the worker's read-only disk.
+      const chatSearch=(n:number,offset:number)=>chatRows<{entityId:string;rank:number}>(ctx,
         'SELECT entity_id AS entityId,' + (match?'bm25(search_index)':'0') + ' AS rank FROM '+(ctx.readonlyChatPath?'search_index':ctx.db.chatTable('search_index'))+
         " WHERE owner_id=? AND entity_type='message' AND "+(match?'search_index MATCH ?':'(instr(title,?) OR instr(body,?))')+' ORDER BY rank,entity_id LIMIT ? OFFSET ?',
-        [ownerId,...(match?['"'+text.replaceAll('"','""')+'"']:[text,text]),limit+1,chatOffset]);
-      const hits=[...mainHits,...(chatHits??[]).map(hit=>({...hit,entityType:'message' as const}))].sort((a,b)=>a.rank-b.rank);
+        [ownerId,...(match?['"'+text.replaceAll('"','""')+'"']:[text,text]),n,offset]);
+      const fused = !!semantic || !!args.cursor?.startsWith('h');
+      let mainOffset=0,chatOffset=0,fusedOffset=0;
+      let hits:Array<{entityType:SearchEntityType;entityId:string;rank:number}>;
+      if (fused) {
+        // Hybrid pages walk one RRF-fused list (FTS5 main + chat, then vectors); cursor `h<n>`.
+        fusedOffset=Number(args.cursor?.startsWith('h')?args.cursor.slice(1):0);
+        const pool=Math.max(60,fusedOffset+limit+1);
+        const lexical=[...ctx.search.queryMainPage(ownerId,args.query,MAIN_SEARCH_TYPES,pool,0),
+          ...(chatSearch(pool,0)??[]).map(hit=>({...hit,entityType:'message' as const}))].sort((a,b)=>a.rank-b.rank);
+        hits=ctx.hybrid.fuse(lexical,semantic??[]).slice(fusedOffset);
+      } else {
+        [mainOffset=0,chatOffset=0]=(args.cursor??'0:0').split(':').map(Number);
+        const mainHits = ctx.search.queryMainPage(ownerId,args.query,MAIN_SEARCH_TYPES,limit+1,mainOffset);
+        const chatHits = chatSearch(limit+1,chatOffset);
+        hits=[...mainHits,...(chatHits??[]).map(hit=>({...hit,entityType:'message' as const}))].sort((a,b)=>a.rank-b.rank);
+      }
       const sourceRefs:SourceRef[]=[];
       const items:{id:string;type:string;title:string;href:string}[]=[];
       let consumed=0;
       for(const {entityType:t,entityId:id} of hits) {
         if(consumed>=limit) break;
         consumed++;
-        if(t==='message') chatOffset++; else mainOffset++;
+        if(fused) fusedOffset++; else if(t==='message') chatOffset++; else mainOffset++;
         if(t==='email'||t==='message'||t==='collection'||t==='journal') {
           try {
             const ev=readPersonal(ctx,ownerId,{domain:t==='message'?'messages':t==='collection'?'collections':t},id);
@@ -280,7 +310,7 @@ export function readWorkspace(ctx: AppContext, ownerId: string, args: z.infer<ty
         const h=resolveSearchHit(ctx,ownerId,t,id);
         if(h) items.push({id,type:t,title:t==='transaction'?transactionTitle(ctx,ownerId,id,h.title):h.title,href:h.href});
       }
-      return redactValues({data:{items,nextCursor:hits.length>consumed?mainOffset+':'+chatOffset:null},citations:[page('搜索','/search'),...items.map(i=>page(i.title,i.href))],sourceRefs});
+      return redactValues({data:{items,nextCursor:hits.length>consumed?(fused?'h'+fusedOffset:mainOffset+':'+chatOffset):null},citations:[page('搜索','/search'),...items.map(i=>page(i.title,i.href))],sourceRefs});
     }
     case 'tasks': {
       const sourceRefs: SourceRef[] = [];

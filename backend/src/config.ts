@@ -1,8 +1,12 @@
 import { z } from 'zod';
+import type { EmbeddingConfig } from './platform/embeddings.js';
 
 const boolish = z
   .union([z.boolean(), z.string()])
   .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())));
+
+/** `.env.example` ships empty placeholders; an empty value means "not set". */
+const unset = <T extends z.ZodType>(schema: T) => z.preprocess((v) => (v === '' ? undefined : v), schema.optional());
 
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -21,6 +25,17 @@ const EnvSchema = z.object({
   AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(20_000),
   DEEPSEEK_API_KEY: z.string().optional(),
   DEEPSEEK_BASE_URL: z.string().default('https://api.deepseek.com'),
+  EMBEDDING_PROVIDER: unset(z.enum(['none', 'openai-compatible', 'local'])),
+  EMBEDDING_BASE_URL: unset(z.string().url()),
+  EMBEDDING_API_KEY: unset(z.string()),
+  EMBEDDING_MODEL: unset(z.string()),
+  EMBEDDING_DIMENSIONS: unset(z.coerce.number().int().min(8).max(8192)),
+  EMBEDDING_QUERY_PREFIX: unset(z.string()),
+  EMBEDDING_TIMEOUT_MS: unset(z.coerce.number().int().min(500).max(120_000)),
+  EMBEDDING_QUERY_TIMEOUT_MS: unset(z.coerce.number().int().min(100).max(30_000)),
+  EMBEDDING_MIN_SIMILARITY: unset(z.coerce.number().min(-1).max(1)),
+  SEARCH_RRF_K: unset(z.coerce.number().min(1).max(1000)),
+  SEARCH_VECTOR_WEIGHT: unset(z.coerce.number().min(0).max(10)),
 });
 
 export interface AppConfig {
@@ -48,6 +63,14 @@ export interface AppConfig {
     timeoutMs: number;
     deepseekApiKey?: string;
     deepseekBaseUrl?: string;
+  };
+  /** Hybrid retrieval. Absent or provider 'none' = FTS5 only, exactly as before. */
+  search?: {
+    embedding: EmbeddingConfig;
+    queryTimeoutMs: number;
+    minSimilarity?: number;
+    rrfK: number;
+    vectorWeight: number;
   };
 }
 
@@ -107,6 +130,22 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
       timeoutMs: e.AI_TIMEOUT_MS,
       deepseekApiKey: e.DEEPSEEK_API_KEY,
       deepseekBaseUrl: e.DEEPSEEK_BASE_URL,
+    },
+    search: {
+      embedding: {
+        // A base URL + model is enough to opt in; nothing configured keeps pure FTS5.
+        provider: e.EMBEDDING_PROVIDER ?? (e.EMBEDDING_BASE_URL && e.EMBEDDING_MODEL ? 'openai-compatible' : 'none'),
+        baseUrl: e.EMBEDDING_BASE_URL,
+        apiKey: e.EMBEDDING_API_KEY,
+        model: e.EMBEDDING_MODEL,
+        dimensions: e.EMBEDDING_DIMENSIONS,
+        timeoutMs: e.EMBEDDING_TIMEOUT_MS ?? 8000,
+        queryPrefix: e.EMBEDDING_QUERY_PREFIX,
+      },
+      queryTimeoutMs: e.EMBEDDING_QUERY_TIMEOUT_MS ?? 1500,
+      minSimilarity: e.EMBEDDING_MIN_SIMILARITY,
+      rrfK: e.SEARCH_RRF_K ?? 60,
+      vectorWeight: e.SEARCH_VECTOR_WEIGHT ?? 1,
     },
     ...overrides,
   };

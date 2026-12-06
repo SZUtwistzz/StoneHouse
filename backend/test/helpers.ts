@@ -5,6 +5,7 @@ import type { ModelClient } from '../src/connectors/ai/model.js';
 import { loadConfig, type AppConfig } from '../src/config.js';
 import { seedDemo1119 } from '../src/scenarios/demo-1119.js';
 import type { PiProvider } from '../src/modules/personal-agent/pi-provider.js';
+import type { EmbeddingProvider } from '../src/platform/embeddings.js';
 
 export interface TestApp extends BuiltApp {
   fetcher: StaticContentFetcher;
@@ -19,7 +20,13 @@ export interface TestApp extends BuiltApp {
 
 export async function makeApp(
   overrides: Partial<AppConfig> = {},
-  opts: { seed?: boolean; dbPath?: string; model?: ModelClient & { piProvider?: PiProvider }; deepseekFetch?: typeof fetch } = {},
+  opts: {
+    seed?: boolean;
+    dbPath?: string;
+    model?: ModelClient & { piProvider?: PiProvider };
+    deepseekFetch?: typeof fetch;
+    embeddingProvider?: EmbeddingProvider | null;
+  } = {},
 ): Promise<TestApp> {
   const config = loadConfig(
     { NODE_ENV: 'test', LOG_LEVEL: 'silent' } as NodeJS.ProcessEnv,
@@ -27,7 +34,7 @@ export async function makeApp(
   );
   const fetcher = new StaticContentFetcher();
   const built = await buildApp(config, { fetcher, model: opts.model, deepseekFetch: opts.deepseekFetch,
-    piProvider: opts.model?.piProvider });
+    piProvider: opts.model?.piProvider, embeddingProvider: opts.embeddingProvider });
   if (opts.seed !== false) await seedDemo1119(built.ctx);
   const parse = (payload: string) => {
     try {

@@ -45,6 +45,8 @@ import {
   ignoredArguments,
   opensRecord,
   readWorkspace,
+  MAIN_SEARCH_TYPES,
+  mayEmbedQuery,
   WorkspaceQuery,
   type Evidence,
 } from './pi-workspace.js';
@@ -627,8 +629,12 @@ async function run(
       'read_workspace',
       '查询一个工作台领域的服务端事实、日期、状态、来源链接。search 跨领域搜索，calendar 的 date/view 查询指定日期的个人日程与截止，finance 显示趋势，month 用于账单月份。盘点收藏库全貌或做用户画像时对 collections 传 compact:true（一次返回总数、按分类/格式/月份聚合及最多 200 条精简元数据）。homelab 默认只列待处理告警，已恢复的用 query 填服务名中的一个词。trips 是足迹里的到访与行程，tracks 只是定位采样。',
       WorkspaceQuery,
-      (args) => {
-        const out = readWorkspace(ctx, ownerId, args);
+      async (args) => {
+        // Vector candidates are awaited here; null (no provider / provider down / query may not leave) keeps FTS5 only.
+        const semantic = args.domain === 'search' && args.query?.trim() && mayEmbedQuery(ctx, ownerId, args.query, taintedByThirdParty)
+          ? await ctx.hybrid.semanticHits(ownerId, args.query, MAIN_SEARCH_TYPES, 60)
+          : null;
+        const out = readWorkspace(ctx, ownerId, args, semantic);
         if (args.domain === 'tasks' || args.domain === 'search')
           for (const c of out.citations) {
             const id = /^\/tasks\/([\w-]+)\/edit$/.exec(c.href)?.[1];
