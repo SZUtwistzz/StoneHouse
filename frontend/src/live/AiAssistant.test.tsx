@@ -201,7 +201,7 @@ it('opens via ⌘J (not ⌘K), protects IME Enter, renders L1 preview diff, comm
   expect(screen.getByText('已撤销')).toBeTruthy();
 });
 
-it('allows configuring the model and displays the owner confirmation policy in Settings', async () => {
+it('saves the API key on its own and lists the owner confirmation policy in Settings', async () => {
   let currentPrefs: typeof basePrefs & { apiKeyPreview: string | null } = {
     ...basePrefs,
     hasApiKey: false,
@@ -234,18 +234,19 @@ it('allows configuring the model and displays the owner confirmation policy in S
     </LiveContext>,
   );
 
-  // Heading is just 「AI 助手」; the engine is a badge read from engineLabel. Tiers explained in plain words.
-  expect(await screen.findByRole('heading', { name: 'AI 助手' })).toBeTruthy();
+  // Engine label shows under 模型 while the local engine answers; tiers explained in plain words.
   await waitFor(() => expect(screen.getByText('DeepSeek V4.1 Flash (deepseek-flash)')).toBeTruthy());
-  expect(screen.getByText('只能你本人做')).toBeTruthy();
-  expect(document.getElementById('ai')).not.toBeNull();
+  expect(screen.getByText('只能你本人')).toBeTruthy();
+  expect(screen.getByText('直接生效')).toBeTruthy();
+  // The key is saved on its own, without resending the model or the budget.
+  fireEvent.click(screen.getByRole('button', { name: '填写' }));
   fireEvent.change(screen.getByPlaceholderText('sk-...'), { target: { value: 'sk-deepseek-key-8888' } });
-  fireEvent.click(screen.getByRole('button', { name: '保存模型与预算设置' }));
+  fireEvent.click(screen.getByRole('button', { name: '保存' }));
   await waitFor(() => expect(putCalls.length).toBe(1));
-  expect(putCalls[0]).toMatchObject({ apiKey: 'sk-deepseek-key-8888', model: 'deepseek-flash' });
+  expect(putCalls[0]).toEqual({ apiKey: 'sk-deepseek-key-8888' });
+  await waitFor(() => expect(screen.getByRole('button', { name: '更换' })).toBeTruthy());
 
   expect(screen.queryByRole('checkbox', { name: '待办' })).toBeNull();
-  expect(screen.getByText('先预览，可撤销')).toBeTruthy();
 
 });
 

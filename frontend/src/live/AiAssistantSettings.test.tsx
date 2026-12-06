@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
-import { AiAssistantSettings } from './AiAssistantSettings';
+import { PersonalAssistantSettings } from './PersonalAssistantSettings';
 import { invalidate, type Get } from './api';
 
 const path = '/v1/assistant/skills';
@@ -18,7 +18,7 @@ function settings(handle: (url: string, init: RequestInit) => Response | Promise
   const fetch = vi.fn((url: string, init: RequestInit) =>
     url.startsWith(path) ? handle(url, init) : Response.json({}));
   vi.stubGlobal('fetch', fetch);
-  render(<MemoryRouter initialEntries={['/settings#ai']}><AiAssistantSettings /></MemoryRouter>);
+  render(<MemoryRouter initialEntries={['/settings#memory']}><PersonalAssistantSettings /></MemoryRouter>);
   return fetch;
 }
 

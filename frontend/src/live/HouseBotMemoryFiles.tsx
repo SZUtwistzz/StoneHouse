@@ -138,6 +138,7 @@ export function HouseBotMemoryFiles() {
   return (
     <Disclosure
       summary="记忆目录"
+      className="set-disclosure"
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
@@ -149,7 +150,7 @@ export function HouseBotMemoryFiles() {
       {files.data?.items.length === 0 && <p className="ai-settings-note">还没有整理出记忆文件。</p>}
       {!!files.data?.items.length && (
         <>
-          <p className="ai-settings-note">助手在对话和夜间整理中写下的长期记忆，按主题归档。忘记后同样的内容不会再被写回。</p>
+          <p className="ai-settings-note">忘记后同样的内容不会再被写回。</p>
           {overview.length > 0 && <ListGroup label="总览">{overview.map(row)}</ListGroup>}
           {groups.map((group) => (
             <div key={group.label}>

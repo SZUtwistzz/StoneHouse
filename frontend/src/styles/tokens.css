@@ -128,6 +128,16 @@
   --btn-disabled-fg: #A4A097;
   --bar-track: rgba(31, 30, 27, 0.07);
   --bar-inset: inset 0 1px 1px rgba(31, 30, 27, 0.06);
+  --switch-off: rgba(31, 30, 27, 0.14);
+  /* Glass: only the navigation layer floats over content (sidebars, sticky heads); content panes stay solid. */
+  --glass-bg: rgba(252, 251, 247, 0.5);
+  --glass-blur: blur(22px) saturate(1.6);
+  --glass-edge: rgba(255, 255, 255, 0.7);
+  --glass-line: rgba(31, 30, 27, 0.07);
+  --glass-shadow: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 12px 32px -12px rgba(76, 52, 36, 0.16);
+  --glass-solid: #F6F4EE;
+  --wash-a: rgba(217, 119, 87, 0.24);
+  --wash-b: rgba(196, 170, 120, 0.28);
   /* Toast icons sit on the inverse ink chip, so they borrow the other theme's status colours. */
   --toast-ok: #9bc89f; --toast-info: rgba(250, 249, 245, 0.7); --toast-warn: #e6b488; --toast-danger: #ffacaa;
   /* Skeleton: a warm tint of ink on paper, and the light that sweeps across it. */
@@ -238,6 +248,10 @@ a {
   --btn-primary-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.5);
   --btn-disabled-bg: #34312C; --btn-disabled-fg: #7E776D;
   --bar-track: rgba(241, 236, 228, 0.10); --bar-inset: inset 0 1px 1px rgba(0, 0, 0, 0.25);
+  --switch-off: rgba(241, 236, 228, 0.18);
+  --glass-bg: rgba(48, 45, 41, 0.58); --glass-edge: rgba(255, 255, 255, 0.08); --glass-line: rgba(241, 236, 228, 0.08);
+  --glass-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 12px 32px -12px rgba(0, 0, 0, 0.5); --glass-solid: #2E2B27;
+  --wash-a: rgba(224, 138, 105, 0.10); --wash-b: rgba(150, 128, 98, 0.10);
   --toast-ok: #4D8B55; --toast-info: rgba(31, 30, 27, 0.6); --toast-warn: #B8652A; --toast-danger: #B9443B;
   --skeleton-base: rgba(241, 236, 228, 0.085); --skeleton-sheen: rgba(241, 236, 228, 0.075);
   --cal-course-dot: #D2C7B8; --cal-course-bg: #3E3830; --cal-course-hover: #49423A; --cal-course-fg: #F1ECE4; --cal-course-sub: #D2C7B8;

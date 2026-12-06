@@ -1182,28 +1182,7 @@ svg.stone-house-mark { display: block; flex: none; color: var(--text-primary); o
 .more-assistant-title { font-family: var(--font-serif); font-size: 17px; font-weight: 500; }
 .more-assistant-desc { font-size: var(--text-small); color: var(--text-secondary); }
 
-/* 45 设置 (PR-10): sub-navigation + plain sections */
-.settings-layout { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 48px; align-items: start; }
-.settings-nav { position: sticky; top: 8px; display: flex; flex-direction: column; gap: 2px; }
-.settings-nav a { padding: 7px 10px; border-radius: var(--radius-sm); font-size: 14px; color: var(--text-secondary); }
-.settings-nav a:hover { background: var(--bg-hover); color: var(--text-primary); }
-.settings-body { min-width: 0; max-width: var(--w-read); }
-.settings-body > .ui-section, .settings-body > .settings-notifications { margin-top: 0; scroll-margin-top: 24px; }
-.settings-body > * + * { margin-top: 40px; }
-.settings-rows { display: flex; flex-direction: column; margin-top: 0; gap: 0; }
-.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 8px 0; border-bottom: 1px solid var(--border-hairline); font-size: 14.5px; }
-.settings-row:last-child { border-bottom: none; }
-.settings-row > span:first-child { display: flex; flex-direction: column; gap: 2px; }
-.settings-row small { font-size: var(--text-small); color: var(--text-secondary); }
-.settings-row .ui-select { width: auto; min-width: 148px; }
-.settings-value { color: var(--text-secondary); text-align: right; }
-.settings-notifications .card { border: none; padding: 0; background: none; }
 .more-page .more-section .ui-row-leading { color: var(--text-secondary); }
 .more-page .ui-row-meta svg { color: var(--text-muted); }
 .shortcuts-page .ui-segmented { margin-bottom: 20px; }
 .shortcuts-note { margin: 24px 0 0; font-size: 13.5px; line-height: 1.8; color: var(--text-secondary); }
-@media (max-width: 899px) {
-  .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  .settings-nav { position: static; flex-direction: row; overflow-x: auto; margin: 0 -4px; }
-  .settings-nav a { white-space: nowrap; min-height: 44px; display: inline-flex; align-items: center; }
-}
