@@ -83,7 +83,7 @@ import { maintainMail, syncMailConnection } from './modules/mail/sync.js';
 import { registerCollectionRoutes } from './modules/collections/routes.js';
 import { registerCollectionOverviewRoute } from './modules/collections/overview.js';
 import { registerCollectionJobs } from './modules/collections/service.js';
-import { collectionEnrichmentMigration, registerCollectionEnrichmentJobs } from './modules/collections/enrichment.js';
+import { collectionEnrichmentMigration, registerCollectionEnrichmentJobs, sweepUnseenCollectionItems } from './modules/collections/enrichment.js';
 import { maintainGithub, registerPortfolioRoutes } from './modules/portfolio/routes.js';
 import { registerSettingsRoutes } from './modules/settings/routes.js';
 import { registerLifeRoutes } from './modules/life/routes.js';
@@ -476,6 +476,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
         try { maintainGithub(ctx); } catch { app.log.error('GitHub maintenance failed'); }
         try { maintainChangke(ctx); } catch { app.log.error('campus maintenance failed'); }
         try { maintainSavedCollections(ctx); } catch { app.log.error('saved collection maintenance failed'); }
+        try { sweepUnseenCollectionItems(ctx); } catch { app.log.error('collection enrichment sweep failed'); }
         if (personalMail) {
           try { maintainMail(ctx); } catch { app.log.error('mail maintenance failed'); }
         }

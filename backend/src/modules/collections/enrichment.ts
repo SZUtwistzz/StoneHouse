@@ -319,6 +319,8 @@ export async function runCollectionEnrichment(ctx: AppContext, itemId: string): 
         });
       } else {
         ctx.log.warn({ itemId, err: err instanceof Error ? err.message : String(err) }, 'collection enrich failed, falling back to rules');
+        // Recorded so the sweep below counts this attempt instead of retrying it every minute.
+        recordEnrichRun(ctx, row.owner_id, row.id, { status: 'unavailable', errorCode: 'ENRICH_FAILED', model: resolved.modelName, latencyMs: 0 });
       }
     }
   }
@@ -402,6 +404,43 @@ export function enqueueAutoOrganize(
     remaining: Math.max(0, eligible.length - batch.length),
     skippedProtected,
   };
+}
+
+/** Bookmark-synced X posts whose text X did not return carry only "<name> 的 X 帖文": nothing for a model to read. */
+function hasNothingToRead(row: ItemRow): boolean {
+  return isOpaqueXPlaceholder(row) || (row.platform === 'x' && !row.site_summary.trim() && !row.content && / 的 X 帖文$/.test(row.title.trim()));
+}
+
+const MAX_SWEEP_ATTEMPTS = 2;
+
+/**
+ * Items organised while no model was set up (or whose model call failed) only met the keyword rules and then
+ * sat in 未分类. Once a model is available, give each of them a model pass: a few per minute, at most twice.
+ */
+export function sweepUnseenCollectionItems(ctx: AppContext, perTick = 5): number {
+  const candidates = ctx.db.all<ItemRow>(
+    `SELECT i.* FROM collection_items i
+      WHERE i.categories_from_owner = 0
+        AND NOT EXISTS (
+          SELECT 1 FROM collection_item_categories ic JOIN collection_categories c ON c.id = ic.category_id
+           WHERE ic.item_id = i.id AND c.is_system = 0)
+        AND NOT EXISTS (SELECT 1 FROM ai_runs a WHERE a.task = 'collection_enrich' AND a.subject_id = i.id AND a.status = 'ok')
+        AND (SELECT COUNT(*) FROM ai_runs a WHERE a.task = 'collection_enrich' AND a.subject_id = i.id) < ?
+        AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.dedupe_key = 'enrich:' || i.id)
+      ORDER BY i.saved_at DESC`,
+    [MAX_SWEEP_ATTEMPTS],
+  );
+  const ready = new Map<string, boolean>();
+  let queued = 0;
+  for (const row of candidates) {
+    if (queued >= perTick) break;
+    if (hasNothingToRead(row)) continue;
+    if (!ready.has(row.owner_id)) ready.set(row.owner_id, Boolean(resolveOwnerModelClient(ctx, row.owner_id).client));
+    if (!ready.get(row.owner_id)) continue;
+    enqueueCollectionEnrichment(ctx, row.owner_id, row.id);
+    queued++;
+  }
+  return queued;
 }
 
 export function registerCollectionEnrichmentJobs(ctx: AppContext): void {

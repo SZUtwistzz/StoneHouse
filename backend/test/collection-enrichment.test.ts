@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { ScriptedModelClient } from '../src/connectors/ai/model.js';
 import { savedClientFingerprint, type SavedAdapter } from '../src/connectors/saved/types.js';
-import { suggestCategoriesByRules } from '../src/modules/collections/enrichment.js';
+import { suggestCategoriesByRules, sweepUnseenCollectionItems } from '../src/modules/collections/enrichment.js';
 import { maintainSavedCollections } from '../src/modules/collections/saved-sync.js';
 import { DEFAULT_CATEGORIES } from '../src/modules/collections/service.js';
 import { makeApp, type TestApp } from './helpers.js';
@@ -221,5 +221,59 @@ describe('收藏库自动归类、一句话描述与 11+1 分类体系', () => {
     expect(afterDisconnect.description).toBe('我的手写简介');
     expect(afterDisconnect.personalNote).toBe('重点参考');
     expect(afterDisconnect.categories).toEqual(['技术', 'AI']);
+  });
+
+  it('gives items that only met the keyword rules a model pass later, at most twice, and skips name-only X posts', async () => {
+    let healthy = false;
+    const model = new ScriptedModelClient().on('collection_enrich', () =>
+      healthy ? { description: '整理 Agent 评测的资料合集。', categories: ['AI'] } : { broken: true },
+    );
+    t = await makeApp({}, { model });
+    const now = Date.now();
+    const uncatId = t.ctx.db.get<{ id: string }>("SELECT id FROM collection_categories WHERE owner_id='own_demo' AND is_system=1")!.id;
+    const seed = (id: string, title: string, summary = '') => {
+      t.ctx.db.run(
+        `INSERT INTO collection_items(id,owner_id,url,canonical_url,title,title_from_owner,format_from_owner,source_name,platform,format,extraction_status,author,site_summary,saved_at,updated_at)
+         VALUES (?, 'own_demo', ?, ?, ?, 0, 0, 'X', 'x', 'link', 'restricted', 'Someone (@someone)', ?, ?, ?)`,
+        [id, `https://x.com/i/status/${id.length}${now}`, `https://x.com/i/status/${id.length}${now}`, title, summary, now, now],
+      );
+      t.ctx.db.run('INSERT INTO collection_item_categories(item_id,category_id) VALUES (?,?)', [id, uncatId]);
+    };
+    seed('col_evals', 'Someone：Full package on evals, bookmark it:', 'Full package on evals, bookmark it: Evals (general)');
+    seed('col_name_only', 'Someone 的 X 帖文');
+
+    // The first model call fails and the keyword rules find nothing: the item stays 未分类.
+    expect(sweepUnseenCollectionItems(t.ctx)).toBe(1);
+    await t.ctx.jobs.drain();
+    expect((await t.get('/v1/collections/col_evals')).body.categories).toEqual(['未分类']);
+
+    // The next sweep retries it once more; this time the model answers.
+    healthy = true;
+    expect(sweepUnseenCollectionItems(t.ctx)).toBe(1);
+    await t.ctx.jobs.drain();
+    expect((await t.get('/v1/collections/col_evals')).body.categories).toEqual(['AI']);
+
+    // Nothing left: the categorised item is done and the name-only post has nothing to read.
+    expect(sweepUnseenCollectionItems(t.ctx)).toBe(0);
+    expect(model.calls.filter((c) => c.task === 'collection_enrich')).toHaveLength(2);
+    expect((await t.get('/v1/collections/col_name_only')).body.categories).toEqual(['未分类']);
+  });
+
+  it('stops retrying an item after two failed model passes', async () => {
+    const model = new ScriptedModelClient().on('collection_enrich', () => ({ broken: true }));
+    t = await makeApp({}, { model });
+    const now = Date.now();
+    const uncatId = t.ctx.db.get<{ id: string }>("SELECT id FROM collection_categories WHERE owner_id='own_demo' AND is_system=1")!.id;
+    t.ctx.db.run(
+      `INSERT INTO collection_items(id,owner_id,url,canonical_url,title,title_from_owner,format_from_owner,source_name,platform,format,extraction_status,saved_at,updated_at)
+       VALUES ('col_stuck','own_demo','https://example.com/a','https://example.com/a','Some notes',0,0,'Web','web','link','restricted',?,?)`,
+      [now, now],
+    );
+    t.ctx.db.run('INSERT INTO collection_item_categories(item_id,category_id) VALUES (?,?)', ['col_stuck', uncatId]);
+    for (let i = 0; i < 2; i++) {
+      expect(sweepUnseenCollectionItems(t.ctx)).toBe(1);
+      await t.ctx.jobs.drain();
+    }
+    expect(sweepUnseenCollectionItems(t.ctx)).toBe(0);
   });
 });
