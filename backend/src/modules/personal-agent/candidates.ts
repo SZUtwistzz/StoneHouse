@@ -65,9 +65,26 @@ const locatedIssue = z.object({
 });
 type Issue = string | z.infer<typeof locatedIssue>;
 const checkOutput = z.object({ issues: z.array(z.union([issueText, locatedIssue])).max(12) });
+/** Coerce finite numeric table cells emitted by JSON models into strings before strict DeliverableBlocks validation. */
+function coerceRepairBlocks(raw: unknown): unknown {
+  if (!Array.isArray(raw)) return raw;
+  return raw.map((block) => {
+    if (!block || typeof block !== 'object' || (block as { type?: unknown }).type !== 'table') return block;
+    const rows = (block as { rows?: unknown }).rows;
+    if (!Array.isArray(rows)) return block;
+    return {
+      ...block,
+      rows: rows.map((row) =>
+        Array.isArray(row)
+          ? row.map((cell) => (typeof cell === 'number' && Number.isFinite(cell) ? String(cell) : cell))
+          : row,
+      ),
+    };
+  });
+}
 const repairOutput = z.object({
   body: z.string().trim().min(1).max(40000),
-  blocks: DeliverableBlocks.optional(),
+  blocks: z.preprocess(coerceRepairBlocks, DeliverableBlocks).optional(),
   unresolved: checkOutput.shape.issues.default([]),
 });
 const textOfIssue = (issue: Issue) => (typeof issue === 'string' ? issue : issue.problem);
@@ -575,7 +592,12 @@ async function runStage(ctx: AppContext, row: Row, stage: CandidateStage) {
       ctx, row.owner_id, client, modelName,
       {
         task: 'housebot_critic',
-        system: common + ' 只返回 JSON 对象。核对无误时返回 {"issues":[]}。有问题时每项写 {"where":"body" 或块序号,"kind":"unsupported|mismatch|missing|style","claim":"逐字摘录","problem":"一句具体的话"}。',
+        system:
+          common +
+          (reviewStage === 'verify_repair'
+            ? ' 当前是返修后的复核阶段：只检查原先指出的数值、单位、缺失项或明显事实错误是否已改正；若数值与来源一致且必选项齐全，不要因措辞、排版或次要细节再拦截，直接返回 {"issues":[]}。'
+            : '') +
+          ' 只返回 JSON 对象。核对无误时返回 {"issues":[]}。有问题时每项写 {"where":"body" 或块序号,"kind":"unsupported|mismatch|missing|style","claim":"逐字摘录","problem":"一句具体的话"}。',
         user: JSON.stringify(redactValues(input)),
         schema: checkOutput,
         maxTokens: 12_000,
