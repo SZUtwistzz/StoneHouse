@@ -116,9 +116,49 @@ function receiptText(message: TranscriptContext['messages'][number]): string | n
   return parts.length ? parts.join('\n') : null;
 }
 
+const ABSORBED_AFTER_TURNS = 4;
+const CLEAR_MIN_CHARS = 1_500;
+/** Folds land in batches so the cached prefix changes once per batch, not on every round. */
+const CLEAR_BATCH = 4;
+const CLEAR_TRIGGER = 0.4;
+
+/**
+ * Tool-result clearing: a large read receipt that four or more later model turns have already
+ * worked from is folded to a pointer (tool, one-line gist, the hrefs it showed). The agent keeps
+ * the original and can re-read it. Applied once the transcript passes 40% of its byte budget,
+ * well before the hard limit forces lossy truncation. Returns how many receipts were folded.
+ */
+export function clearAbsorbedReceipts(context: TranscriptContext): number {
+  const messages = context.messages;
+  const laterTurns: number[] = [];
+  for (let i = messages.length - 1, seen = 0; i >= 0; i--) {
+    laterTurns[i] = seen;
+    if (messages[i]!.role === 'assistant') seen++;
+  }
+  const eligible = messages.flatMap((m, i) => {
+    if (m.role !== 'toolResult' || m.isError || m.toolName.startsWith('finish_') || laterTurns[i]! < ABSORBED_AFTER_TURNS) return [];
+    const text = receiptText(m);
+    return text && text.length >= CLEAR_MIN_CHARS ? [{ i, text, tool: m.toolName }] : [];
+  });
+  const folded = eligible.slice(0, Math.floor(eligible.length / CLEAR_BATCH) * CLEAR_BATCH);
+  for (const { i, text, tool } of folded) {
+    const hrefs = [...new Set([...text.matchAll(/"href":"([^"]{1,300})"/g)].map((m) => m[1]!))].slice(0, 8);
+    const gist = text.replace(/\s+/g, ' ').slice(0, 120).replace(/[\uD800-\uDBFF]$/, '');
+    const m = messages[i]!;
+    if (m.role !== 'toolResult') continue;
+    messages[i] = {
+      ...m,
+      content: [{ type: 'text', text: `[已折叠较早回执 · ${tool}] ${gist}…${hrefs.length ? ' 链接：' + hrefs.join('、') : ''}。需要原文时重新查询。` }],
+      details: undefined,
+    };
+  }
+  return folded.length;
+}
+
 export function fitTranscript(original: TranscriptContext, budget: number) {
   const context = { ...original, messages: [...original.messages] };
   const size = () => Buffer.byteLength(JSON.stringify(context)) + 4096;
+  if (size() > budget * CLEAR_TRIGGER) clearAbsorbedReceipts(context);
   if (size() <= budget) return context;
   const receipts = context.messages.flatMap((m, i) => (m.role === 'toolResult' ? [i] : []));
   const keepRecent = Math.min(KEEP_RECENT_RECEIPTS, receipts.length);

@@ -91,6 +91,16 @@ export const ReviewDecisionSchema = z.object({
     )
     .max(24),
 });
+/** Shift-change handoff for a delegation that waits or is revised. The next run resumes at nextStep. */
+export const TaskCheckpointInput = z.strictObject({
+  goal: z.string().trim().min(1).max(300),
+  completedSteps: z.array(z.string().trim().min(1).max(200)).max(12),
+  verifiedFacts: z.array(z.string().trim().min(1).max(300)).max(16),
+  openBlockers: z.array(z.string().trim().min(1).max(300)).max(8),
+  nextStep: z.string().trim().min(1).max(300),
+});
+export const TaskCheckpoint = TaskCheckpointInput.extend({ updatedAt: epoch });
+export type TaskCheckpoint = z.infer<typeof TaskCheckpoint>;
 export const ExecutionDecisionSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('deliver'),
@@ -107,6 +117,7 @@ export const ExecutionDecisionSchema = z.discriminatedUnion('kind', [
     nextCheckAt: epoch,
     needsOwner: z.boolean().optional(),
     workingNotes: z.string().trim().max(6000).optional(),
+    checkpoint: TaskCheckpointInput.optional().describe('结构化交接：目标、已完成步骤、已核实事实、未决阻塞与下一步，下一轮从 nextStep 继续。'),
     ...watchFields,
   }).refine(validTimeout, '请同时指定关注的事件、超时时刻和超时动作。'),
   z.object({
@@ -134,6 +145,7 @@ export interface AssignmentContext {
   priorEvidence?: { href: string; excerpt: string }[];
   workingNotes?: string;
   workingNoteRefs?: SourceRef[];
+  checkpoint?: TaskCheckpoint;
   instructionSourceRefs?: SourceRef[];
   logicalKey?: string;
   priorSources?: string[];

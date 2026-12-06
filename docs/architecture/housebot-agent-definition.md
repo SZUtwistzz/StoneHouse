@@ -47,8 +47,23 @@
 2. **显式引用与隐式锚定（Anchor & Focus）**：
    - 用户点击某条历史消息或主动卡片「引用回复」时，携带 `replyToTurnId` 自动附带引用摘要并关联对应 `taskId`。
    - 若最近一条助手消息在 30 分钟内处于待主人补充状态（`state = 'waiting'` 且 `question IS NOT NULL`），直接回复自动隐式聚焦该委托。
-3. **滚动摘要（Rolling Summary）**：主对话流累积超过阈值后，在本地将更早对话压缩写入 `assistant_stream_summaries`（零额外模型费用），并在源资料被删除或撤回时联动失效。
-4. **跨历史主题召回与长期记忆（Recall）**：用户提及「之前 / 上次」或需要个人偏好时，按主人本轮关键词检索历史对话（`searchAssistantHistory`）与夜间沉淀的长期记忆（`recallMemory`）。
+3. **滚动摘要（Rolling Summary）**：主对话流累积超过阈值后，在本地把更早的 40 轮按「核心目标 / 已确认决定 / 未决事项 / 关键锚点」确定性压缩，写入 `assistant_stream_summaries`（零额外模型费用），并在源资料被删除或撤回时联动失效。
+4. **跨历史主题召回与长期记忆（Recall）**：用户提及「之前 / 上次」或需要个人偏好时，按主人本轮关键词检索历史对话（`searchAssistantHistory`）与长期记忆（`recallMemory`）。
+
+### 长期记忆目录（`/memories`）
+
+长期记忆是主加密卷 SQLite 里的一棵虚拟文件树（`personal_agent_memory_files`），不落宿主机文件系统：
+
+| 层级 | 路径 | 进入上下文的方式 |
+| --- | --- | --- |
+| Tier-1 常驻总览 | `/memories/global.md`（≤ 1,500 字） | 连同 Tier-2 目录索引拼在系统提示末尾，内容不变时前缀逐字节稳定，便于 Prompt Cache 命中 |
+| Tier-2 主题文件 | `/memories/{playbooks,lessons,projects,entities}/<slug>.md`（≤ 4,000 字，合计 ≤ 64 个） | 混合召回 Top-3 只注入「路径 + 标题 + 一句摘要」指针；需要细节时模型用 `memory_tool` 的 `view` 按需读取 |
+
+- **`memory_tool`**：遵循 `memory_20250818` 语义，提供 `view / create / str_replace / insert / delete / rename` 六个命令。写入经凭据脱敏、L3 意图拦截、网址/联系方式/凭据外发规则拦截、已读原文 18 字重叠守卫与遗忘指纹黑名单。本轮读过第三方邮件、消息或公开网页时，写命令一律返回 `MEMORY_TAINTED_WRITE_BLOCKED`。每次写入都记入 `personal_agent_memory_revisions`。
+- **混合召回**：`0.55 × 语义余弦 + 0.30 × 词面重叠 + 0.10 × exp(−天数/60) + 0.05 × 显著性`。没有共享词时语义需 ≥ 0.45 才算命中。未配置 Embedding 时退回确定性词面打分。外部 Embedding 不接收污点轮次的查询、受保护文本或第三方血缘的文件。
+- **血缘与遗忘**：文件级 `source_refs` 与每条夜间整理条目对应的旧版记忆行都登记在 `housebot_source_uses`。原件撤回时整文件清除；单条记忆失效时只删对应那一行。两种情况都会抹去修订历史正文。主人遗忘文件时，每一行写入 `personal_agent_forgotten`，`memory_tool` 与夜间整理都无法再写回。
+- **三阶段夜间整理**：阶段 1 沿用分域选取与提炼（来件一律视为不可信资料）。阶段 2 在内存暂存副本上做合并去重、同主题矛盾 `supersede`（被推翻的旧行退役，其证据指纹进遗忘表）以及向 `global.md` 的晋升和降级。阶段 3 对整份副本复核路径、预算与文本门禁，然后在单个事务内原子提交，任一步失败则整体放弃。
+- **长任务交接**：委托在 `wait` 时可写结构化检查点 `progress_json`（`goal / completedSteps / verifiedFacts / openBlockers / nextStep`），与 `working_notes` 共用血缘，醒来从 `nextStep` 续跑。转写超过预算 40% 时，已被 4 轮以上后续推理吸收的大体积只读回执按 4 条一批折叠成「工具 · 一行要点 · 链接」指针。
 
 ---
 
