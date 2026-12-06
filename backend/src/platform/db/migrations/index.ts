@@ -1021,4 +1021,23 @@ CREATE TABLE search_vectors (
 CREATE INDEX search_vectors_owner_model ON search_vectors(owner_id, model, updated_at);
 `,
   },
+  {
+    // owner_id/entity_type/entity_id are UNINDEXED in the FTS table, so deleting by them
+    // scans every row. This ordinary table maps them to the FTS rowid so upsert/remove can
+    // delete by rowid. Derived data only: an older release that writes the FTS table without
+    // it leaves it stale, and SearchIndex reconciles it before its first write per process.
+    // The chat volume keeps its own copy beside chat_data.search_index (store_version 3).
+    id: 'search_rowid_map',
+    sql: `
+CREATE TABLE search_rowid_map (
+  fts_rowid   INTEGER PRIMARY KEY,
+  owner_id    TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id   TEXT NOT NULL
+);
+CREATE INDEX search_rowid_map_entity ON search_rowid_map(owner_id, entity_type, entity_id);
+INSERT INTO search_rowid_map (fts_rowid, owner_id, entity_type, entity_id)
+  SELECT rowid, owner_id, entity_type, entity_id FROM search_index;
+`,
+  },
 ];

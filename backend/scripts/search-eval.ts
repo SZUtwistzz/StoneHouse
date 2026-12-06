@@ -260,7 +260,7 @@ for (const n of SCALE) {
   const ftsDb = freshDb();
   const ftsIdx = new SearchIndex(ftsDb);
   const rand = prng(n);
-  // Bulk load: SearchIndex.upsert deletes by UNINDEXED columns first (a full FTS scan per call).
+  // Bulk load straight into FTS; SearchIndex reconciles its rowid map before its first write.
   ftsDb.tx(() => {
     for (let i = 0; i < n; i++) {
       const words = Array.from({ length: 12 }, () => VOCAB[Math.floor(rand() * VOCAB.length)]!);

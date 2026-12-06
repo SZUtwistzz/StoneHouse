@@ -118,6 +118,15 @@ export function mountChatDatabase(db: Db, path: string, guard?: JournalGuard): v
         CREATE INDEX chat_data.idempotency_resource ON idempotency_keys(owner_id,resource_id);
         INSERT INTO chat_data.store_version VALUES(2)`);
     }
+    if (!db.get('SELECT 1 FROM chat_data.store_version WHERE version=3')) {
+      // FTS rowid lookup for this volume's search_index (see migration search_rowid_map).
+      db.exec(`CREATE TABLE chat_data.search_rowid_map (fts_rowid INTEGER PRIMARY KEY,
+          owner_id TEXT NOT NULL, entity_type TEXT NOT NULL, entity_id TEXT NOT NULL);
+        CREATE INDEX chat_data.search_rowid_map_entity ON search_rowid_map(owner_id,entity_type,entity_id);
+        INSERT INTO chat_data.search_rowid_map(fts_rowid,owner_id,entity_type,entity_id)
+          SELECT rowid,owner_id,entity_type,entity_id FROM chat_data.search_index;
+        INSERT INTO chat_data.store_version VALUES(3)`);
+    }
     // A replay after the source was edited, recalled or expired must never return the old
     // text, nor submit the operation a second time. Keep the key as a body-free tombstone.
     const retired = JSON.stringify({ error: { code: 'CHAT_RECEIPT_EXPIRED', message: '原记录已变更，请重新打开会话',

@@ -15,6 +15,8 @@ export interface SearchObserver {
  */
 export class SearchIndex {
   private readonly observers: SearchObserver[] = [];
+  /** FTS tables whose rowid map was reconciled by this process. */
+  private readonly reconciled = new Set<string>();
 
   constructor(private readonly db: Db) {}
 
@@ -23,15 +25,18 @@ export class SearchIndex {
   }
 
   upsert(ownerId: string, entityType: SearchEntityType, entityId: string, title: string, body = ''): void {
-    this.deleteRow(ownerId, entityType, entityId);
-    this.db.run(`INSERT INTO ${this.indexFor(entityType)} (owner_id, entity_type, entity_id, title, body) VALUES (?, ?, ?, ?, ?)`, [
-      ownerId,
-      entityType,
-      entityId,
-      title,
-      entityType === 'email' ? body : body.slice(0, 4000),
-    ]);
-    for (const o of this.observers) o.upserted(ownerId, entityType, entityId, title, entityType === 'email' ? body : body.slice(0, 4000));
+    const text = entityType === 'email' ? body : body.slice(0, 4000);
+    this.db.tx(() => {
+      const { fts, map } = this.tablesFor(entityType);
+      this.deleteRow(fts, map, ownerId, entityType, entityId);
+      const { lastInsertRowid } = this.db.run(`INSERT INTO ${fts} (owner_id, entity_type, entity_id, title, body) VALUES (?, ?, ?, ?, ?)`, [
+        ownerId, entityType, entityId, title, text,
+      ]);
+      this.db.run(`INSERT OR REPLACE INTO ${map} (fts_rowid, owner_id, entity_type, entity_id) VALUES (?, ?, ?, ?)`, [
+        lastInsertRowid, ownerId, entityType, entityId,
+      ]);
+      for (const o of this.observers) o.upserted(ownerId, entityType, entityId, title, text);
+    });
   }
 
   private indexFor(type: SearchEntityType): string {
@@ -39,12 +44,52 @@ export class SearchIndex {
   }
 
   remove(ownerId: string, entityType: SearchEntityType, entityId: string): void {
-    this.deleteRow(ownerId, entityType, entityId);
-    for (const o of this.observers) o.removed(ownerId, entityType, entityId);
+    this.db.tx(() => {
+      const { fts, map } = this.tablesFor(entityType);
+      this.deleteRow(fts, map, ownerId, entityType, entityId);
+      for (const o of this.observers) o.removed(ownerId, entityType, entityId);
+    });
   }
 
-  private deleteRow(ownerId: string, entityType: SearchEntityType, entityId: string): void {
-    this.db.run(`DELETE FROM ${this.indexFor(entityType)} WHERE owner_id = ? AND entity_type = ? AND entity_id = ?`, [ownerId, entityType, entityId]);
+  /** The FTS table plus its rowid map in the same database, reconciled once per process. */
+  private tablesFor(type: SearchEntityType): { fts: string; map: string } {
+    const fts = this.indexFor(type);
+    const map = fts.replace(/search_index$/, 'search_rowid_map');
+    if (!this.reconciled.has(fts)) {
+      this.reconcile(fts, map);
+      this.reconciled.add(fts);
+      this.db.afterRollback(() => this.reconciled.delete(fts));
+    }
+    return { fts, map };
+  }
+
+  /**
+   * An older release writes the FTS table without touching the map, so map entries may point at
+   * deleted or reused rowids and new rows may be missing. Drop every entry that no longer matches
+   * its FTS row exactly, then add the rows that have none. Read-only when nothing drifted.
+   */
+  private reconcile(fts: string, map: string): void {
+    this.db.run(
+      `DELETE FROM ${map} WHERE NOT EXISTS (
+         SELECT 1 FROM ${fts} f WHERE f.rowid = ${map}.fts_rowid
+            AND f.owner_id = ${map}.owner_id AND f.entity_type = ${map}.entity_type AND f.entity_id = ${map}.entity_id)`,
+    );
+    this.db.run(
+      `INSERT INTO ${map} (fts_rowid, owner_id, entity_type, entity_id)
+         SELECT f.rowid, f.owner_id, f.entity_type, f.entity_id FROM ${fts} f
+          WHERE NOT EXISTS (SELECT 1 FROM ${map} m WHERE m.fts_rowid = f.rowid)`,
+    );
+  }
+
+  private deleteRow(fts: string, map: string, ownerId: string, entityType: SearchEntityType, entityId: string): void {
+    const key = [ownerId, entityType, entityId];
+    for (const { fts_rowid } of this.db.all<{ fts_rowid: number }>(
+      `SELECT fts_rowid FROM ${map} WHERE owner_id = ? AND entity_type = ? AND entity_id = ?`, key,
+    )) {
+      // The key check guards against a rowid that was reused behind the map's back.
+      this.db.run(`DELETE FROM ${fts} WHERE rowid = ? AND owner_id = ? AND entity_type = ? AND entity_id = ?`, [fts_rowid, ...key]);
+    }
+    this.db.run(`DELETE FROM ${map} WHERE owner_id = ? AND entity_type = ? AND entity_id = ?`, key);
   }
 
   query(ownerId: string, q: string, types: SearchEntityType[] | null, limit: number): Array<{ entityType: SearchEntityType; entityId: string; rank: number }> {
