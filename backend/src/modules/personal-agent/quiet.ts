@@ -52,6 +52,17 @@ export function enqueueBoardNotice(ctx: AppContext, owner: string, key: string, 
     quietWindowEnd(getDaySettings(ctx,owner),now),suggestionKey]);
 }
 
+export const reminderNotice = '你设的提醒到时间了。';
+
+// The outbox kind list predates todo reminders. A reminder rides the task-less board kind, which
+// already targets HouseBot, follows quiet hours and joins the morning digest.
+export function enqueueReminderNotice(ctx: AppContext, owner: string, key: string): void {
+  const now = ctx.clock.now();
+  ctx.db.run(`INSERT OR IGNORE INTO personal_agent_outbox(id,owner_id,task_id,message,created_at,kind,quiet_until)
+    VALUES(?,?,NULL,?,?,'discovery',?)`, [noticeId(owner,'reminder:' + key),owner,reminderNotice,now,
+    quietWindowEnd(getDaySettings(ctx,owner),now)]);
+}
+
 export function hasCurrentUrgency(ctx: AppContext, owner: string, now: number): boolean {
   return ctx.db.all<{task_id: string; watch_event_seq: number}>(`SELECT e.task_id,e.watch_event_seq FROM personal_agent_outbox e
     JOIN personal_agent_tasks t ON t.task_id=e.task_id AND t.owner_id=e.owner_id AND t.watch_event_seq=e.watch_event_seq

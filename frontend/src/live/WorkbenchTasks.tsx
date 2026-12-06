@@ -44,10 +44,12 @@ export function LiveTasks() {
           disabled={blocked} onChange={() => toggle(task)} />
         <button className="wb-copy" aria-pressed={task.id === selected?.id} onClick={() => list.select(task.id)}>
           <strong>{task.title}</strong><span className="wb-meta">{task.due.label ?? '未设截止'}{task.source && ' · ' + task.source.label}</span>
+          {task.remindedAt && !task.completed && <Badge tone="info">已提醒</Badge>}
         </button>
         <button className="touch-target-btn" aria-label={'编辑待办：' + task.title} onClick={() => list.open(task.href, task.id)}><ChevronRight size={16} /></button>
       </div>)}</div>{selected ? <section className="wb-detail">
-        <h2>{selected.title}</h2><p className="wb-meta">{selected.due.fullLabel ?? '未设截止'} · {selected.reminderLabel}</p>
+        <h2>{selected.title}</h2><p className="wb-meta">{selected.due.fullLabel ?? '未设截止'} · {selected.reminderLabel}
+          {selected.remindedAt && !selected.completed && <> <Badge tone="info">已提醒</Badge></>}</p>
         {selected.source && <button className="btn" onClick={() => list.open(selected.source!.href, selected.id)}>{selected.source.label} <ArrowUpRight size={15} /></button>}
         {selected.notes && <div className="card-subtle wb-body">{selected.notes}</div>}
         <AssistantTask key={selected.id} task={selected} preview />

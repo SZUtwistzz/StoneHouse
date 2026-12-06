@@ -1,15 +1,16 @@
-import { CircleAlert, Eye, PackageCheck, Sunrise, type LucideIcon } from 'lucide-react';
+import { AlarmClock, CircleAlert, Eye, PackageCheck, Sunrise, type LucideIcon } from 'lucide-react';
 import { clockLabel } from './streamFormat';
 import type { StreamTurnOrigin } from './types';
 import './stream.css';
 
-type ProactiveOrigin = Extract<StreamTurnOrigin, 'urgent' | 'delivery' | 'watch' | 'briefing'>;
+type ProactiveOrigin = Extract<StreamTurnOrigin, 'urgent' | 'delivery' | 'watch' | 'briefing' | 'reminder'>;
 
 const MARKS: Record<ProactiveOrigin, { label: string; icon: LucideIcon }> = {
   urgent: { label: '紧急', icon: CircleAlert },
   delivery: { label: '交付', icon: PackageCheck },
   watch: { label: '守候命中', icon: Eye },
   briefing: { label: '晨间简报', icon: Sunrise },
+  reminder: { label: '提醒', icon: AlarmClock },
 };
 
 /**

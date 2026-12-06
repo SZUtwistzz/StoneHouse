@@ -131,7 +131,7 @@ type Turn = History[number] & {
   dedupe_key?: string | null;
 };
 const turnColumns = 'id,conversation_id,role,text,response_json,retention_json,answered_at,request_key,origin,headline,segments_json,anchor_json,review_note_json,dedupe_key';
-const PROACTIVE_ORIGINS_SQL = "('urgent','delivery','watch','briefing')";
+const PROACTIVE_ORIGINS_SQL = "('urgent','delivery','watch','briefing','reminder')";
 const PRIMARY_TITLE = 'HouseBot 主对话';
 const IMPLICIT_FOCUS_WINDOW_MS = 30 * 60_000;
 
@@ -654,6 +654,13 @@ export async function retainedAssistantTurn(ctx: AppContext, ownerId: string, in
   // transcript on the first turn, but cannot inject it into another or impersonate a stored turn.
   const refs = new Map<string,SourceRef>();
   const observe = (items:SourceRef[]) => { for (const item of items) refs.set(JSON.stringify(item),item); };
+  // Sources this turn read or quoted on purpose. Replayed history still binds retention through
+  // `refs`, but only these decide whether an owner-direct L1 write needs a confirmation.
+  const turnRefs = new Map<string,SourceRef>();
+  const observeTurn = (items:SourceRef[]) => {
+    observe(items);
+    for (const item of items) turnRefs.set(JSON.stringify(item),item);
+  };
   let conclusion:string|null = null;
 
   let replyToAnchor: StreamAnchor | undefined;
@@ -664,7 +671,7 @@ export async function retainedAssistantTurn(ctx: AppContext, ownerId: string, in
       [ownerId, id, input.replyToTurnId],
     );
     if (quoted) {
-      const { readable, projected } = projectTurnState(ctx, ownerId, quoted, observe);
+      const { readable, projected } = projectTurnState(ctx, ownerId, quoted, observeTurn);
       const anchor = parseAnchor(quoted.anchor_json);
       if (anchor?.taskId) replyTaskId = anchor.taskId;
       if (readable && projected.text !== undisclosed && !protectedAssistantText(ctx, ownerId, projected.text) && !checkHardBlockedIntent(projected.text)) {
@@ -794,8 +801,9 @@ export async function retainedAssistantTurn(ctx: AppContext, ownerId: string, in
     complete,
     assertCurrent,
     currentSources: () => [...refs.values()],
-    observeSources: observe,
+    turnSources: () => [...turnRefs.values()],
+    observeSources: observeTurn,
     retainConclusion: value => { conclusion=value; },
-    related: query => searchAssistantHistory(ctx, ownerId, id, input.message, query, observe),
+    related: query => searchAssistantHistory(ctx, ownerId, id, input.message, query, observeTurn),
   });
 }

@@ -9,7 +9,7 @@
     "body": {
       "today": [
         {
-          "id": "tsk_01m89ajfyn6fscvz8fsskd00q3",
+          "id": "tsk_01m95gfsfcgcvpnm43e7sp34d6",
           "title": "看新版首页稿",
           "notes": "核对桌面与 iPhone 首屏层级和回复入口。",
           "due": {
@@ -20,6 +20,7 @@
           },
           "reminderOffsetMinutes": 30,
           "reminderLabel": "提前 30 分钟",
+          "remindedAt": null,
           "completed": false,
           "completedAt": null,
           "source": {
@@ -27,17 +28,17 @@
             "connectionId": "conn_feishu",
             "connectionName": "飞书",
             "conversationId": "conv_design",
-            "messageId": "msg_01m89ajfym0km5fpxsqj51djkz",
+            "messageId": "msg_01m95gfsfby0nrm8hkh01afa99",
             "mailId": null,
             "assignmentId": null,
             "label": "设计评审 · @你 新版首页稿看一下",
-            "href": "/messages/conv_design?highlightMessage=msg_01m89ajfym0km5fpxsqj51djkz"
+            "href": "/messages/conv_design?highlightMessage=msg_01m95gfsfby0nrm8hkh01afa99"
           },
           "version": 1,
-          "href": "/tasks/tsk_01m89ajfyn6fscvz8fsskd00q3/edit"
+          "href": "/tasks/tsk_01m95gfsfcgcvpnm43e7sp34d6/edit"
         },
         {
-          "id": "tsk_01m89ajfyn6fscvz8fsskd00q5",
+          "id": "tsk_01m95gfsfdsftg5yaf2da3fca2",
           "title": "整理课堂笔记",
           "notes": "补充计算机网络第 12 周 TCP 拥塞控制推导。",
           "due": {
@@ -48,16 +49,17 @@
           },
           "reminderOffsetMinutes": 30,
           "reminderLabel": "提前 30 分钟",
+          "remindedAt": null,
           "completed": false,
           "completedAt": null,
           "source": null,
           "version": 1,
-          "href": "/tasks/tsk_01m89ajfyn6fscvz8fsskd00q5/edit"
+          "href": "/tasks/tsk_01m95gfsfdsftg5yaf2da3fca2/edit"
         }
       ],
       "upcoming": [
         {
-          "id": "tsk_01m89ajfyn6fscvz8fsskd00q4",
+          "id": "tsk_01m95gfsfdsftg5yaf2da3fca1",
           "title": "提交网络实验报告草稿",
           "notes": "",
           "due": {
@@ -68,6 +70,7 @@
           },
           "reminderOffsetMinutes": 120,
           "reminderLabel": "提前 2 小时",
+          "remindedAt": null,
           "completed": false,
           "completedAt": null,
           "source": {
@@ -77,17 +80,17 @@
             "conversationId": null,
             "messageId": null,
             "mailId": null,
-            "assignmentId": "asg_01m89ajfyj035yn42cjv2gvzjg",
+            "assignmentId": "asg_01m95gfsf9bmsmk4avp65ww01b",
             "label": "网络实验报告 · 计算机网络",
-            "href": "/assignments/asg_01m89ajfyj035yn42cjv2gvzjg"
+            "href": "/assignments/asg_01m95gfsf9bmsmk4avp65ww01b"
           },
           "version": 1,
-          "href": "/tasks/tsk_01m89ajfyn6fscvz8fsskd00q4/edit"
+          "href": "/tasks/tsk_01m95gfsfdsftg5yaf2da3fca1/edit"
         }
       ],
       "someday": [
         {
-          "id": "tsk_01m89ajg5tgft68tx421ejg5we",
+          "id": "tsk_01m95gfsspcjcsdc30185vwr98",
           "title": "下午三点改到 3 号会议室",
           "notes": "",
           "due": {
@@ -98,6 +101,7 @@
           },
           "reminderOffsetMinutes": 30,
           "reminderLabel": "提前 30 分钟",
+          "remindedAt": null,
           "completed": false,
           "completedAt": null,
           "source": {
@@ -105,19 +109,19 @@
             "connectionId": "conn_wechat",
             "connectionName": "微信",
             "conversationId": "conv_weekly",
-            "messageId": "msg_01m89ajfym0km5fpxsqj51djkw",
+            "messageId": "msg_01m95gfsfby0nrm8hkh01afa96",
             "mailId": null,
             "assignmentId": null,
             "label": "产品周会群 · 下午三点改到 3 号会议室",
-            "href": "/messages/conv_weekly?highlightMessage=msg_01m89ajfym0km5fpxsqj51djkw"
+            "href": "/messages/conv_weekly?highlightMessage=msg_01m95gfsfby0nrm8hkh01afa96"
           },
           "version": 1,
-          "href": "/tasks/tsk_01m89ajg5tgft68tx421ejg5we/edit"
+          "href": "/tasks/tsk_01m95gfsspcjcsdc30185vwr98/edit"
         }
       ],
       "completed": [
         {
-          "id": "tsk_01m89ajfyp61bxem4baa0mramk",
+          "id": "tsk_01m95gfsfdsftg5yaf2da3fca3",
           "title": "复查实验数据",
           "notes": "核对索引查询耗时与实验截图。",
           "due": {
@@ -128,11 +132,12 @@
           },
           "reminderOffsetMinutes": null,
           "reminderLabel": "不提醒",
+          "remindedAt": null,
           "completed": true,
           "completedAt": "2026-11-19T13:10:00+08:00",
           "source": null,
           "version": 1,
-          "href": "/tasks/tsk_01m89ajfyp61bxem4baa0mramk/edit"
+          "href": "/tasks/tsk_01m95gfsfdsftg5yaf2da3fca3/edit"
         }
       ]
     }

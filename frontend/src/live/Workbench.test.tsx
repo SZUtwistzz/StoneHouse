@@ -14,7 +14,7 @@ const original = {
 const task: Task = {
   id: 'task-A', title: '审核设计稿', notes: '', version: 1, href: '/tasks/task-A/edit', source: original,
   due: { at: null, label: null, fullLabel: null, bucket: 'someday' }, completed: false,
-  reminderOffsetMinutes: 30, reminderLabel: '提前 30 分钟', completedAt: null,
+  reminderOffsetMinutes: 30, reminderLabel: '提前 30 分钟', remindedAt: null, completedAt: null,
 };
 const mail = {
   id: 'mail-A', subject: '设计草稿', account: { name: 'Gmail', connectionId: 'gmail-demo', provider: 'gmail' },

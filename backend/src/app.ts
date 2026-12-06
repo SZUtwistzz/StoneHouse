@@ -67,6 +67,7 @@ import { housebotDeliveryMigration } from './platform/db/migrations/housebot-del
 import { housebotSkillsMigration } from './platform/db/migrations/housebot-skills.js';
 import { housebotDeliverablesMigration } from './platform/db/migrations/housebot-deliverables.js';
 import { housebotRuntimeMigration } from './platform/db/migrations/housebot-runtime.js';
+import { taskReminderMigration } from './platform/db/migrations/task-reminders.js';
 import { cleanSourceDerivatives } from './modules/ai/source-cleanup.js';
 import { assistantConversationMigration, assistantChatMigration, assistantSingleStreamMigration } from './modules/ai/conversations.js';
 import { assistantClarificationMigration, housebotMigration, personalAgentMigration } from './modules/personal-agent/schema.js';
@@ -274,7 +275,7 @@ export async function buildApp(config: AppConfig, deps: AppDeps = {}): Promise<B
   migrate(db, [...migrations, mailAuthorizationMigration, feishuAccountMigration, {
     id: 'owner_second_factor',
     sql: 'ALTER TABLE owners ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT -1; ALTER TABLE sessions ADD COLUMN second_factor_verified INTEGER NOT NULL DEFAULT 0;',
-  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration, proxyQualityMigration, feishuOauthCallbackMigration, footprintsMigration, bookingMailMigration, footprintsV3Migration, modelBudgetMigration, personalAgentMigration, assistantClarificationMigration, taskModelPrivacyMigration, materialsMigration, materialsPrivacyMigration, materialsMetadataMigration, assistantPushMigration, housebotMigration, assistantConversationMigration, housebotRuntimeMigration, housebotReadGrantsMigration, housebotDeliveryMigration, housebotConsent, housebotAsyncMigration, housebotDayMigration, housebotDreamingMigration, housebotWatchdogMigration, housebotQuietMigration, assistantChatMigration, housebotDeliverablesMigration, housebotSkillsMigration, assistantSingleStreamMigration, housebotMemoryV2Migration]);
+  }, edgeMigration, changkeMigration, pushMigration, savedCollectionsMigration, savedOAuthMigration, collectionEnrichmentMigration, proxyMigration, calendarMigration, proxyQualityMigration, feishuOauthCallbackMigration, footprintsMigration, bookingMailMigration, footprintsV3Migration, modelBudgetMigration, personalAgentMigration, assistantClarificationMigration, taskModelPrivacyMigration, materialsMigration, materialsPrivacyMigration, materialsMetadataMigration, assistantPushMigration, housebotMigration, assistantConversationMigration, housebotRuntimeMigration, housebotReadGrantsMigration, housebotDeliveryMigration, housebotConsent, housebotAsyncMigration, housebotDayMigration, housebotDreamingMigration, housebotWatchdogMigration, housebotQuietMigration, assistantChatMigration, housebotDeliverablesMigration, housebotSkillsMigration, assistantSingleStreamMigration, housebotMemoryV2Migration, taskReminderMigration]);
 
   if (deps.chatDatabasePath && !deps.assistantWorker) {
     try {

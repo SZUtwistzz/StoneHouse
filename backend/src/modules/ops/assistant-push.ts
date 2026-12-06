@@ -6,6 +6,7 @@ import type { AppContext } from '../../context.js';
 import { Errors } from '../../platform/errors.js';
 import { errorResponses } from '../../platform/http.js';
 import { assistantDeliveryLeaseMs, claimableNotices, morningNotice } from '../personal-agent/quiet-deliveries.js';
+import { reminderNotice } from '../personal-agent/quiet.js';
 
 // A separate opt-in keeps older workbench/monitor releases from treating an assistant-only
 // registration as permission to send outage alerts. Both topics use the same browser subscription.
@@ -42,7 +43,7 @@ export const assistantPushMigration = { id: 'assistant_push_deliveries_v1', sql:
 const notices = new Set([
   '助手已把成果放回你的待办。', '原待办的成果已修订。', '有一项长期委托建议，等你决定。',
   '待办里有一项操作等你确认。', '助手需要你补充这条待办的信息。', '助手发现了一件值得处理的事。', '这项委托已暂停，请打开待办查看。',
-  '打开待办查看更新。', '打开 HouseBot 查看更新。', morningNotice,
+  '打开待办查看更新。', '打开 HouseBot 查看更新。', morningNotice, reminderNotice,
 ]);
 export const isNeutralAssistantNotice = (message: string): boolean => notices.has(message);
 const deliveryId = z.string().regex(/^[a-f0-9]{32}$/);

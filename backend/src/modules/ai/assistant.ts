@@ -798,6 +798,7 @@ function runLocalFallback(
   sourceRefs: SourceRef[] = [],
   autoExecuteDirectL1 = false,
   emit?: (event: ChatUpdate) => void,
+  turnRefs: SourceRef[] = sourceRefs,
 ): AssistantTurnResponse {
   const m = message.trim();
   const started = Date.now();
@@ -807,8 +808,8 @@ function runLocalFallback(
 
   const applyDry = (dry: DryRunResult, replyPrefix: string): AssistantTurnResponse => {
     if (!ownerClause(m, m)) return localReply('如需执行这项更改，请直接告诉我要改动的记录。');
-    if (autoExecuteDirectL1 && canAutoExecuteDirectL1(dry, sourceRefs)) {
-      const prop = insertProposal(ctx, ownerId, dry, sourceRefs);
+    if (autoExecuteDirectL1 && canAutoExecuteDirectL1(dry, turnRefs)) {
+      const prop = insertProposal(ctx, ownerId, dry, turnRefs);
       const { action } = commitProposal(ctx, ownerId, prop.id);
       executedActions.push(action);
       const event = directL1TimelineEvent(dry, action, ctx.clock.now());
@@ -1057,6 +1058,8 @@ type TurnScope = {
   signal?: AbortSignal;
   emit?: (event: ChatUpdate) => void;
   currentSources: () => SourceRef[];
+  /** Sources read or quoted during this turn, without the replayed conversation history. */
+  turnSources: () => SourceRef[];
   observeSources: (refs: SourceRef[]) => void;
   retainConclusion: (value: string) => void;
   complete: (makeReply: () => AssistantTurnResponse) => AssistantTurnResponse;
@@ -1127,16 +1130,17 @@ export async function runAssistantTurn(
     scope.observeSources(command.sourceRefs ?? []);
     scope.assertCurrent();
     const sources = scope.currentSources();
+    const turnSources = scope.turnSources();
     const directDrys: DryRunResult[] = [];
     const confirmDrys: DryRunResult[] = [];
     for (const dry of writes) {
-      if (scope.autoExecuteDirectL1 && canAutoExecuteDirectL1(dry, sources)) directDrys.push(dry);
+      if (scope.autoExecuteDirectL1 && canAutoExecuteDirectL1(dry, turnSources)) directDrys.push(dry);
       else confirmDrys.push(dry);
     }
     const executedActions: ActionAuditView[] = [];
     const directEventSegments: StreamSegment[] = [];
     for (const dry of directDrys) {
-      const prop = insertProposal(ctx, ownerId, dry, sources);
+      const prop = insertProposal(ctx, ownerId, dry, turnSources);
       const { action } = commitProposal(ctx, ownerId, prop.id);
       executedActions.push(action);
       const event = directL1TimelineEvent(dry, action, ctx.clock.now());
@@ -1197,7 +1201,7 @@ export async function runAssistantTurn(
       const commands = localAssignment(input.message, input.focusTaskId);
       if (commands) return withProposals(applyAssignmentCommands(ctx, ownerId, commands, input.history, input.focusTaskId));
       if (related.length) return localReply('之前聊到过。\n\n' + related.map(t => (t.role === 'user' ? '你' : '助手') + '：' + t.text).join('\n\n'));
-      return runLocalFallback(ctx, ownerId, input.message, scope.currentSources(), Boolean(scope.autoExecuteDirectL1), scope.emit);
+      return runLocalFallback(ctx, ownerId, input.message, scope.currentSources(), Boolean(scope.autoExecuteDirectL1), scope.emit, scope.turnSources());
     });
     const timeout = AbortSignal.timeout(Math.min(180_000, Math.max(30_000, ctx.config.ai.timeoutMs * 8)));
     const signal = scope.signal ? AbortSignal.any([scope.signal, timeout]) : timeout;
