@@ -4,6 +4,15 @@
 
 ---
 
+## 2026-12-06
+
+### 17:13 · 新加坡正式版发布 `dbcc5070f6b0`（HouseBot 记忆系统 V2 与「记忆目录」UI、FTS5 + 语义向量混合检索、效率与稳定性加固及足迹地图容错）
+
+- 新加坡从 `main` 提交 `f9c9e21` 发布（涵盖 PR `#102`–`#110`：25 场景真实双模型基准冻结 `#102`、FTS5 + Float32 语义向量 RRF 混合检索与 30 题消融基准 `#103`、HouseBot 重复读压缩 / `NOT_A_RECORD` 提示 / 90s 流式超时 / Critic `workspace:*` 证据透传 / `housebot_repair` 90s 租约与技能复用去冗余 `#104`、用户 Routine `search_public_web` 与收藏 `read_public_page` 恢复 `#105`、真实 `qwen/qwen3-embedding-8b` 消融冻结与工具 `schemaHint` 字段级纠错 / 表格 coerce `#106`、FTS5 `search_rowid_map` $O(N)$ 删除优化与 `Db.afterRollback` 一致性修复 `#107`、足迹高德地图失败降级容错 `#108`、HouseBot 记忆系统 V2 含 SQLite 虚拟 `/memories` 分层树 / `memory_tool` / 混合记忆召回 / 三阶段原子 Dreaming / 结构化检查点 / 回执折叠 / 60+ 轮结构化滚压 / 隐私血缘与分次编辑安全加固及 `memory:eval -- --real` 20/20 冻结 `#109`，以及助手设置页「记忆目录」查看与内联两步确认遗忘 UI `#110`）。
+- 新加坡活动发布包为 `dbcc5070f6b0ded4ba065c815e0bf102dd9fbddf87a18f8be426be87f8e56401`，回滚点保留 `fe09b8f68b954c3d4983968d6d8aeb623c7c35617f6952ab5d19ea3b39b278b9`；工作台镜像 `sha256:69bde5c687e1acf8c5e50664a4ebdd32cdab64511276721bc69ba096836ed7de`，畅课镜像与线上逐字节一致 `sha256:6fcb13f65bfa602882b5112c1a7c0533324b34b4cf85298c62f34a7e5abaac5a`。
+- 打包阶段经 `./deploy/build-release.sh ... linux/amd64 --changke` 全绿通过后端（104 文件 / 1,240 项）、前端（56 文件 / 470 项 + `test:integration`）、畅课 Python（38 项）、发布管理器（8 项）、边缘接收器（13 项）与监控（11 项）测试；经 `./deploy/push-workbench.sh --bundle` 在新加坡完成 `SHA256SUMS` 与双 LUKS2 加密卷隔离副本 **旧 → 新 → 旧** SQLite 兼容核验（含 `housebot_memory_v2` 增量迁移）后重建 `stone-house-workbench-1` 与 `stone-house-assistant-1`；广州 QQ 接收器核对协议 `v2`（`798ae5c3c7b42fb1e8a338b2eb33328bbed6a415f507871e19a4a0631db27e2c`）。
+- 线上真实回执：公网 `https://stonehousedesk.cn/v1/health` 返回 `200`（`env: production`、`clockPinned: false`）、HTTP→HTTPS `308`、匿名 `/v1/auth/session` 与 `/v1/assistant/memory-files` 返回 `401`、公网 `/v1/ops/ready/chat` 与 `POST /v1/ingest/homelab/heartbeat` 返回 `404`、首页入口命中新构建 `/assets/index-gbZBwAaq.js`；新加坡环回 `/v1/health` 返回 `200`、`/v1/ops/ready/chat` 返回 `{"ok":true}`、Calends 返回 `200`、Caddy `active`、双 LUKS2 加密卷挂载正常，`stone-house-workbench-1` 与 `stone-house-assistant-1` 均为 `healthy`；本机 Colima 已停止并清理临时发布包。登录态正式浏览器与真机 iPhone 上的「记忆目录」UI 交互待所有者实机核验。
+
 ## 2026-12-03
 
 ### 22:08 · 新加坡正式版发布 `92e1673920d5`（足迹地图 IPv4 兜底、冷启动提速与 HTTP/3、委托彻底删除及 HouseBot 搜索/长任务/高能动性全面升级）
