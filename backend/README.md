@@ -33,6 +33,7 @@ src/
   config.ts               env validation (refuses unsafe production config)
   platform/               db (tx, afterCommit, migrations, chat-volume) · http (auth, idempotency, errors)
                           jobs (durable queue w/ leases) · events (SSE log) · search (FTS5 trigram)
+                          hybrid search (opt-in vectors + RRF over FTS5; embeddings · vector-index)
                           crypto (scrypt, AES-GCM secret box) · time (Beijing time) · clock
   connectors/             mock 畅课 / chat / GitHub · github/public (real GitHub API) · calends (stateless MCP)
                           changke (private socket) · Gmail / IMAP · Feishu user OAuth · QQ / WeChat edge adapter
@@ -51,6 +52,20 @@ test/                     Vitest SQLite & boundary integration suites
 - Task de-duplication resolves on the server-verified original (`source_key`), never on client-supplied keys.
 - Owner actions require an authenticated session. Device uploads use scoped `shi_` tokens; domestic edges authenticate with `she_` tokens; private ingest, bridge, and saved-account management routes return `404` on the public domain. [Session & idempotency](src/platform/http.ts) · [Ingest routes](src/modules/ingest/routes.ts) · [Bridge routes](src/modules/bridge/routes.ts)
 - Docked AI Assistant enforces L0–L3 governance in code (L3 external sends, credentials, and OAuth tampering are hard-blocked; L1/L2 writes use optimistic locks and undoable audit logs). Real chat and mail bodies are never sent to external models. [AI assistant](src/modules/ai/assistant.ts) · [AI suggestions](src/modules/ai/service.ts)
+
+## Hybrid search (optional)
+
+`/v1/search` and HouseBot `read_workspace({ domain: 'search' })` use FTS5 alone unless an embedding provider is configured. With one, FTS5 BM25 ranks and in-process cosine ranks over `search_vectors` (main volume, never `message`) are fused by Reciprocal Rank Fusion; every hit is still re-read through its live resolver. Writes stay synchronous on FTS5; vectors are back-filled in the background, keyed by `content_sha256`, and a provider failure falls back to FTS5 for that request.
+
+| Variable | Meaning |
+| --- | --- |
+| `EMBEDDING_BASE_URL` · `EMBEDDING_MODEL` · `EMBEDDING_API_KEY` | OpenAI-compatible `/embeddings` endpoint (HTTPS, or loopback HTTP such as a local Ollama). Base URL + model is enough to opt in. |
+| `EMBEDDING_PROVIDER` | `none` (default) · `openai-compatible` · `local` (offline hash vectors, development only) |
+| `EMBEDDING_DIMENSIONS` · `EMBEDDING_QUERY_PREFIX` | Optional model knobs |
+| `EMBEDDING_TIMEOUT_MS` · `EMBEDDING_QUERY_TIMEOUT_MS` | Back-fill batch timeout (8000) · per-search query timeout (1500) |
+| `EMBEDDING_MIN_SIMILARITY` · `SEARCH_RRF_K` · `SEARCH_VECTOR_WEIGHT` | Vector candidate floor (0.3) · RRF k (60) · vector list weight (1) |
+
+Text sent to an external provider is `redactSecrets`-filtered at the HTTP boundary; mail contributes its subject only, and tasks the model-privacy rule marks private are withheld. Calibrate the floor for a new model with `npm run search:eval -- --real` (synthetic corpus only).
 
 ## Connect an external source
 

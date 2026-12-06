@@ -999,4 +999,26 @@ ALTER TABLE hl_devices ADD COLUMN gpu_model TEXT;
 ALTER TABLE hl_devices ADD COLUMN disks_json TEXT;
 `,
   },
+  {
+    // Semantic side of hybrid search. Derived data only: rebuilt from main.search_index,
+    // so older releases that never touch it keep working. Chat messages live on the
+    // separate chat volume and are refused here by constraint. dims = 0 marks a row that
+    // was deliberately not sent to an external provider (privacy gate), so it is not retried.
+    id: 'search_vectors',
+    sql: `
+CREATE TABLE search_vectors (
+  owner_id       TEXT NOT NULL,
+  entity_type    TEXT NOT NULL CHECK (entity_type <> 'message'),
+  entity_id      TEXT NOT NULL,
+  model          TEXT NOT NULL,
+  dims           INTEGER NOT NULL CHECK (dims >= 0),
+  content_sha256 TEXT NOT NULL,
+  source_rowid   INTEGER NOT NULL,
+  vector         BLOB NOT NULL,
+  updated_at     INTEGER NOT NULL,
+  PRIMARY KEY (owner_id, entity_type, entity_id, model)
+) WITHOUT ROWID;
+CREATE INDEX search_vectors_owner_model ON search_vectors(owner_id, model, updated_at);
+`,
+  },
 ];

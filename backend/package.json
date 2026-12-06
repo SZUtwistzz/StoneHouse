@@ -15,6 +15,7 @@
     "contracts": "tsx scripts/export-contracts.ts",
     "owner:create": "node --env-file-if-exists=.env.local dist/cli/create-owner.js",
     "ai:eval": "tsx --env-file-if-exists=.env.local scripts/ai-eval.ts",
+    "search:eval": "tsx --env-file-if-exists=.env.local scripts/search-eval.ts",
     "test:frontend": "node --experimental-vm-modules --import tsx scripts/check-workbench.mjs",
     "mail:setup": "tsx scripts/personal-mail.ts setup",
     "mail:google": "tsx scripts/personal-mail.ts google",

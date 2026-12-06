@@ -90,7 +90,8 @@ export function registerSearchRoutes(app: FastifyInstance, ctx: AppContext): voi
     handler: async (req) => {
       const { q, types, limit } = req.query;
       if (!types.length || types.includes('email')) expireMail(ctx, req.ownerId);
-      const raw = ctx.search.query(req.ownerId, q, types.length ? types : null, limit * 3);
+      // FTS5 alone unless an embedding provider is configured; every hit is re-read below.
+      const raw = await ctx.hybrid.query(req.ownerId, q, types.length ? types : null, limit * 3);
       const groups = new Map<SearchEntityType, SearchHit[]>();
       for (const h of raw) {
         const hit=resolveSearchHit(ctx,req.ownerId,h.entityType,h.entityId);
