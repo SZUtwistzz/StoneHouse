@@ -448,4 +448,5 @@ body.is-resizing .ai-panel--docked { transition: none; }
 
 @media (max-width: 899px) {
   .ai-capability { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .ai-settings-block .ui-row-actions .btn { min-height: 44px; }
 }
