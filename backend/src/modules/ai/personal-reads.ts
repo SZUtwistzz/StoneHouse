@@ -105,9 +105,14 @@ function evidence(
     return { ...ref, generation: generationFor(ctx, ref, generation) };
   });
   const items = page.map(({ generation, ...r }) => ({ ...r, href: href(kind, { ...r, generation }) }));
+  const publicUrls =
+    kind === 'collection' && detail
+      ? page.flatMap((r) => (typeof r.url === 'string' && r.url.startsWith('https://') ? [r.url] : []))
+      : undefined;
   return redactValues({
     data: detail ? (items[0] ?? null) : { items, nextOffset: rows.length > limit ? offset + limit : null },
     citations: page.map((r) => ({ label: r.title || '原记录', href: href(kind, r) })),
+    ...(publicUrls?.length ? { publicUrls } : {}),
     sourceRefs: refs,
   });
 }
