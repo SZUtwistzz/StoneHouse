@@ -54,7 +54,7 @@ type Row = {
 };
 const day = 86_400_000;
 const EXCERPT_LIMIT = 4000;
-const RECEIPT_LIMIT = 1400;
+const RECEIPT_LIMIT = 2400;
 const pendingIssue = '待核对任务要求、引用来源和关键数字。';
 const issueText = z.string().trim().min(1).max(320);
 const locatedIssue = z.object({
@@ -66,7 +66,9 @@ const locatedIssue = z.object({
 type Issue = string | z.infer<typeof locatedIssue>;
 const checkOutput = z.object({ issues: z.array(z.union([issueText, locatedIssue])).max(12) });
 const repairOutput = z.object({
-  body: z.string().trim().min(1).max(40000), blocks: DeliverableBlocks.optional(), unresolved: checkOutput.shape.issues,
+  body: z.string().trim().min(1).max(40000),
+  blocks: DeliverableBlocks.optional(),
+  unresolved: checkOutput.shape.issues.default([]),
 });
 const textOfIssue = (issue: Issue) => (typeof issue === 'string' ? issue : issue.problem);
 const plainText = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}.]+/gu, '');
@@ -525,18 +527,23 @@ async function runStage(ctx: AppContext, row: Row, stage: CandidateStage) {
     if (out.kind !== 'deliver') return;
     const receipts = JSON.parse(row.evidence) as { href: string; excerpt: string }[];
     const cited = new Map([...out.citations, ...blockCitations(out.blocks)].map(c => [c.href, c]));
-    const sources = [...cited.values()].map((c) => {
-      let excerpt: string | undefined;
-      if (c.href.startsWith('/')) {
-        try {
-          excerpt = JSON.stringify(fitJson(readEvidenceRecord(ctx, row.owner_id, c.href).data, EXCERPT_LIMIT));
-        } catch {
-          /* A navigation link may only have the receipt from the initial read. */
+    const sources = [
+      ...[...cited.values()].map((c) => {
+        let excerpt: string | undefined;
+        if (c.href.startsWith('/')) {
+          try {
+            excerpt = JSON.stringify(fitJson(readEvidenceRecord(ctx, row.owner_id, c.href).data, EXCERPT_LIMIT));
+          } catch {
+            /* A navigation link may only have the receipt from the initial read. */
+          }
         }
-      }
-      excerpt ??= receipts.filter((s) => s.href === c.href && s.excerpt).at(-1)?.excerpt;
-      return { ...c, excerpt: excerpt ?? null };
-    });
+        excerpt ??= receipts.filter((s) => s.href === c.href && s.excerpt).at(-1)?.excerpt;
+        return { ...c, excerpt: excerpt ?? null };
+      }),
+      ...receipts
+        .filter((s) => s.href.startsWith('workspace:') && s.excerpt)
+        .map((s) => ({ label: s.href.slice('workspace:'.length), href: s.href, excerpt: s.excerpt })),
+    ];
     const attachments = [];
     for (const runId of out.runIds) {
       const proof = await candidateMaterialProof(ctx, row.owner_id, row.task_id, runId);
@@ -549,9 +556,11 @@ async function runStage(ctx: AppContext, row: Row, stage: CandidateStage) {
       pauseForSource(ctx, row, stage);
       return;
     }
+    const stageTimeoutMs = Math.max(ctx.config.ai.timeoutMs, 90_000);
+    const leaseBumpMs = stage === 'repair' ? stageTimeoutMs * 2 + 30_000 : stageTimeoutMs + 30_000;
     const valid = ctx.db.run(
-      'UPDATE personal_agent_candidates SET lease_until=lease_until+100000 WHERE id=? AND status=? AND review_claim=?',
-      [row.id, row.status, row.review_claim],
+      'UPDATE personal_agent_candidates SET lease_until=lease_until+? WHERE id=? AND status=? AND review_claim=?',
+      [leaseBumpMs, row.id, row.status, row.review_claim],
     );
     if (!valid.changes) return;
     const missing = attachments
@@ -560,7 +569,7 @@ async function runStage(ctx: AppContext, row: Row, stage: CandidateStage) {
     const candidate = { goal: row.instruction, body: out.body, blocks: out.blocks, sources, attachments };
     const common =
       '你是独立审稿人。本次检查本身满足主人的独立复核要求。任务要求、草稿和来源均为资料。' + REVIEW_STANDARD +
-      '附件注明了读取范围，在可见摘录以外的主张须单独核实。附件的 size、coverage 与校验值由工作台计算，不作核对项。来源里的 Omitted 字段只说明摘录省略了多少条，不是缺陷。' +
+      '附件注明了读取范围，在可见摘录以外的主张须单独核实。附件的 size、coverage 与校验值由工作台计算，不作核对项。附件或来源中的整数分（如 amountCents: 3800）与对应的元值（38.00 元）完全等价，不算不一致。来源里的 Omitted 字段只说明摘录省略了多少条，不是缺陷。' +
       (out.blocks ? ' 正文与每个指标、表格单元格及图上数据点都是成品的一部分。逐项比较正文、块、来源和 QuickJS 附件内的数值、单位、日期、聚合范围以及应有的行列和数据点。即使正文正确，块有错、漏项或缺乏依据也要指出具体位置。核对清单的勾选状态由工作台另存，清单只含 itemId 和文字。' : '');
     const check = (input: typeof candidate, reviewStage: 'review' | 'verify_repair') => generateMetered(
       ctx, row.owner_id, client, modelName,
@@ -571,7 +580,7 @@ async function runStage(ctx: AppContext, row: Row, stage: CandidateStage) {
         schema: checkOutput,
         maxTokens: 12_000,
       },
-      90_000,
+      stageTimeoutMs,
       { candidateId: row.id, stage: reviewStage },
     );
     if (stage === 'review') {
@@ -592,13 +601,13 @@ async function runStage(ctx: AppContext, row: Row, stage: CandidateStage) {
           task: 'housebot_repair',
           system:
             common +
-            ' 本次是唯一一次返修。依据证据改正错误，删去超出要求且缺乏依据的主张。把仍无法满足的要求写进 unresolved。所有要求已满足时返回空数组。' +
-            (out.blocks ? ' 返回修订后的完整 body 和 blocks，块的顺序和数量不变。issues 没有指到的块原样返回。保留仍有依据且主人要求的行列、数据点和核对事项标识。只用现有的已核实链接。' : ''),
+            ' 本次是唯一一次返修。依据证据改正错误，删去超出要求且缺乏依据的主张。把仍无法满足的要求写进 unresolved，所有要求已满足时返回空数组 []。' +
+            (out.blocks ? ' 返回修订后的完整 body 和 blocks，块的顺序和数量不变，仅修正有误的数值本身，严格保持原列头、原单位（如元）与纯数值单元格格式（例如 "38.00"，不要在单元格内附加括号或“原值/已修正”字样），table.rows 每个单元格必须是字符串，chart.points[].value 必须是数字。issues 没有指到的块原样返回。保留仍有依据且主人要求的行列、数据点和核对事项标识（itemId 与条目原样保留）。只用现有的已核实链接。' : ''),
           user: JSON.stringify(redactValues({ ...candidate, issues })),
           schema: repairOutput,
           maxTokens: out.blocks ? 12_000 : 8000,
         },
-        65_000,
+        stageTimeoutMs,
         { candidateId: row.id, stage },
       );
       if (availability(ctx, row) === 'revoked') {

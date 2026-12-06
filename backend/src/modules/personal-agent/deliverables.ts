@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { credentialUrl, redactValues } from '../ai/redact-secrets.js';
 
 export const deliverableGuide =
-  '简单短答只写 body。多源对比用 table + callout；账本、订阅、健康或设备趋势用 metrics + chart；实验准备或改期应急用 diff + checklist。块内只用纯文本和结构化引用，禁止 HTML、SVG、脚本、Markdown 链接和未查证的链接。保持同一核对事项的 itemId，不填写勾选状态。';
+  '简单短答或要求“简单交付一条结论”时只写 body，不传 blocks。多源对比用 table + callout；账本、订阅、健康或设备趋势用 metrics + chart；实验准备或改期应急用 diff + checklist。块内只用纯文本和结构化引用，禁止 HTML、SVG、脚本、Markdown 链接和未查证的链接。保持同一核对事项的 itemId，不填写勾选状态。';
 
 // A block is a document data structure. Only the explicit citation fields can carry links.
 const plain = (max: number) => z.string().trim().min(1).max(max)
