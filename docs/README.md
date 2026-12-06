@@ -18,6 +18,7 @@
 - **[`stonehouse.agent` 多智能体协同开发与自然语言交互参考手册](architecture/agentic-workflow-manual.md)**：类 PyTorch 官方文档体例的 Vibe Coding 标准语法、多 Agent 选型路由、10 大细分场景实战案例库与纠偏原语
 - **[HouseBot 单一永续对话流全天候智能体定义](architecture/housebot-agent-definition.md)**：单流永续交互模型、T0–T3 克制参谋型主动投递、L0–L3 去摩擦确认边界、一句话 Routine、四层上下文与轻量化 Always-On 支柱
   - **[HouseBot 25 场景基准测评快照（2026-12-03）](evidence/housebot-25-scenario-benchmark-20261203.md)**：DeepSeek Flash 被测 + Kimi K3.1 Pro 外部裁判的双真全量结果（硬底线 20/25 · 逐条核查 137/144 · 五维均分 8.72/10）、逐题成绩单、FAIL 根因与效率短板，作为后续优化的对照基线
+- **[混合检索召回消融基准快照（2026-12-06）](evidence/hybrid-search-eval-20261206.md)**：FTS5-only vs Vector-only vs Hybrid（RRF k=60）在 78 条合成语料、30 题四类场景上的 Recall@1/5、MRR@10、NDCG@5、负样本误召回、1k–50k 规模耗时与内存；离线模式结果，真实模型增益以 `npm --prefix backend run search:eval -- --real` 复测为准
 - **[系统架构与 Web + 桌面端双端演进蓝图](architecture/system-overview.md)**：同源 `/v1` 契约体系、源事实与个人状态解耦，以及 **Web/iPhone PWA 云工作台 + 原生桌面端本地 Harness** 协同演进设计
 - **[Claude 风格前端设计系统与三层文案规范](architecture/design-system.md)**：暖纸色彩与衬线排版令牌、`components/ui/` 基础组件库、`⌘K`/`⌘J`/`⌘\` 快捷键协议、`L-主`/`L-源`/`L-设` 三层文案治理与门禁标准
 - **关联跨端契约与历史视觉参照**：[V1 OpenAPI 契约与样例](../contracts/README.md) · [后端模块说明](../backend/README.md) · [V1 49 页设计交接](../Stone-House-UI/HANDOFF.md) · [页面清单](../Stone-House-UI/PAGES.md)
