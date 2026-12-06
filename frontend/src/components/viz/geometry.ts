@@ -43,7 +43,7 @@ export function colorSlots(names: Iterable<string>, size = PALETTE_SIZE): Map<st
 const LEDGER_SLOTS: Record<string, number> = {
   餐饮: 3, 交通: 6, 订阅: 0, 购物: 5, 日用: 1, 学习: 8, 娱乐: 2, 医疗: 9, 其他: 11,
   住房: 10, 人情转账: 7, 服饰美容: 5, 旅行: 4, 通讯: 9, 游戏: 0,
-  生活费: 4, 工资: 4, 奖学金: 4, 红包: 4, 退款: 4, 其他收入: 4,
+  生活费: 4, 工资: 4, 奖学金: 4, 红包: 4, 转账收入: 4, 退款: 4, 其他收入: 4,
 };
 export const categorySlot = (category: string) => LEDGER_SLOTS[category] ?? hash(category) % PALETTE_SIZE;
 

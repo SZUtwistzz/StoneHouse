@@ -1088,6 +1088,12 @@ export function registerLedgerRoutes(app: FastifyInstance, ctx: AppContext): voi
           if (sampleDuplicates.length < 20) sampleDuplicates.push(duplicate);
           if (duplicate) {
             duplicates++;
+            // Files imported before 交易类型 was kept left it empty. Fill only that source fact so 重新归类 can use it;
+            // the category and anything the owner set stay as they are.
+            if (row.rawCategory) {
+              ctx.db.run(`UPDATE transactions SET raw_category = ? WHERE owner_id = ? AND source = ? AND external_ref = ? AND raw_category = ''`,
+                [row.rawCategory, req.ownerId, imp.source, row.externalRef]);
+            }
             continue;
           }
           const guess = withMemory(row, learned);

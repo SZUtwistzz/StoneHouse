@@ -111,6 +111,26 @@ describe('category engine', () => {
     ['优衣库', '', '服饰美容'],
     ['美团单车', '', '交通'],
     ['某某科技有限公司', '', '其他'],
+    // Real shapes that used to fall into 其他 or the wrong bucket.
+    ['广东 ELEVEN 7', '订单：100000000000000000000000000001', '日用'],
+    ['7‑Eleven', 'SEVEN ELEVEN, KIOSK TAK 15 AT MTR TAI KOO STATION', '日用'],
+    ['湘小悦湘菜', '湘小悦湘菜', '餐饮'],
+    ['小牛三合一', '小牛炸鸡馍', '餐饮'],
+    ['古茗', '霞山区金纺服装城店', '餐饮'],
+    ['山姆会员商店SamsCLUB', '深圳福田山姆会员商店', '日用'],
+    ['米科-全球上网', '中国香港-高速流量10G/天按天套餐', '通讯'],
+    ['荔园文山湖餐厅', '深圳市伟芬山湖酒店管理有限公司', '餐饮'],
+    ['广东联通', '为130****0000交费30.00元', '通讯'],
+    ['腾讯云费用账户-移动支付', '腾讯云购买云服务-100000000001', '订阅'],
+    ['杭州深度求索', 'DeepSeek-API服务(130******00)', '订阅'],
+    ['MTR CORPORATION LIMI', '消费', '交通'],
+    ['深圳大学', '新荔园小巴6号车', '交通'],
+    ['深圳大学', '南校区餐厅2楼新', '餐饮'],
+    ['美团', '某某健身馆（深大店）-美团App-00000000000000000000000000000001', '娱乐'],
+    ['美团', '某某生活超市（霞山店）-美团App-00000000000000000000000000000002', '日用'],
+    ['超电（上海）信息科技有限公司', '明日方舟 龙泡泡毛绒玩偶-黍VER.', '购物'],
+    ['广东省公安厅出入境管理局', '000000000000001', '旅行'],
+    ['叁柒陆文化', '376文印工作室', '学习'],
   ])('%s → %s', (counterparty, title, expected) => {
     expect(classify({ type: 'expense', source: 'wechatpay', counterparty, title: title || counterparty, rawCategory: '商户消费' }).category).toBe(expected);
   });
@@ -121,6 +141,43 @@ describe('category engine', () => {
     const learned = new Map([[`expense:${matchKey('瑞克M小俄餐猪排饭深大店', '')}`, '娱乐']]);
     expect(classify({ type: 'expense', source: 'wechatpay', counterparty: '瑞克M小俄餐猪排饭深大店', title: 'x' }, learned)).toMatchObject({ category: '娱乐', origin: 'learned' });
     expect(classify({ type: 'expense', source: 'alipay', counterparty: '某酒店', title: '住宿', rawCategory: '酒店旅游' }).category).toBe('旅行');
+  });
+
+  it('person-to-person money: transfers in are 转账收入 unless the note says 生活费; scanned personal QR codes default to 餐饮', () => {
+    const income = (title: string, rawCategory: string) => classify({ type: 'income', source: 'wechatpay', counterparty: '某人', title, rawCategory }).category;
+    expect(income('转账备注:微信转账', '转账')).toBe('转账收入');
+    expect(income('转账备注:给儿子的生活费', '转账')).toBe('生活费');
+    expect(income('收款方备注:二维码收款', '二维码收款')).toBe('转账收入');
+    expect(income('某人', '微信红包')).toBe('红包');
+    expect(classify({ type: 'expense', source: 'wechatpay', counterparty: '张阿姨', title: '收款方备注:二维码收款', rawCategory: '扫二维码付款' }))
+      .toMatchObject({ category: '餐饮', origin: 'bill' });
+    // A readable merchant still wins over the QR default.
+    expect(classify({ type: 'expense', source: 'wechatpay', counterparty: '叁柒陆文化', title: '376文印工作室', rawCategory: '扫二维码付款' }).category).toBe('学习');
+  });
+
+  it('re-importing a file fills a missing 交易类型 without touching categories, then 重新归类 can use it', async () => {
+    const csv = wechatCsv([
+      '2026-11-10 12:00:00,微信红包,Morn,/,收入,¥8.88,零钱,已存入零钱,4600001\t,/,/',
+      '2026-11-11 12:00:00,商户消费,湘小悦湘菜,湘小悦湘菜,支出,¥20.00,零钱,支付成功,4600002\t,M2\t,/',
+    ]);
+    const first = await importCsv(csv);
+    await t.send('POST', `/v1/ledger/imports/${first.id}/confirm`);
+    // Rows imported before 交易类型 was stored: no raw type, old categories.
+    t.ctx.db.run(`UPDATE transactions SET raw_category = '', category = '其他收入', category_origin = 'rule' WHERE external_ref = '4600001'`);
+    t.ctx.db.run(`UPDATE transactions SET raw_category = '', category = '其他', category_origin = 'user' WHERE external_ref = '4600002'`);
+
+    const again = await importCsv(csv);
+    const confirmed = (await t.send('POST', `/v1/ledger/imports/${again.id}/confirm`)).body;
+    expect(confirmed.duplicateCount).toBe(2);
+    const rows = t.ctx.db.all<{ external_ref: string; raw_category: string; category: string }>(
+      `SELECT external_ref, raw_category, category FROM transactions WHERE external_ref IN ('4600001','4600002') ORDER BY external_ref`);
+    expect(rows).toEqual([
+      { external_ref: '4600001', raw_category: '微信红包', category: '其他收入' },
+      { external_ref: '4600002', raw_category: '商户消费', category: '其他' },
+    ]);
+    // The owner's own 其他 stays; the red packet is proposed for 红包.
+    const plan = (await t.get('/v1/ledger/reclassify')).body;
+    expect(plan.groups).toEqual([expect.objectContaining({ from: '其他收入', to: '红包', count: 1 })]);
   });
 
   it('import stores the counterparty, learns from a correction and applies it to the same merchant', async () => {
