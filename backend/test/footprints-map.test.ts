@@ -164,6 +164,31 @@ describe('高德地点识别', () => {
     }
   });
 
+  it('reads the AMap response body after the initial header deadline', async () => {
+    const headerDeadlineMs = 250;
+    let requests = 0;
+    const server = createServer((_req, res) => {
+      requests += 1;
+      res.writeHead(200);
+      res.flushHeaders();
+      setTimeout(() => res.end('map data'), headerDeadlineMs + 150).unref();
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    try {
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error('Expected a loopback address');
+      const url = new URL(`http://127.0.0.1:${address.port}/`);
+      const response = await fetchAmap(url, { signal: AbortSignal.timeout(5000) }, headerDeadlineMs);
+      expect(response.status).toBe(200);
+      await expect(response.text()).resolves.toBe('map data');
+      expect(requests).toBe(1);
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  });
+
   it('converts WGS-84 to GCJ-02 inside China only', () => {
     const [lat, lng] = wgsToGcj(22.5338, 113.9372);
     const shift = haversine(22.5338, 113.9372, lat, lng);

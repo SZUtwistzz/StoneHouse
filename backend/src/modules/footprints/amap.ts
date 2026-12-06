@@ -41,7 +41,11 @@ export async function fetchAmap(url: URL, options: { signal: AbortSignal }, firs
   if (!isLoopbackHost(host) && (ipv4PreferredUntil.get(host) ?? 0) > now) {
     return undiciFetch(url, { ...options, dispatcher: ipv4 });
   }
-  const initialSignal = AbortSignal.any([options.signal, AbortSignal.timeout(firstAttemptMs)]);
+  const firstAttempt = new AbortController();
+  const headerDeadline = setTimeout(() => {
+    firstAttempt.abort(new DOMException('AMap response headers timed out', 'TimeoutError'));
+  }, firstAttemptMs).unref();
+  const initialSignal = AbortSignal.any([options.signal, firstAttempt.signal]);
   try {
     return await fetch(url, { ...options, signal: initialSignal });
   } catch (error) {
@@ -50,6 +54,8 @@ export async function fetchAmap(url: URL, options: { signal: AbortSignal }, firs
     // A blackholed IPv6 route can burn undici's entire 10s connect timeout and race the outer deadline.
     // Fail fast on the dual-stack attempt and retry over IPv4 with the remaining deadline.
     return undiciFetch(url, { ...options, dispatcher: ipv4 });
+  } finally {
+    clearTimeout(headerDeadline);
   }
 }
 
