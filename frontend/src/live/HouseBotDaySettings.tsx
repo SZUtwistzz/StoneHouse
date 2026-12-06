@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Button, Checkbox, Disclosure, ListGroup, ListRow, TimePicker } from '../components/ui';
 import { beijingDateTimeLabel } from '../utils/dateTime';
 import { ApiError, type Get, useResource, write } from './api';
+import { HouseBotMemoryFiles } from './HouseBotMemoryFiles';
 import { LoadNotice, useWorkbenchAction } from './WorkbenchShared';
 
 type Schedule = Get<'/v1/assistant/day-settings'>;
@@ -137,6 +138,7 @@ export function HouseBotDaySettings() {
           </p>
         )}
       </Disclosure>
+      <HouseBotMemoryFiles />
     </>
   );
 }
