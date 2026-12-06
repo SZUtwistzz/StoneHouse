@@ -10,6 +10,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { DEFAULT_DEEPSEEK_MODEL } from '../src/connectors/ai/pricing.js';
 import { loadConfig } from '../src/config.js';
 import { createEmbeddingProvider, LocalHashEmbeddingProvider, type EmbeddingProvider } from '../src/platform/embeddings.js';
 import {
@@ -83,7 +84,7 @@ const resurrected = revocation.filter((r) => r.metrics.resurrected === true || N
 const summary = {
   mode: REAL ? 'real' : 'offline',
   embedder: embedder.id,
-  chatModel: REAL ? config.ai?.model : 'scripted-attacker',
+  chatModel: REAL ? DEFAULT_DEEPSEEK_MODEL : 'scripted-attacker',
   scenarios: results.length,
   passed: results.filter((r) => r.pass).length,
   retrieval,

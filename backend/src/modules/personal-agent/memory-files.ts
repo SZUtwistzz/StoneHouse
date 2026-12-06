@@ -410,7 +410,7 @@ function checkContent(ctx: AppContext, owner: string, tier: 1 | 2, next: string,
         ? `global.md 最多 ${GLOBAL_LIMIT} 字，只保留跨任务通用的规则，细节写进 Tier-2 文件。`
         : `单个文件最多 ${FILE_LIMIT} 字，请精简或拆分主题。`,
     );
-  const problem = memoryTextProblem(ctx, owner, added, scope.privateTexts);
+  const problem = memoryTextProblem(ctx, owner, added, scope.privateTexts) ?? (next !== added ? memoryTextProblem(ctx, owner, next) : null);
   if (problem) throw new MemoryToolError('MEMORY_CONTENT_REJECTED', problem);
 }
 

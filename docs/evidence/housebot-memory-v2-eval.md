@@ -4,7 +4,7 @@
 >
 > 运行模式：**离线模式（确定性，无网络）** · 2026-12-06 · `npm --prefix backend run memory:eval`
 >
-> **`--real` 尚未运行。** 真实 Embedding 与 DeepSeek 会产生费用，需所有者指示后再跑，结果另存一份快照。
+> 真实模型（`--real`，OpenRouter `qwen/qwen3-embedding-8b` + DeepSeek `deepseek-flash`）实测结果已另存为 [housebot-memory-v2-eval-real-20261206.md](housebot-memory-v2-eval-real-20261206.md)。
 
 ## 1. 运行条件
 

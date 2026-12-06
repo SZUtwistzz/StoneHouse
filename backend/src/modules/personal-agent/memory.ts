@@ -353,7 +353,10 @@ export async function refreshMemoryVectors(ctx: AppContext, owner: string): Prom
   const stale = ctx.db.tx(() =>
     readableMemoryFiles(ctx, owner).filter((f) => {
       const text = f.title + '\n' + f.content;
-      if (provider.external && (protectedText(ctx, owner, text) || f.sourceRefs.some((r) => ['email', 'message', 'conversation', 'dream_source'].includes(r.kind))))
+      if (
+        provider.external &&
+        (protectedText(ctx, owner, text) || effectiveRefs(ctx, owner, f).some((r) => ['email', 'message', 'conversation', 'dream_source'].includes(r.kind)))
+      )
         return false;
       const row = ctx.db.get<{ content_sha256: string }>(
         'SELECT v.content_sha256 FROM personal_agent_memory_vectors v JOIN personal_agent_memory_files f USING(owner_id,path) WHERE v.owner_id=? AND v.path=? AND v.model=? AND v.content_sha256=f.content_sha256',
