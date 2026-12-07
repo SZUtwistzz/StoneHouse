@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { m } from 'motion/react';
 import {
   ArrowUpRight,
   BookOpen,
@@ -12,9 +13,10 @@ import { useAppStore } from '../store/AppStore';
 import { AvatarWithChannel, ChannelInlineIcon } from '../components/ChannelBadge';
 import { buildTodaySchedule } from '../utils/schedule';
 
-import { useLive, useResource, write, type Get } from '../live/api';
+import { useLive, useResource, type Get } from '../live/api';
+import { useSettlingRows, useTaskCompletion } from '../live/taskCompletion';
 import { useOwnerProfile } from '../live/ownerProfile';
-import { Badge, CheckboxBox, ListGroup, ListRow, Page, Section, Skeleton } from '../components/ui';
+import { Badge, CheckboxBox, ListGroup, ListRow, Page, PRESENCE, Presence, Section, Skeleton, rowShift, usePointerLight } from '../components/ui';
 import { greeting, hourFromLabel } from '../utils/greeting';
 import './Today.css';
 import { CampusPending, useCampusAction } from '../live/CampusShared';
@@ -48,6 +50,7 @@ export function LiveTodayPage() {
   const result = useResource<TodayDto>('/v1/today');
   const { displayName } = useOwnerProfile();
   const action = useCampusAction(result.reload);
+  const completion = useTaskCompletion(result.reload);
   const data = result.data;
   if (!data) return result.error ? <CampusPending {...result} /> : <Page width="wide"><Skeleton variant="today" label="正在读取今天" /></Page>;
   const schedule = data.timeline.map(item => ({
@@ -61,15 +64,14 @@ export function LiveTodayPage() {
     showReply: reply.mentionsMe && reply.canSendAsSelf,
     href: reply.href + '?highlightMessage=' + encodeURIComponent(reply.waitingMessageId),
   }));
+  const tasks = [...data.tasks.open, ...data.tasks.completed].map(task => ({ ...task, completed: completion.isCompleted(task) }));
   const toggle = (id: string) => {
     const task = [...data.tasks.open, ...data.tasks.completed].find(item => item.id === id);
-    if (task) void action.run(async () => {
-      await write('PATCH', `/v1/tasks/${encodeURIComponent(id)}`, { completed: !task.completed }, { version: task.version });
-    });
+    if (task) completion.toggle(task);
   };
   return <><TodayLayout scheduleItems={schedule} heroItem={schedule.find(item => item.key === data.next?.key)}
     replyTargets={replies} dateLabel={data.dateLabel} timeLabel={data.nowLabel} ownerName={displayName}
-    toggleTaskComplete={toggle} activeTodayTasks={data.tasks.open} completedTodayTasks={data.tasks.completed}
+    toggleTaskComplete={toggle} activeTodayTasks={tasks.filter(task => !task.completed)} completedTodayTasks={tasks.filter(task => task.completed)}
     emptyHint={data.emptyHint} />
     <Page width="wide">
       {action.notice && <p className="today-notice" role="status">{action.notice}</p>}
@@ -96,6 +98,13 @@ function TodayLayout({ scheduleItems, heroItem, dateLabel, timeLabel, replyTarge
   const navigate = useNavigate();
   const { setMobileOriginTab } = useAppStore();
   const [showCompletedTasks, setShowCompletedTasks] = useState(false);
+  const activeRows = useSettlingRows(activeTodayTasks, completedTodayTasks);
+  const completedRows = useSettlingRows(completedTodayTasks, activeTodayTasks);
+  const nextLight = usePointerLight();
+  const tick = (task: TaskRow) => {
+    (task.completed ? completedRows : activeRows).hold(task.id);
+    toggleTaskComplete(task.id);
+  };
   const subsequentItems = scheduleItems.filter(item => item.key !== heroItem?.key);
   const hello = greeting(ownerName, hourFromLabel(timeLabel));
   const goFromToday = (path: string) => {
@@ -131,7 +140,8 @@ function TodayLayout({ scheduleItems, heroItem, dateLabel, timeLabel, replyTarge
                       className={`today-slot${isFirst ? ' is-next' : ''}${isLast ? ' is-last' : ''}`}>
                       <span className="today-slot-time tabular">{entry.timeLabel}</span>
                       <span className="today-slot-rail" aria-hidden="true"><span className="today-slot-dot" /></span>
-                      <button type="button" className="today-entry" onClick={() => goFromToday(entry.href)}>
+                      <button type="button" className="today-entry" onClick={() => goFromToday(entry.href)}
+                        {...(isFirst ? nextLight : {})}>
                         {isFirst && (entry.urgencyBadge || entry.deadlineAdjusted) && (
                           <span className="today-entry-flags">
                             {entry.urgencyBadge && <Badge tone="accent">{entry.urgencyBadge}</Badge>}
@@ -187,15 +197,15 @@ function TodayLayout({ scheduleItems, heroItem, dateLabel, timeLabel, replyTarge
               <Section title="待办"
                 action={<button type="button" className="link-muted" onClick={() => navigate('/tasks')}><span>查看待办</span><ChevronRight size={15} /></button>}>
                 {activeTodayTasks.length === 0 && completedTodayTasks.length === 0 && <p className="today-quiet">今天没有待办。</p>}
-                <ul className="today-list">
-                  {activeTodayTasks.map((task) => (
-                    <li key={task.id} className="today-task">
+                <ul className="today-list"><Presence initial={false}>
+                  {activeRows.rows.map((task) => (
+                    <m.li key={task.id} layout="position" variants={rowShift} {...PRESENCE} className="today-task">
                       <CheckboxBox standalone size="md" checked={task.completed} ariaLabel={task.title}
-                        onChange={() => toggleTaskComplete(task.id)} />
-                      <span className="today-task-title">{task.title}</span>
-                    </li>
+                        onChange={() => tick(task)} />
+                      <span className={`today-task-title ui-strike${task.completed ? ' is-struck' : ''}`}>{task.title}</span>
+                    </m.li>
                   ))}
-                </ul>
+                </Presence></ul>
                 {completedTodayTasks.length > 0 && (
                   <div className="today-done">
                     <button type="button" className="today-done-toggle" aria-expanded={showCompletedTasks}
@@ -203,15 +213,15 @@ function TodayLayout({ scheduleItems, heroItem, dateLabel, timeLabel, replyTarge
                       {showCompletedTasks ? '收起已完成' : `已完成（${completedTodayTasks.length}）`}
                     </button>
                     {showCompletedTasks && (
-                      <ul className="today-list">
-                        {completedTodayTasks.map((task) => (
-                          <li key={task.id} className="today-task is-done">
-                            <CheckboxBox standalone size="md" checked ariaLabel={task.title}
-                              onChange={() => toggleTaskComplete(task.id)} />
-                            <span className="today-task-title">{task.title}</span>
-                          </li>
+                      <ul className="today-list"><Presence initial={false}>
+                        {completedRows.rows.map((task) => (
+                          <m.li key={task.id} layout="position" variants={rowShift} {...PRESENCE} className="today-task is-done">
+                            <CheckboxBox standalone size="md" checked={task.completed} ariaLabel={task.title}
+                              onChange={() => tick(task)} />
+                            <span className={`today-task-title ui-strike${task.completed ? ' is-struck' : ''}`}>{task.title}</span>
+                          </m.li>
                         ))}
-                      </ul>
+                      </Presence></ul>
                     )}
                   </div>
                 )}

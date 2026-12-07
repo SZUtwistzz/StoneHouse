@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, Code2, ExternalLink } from 'lucide-react';
 import { StoneHouseMark } from '../components/StoneHouseMark';
+import { useTilt } from '../components/ui/pointerFx';
 import {
   getOrderedShowcaseProjects,
   SHOWCASE_CATEGORY_LABEL,
@@ -14,9 +15,10 @@ function ProjectCard({ project }: { project: ShowcaseProject }) {
   const linkProps = project.external
     ? { target: '_blank', rel: 'noreferrer' }
     : {};
+  const tilt = useTilt();
 
   return (
-    <article className="public-project-card">
+    <article className="public-project-card ui-lift" {...tilt}>
       <a className="public-project-cover-link" href={project.href} {...linkProps}>
         {project.cover ? (
           <img

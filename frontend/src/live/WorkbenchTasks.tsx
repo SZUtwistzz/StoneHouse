@@ -4,29 +4,36 @@ import { ArrowLeft, ArrowUpRight, CheckSquare, ChevronRight, Plus, Trash2 } from
 import { ApiError, type Get, useResource, write } from './api';
 import { LoadNotice, PageTitle, type Task, useListLocation, useReturnTo, useWorkbenchAction } from './WorkbenchShared';
 import { toBeijingParts } from '../utils/dateTime';
-import { Badge, CheckboxBox, DateTimePicker, InlineAlert, EmptyState, Segmented, Select, type PickerPreset } from '../components/ui';
+import { m } from 'motion/react';
+import { Badge, CheckboxBox, DateTimePicker, InlineAlert, EmptyState, PRESENCE, Presence, Segmented, Select, rowShift, type PickerPreset } from '../components/ui';
 import { addDays, nextWeekday } from '../utils/dateLabel';
 import { useServerNow } from './clock';
 import { AssistantTask, DelegateForm } from './AssistantTasks';
+import { useSettlingRows, useTaskCompletion } from './taskCompletion';
 import './WorkbenchTasks.extracted.css';
 
 const groups = [['today', '今天'], ['upcoming', '即将到期'], ['someday', '未设截止'], ['completed', '已完成']] as const;
+type Group = typeof groups[number][0];
+/** The server's own grouping (GET /v1/tasks), applied to a done flag that is still being saved. */
+const groupOf = (task: Task, completed: boolean): Group =>
+  completed ? 'completed' : task.due.bucket === 'overdue' ? 'today' : task.due.bucket;
 
 export function LiveTasks() {
   const list = useListLocation();
   const tab = groups.find(([key]) => key === list.params.get('filter'))?.[0] ?? 'today';
   const tasks = useResource<Get<'/v1/tasks'>>('/v1/tasks');
-  const action = useWorkbenchAction();
-  const items = tasks.data?.[tab] ?? [];
+  const completion = useTaskCompletion(tasks.reload);
+  const all = tasks.data ? groups.flatMap(([key]) => tasks.data![key] ?? []) : [];
+  const inTab = all.filter(task => groupOf(task, completion.isCompleted(task)) === tab);
+  const settling = useSettlingRows(inTab, all);
+  const items = settling.rows;
   const selectedId = list.params.get('selected');
   const selected = selectedId ? items.find(item => item.id === selectedId) : items[0];
   const toggle = (task: Task) => {
-    const completed = !task.completed;
-    void action.run('complete:' + task.id + ':' + task.version,
-      key => write('PATCH', '/v1/tasks/' + encodeURIComponent(task.id), { completed }, { key, version: task.version }),
-      undefined, cause => { if (cause instanceof ApiError && cause.status === 412) tasks.reload(); });
+    settling.hold(task.id);
+    completion.toggle(task);
   };
-  const blocked = action.busy || Boolean(tasks.error);
+  const blocked = Boolean(tasks.error);
 
   return <div className="wb-page">
     <div className="page-header"><div className="page-header-left">
@@ -36,25 +43,27 @@ export function LiveTasks() {
     </div><div className="wb-actions"><button className="btn" onClick={() => list.open('/tasks/new?assistant=1')}>交给助手</button>
       <button className="btn btn-primary" onClick={() => list.open('/tasks/new')}><Plus size={16} />新建待办</button></div></div>
     <LoadNotice {...tasks} loading={!tasks.data && tasks.loading} />
-    {action.error && <InlineAlert>{action.error}</InlineAlert>}
     {tasks.data && items.length === 0 && <EmptyState title="这里是空的" description="当前分组暂无待办。" />}
-    {items.length > 0 && <div className="two-col-divided"><div className="wb-stack">{items.map(task =>
-      <div key={task.id} className={'wb-row' + (task.id === selected?.id ? ' wb-selected' : '')}>
-        <CheckboxBox standalone size="md" className="wb-check" checked={task.completed} ariaLabel={'切换完成状态：' + task.title}
+    {items.length > 0 && <div className="two-col-divided"><div className="wb-stack"><Presence initial={false}>{items.map(task => {
+      const done = completion.isCompleted(task);
+      return <m.div key={task.id} layout="position" variants={rowShift} {...PRESENCE}
+        className={'wb-row' + (task.id === selected?.id ? ' wb-selected' : '')}>
+        <CheckboxBox standalone size="md" className="wb-check" checked={done} ariaLabel={'切换完成状态：' + task.title}
           disabled={blocked} onChange={() => toggle(task)} />
         <button className="wb-copy" aria-pressed={task.id === selected?.id} onClick={() => list.select(task.id)}>
-          <strong>{task.title}</strong><span className="wb-meta">{task.due.label ?? '未设截止'}{task.source && ' · ' + task.source.label}</span>
-          {task.remindedAt && !task.completed && <Badge tone="info">已提醒</Badge>}
+          <strong><span className={'ui-strike' + (done ? ' is-struck' : '')}>{task.title}</span></strong><span className="wb-meta">{task.due.label ?? '未设截止'}{task.source && ' · ' + task.source.label}</span>
+          {task.remindedAt && !done && <Badge tone="info">已提醒</Badge>}
         </button>
         <button className="touch-target-btn" aria-label={'编辑待办：' + task.title} onClick={() => list.open(task.href, task.id)}><ChevronRight size={16} /></button>
-      </div>)}</div>{selected ? <section className="wb-detail">
+      </m.div>;
+    })}</Presence></div>{selected ? <section className="wb-detail">
         <h2>{selected.title}</h2><p className="wb-meta">{selected.due.fullLabel ?? '未设截止'} · {selected.reminderLabel}
-          {selected.remindedAt && !selected.completed && <> <Badge tone="info">已提醒</Badge></>}</p>
+          {selected.remindedAt && !completion.isCompleted(selected) && <> <Badge tone="info">已提醒</Badge></>}</p>
         {selected.source && <button className="btn" onClick={() => list.open(selected.source!.href, selected.id)}>{selected.source.label} <ArrowUpRight size={15} /></button>}
         {selected.notes && <div className="card-subtle wb-body">{selected.notes}</div>}
         <AssistantTask key={selected.id} task={selected} preview />
         <div className="wb-actions"><button className="btn btn-primary" onClick={() => list.open(selected.href, selected.id)}>编辑待办</button>
-          <button className="btn" disabled={blocked} onClick={() => toggle(selected)}>{selected.completed ? '撤销完成' : '标记已完成'}</button></div>
+          <button className="btn" disabled={blocked} onClick={() => toggle(selected)}>{completion.isCompleted(selected) ? '撤销完成' : '标记已完成'}</button></div>
       </section> : <p className="wb-meta">所选待办不在当前分组，请选择一条待办。</p>}</div>}
   </div>;
 }
