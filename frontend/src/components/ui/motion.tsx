@@ -54,6 +54,15 @@ export const sheetBottom: Variants = {
   shown: { y: 0, transition: SPRING_DRAWER },
   gone: { y: '100%', transition: { duration: 0.2, ease: [0.4, 0, 1, 1] } },
 };
+/**
+ * A list row that was ticked off (or brought back): it fades out sliding a few pixels toward the end, then the rows
+ * below glide up on the shared spring (give them `layout="position"`). No height animation, so focus rings are never clipped.
+ */
+export const rowShift: Variants = {
+  hidden: { opacity: 0, x: -6 },
+  shown: { opacity: 1, x: 0, transition: SPRING },
+  gone: { opacity: 0, x: 10, transition: { duration: 0.18, ease: [0.4, 0, 1, 1] } },
+};
 export const fade: Variants = {
   hidden: { opacity: 0 },
   shown: { opacity: 1, transition: { duration: 0.18, ease: 'easeOut' } },

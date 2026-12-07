@@ -30,7 +30,15 @@ Stone House 的界面辨识度来自三件事：**衬线标题与阅读排版**�
 - **按钮**：普通按钮是一张浮起的纸键（`--btn-bg` + 细边 + 极淡投影），主按钮在墨色上加 1px 顶部内高光；按下时下沉 1px。禁用态改为淡底淡字（`--btn-disabled-*`），不再是半透明的灰块。
 - **表单卡**：独立表单页用 `.ui-form-card`（浮起白纸 + 细线 + 极淡投影）承载内凹输入框，动作行用 `.ui-form-actions` 靠右（手机两键等宽、44pt）。
 
-### 1.3 字体与版宽阶梯
+### 1.3 克制的亮点（动效与质感）
+亮点只放在少数位置，不加新颜色，每屏仍只有一处陶土橙；系统开启「减弱动态效果」时全部静止，触屏设备不做跟随鼠标的效果（[pointerFx.ts](../../frontend/src/components/ui/pointerFx.ts) 只在精确指针且未减弱动态时生效）。
+- **纸面颗粒**：整张画布上铺一层几乎看不出的纤维颗粒（`--paper-grain`，`body::after`，不拦截点击，打印时隐藏）。
+- **高光细边**：墨色小签与深色主题浮层顶边有一道 1px 高光（`--specular-edge`）；墨色主按钮与发送键在鼠标移入时扫过一道柔光，按下时下沉并微缩。图标按钮按下微缩后弹回。
+- **完成待办**：勾选即时显示为已完成并在后台保存（[taskCompletion.ts](../../frontend/src/live/taskCompletion.ts)），勾框轻弹并散开一圈墨色细环，标题自左向右划线（`.ui-strike`），这一行原位停留约 0.65 秒后淡出，下面的行顺滑上移（`rowShift` + `layout`）；Toast 提供「撤销」。保存失败时这一行恢复原样并提示。只用于本人的完成状态，截止时间、金额和发送不做先显示后保存。
+- **「今天」下一件事**：桌面端鼠标经过时有一圈很淡的暖光跟随（`--today-spotlight`），时间轴上的橙色圆点轻轻呼吸发光。
+- **作品集卡片**：悬停时微微抬起，阴影变成多层（`--shadow-lift`），并随鼠标倾斜至多 3°（`.ui-lift` + `useTilt`）。
+
+### 1.4 字体与版宽阶梯
 - **衬线体（`--font-serif`）**：用于页面 `H1`（`30px`）/ `H2`（`20px`）、「今天」问候与登录品牌字标（`40px`）、文章阅读器正文（`17px/1.8`）及日记无框编辑器。拉丁字母自托管 `@fontsource/source-serif-4`；macOS / iOS 直接调用系统「宋体-简」（`Songti SC`），非 Apple 平台经 [serif-cjk.ts](../../frontend/src/styles/serif-cjk.ts) 按需异步加载中文衬线分片，避免污染首屏 CSS。
 - **无衬线体（`--font-sans`）**：用于导航、按钮、表单控件、列表辅助信息与数据卡片；所有金额、时间、指标数字强制启用 `tabular-nums` 等宽数字对齐。
 - **标准居中版宽**：阅读页 `--w-read: 720px` · 常规业务页 `--w-default: 1040px` · 宽表页 `--w-wide: 1200px` · 全幅双栏/三栏页（消息、日程）`width="full"`。
@@ -55,7 +63,7 @@ Stone House 的界面辨识度来自三件事：**衬线标题与阅读排版**�
 | `DatePicker` · `TimePicker` · `DateTimePicker` · `Popover` | 一切日期 / 时间输入的唯一入口，**禁止再用原生 `type="date" / "time" / "datetime-local"`**。触发器只写人话（「明天 周五 09:00」「11 月 28 日 周六」，跨年才带年份）；弹层顶部放**按场景配置**的一键快捷项，下面是周一起始月历与 15 分钟刻度时间列；时间框可直接键入 `1437` / `14:37`；结束时间用 `after` 只列开始之后并标时长，改开始保持时长。`today` / `now` 由调用方取服务端时钟（`live/clock.ts`），值仍是 `YYYY-MM-DD` / `YYYY-MM-DDTHH:mm`，不改契约、不在前端重算截止。桌面为锚定弹层（传送进所在 Sheet，`Esc` 以 `popover` 优先级先于 Sheet 关闭），iPhone 为可下拉关闭的底部抽屉 |
 | `Select` · `Checkbox` · `Disclosure` · `Chip` / `ChipGroup` | 表单选择件的唯一入口，**禁止再用原生 `<select>` / 裸 `<details>` / 浏览器默认外观的复选框**（在线页面已全部迁移；仅无后端时使用的早期原型页 `pages/*Pages.tsx` 保留原样）。`Select` 与日期选择器同一外观（同高、同填充、同 chevron），桌面弹出带 ✓ 的锚定列表、iPhone 走底部抽屉，键盘 ↑↓ / Home / End / Enter / 首字母跳转，`Esc` 经快捷键注册表先于 Sheet 关闭；`Checkbox` 是重绘外观的原生 `type="checkbox"`（墨色方框加描线勾，按下微缩，整行可点，`disabled` / 表单 / 键盘保持平台行为），自排版的行用 `CheckboxBox` 只放方框：在调用方的 `<label>` 里是普通方框，独立放在列表行里传 `standalone`（自带手机 44pt 隐形热区，可加 `tooltip`），列表行用 `size="md"`；待办、作业与「今天」的勾选都走它，禁止再用 `role="checkbox"` 按钮或图标冒充；`Disclosure` 为安静的文字触发器加旋转 chevron，面板高度缓动展开；`Chip` 为可换行切换胶囊，普通胶囊选中为墨色实底并滑入小勾，带色调类（如日程 `cal-tone-*`）的胶囊保留色点、选中填充色调。`Disclosure` 基于无样式的 Base UI（`@base-ui/react`），关闭时面板不渲染，外观只用本站令牌 |
 | `motion` · `Presence` | 浮层动效唯一来源（[motion.tsx](../../frontend/src/components/ui/motion.tsx)）：`Sheet` / `Menu` / `PeriodPicker` / `⌘K` 搜索 / Toast 共用一套「利落克制」弹簧（约 200ms 到位、无可见回弹，离场为短淡出），iPhone 底部弹层自下滑入；条件渲染的 `Sheet` 须包在 `<Presence>` 里才有离场动画；动画引擎按需异步加载，遵守系统「减弱动态效果」；禁止各页自写 `@keyframes` 进出场。少数由 CSS 驱动的外壳表面（AI 停靠面板、AI 浮层与底部弹层、提示签）用同一手感的 CSS 曲线令牌 `--ease-spring` / `--dur-spring` |
-| Toast（`pushToast(text, tone)`） | 屏幕下方居中的墨色反白小签，左侧一个语义小图标：`ok` 勾、`info` 信息、`warn` 三角、`danger` 圆形感叹号，图标颜色取 `--toast-*`；`ok` / `info` 约 3 秒、`warn` / `danger` 约 5 秒后离开；多条时依次叠放，弹簧进出、其余几条平滑让位；容器常驻且为 `role="status"`，读屏能听到每一条 |
+| Toast（`pushToast(text, tone, { action })`） | 顶栏下方居中的墨色反白小签，左侧一个语义小图标：`ok` 勾、`info` 信息、`warn` 三角、`danger` 圆形感叹号，图标颜色取 `--toast-*`；`ok` / `info` 约 3 秒、`warn` / `danger` 约 5 秒后离开；多条时依次叠放，弹簧进出、其余几条平滑让位；容器常驻且为 `role="status"`，读屏能听到每一条。可带**一个**动作（如「撤销」）：带动作的小签停留约 5 秒，底边一道细线随时间缩短，表示还能撤销多久（减弱动态效果时静止） |
 
 ### 2.2 三列应用外壳与全局快捷键协议
 - **三列非模态外壳**（[AppShell.tsx](../../frontend/src/components/AppShell.tsx)）：桌面窗口 $\ge 1180\text{px}$ 时采用 `可折叠侧栏 (56px/展开) | 主内容区 | 右侧停靠式 AI 助手面板 (360–560px 可拖拽)`，打开助手并点击引用跳转原记录时**不关闭面板**，支持边看原文边追问；窄窗口与 `/messages` 宽度不足时自动切换为轻遮罩覆盖抽屉，iPhone 端采用 `92dvh` 底部可下滑弹层。

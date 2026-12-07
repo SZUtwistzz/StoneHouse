@@ -309,6 +309,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
     isMacDisplay,
     scrollPositions,
     toasts,
+    dismissToast,
     resetDemoData,
   } = useAppStore();
 
@@ -770,9 +771,11 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
         <MotionScope><Presence initial={false}>
           {toasts.map((t) => {
             const Icon = TOAST_ICONS[t.tone];
-            return <m.div key={t.id} layout className={`toast toast--${t.tone}`} variants={popBelow} {...PRESENCE}>
+            return <m.div key={t.id} layout className={`toast toast--${t.tone}${t.action ? ' has-action' : ''}`} variants={popBelow} {...PRESENCE}>
               <Icon className="toast-icon" size={15} strokeWidth={2} aria-hidden="true" />
-              <span>{t.text}</span>
+              <span className="toast-text">{t.text}</span>
+              {t.action && <button type="button" className="toast-action" onClick={() => { dismissToast(t.id); t.action?.run(); }}>{t.action.label}</button>}
+              {t.action && <span className="toast-timer" aria-hidden="true" />}
             </m.div>;
           })}
         </Presence></MotionScope>

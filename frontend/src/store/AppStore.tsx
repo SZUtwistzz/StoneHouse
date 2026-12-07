@@ -93,6 +93,15 @@ export interface ToastMessage {
   id: string;
   text: string;
   tone: ToastTone;
+  /** One short follow-up, such as 撤销; pressing it runs `run` and closes the toast. */
+  action?: ToastAction;
+  /** How long the toast stays, in ms; drawn as a thin bar that runs out when there is an action. */
+  duration: number;
+}
+
+export interface ToastAction {
+  label: string;
+  run: () => void;
 }
 
 interface ConvertToTaskResult {
@@ -163,8 +172,9 @@ let pendingDemoSeq = 1;
 interface AppContextValue extends PersistedState {
   // UI transient state
   toasts: ToastMessage[];
-  /** Confirmation by default; pass a tone for waiting, partial or failed outcomes. */
-  pushToast: (text: string, tone?: ToastTone) => void;
+  /** Confirmation by default; pass a tone for waiting, partial or failed outcomes, and an action such as 撤销. */
+  pushToast: (text: string, tone?: ToastTone, options?: { action?: ToastAction }) => string;
+  dismissToast: (id: string) => void;
   searchModalOpen: boolean;
   setSearchModalOpen: (open: boolean) => void;
   pageIndexOpen: boolean;
@@ -464,14 +474,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [state, live]);
 
-  const pushToast = useCallback((text: string, tone: ToastTone = 'ok') => {
-    const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setToasts((prev) => [...prev.slice(-2), { id, text, tone }]);
-    // Warnings and failures stay long enough to be read in full.
-    window.setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, tone === 'ok' || tone === 'info' ? 3200 : 5200);
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
+
+  const pushToast = useCallback((text: string, tone: ToastTone = 'ok', options: { action?: ToastAction } = {}) => {
+    const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    // Warnings, failures and toasts that offer an action stay long enough to be read and used.
+    const duration = options.action || (tone !== 'ok' && tone !== 'info') ? 5200 : 3200;
+    setToasts((prev) => [...prev.slice(-2), { id, text, tone, action: options.action, duration }]);
+    window.setTimeout(() => dismissToast(id), duration);
+    return id;
+  }, [dismissToast]);
 
   // Notify if an in-flight message was recovered into pending_confirmation on page reload
   useEffect(() => {
@@ -1421,6 +1435,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     shortcutPlatform,
     toasts,
     pushToast,
+    dismissToast,
     searchModalOpen,
     setSearchModalOpen,
     pageIndexOpen,
@@ -1485,6 +1500,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 };
+
+/** For live widgets that may also render without the app shell (embedded views, isolated tests): toasts become no-ops. */
+export function useOptionalAppStore(): AppContextValue | null {
+  return useContext(AppContext);
+}
 
 export function useAppStore(): AppContextValue {
   const ctx = useContext(AppContext);

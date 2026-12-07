@@ -45,7 +45,15 @@
   border: 1.6px solid var(--text-muted);
   background: var(--bg-main);
 }
-.today-slot.is-next .today-slot-dot { margin-top: 27px; border-color: var(--accent); background: var(--accent); }
+.today-slot.is-next .today-slot-dot {
+  margin-top: 27px; border-color: var(--accent); background: var(--accent);
+  animation: today-dot-breathe 2.8s ease-in-out infinite;
+}
+/* The dot of the next thing breathes a soft terracotta halo: still the one orange focus, just alive. */
+@keyframes today-dot-breathe {
+  0%, 100% { box-shadow: 0 0 0 0 var(--today-dot-glow); }
+  55% { box-shadow: 0 0 0 6px transparent; }
+}
 
 .today-entry {
   display: flex;
@@ -73,6 +81,16 @@
   transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur) var(--ease-out);
 }
 .today-slot.is-next .today-entry:hover { background: var(--bg-raised); border-color: var(--today-next-edge-hover); box-shadow: var(--shadow-sm), 0 10px 24px -14px rgba(31, 30, 27, 0.22); }
+/* Desktop only: a faint warm light follows the pointer across the next thing (set by usePointerLight). */
+.today-slot.is-next .today-entry::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
+  background: radial-gradient(280px circle at var(--spot-x, 50%) var(--spot-y, 50%), var(--today-spotlight), transparent 70%);
+  transition: opacity var(--dur) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .today-slot.is-next .today-entry:hover::after { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .today-slot.is-next .today-slot-dot { animation: none; } }
 /* The next thing is a sheet of paper lifted off the page; its only terracotta is a thin round-capped rule on the left,
    the timeline dot and the countdown, so light stays airy and dark doesn't turn muddy. */
 .today-slot.is-next .today-entry::before, .today-hero::before {
@@ -125,7 +143,6 @@
 
 .today-task { display: flex; align-items: center; gap: 12px; padding: 11px 0; }
 .today-task-title { font-size: 15px; }
-.today-task.is-done .today-task-title { color: var(--text-secondary); text-decoration: line-through; }
 .today-done { margin-top: 6px; }
 .today-done-toggle { padding: 6px 0; border: none; background: none; font-size: 13px; color: var(--text-secondary); }
 .today-done-toggle:hover { color: var(--text-primary); }

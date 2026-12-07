@@ -124,8 +124,19 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
   position: relative; display: inline-flex; align-items: center; justify-content: center;
   width: 32px; height: 32px; padding: 0; border: none; border-radius: var(--radius-sm);
   background: transparent; color: var(--text-secondary);
-  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-spring) var(--ease-spring);
 }
+/* A card you can pick up: on hover it lifts off the page with a layered shadow and leans a few degrees toward
+   the pointer (useTilt sets --tilt-x / --tilt-y). Touch screens and reduced motion get the still card. */
+.ui-lift { transition: transform 360ms var(--ease-spring), box-shadow var(--dur) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .ui-lift:hover {
+    transform: perspective(900px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) translateY(-3px);
+    box-shadow: var(--shadow-lift);
+  }
+}
+/* Pressed: the icon key dips, then springs back on release. */
+.ui-icon-btn:active:not(:disabled) { transform: scale(0.9); transition-duration: 60ms; }
 .ui-icon-btn--sm { width: 28px; height: 28px; }
 .ui-icon-btn:hover:not(:disabled), .ui-icon-btn.is-active { background: var(--bg-hover); color: var(--text-primary); }
 .ui-icon-btn:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -562,6 +573,22 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--btn-primary-bg
 .ui-check-mark path { stroke-dasharray: 12; stroke-dashoffset: 12; transition: stroke-dashoffset 160ms var(--ease-out) 40ms; }
 .ui-check-input:checked + .ui-check-mark path { stroke-dashoffset: 0; }
 .ui-check-input:not(:checked) + .ui-check-mark path { transition-delay: 0ms; transition-duration: 90ms; }
+/* A fresh tick: the box springs back a touch past full size and an ink ring spreads and fades from it. */
+.ui-check-input.is-pop:checked { animation: ui-check-pop 420ms var(--ease-spring); }
+@keyframes ui-check-pop {
+  0% { transform: scale(0.88); box-shadow: 0 0 0 0 color-mix(in srgb, var(--btn-primary-bg) 32%, transparent); }
+  45% { transform: scale(1.08); }
+  100% { transform: scale(1); box-shadow: 0 0 0 7px transparent; }
+}
+
+/* Struck-through text that draws its line from left to right when it turns on (a ticked to-do). */
+.ui-strike {
+  background-image: linear-gradient(currentColor, currentColor); background-repeat: no-repeat;
+  background-position: 0 58%; background-size: 0% 1px;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  transition: background-size 320ms var(--ease-out), color var(--dur) var(--ease-out);
+}
+.ui-strike.is-struck { background-size: 100% 1px; color: var(--text-muted); }
 
 /* ---------- Switch: ink track, sliding knob ---------- */
 .ui-switch {

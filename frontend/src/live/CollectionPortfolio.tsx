@@ -4,10 +4,11 @@ import { ArrowDown, ArrowUp, ArrowUpRight, Globe, Plus } from 'lucide-react';
 import { getOrderedShowcaseProjects, SHOWCASE_CATEGORY_LABEL } from '../data/showcaseProjects';
 import { useLocalSimulation, useResource, write, type Get } from './api';
 import { SourceBackLink, ResourceStatus, SourceLink, projectPath, useMutation, useRequestKey, type Project } from './CollectionShared';
-import { Checkbox, Disclosure, EmptyState, InlineAlert, Select, type SelectOption } from '../components/ui';
+import { Checkbox, Disclosure, EmptyState, InlineAlert, Select, useTilt, type SelectOption } from '../components/ui';
 
 function HostedShowcaseSection() {
   const hosted = getOrderedShowcaseProjects();
+  const tilt = useTilt();
   if (!hosted.length) return null;
   return (
     <section className="portfolio-hosted-section" aria-label="已托管公开作品">
@@ -20,7 +21,7 @@ function HostedShowcaseSection() {
       </div>
       <div className="portfolio-hosted-grid">
         {hosted.map(project => (
-          <article className="card portfolio-hosted-card" key={project.slug}>
+          <article className="card portfolio-hosted-card ui-lift" key={project.slug} {...tilt}>
             {project.cover && (
               <a className="portfolio-hosted-cover-link" href={project.href} target="_blank" rel="noreferrer">
                 <img className="portfolio-hosted-cover" src={project.cover} alt={`${project.title} 封面`} loading="lazy" />

@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Collapsible } from '@base-ui/react/collapsible';
 import { ChevronRight } from 'lucide-react';
 
@@ -36,9 +36,12 @@ export function CheckboxBox({ size = 'sm', standalone = false, tooltip, classNam
 }
 
 function BoxInput({ checked, onChange, disabled, id, name, ariaLabel }: BoxProps) {
+  // Only a tick the person just made pops and rings; boxes that load already checked stay still.
+  const [pop, setPop] = useState(false);
   return <>
-    <input type="checkbox" className="ui-check-input" checked={checked} disabled={disabled} id={id} name={name}
-      aria-label={ariaLabel} onChange={event => onChange(event.target.checked)} />
+    <input type="checkbox" className={`ui-check-input${pop ? ' is-pop' : ''}`} checked={checked} disabled={disabled} id={id} name={name}
+      aria-label={ariaLabel} onAnimationEnd={() => setPop(false)}
+      onChange={event => { setPop(event.target.checked); onChange(event.target.checked); }} />
     <svg className="ui-check-mark" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.3 5 8.6 9.6 3.6" /></svg>
   </>;
 }
