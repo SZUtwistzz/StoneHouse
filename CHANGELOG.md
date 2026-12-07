@@ -4,6 +4,16 @@
 
 ---
 
+## 2026-12-07
+
+### 16:40 · 新加坡正式版发布 `3ba0d123ef6f`，上线待办提醒与新版设置
+
+- 发布自 `main` 提交 `f64b7e7`。HouseBot 到点投递一次待办提醒，手机推送遵守免打扰时段（[#112](https://github.com/SZUtwistzz/StoneHouse/pull/112)）。桌面与手机设置按分区显示（[#113](https://github.com/SZUtwistzz/StoneHouse/pull/113)）。账本与收藏改进分类，X 书签可使用链接预览和图片替代文字（[#114](https://github.com/SZUtwistzz/StoneHouse/pull/114)、[#115](https://github.com/SZUtwistzz/StoneHouse/pull/115)）。设置页端到端验收随 [#116](https://github.com/SZUtwistzz/StoneHouse/pull/116) 更新。
+- 活动发布包 `3ba0d123ef6f86eac82a2a38cff6e064e3e019b34f90b6d92ae1ccd4531e0385`，回滚点 `dbcc5070f6b0ded4ba065c815e0bf102dd9fbddf87a18f8be426be87f8e56401`。工作台与 HouseBot 使用 `sha256:5289d2a23042f9ba3f5803a834cacba60aa974e7c69b29bf6854f0c74241722f`。畅课复用与本次构建逐字节相同的 `sha256:6fcb13f65bfa602882b5112c1a7c0533324b34b4cf85298c62f34a7e5abaac5a`，运输包只传工作台镜像。服务器校验完整清单并完成隔离 SQLite 旧版、新版、旧版读写兼容检查。
+- 本地自动化通过后端 1,268 项、前端 470 项、生产构建入口双会话集成、发布管理器 8 项、广州接收器 13 项、畅课 38 项与监控 11 项。Linux/amd64 镜像内私有日志 10 项与崩溃恢复冒烟通过。
+- 生产公网健康检查返回 200，HTTP 跳转返回 308，匿名会话返回 401，私有聊天探测、广州节点机器指令及机器上报返回 404。公网加载 `/assets/index-CRkAWxWp.js`，与运行镜像一致。新加坡工作台与 HouseBot 均健康，双卷已挂载，环回聊天检查和 Calends 均返回 200。只读确认 SQLite 已应用 `task_reminder_fires_v1`。
+- 所有者授权广州 QQ 小号在已有私聊及群聊发送纯文本。新加坡经登录会话保存 `direct,group`，广州运行接收器同样启用两项，核对协议 v2 和账号绑定。读取覆盖私聊、两个指定群与其他群的直接 @。本次取得权限回执，真实群聊投递、iPhone 待办推送另验。
+
 ## 2026-12-03
 
 ### 22:08 · 新加坡正式版发布 `92e1673920d5`（足迹地图 IPv4 兜底、冷启动提速与 HTTP/3、委托彻底删除及 HouseBot 搜索/长任务/高能动性全面升级）
