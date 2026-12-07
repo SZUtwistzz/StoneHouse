@@ -323,6 +323,8 @@ body.is-resizing .ai-panel--docked { transition: none; }
 .ai-composer .hb-reply-bar { margin: 0 14px; }
 /* On home 小石 sits on the composer's left edge; the quote starts beside it instead of under it. */
 .ai-home-chat .ai-composer .hb-reply-bar { margin-left: 82px; }
+.ai-composer .hb-queue { margin: 0 14px; }
+.ai-home-chat .ai-composer .hb-queue { margin-left: 82px; }
 .ai-input.has-quote { border-top-left-radius: var(--radius-md); border-top-right-radius: var(--radius-md); }
 .ai-archive { display: grid; gap: 12px; }
 .ai-archive-back.btn { justify-self: start; }
@@ -385,6 +387,7 @@ body.is-resizing .ai-panel--docked { transition: none; }
   background: none; color: var(--text-muted);
 }
 .ai-context-chip button:hover { background: var(--bg-selected); color: var(--text-primary); }
+.ai-send-group { display: inline-flex; flex-shrink: 0; align-items: center; gap: 6px; }
 .ai-send {
   display: inline-flex;
   align-items: center;

@@ -373,3 +373,187 @@ it('routes files handed to 小石: bills to the review, timetables to the campus
   expect(writes).toEqual(['/v1/ledger/imports']);
   expect(screen.queryByRole('list', { name: '试试问小石' })).toBeNull();
 });
+
+// ---------- The outer loop: messages written during a reply wait in a queue ----------
+
+/**
+ * A turn server that keeps each reply open until the test finishes it, and counts how many replies ran at once.
+ * Anything that is not a turn goes to `other`.
+ */
+function heldTurns(server: ReturnType<typeof streamServer>, other: (path: string, init: RequestInit) => Response = () => json({})) {
+  const sent: Array<{ message: string; key: string }> = [];
+  const open: Array<(outcome?: TurnResponse | 'error') => void> = [];
+  let running = 0;
+  let most = 0;
+  const handler = (path: string, init: RequestInit) => {
+    if (path !== '/v1/ai/assistant/turn/stream') return other(path, init);
+    const body = JSON.parse(String(init.body));
+    sent.push({ message: body.message, key: new Headers(init.headers).get('Idempotency-Key')! });
+    most = Math.max(most, ++running);
+    return sse(controller => {
+      controller.enqueue(frame({ type: 'delta', text: '正在回复：' + body.message }));
+      const settle = (outcome?: TurnResponse | 'error') => {
+        running--;
+        if (outcome === 'error') controller.enqueue(frame({ type: 'error', code: 'INTERNAL', message: '这次回复未完成，请重试。', status: 500, retryable: true }));
+        else controller.enqueue(frame({ type: 'final', response: server.record(body, outcome ?? reply('答：' + body.message)) }));
+        controller.close();
+      };
+      open.push(settle);
+      init.signal?.addEventListener('abort', () => {
+        running--;
+        open.splice(open.indexOf(settle), 1);
+        controller.error(init.signal!.reason);
+      }, { once: true });
+    });
+  };
+  return {
+    sent, handler,
+    finish: (outcome?: TurnResponse | 'error') => act(async () => open.shift()!(outcome)),
+    get most() { return most; },
+  };
+}
+
+const queueTray = () => screen.queryByRole('region', { name: /排队的消息/ });
+
+async function startReply(text: string) {
+  await screen.findByRole('region', { name: 'HouseBot 对话' });
+  fireEvent.change(composer(), { target: { value: text } });
+  fireEvent.click(screen.getByRole('button', { name: '发送' }));
+  await screen.findByText('正在回复：' + text);
+}
+
+it('queues messages written during a reply and sends them in order, one reply at a time, each under its own key', async () => {
+  const server = streamServer();
+  const turns = heldTurns(server);
+  serve(turns.handler, server);
+  workspace();
+  await startReply('总结今天');
+  // Three messages in quick succession while 小石 is still replying.
+  for (const text of ['这周花了多少钱？', '把咖啡记到餐饮', '再看下订阅']) {
+    fireEvent.change(composer(), { target: { value: text } });
+    fireEvent.keyDown(composer(), { key: 'Enter' });
+  }
+  const tray = screen.getByRole('region', { name: '排队的消息，共 3 条，回复完依次发送' });
+  expect(within(tray).getAllByRole('listitem').map(row => row.textContent)).toEqual(['这周花了多少钱？', '把咖啡记到餐饮', '再看下订阅']);
+  expect(composer()).toHaveValue('');
+  expect(turns.sent).toHaveLength(1);
+  // A normal queue says nothing beyond the messages themselves.
+  expect(within(tray).queryByRole('status')).toBeNull();
+
+  for (let i = 1; i <= 3; i++) {
+    await turns.finish();
+    await waitFor(() => expect(turns.sent).toHaveLength(i + 1));
+  }
+  await turns.finish();
+  await screen.findByText('答：再看下订阅');
+  expect(turns.sent.map(turn => turn.message)).toEqual(['总结今天', '这周花了多少钱？', '把咖啡记到餐饮', '再看下订阅']);
+  expect(new Set(turns.sent.map(turn => turn.key)).size).toBe(4);
+  expect(turns.most).toBe(1);
+  await waitFor(() => expect(queueTray()).toBeNull());
+  expect(server.state.turns.filter(turn => turn.role === 'user').map(turn => turn.text)).toEqual(['总结今天', '这周花了多少钱？', '把咖啡记到餐饮', '再看下订阅']);
+});
+
+it('stops only the current reply: the queue holds until 继续发送', async () => {
+  const server = streamServer();
+  const turns = heldTurns(server);
+  serve(turns.handler, server);
+  workspace();
+  await startReply('今天有什么课');
+  fireEvent.change(composer(), { target: { value: '下午的课在哪' } });
+  fireEvent.click(screen.getByRole('button', { name: '回复完再发' }));
+  expect(queueTray()).not.toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '停止回复' }));
+  await screen.findByText('已停止回复。');
+  expect(within(queueTray()!).getByRole('status')).toHaveTextContent('已暂停');
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  expect(turns.sent).toHaveLength(1);
+
+  fireEvent.click(within(queueTray()!).getByRole('button', { name: '继续发送' }));
+  await waitFor(() => expect(turns.sent.map(turn => turn.message)).toEqual(['今天有什么课', '下午的课在哪']));
+  await turns.finish();
+  await screen.findByText('答：下午的课在哪');
+});
+
+it('holds the queue when a reply fails, and lets it go on once the retry goes through under the same key', async () => {
+  const server = streamServer();
+  const turns = heldTurns(server);
+  serve(turns.handler, server);
+  workspace();
+  await startReply('本月花了多少');
+  fireEvent.change(composer(), { target: { value: '和上月比呢' } });
+  fireEvent.keyDown(composer(), { key: 'Enter' });
+  await turns.finish('error');
+  await screen.findByText('这次回复未完成，请重试。');
+  expect(within(queueTray()!).getByRole('status')).toHaveTextContent('上一条没发出去，已暂停');
+  expect(turns.sent).toHaveLength(1);
+
+  fireEvent.click(screen.getByRole('button', { name: '重试' }));
+  await waitFor(() => expect(turns.sent).toHaveLength(2));
+  expect(turns.sent[1]!.key).toBe(turns.sent[0]!.key);
+  await turns.finish();
+  await waitFor(() => expect(turns.sent.map(turn => turn.message)).toEqual(['本月花了多少', '本月花了多少', '和上月比呢']));
+});
+
+it('waits for the owner when a reply ends on a preview, and goes on once it is settled', async () => {
+  const server = streamServer();
+  const turns = heldTurns(server, (path, init) => init.method === 'POST' && path.endsWith('/cancel')
+    ? json(proposal('aip_q', '新增订阅：网盘', 'cancelled')) : json({}));
+  serve(turns.handler, server);
+  workspace();
+  await startReply('加一个网盘订阅');
+  fireEvent.change(composer(), { target: { value: '然后看下本月订阅总额' } });
+  fireEvent.keyDown(composer(), { key: 'Enter' });
+  await turns.finish(reply('先看一下预览。', { proposals: [proposal('aip_q', '新增订阅：网盘')] }));
+  const card = await screen.findByRole('region', { name: '待确定的更改' });
+  expect(within(queueTray()!).getByRole('status')).toHaveTextContent('确认上面的预览后继续');
+  expect(within(queueTray()!).queryByRole('button', { name: '继续发送' })).toBeNull();
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  expect(turns.sent).toHaveLength(1);
+
+  fireEvent.click(within(card).getByRole('button', { name: '取消' }));
+  await waitFor(() => expect(turns.sent.map(turn => turn.message)).toEqual(['加一个网盘订阅', '然后看下本月订阅总额']));
+});
+
+it('keeps the queue across a reload, held, and sends it under the key it was written with', async () => {
+  sessionStorage.setItem('stonehouse.ui.assistant.chat.own_housebot_test', JSON.stringify({ draft: '', outgoing: null,
+    queue: [{ key: 'key_written_before_reload', body: { message: '刷新前排着的', route: '/housebot', conversationId: 'primary' }, quote: null }] }));
+  const server = streamServer();
+  const turns = heldTurns(server);
+  serve(turns.handler, server);
+  workspace();
+  const tray = await screen.findByRole('region', { name: /排队的消息，共 1 条/ });
+  expect(within(tray).getByRole('status')).toHaveTextContent('已暂停');
+  expect(turns.sent).toHaveLength(0);
+  fireEvent.click(within(tray).getByRole('button', { name: '继续发送' }));
+  await waitFor(() => expect(turns.sent).toEqual([{ message: '刷新前排着的', key: 'key_written_before_reload' }]));
+});
+
+it('guards the IME, brings a queued message back with ↑ or 改这条, and forgets the queue when the session expires', async () => {
+  const server = streamServer();
+  const turns = heldTurns(server);
+  serve(turns.handler, server);
+  workspace();
+  await startReply('列出未完成待办');
+  fireEvent.change(composer(), { target: { value: '提交实验报告' } });
+  fireEvent.keyDown(composer(), { key: 'Enter', isComposing: true, keyCode: 229 });
+  expect(queueTray()).toBeNull();
+  fireEvent.keyDown(composer(), { key: 'Enter' });
+  fireEvent.change(composer(), { target: { value: '再记一笔咖啡' } });
+  fireEvent.keyDown(composer(), { key: 'Enter' });
+  expect(within(queueTray()!).getAllByRole('listitem')).toHaveLength(2);
+
+  fireEvent.keyDown(composer(), { key: 'ArrowUp' });
+  expect(composer()).toHaveValue('再记一笔咖啡');
+  await waitFor(() => expect(within(queueTray()!).getAllByRole('listitem')).toHaveLength(1));
+  fireEvent.click(within(queueTray()!).getByRole('button', { name: '改这条' }));
+  expect(composer()).toHaveValue('提交实验报告\n再记一笔咖啡');
+  await waitFor(() => expect(queueTray()).toBeNull());
+
+  fireEvent.keyDown(composer(), { key: 'Enter' });
+  expect(queueTray()).not.toBeNull();
+  expect(sessionStorage.getItem('stonehouse.ui.assistant.chat.own_housebot_test')).toContain('再记一笔咖啡');
+  act(() => { window.dispatchEvent(new Event('stonehouse-session-expired')); });
+  await waitFor(() => expect(queueTray()).toBeNull());
+  expect(JSON.stringify(sessionStorage)).not.toContain('再记一笔咖啡');
+  expect(turns.sent).toHaveLength(1);
+});
