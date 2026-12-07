@@ -117,6 +117,34 @@ button.hb-reply-bar-quote { cursor: pointer; }
 .hb-reply-bar-excerpt { min-width: 0; overflow: hidden; color: var(--text-muted); white-space: nowrap; text-overflow: ellipsis; }
 button.hb-reply-bar-quote:hover .hb-reply-bar-excerpt { color: var(--text-secondary); }
 
+/* ---------- Queue: messages written during a reply, a tab on top of the composer ---------- */
+.hb-queue {
+  display: grid; gap: 2px; min-width: 0; padding: 6px 4px 6px 10px;
+  border-radius: var(--radius-md) var(--radius-md) 0 0; background: var(--bg-subtle); font-size: var(--text-small);
+}
+.hb-queue-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; padding: 0 4px 0 2px; color: var(--text-secondary); }
+.hb-queue-resume {
+  height: 26px; padding: 0 10px; border: 1px solid var(--border-hairline); border-radius: var(--radius-pill);
+  background: var(--bg-raised); color: var(--text-primary); font: inherit; font-size: var(--text-micro); font-weight: 500; cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+.hb-queue-resume:hover { border-color: var(--border-strong); }
+.hb-queue-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.hb-queue-item { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 30px; overflow: hidden; }
+.hb-queue-mark { flex-shrink: 0; color: var(--text-muted); }
+.hb-queue.is-held .hb-queue-mark { opacity: 0.6; }
+.hb-queue-quoted { flex-shrink: 0; color: var(--text-muted); }
+.hb-queue-text { flex: 1; min-width: 0; overflow: hidden; color: var(--text-secondary); white-space: nowrap; text-overflow: ellipsis; }
+/* Edit and remove stay in place (a phone cannot hover), drawn in the muted ink so the list still reads as text. */
+.hb-queue-actions { display: flex; flex-shrink: 0; color: var(--text-muted); }
+.hb-queue-more {
+  justify-self: start; height: 26px; margin-left: 22px; padding: 0 6px; border: 0; border-radius: var(--radius-sm);
+  background: none; color: var(--text-muted); font: inherit; font-size: var(--text-micro); cursor: pointer;
+}
+.hb-queue-more:hover { color: var(--text-primary); }
+/* The tab and a quote bar under it read as one stack; only the topmost keeps rounded corners. */
+.hb-queue + .hb-reply-bar { border-radius: 0; }
+
 /* ---------- Day divider ---------- */
 .hb-date-divider { display: flex; align-items: center; gap: 12px; color: var(--text-muted); font-size: var(--text-micro); font-variant-numeric: tabular-nums; }
 .hb-date-divider::before, .hb-date-divider::after { content: ''; flex: 1; height: 1px; background: var(--border-hairline); }
@@ -154,5 +182,8 @@ button.hb-reply-bar-quote:hover .hb-reply-bar-excerpt { color: var(--text-second
   .hb-confirm-actions .btn { flex: 1 1 0; min-height: 44px; }
   .hb-jump { min-height: 44px; }
   .hb-reply-bar-quote { min-height: 44px; align-items: center; }
+  .hb-queue-item { min-height: 44px; }
+  .hb-queue-resume { min-height: 44px; }
+  .hb-queue-more { min-height: 44px; }
   button.hb-quote { min-height: 44px; }
 }

@@ -19,7 +19,7 @@ function block(at) {
 describe('stream.css', () => {
   it('gives every tappable stream control a 44pt target on iPhone', () => {
     const phone = block('@media (max-width: 899px)');
-    for (const selector of ['.hb-pill.is-action', '.hb-confirm-skip.btn', '.hb-confirm-actions .btn', '.hb-jump', '.hb-reply-bar-quote', 'button.hb-quote']) {
+    for (const selector of ['.hb-pill.is-action', '.hb-confirm-skip.btn', '.hb-confirm-actions .btn', '.hb-jump', '.hb-reply-bar-quote', 'button.hb-quote', '.hb-queue-item', '.hb-queue-resume', '.hb-queue-more']) {
       const rule = new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{[^}]*min-height:\\s*44px`);
       expect(phone, selector).toMatch(rule);
     }

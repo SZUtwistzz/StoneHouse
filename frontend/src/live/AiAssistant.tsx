@@ -1,4 +1,4 @@
-import React, { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { Fragment, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom';
 import { Archive, ArrowUp, Check, Copy, CornerDownRight, CornerUpLeft, FileUp, PanelRightClose, Paperclip, Settings2, X } from 'lucide-react';
@@ -14,10 +14,11 @@ import { handOffTimetableFile } from './importHandoff';
 import { streamAssistantTurn } from './assistantStream';
 import { applyTurnUpdate, AssistantActivityTrace, liveTurn, type LiveTurn } from './AssistantActivityTrace';
 import { loadChat, saveChat, type AuditItem, type OutgoingTurn, type ProposalItem, type TurnResponse } from './assistantChatState';
+import { nextQueued, QUEUE_MAX, queueReducer } from './assistantQueue';
 import { actionsFor, anchorFor, beijingDay, beijingNow, liveView, mergeTurns, PRIMARY, proposalView, settledTurns, STREAM_PATH,
   STREAM_READ_PATH, streamHasReply, streamPagePath, turnView, unreadStartId, type CardState, type StreamPage, type StreamTurn } from './assistantStreamView';
-import { DateDivider, InlineConfirmGroup, JumpToLatestPill, ReplyQuoteBar, SegmentedTurn, UnreadDivider,
-  type StreamAnchor, type TimelineEventItem } from './housebot/stream';
+import { DateDivider, InlineConfirmGroup, JumpToLatestPill, QueueTray, ReplyQuoteBar, SegmentedTurn, UnreadDivider,
+  type QueueTrayHold, type StreamAnchor, type TimelineEventItem } from './housebot/stream';
 import './AiAssistant.css';
 
 type AssistantPrefs = Get<'/v1/ai/assistant/prefs'>;
@@ -78,6 +79,8 @@ export const AiAssistant: React.FC = () => {
   const [restored] = useState(() => loadChat(ownerId));
   const [input, setInput] = useState(restored.draft);
   const [outgoing, setOutgoing] = useState(restored.outgoing);
+  // Messages written while a reply runs; they go out in order as each reply ends.
+  const [queue, dispatchQueue] = useReducer(queueReducer, restored.queue);
   const [sentQuote, setSentQuote] = useState<StreamAnchor | null>(null);
   const [sendError, setSendError] = useState(restored.outgoing ? '上次的回复还没有收到。' : '');
   const [replyTo, setReplyTo] = useState<StreamAnchor | null>(null);
@@ -174,15 +177,15 @@ export const AiAssistant: React.FC = () => {
       active.current = false;
       inFlight.current?.abort();
       setStreaming(null);
-      setInput(''); setOutgoing(null); setHeld(null); setOlder(null); setReplyTo(null); setShowArchive(false); setSending?.(false);
+      setInput(''); setOutgoing(null); dispatchQueue({ type: 'clear' }); setHeld(null); setOlder(null); setReplyTo(null); setShowArchive(false); setSending?.(false);
     };
     window.addEventListener('stonehouse-session-expired', expire);
     return () => { active.current = false; inFlight.current?.abort(); window.removeEventListener('stonehouse-session-expired', expire); };
   }, [setSending]);
 
   useEffect(() => {
-    if (active.current) saveChat(ownerId, { draft: input, outgoing });
-  }, [ownerId, input, outgoing]);
+    if (active.current) saveChat(ownerId, { draft: input, outgoing, queue });
+  }, [ownerId, input, outgoing, queue]);
 
   // Drop the held reply once the stream carries it (or, from a server that gives no turn id, on the next reload).
   useEffect(() => {
@@ -263,6 +266,16 @@ export const AiAssistant: React.FC = () => {
   }, [home, shell, streaming, latestPending]);
   useEffect(() => () => { if (shell) shell.homeSignals.current.phase = null; }, [shell]);
 
+  // The outer loop: once a reply ends, send the next queued message — unless the owner stopped, a reply failed,
+  // or the reply that just ended holds a preview for 确定 (what comes next may depend on it).
+  useEffect(() => {
+    if (!available || !active.current || inFlight.current) return;
+    const next = nextQueued(queue, { replying: sending, awaitingConfirm: latestPending });
+    if (!next) return;
+    dispatchQueue({ type: 'remove', key: next.key });
+    void postTurn({ key: next.key, body: next.body }, next.quote);
+  }, [queue, sending, latestPending, available]);
+
   // An explicit panel close releases files. Leaving home can hand the same import to the panel on another page.
   useEffect(() => {
     if (!available || (wasPanelOpen.current && !open && !home)) bills.reset();
@@ -297,12 +310,22 @@ export const AiAssistant: React.FC = () => {
 
   async function sendMessage(textRaw?: string) {
     const text = (textRaw ?? input).trim();
-    if (!text || inFlight.current || !active.current) return;
+    if (!text || !active.current) return;
     const quote = textRaw === undefined ? replyTo : null;
-    if (textRaw === undefined) { setInput(''); setReplyTo(null); }
+    // The page, task and quote are taken now, as written, even when the message waits in the queue.
     const body: OutgoingTurn['body'] = { message: text, route: location.pathname, conversationId: PRIMARY };
     if (focusTaskId && !contextHidden) body.focusTaskId = focusTaskId;
     if (quote) body.replyToTurnId = quote.turnId;
+    // Joins the back of the line while a reply runs or the queue is still going out (there is a moment between one
+    // reply ending and the next leaving). A held queue does not swallow it: what the owner sends then goes now.
+    if (inFlight.current || (queue.items.length && !queue.held && !latestPending)) {
+      if (queue.items.length >= QUEUE_MAX) return;
+      if (textRaw === undefined) { setInput(''); setReplyTo(null); }
+      dispatchQueue({ type: 'add', item: { key: actionKey(), body, quote } });
+      setAnnounce('已排队，回复完自动发送');
+      return;
+    }
+    if (textRaw === undefined) { setInput(''); setReplyTo(null); }
     if (outgoing && outgoing.body.message === text && outgoing.body.route === body.route
       && outgoing.body.focusTaskId === body.focusTaskId && outgoing.body.replyToTurnId === body.replyToTurnId) {
       await postTurn(outgoing, quote);
@@ -337,8 +360,10 @@ export const AiAssistant: React.FC = () => {
       setOutgoing(null);
       setSentQuote(null);
       setAnnounce('小石已回复');
+      dispatchQueue({ type: 'recovered' });
     } catch (err) {
       if (!active.current) return;
+      if (!controller.signal.aborted) dispatchQueue({ type: 'hold', reason: 'failed' });
       setSendError(controller.signal.aborted ? '已停止回复。' : err instanceof Error ? err.message : '没有收到回复，请重试。');
     } finally {
       inFlight.current = null;
@@ -347,6 +372,22 @@ export const AiAssistant: React.FC = () => {
         setSending?.(false);
       }
     }
+  }
+
+  /** 停止 ends this reply only; whatever is queued stays, held until 继续发送. */
+  function stopReply() {
+    dispatchQueue({ type: 'hold', reason: 'stopped' });
+    inFlight.current?.abort();
+  }
+
+  /** Takes a queued message back into the composer; sending it again queues it afresh. */
+  function editQueued(key: string) {
+    const item = queue.items.find(queued => queued.key === key);
+    if (!item) return;
+    dispatchQueue({ type: 'remove', key });
+    setInput(draft => draft.trim() ? item.body.message + '\n' + draft : item.body.message);
+    if (item.quote && !replyTo) setReplyTo(item.quote);
+    textareaRef.current?.focus();
   }
 
   const setCard = (id: string, card: CardState) => setCards(previous => ({ ...previous, [id]: card }));
@@ -514,6 +555,8 @@ export const AiAssistant: React.FC = () => {
     : contextHidden ? null
     : home?.focusTaskId ? '当前待办 · ' + (home.focusTitle || '正在查看的成品')
     : !home && shell.pageLabel ? `当前页面：${shell.pageLabel}` : null;
+  const queueFull = queue.items.length >= QUEUE_MAX;
+  const trayHold: QueueTrayHold = queue.held ?? (latestPending && !sending ? 'preview' : null);
   const emptyHome = home && !turns.length && !outgoing && !bills.active && !loadingThread && !stream.error;
   const today = page?.today ?? beijingDay(beijingNow());
   const lastId = turns.at(-1)?.id;
@@ -659,8 +702,11 @@ export const AiAssistant: React.FC = () => {
           void sendMessage();
         }}
       >
+        <QueueTray hold={trayHold} onEdit={editQueued} onRemove={key => dispatchQueue({ type: 'remove', key })}
+          onResume={() => dispatchQueue({ type: 'resume' })}
+          items={queue.items.map(item => ({ key: item.key, text: item.body.message, quoted: !!item.quote }))} />
         {replyTo && <ReplyQuoteBar anchor={replyTo} onClear={() => { setReplyTo(null); textareaRef.current?.focus(); }} onJump={jumpToTurn} />}
-        <div className={'ai-input' + (replyTo ? ' has-quote' : '')}>
+        <div className={'ai-input' + (replyTo || queue.items.length ? ' has-quote' : '')}>
           {home && <div className="ai-perch" ref={setPerchNode} />}
           <textarea
             ref={textareaRef}
@@ -675,9 +721,14 @@ export const AiAssistant: React.FC = () => {
             onBlur={() => { if (shell) shell.homeSignals.current.focused = false; }}
             onChange={(e) => { setInput(e.target.value); if (home && shell) shell.homeSignals.current.typingAt = Date.now(); }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+              if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
                 void sendMessage();
+              } else if (e.key === 'ArrowUp' && !input && queue.items.length) {
+                // As in a terminal: ↑ in an empty composer brings back the last queued message to change it.
+                e.preventDefault();
+                editQueued(queue.items.at(-1)!.key);
               }
             }}
           />
@@ -689,15 +740,20 @@ export const AiAssistant: React.FC = () => {
               <span>{contextChip}</span>
               <button type="button" aria-label={focusTaskId ? '取消引用这条待办' : '不显示页面上下文'} onClick={() => { setContextHidden(true); setAbout(null); }}><X size={12} aria-hidden="true" /></button>
             </span> : home ? null : <span />}
-            {sending ? <button type="button" className="ai-send ai-send--stop" aria-label="停止回复" data-tooltip="停止回复" onClick={() => inFlight.current?.abort()}>
-              <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="2.2" /></svg>
-            </button>
-            : <button type="submit" className={`ai-send${input.trim() ? ' is-ready' : ''}`} aria-label="发送" disabled={!input.trim()}>
-              <ArrowUp size={17} strokeWidth={2.2} aria-hidden="true" />
-            </button>}
+            <span className="ai-send-group">
+              {sending && <button type="button" className="ai-send ai-send--stop" aria-label="停止回复" data-tooltip="停止回复" onClick={stopReply}>
+                <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="2.2" /></svg>
+              </button>}
+              {/* During a reply the arrow queues the message instead of sending it, so it appears only once there is text. */}
+              {(!sending || input.trim()) && <button type="submit" className={`ai-send${input.trim() && !(sending && queueFull) ? ' is-ready' : ''}`}
+                aria-label={sending ? '回复完再发' : '发送'} data-tooltip={sending ? (queueFull ? `最多排 ${QUEUE_MAX} 条` : '回复完再发') : undefined}
+                disabled={!input.trim() || (sending && queueFull)}>
+                <ArrowUp size={17} strokeWidth={2.2} aria-hidden="true" />
+              </button>}
+            </span>
           </div>
         </div>
-        {!home && !input && mode !== 'sheet' && <p className="ai-input-hint">Enter 发送 · Shift+Enter 换行</p>}
+        {!home && !input && mode !== 'sheet' && <p className="ai-input-hint">{sending ? 'Enter 排队，回复完依次发送' : 'Enter 发送 · Shift+Enter 换行'}</p>}
       </form>
       {createPortal(<Presence>{showArchive && <ArchivedConversations key="archive" onClose={() => setShowArchive(false)} />}</Presence>, document.body)}
       {home && homeImport.dropping && <div className="ai-drop" aria-hidden="true"><span>松手交给小石</span></div>}
