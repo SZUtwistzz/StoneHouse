@@ -109,6 +109,60 @@ it('uses the central fifth-tab layout on iPhone and takes a selection to the exi
   expect(window.location.pathname).toBe('/tasks/tsk_lab/edit');
 });
 
+it.each([false, true])('lists the routine once and opens the results of each period (phone: %s)', async phone => {
+  openWorkbench(phone);
+  const routineId = 'tsk_reading';
+  const title = '每日文章推荐';
+  const delivered = { id: 'tsk_reading_07', title: title + ' · 2026-12-07', state: 'done', periodAt: Date.parse('2026-12-07T10:30:00+08:00') };
+  const children = [
+    delivered,
+    { id: 'tsk_reading_06', title: title + ' · 2026-12-06', state: 'waiting', periodAt: Date.parse('2026-12-06T10:30:00+08:00') },
+  ];
+  const result = '今日推荐文章及阅读要点';
+  const revisions = [{ id: 'rev_reading', number: 1, body: result, createdAt: delivered.periodAt, citations: [], runIds: [] }];
+  const fetchWorkbench = globalThis.fetch;
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    if (path === '/v1/assistant/housebot') {
+      const board = await (await fetchWorkbench(path, init)).json();
+      return Response.json({ ...board, tasks: [
+        { taskId: routineId, title, kind: 'standing', state: 'waiting', origin: 'user', priority: 50 },
+        ...children.map(child => ({ taskId: child.id, title: child.title, kind: 'period', state: child.state, origin: 'period', priority: 50 })),
+        ...board.tasks,
+      ] });
+    }
+    if (path === '/v1/tasks/' + routineId || path === '/v1/tasks/' + delivered.id) {
+      const period = path.endsWith(delivered.id);
+      return Response.json({ id: period ? delivered.id : routineId, title: period ? delivered.title : title,
+        notes: '', completed: period, due: { at: null, label: null, bucket: 'someday' }, reminderOffsetMinutes: null, source: null, version: 1 });
+    }
+    if (path === '/v1/assistant/tasks/' + routineId || path === '/v1/assistant/tasks/' + delivered.id) {
+      const period = path.endsWith(delivered.id);
+      return Response.json({ assignment: {
+        id: period ? delivered.id : routineId, title: period ? delivered.title : title, kind: period ? 'period' : 'standing',
+        state: period ? 'done' : 'waiting', origin: period ? 'period' : 'user', parentId: period ? routineId : null,
+        instruction: '每天推荐文章', reason: '', question: null, nextAt: null, periodAt: period ? delivered.periodAt : null,
+        cadence: period ? null : { unit: 'day', every: 1 }, children: period ? [] : children,
+        revisions: period ? revisions : [], actions: [], candidate: null, checkedItemIds: [],
+        needsAttention: false, receivedRevisionNumber: period ? 1 : 0, discoveryOpened: false,
+      } });
+    }
+    return fetchWorkbench(path, init);
+  });
+  const nav = phone ? await screen.findByRole('navigation', { name: '底部导航' })
+    : await screen.findByRole('complementary', { name: '主导航' });
+  fireEvent.click(within(nav).getByRole('button', { name: 'HouseBot' }));
+  fireEvent.click(await screen.findByRole('button', { name: '例行任务 / 委托' }));
+  const sheet = within(await screen.findByRole('dialog', { name: '例行任务 / 委托' }));
+  const routine = await sheet.findByRole('button', { name: /^每日文章推荐 等待下次处理$/ });
+  expect(sheet.getAllByRole('button', { name: /每日文章推荐/ })).toHaveLength(1);
+  expect(sheet.getByRole('button', { name: /实验准备清单/ })).toBeInTheDocument();
+  fireEvent.click(routine);
+  const records = within(await screen.findByRole('group', { name: '各期记录' }));
+  expect(records.getByRole('link', { name: /2026-12-06.*等待下次处理/ })).toBeVisible();
+  fireEvent.click(records.getByRole('link', { name: /2026-12-07.*已交付/ }));
+  expect(await screen.findByText(result)).toBeVisible();
+});
+
 it('keeps pending decisions out of the top bar and inside conversation bubbles while preserving empty-stage discoveries', async () => {
   const received = openWorkbench(false, true);
   const sidebar = await screen.findByRole('complementary', { name: '主导航' });

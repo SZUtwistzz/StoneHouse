@@ -79,6 +79,7 @@ export function HouseBot() {
   const countLabel = waiting + ' 份成品';
   const selectedTitle = tasks.find(task => task.taskId === selectedId)?.title;
   const running = tasks.some(task => task.state === 'running');
+  const assignments = tasks.filter(task => task.kind !== 'period');
   const showInspector = !!selectedId && !phone;
   // 小石 stands on the stage for an empty thread and sits on the composer once there is a conversation.
   const perched = !!homeChat && (!homeChat.empty || (phone && composing)) && !!homeChat.perchNode;
@@ -170,7 +171,7 @@ export function HouseBot() {
           <EmptyState title="成品都已接过" />}
       </Sheet>}
       {overlay?.type === 'assignments' && <Sheet key="assignments" title="例行任务 / 委托" onClose={close}>
-        {!board.data ? <LoadNotice {...board} /> : tasks.length ? <ListGroup label="例行任务 / 委托">{tasks.map(task =>
+        {!board.data ? <LoadNotice {...board} /> : assignments.length ? <ListGroup label="例行任务 / 委托">{assignments.map(task =>
           <ListRow key={task.taskId} title={task.title} meta={assignmentStateLabel[task.state]} onClick={() => openTask(task.taskId)} />)}</ListGroup> :
           <EmptyState title="还没有委托" description="在对话里告诉小石你想交给它什么事。" />}
       </Sheet>}
