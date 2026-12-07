@@ -24,6 +24,7 @@ const allowedTools = new Set([
   'finish_review',
   'search_assistant_history',
   'retain_conclusion',
+  'update_plan',
   ...Object.keys(assignmentTools),
   ...Object.keys(chatReadArgs),
   ...chatWrites.keys(),

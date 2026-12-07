@@ -5,11 +5,11 @@ import type { OutgoingTurn, TurnResponse } from './assistantChatState';
 const streamPath = '/v1/ai/assistant/turn/stream';
 type TurnEvent = paths[typeof streamPath]['post']['responses'][200]['content']['text/event-stream'];
 /**
- * Everything before the receipt: progress lines, thinking, process steps and answer text. `segment_break` starts the
- * next bubble of the same reply and `timeline_event` places a pill between bubbles.
+ * Everything before the receipt: progress lines, thinking, process steps, the plan and answer text. `segment_break`
+ * starts the next bubble of the same reply, `timeline_event` places a pill between bubbles and `plan` replaces the list.
  */
-export type TurnUpdate = Extract<TurnEvent, { type: 'progress' | 'delta' | 'thinking' | 'tool_start' | 'tool_end' | 'segment_break' | 'timeline_event' }>;
-const updates = new Set<string>(['progress', 'delta', 'thinking', 'tool_start', 'tool_end', 'segment_break', 'timeline_event']);
+export type TurnUpdate = Extract<TurnEvent, { type: 'progress' | 'delta' | 'thinking' | 'tool_start' | 'tool_end' | 'segment_break' | 'timeline_event' | 'plan' }>;
+const updates = new Set<string>(['progress', 'delta', 'thinking', 'tool_start', 'tool_end', 'segment_break', 'timeline_event', 'plan']);
 
 export async function streamAssistantTurn(request: OutgoingTurn, signal: AbortSignal, update: (event: TurnUpdate) => void): Promise<TurnResponse> {
   let response: Response;

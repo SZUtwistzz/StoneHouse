@@ -67,14 +67,33 @@
   color: var(--text-muted); font-size: var(--text-micro); font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 
+/* The plan: a short checklist above the reasoning. A tick settles in for done, the ink arc turns on the step under
+   way, and steps still to come wait in a dashed ring. No rail: these are intentions, not a record of what ran. */
+.ai-plan { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.ai-plan-item { position: relative; display: flex; align-items: baseline; min-height: 26px; padding: 3px 0 3px 22px; }
+.ai-plan-mark {
+  position: absolute; top: 7px; left: -1px; display: grid; place-items: center; width: 13px; height: 13px;
+  border-radius: 50%; color: var(--bg-main);
+}
+.ai-plan-item.is-pending .ai-plan-mark { border: 1px dashed var(--border-strong); }
+.ai-plan-item.is-in-progress .ai-plan-mark { border: 1px solid var(--text-muted); color: var(--text-primary); }
+.ai-plan-item.is-in-progress .ai-plan-mark:has(.ui-spinner) { border-color: transparent; }
+.ai-plan-mark .ui-spinner { width: 13px; height: 13px; }
+.ai-plan-item.is-done .ai-plan-mark { background: var(--text-muted); animation: ai-plan-tick var(--dur) var(--ease-out); }
+@keyframes ai-plan-tick { from { scale: 0.4; opacity: 0; } to { scale: 1; opacity: 1; } }
+.ai-plan-title { min-width: 0; color: var(--text-secondary); overflow-wrap: anywhere; }
+.ai-plan-item.is-in-progress .ai-plan-title { color: var(--text-primary); }
+.ai-plan-item.is-done .ai-plan-title { color: var(--text-muted); }
+
 @media (max-width: 899px) {
   .ai-trace-head { min-height: 44px; }
-  .ai-trace-step { min-height: 30px; }
+  .ai-trace-step, .ai-plan-item { min-height: 30px; }
   .ai-trace-step-meta { white-space: normal; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ai-trace-body, .ai-trace-chevron, .ai-trace-head { transition: none; }
-  .ai-trace.is-waiting .ai-trace-label, .ai-trace-step.is-running .ai-trace-dot, .ai-trace-step::before { animation: none; }
+  .ai-trace.is-waiting .ai-trace-label, .ai-trace-step.is-running .ai-trace-dot, .ai-trace-step::before,
+  .ai-plan-item.is-done .ai-plan-mark { animation: none; }
   .ai-trace.is-waiting .ai-trace-label { background: none; -webkit-text-fill-color: currentColor; }
 }

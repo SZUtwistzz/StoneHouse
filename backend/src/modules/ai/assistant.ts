@@ -1218,6 +1218,7 @@ export async function runAssistantTurn(
       assertActive: scope.assertCurrent, currentSources: scope.currentSources, observeSources: scope.observeSources,
       observeText: (text, trusted) => trusted ? activity.guard.trust(text) : activity.guard.observe(text),
       related: scope.related, audit, emit: activity.wrapEmit(scope.emit),
+      plan: (items, toolNames) => activity.plan(items, toolNames, text => protectedAssistantText(ctx, ownerId, text)),
     }, signal, activity.wrapProvider(provider)).catch(error => {
       if (timeout.aborted && !scope.signal?.aborted) throw new ModelUnavailableError('TIMEOUT', '模型本轮未完成');
       throw error;
