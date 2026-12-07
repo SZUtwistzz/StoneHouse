@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Check, ChevronRight, Minus } from 'lucide-react';
-import { ThinkingMark } from '../components/ui';
+import { Spinner, ThinkingMark } from '../components/ui';
 import type { TurnResponse } from './assistantChatState';
 import type { TurnUpdate } from './assistantStream';
 import type { StreamSegment } from './housebot/stream';
@@ -8,6 +8,7 @@ import './AssistantActivityTrace.css';
 
 export type ActivityRecord = NonNullable<TurnResponse['activity']>;
 type StepStatus = 'running' | 'done' | 'error';
+export type PlanItem = NonNullable<ActivityRecord['plan']>[number];
 export interface TraceStep { id: string; title: string; status: StepStatus; durationMs?: number; summary?: string | null; startedAt?: number }
 
 /** What the open turn has shown so far. Times are this device's clock; the receipt replaces them. */
@@ -17,13 +18,15 @@ export interface LiveTurn {
   phase: 'plan' | 'compose';
   thinking: string;
   steps: TraceStep[];
+  /** 小石's plan for a complex request, replaced whole on each update. Empty when it answers directly. */
+  plan: PlanItem[];
   progress: string;
   text: string;
   /** The reply as bubbles and pills, in the order they arrived. */
   segments: StreamSegment[];
 }
 
-export const liveTurn = (now: number): LiveTurn => ({ startedAt: now, answerAt: null, phase: 'plan', thinking: '', steps: [], progress: '', text: '', segments: [] });
+export const liveTurn = (now: number): LiveTurn => ({ startedAt: now, answerAt: null, phase: 'plan', thinking: '', steps: [], plan: [], progress: '', text: '', segments: [] });
 
 /** Text joins the open bubble; a break opens the next one; an event sits between them. */
 function withDelta(segments: StreamSegment[], text: string): StreamSegment[] {
@@ -56,6 +59,8 @@ export function applyTurnUpdate(turn: LiveTurn, event: TurnUpdate, now: number):
     case 'tool_start':
       if (turn.steps.some(step => step.id === event.stepId)) return turn;
       return { ...turn, steps: [...settle(turn.steps, now), { id: event.stepId, title: event.title, status: 'running', startedAt: now }] };
+    case 'plan':
+      return { ...turn, plan: event.items };
     case 'tool_end':
       return { ...turn, steps: turn.steps.some(step => step.id === event.stepId)
         ? turn.steps.map(step => step.id === event.stepId ? { ...step, status: event.status, durationMs: event.durationMs, summary: event.summary } : step)
@@ -82,6 +87,20 @@ function useTicker(active: boolean) {
   return now;
 }
 
+const planStatus: Record<PlanItem['status'], string> = { done: '，已完成', in_progress: '，进行中', pending: '，待开始' };
+
+/** The plan as a checklist: done ticks, the step under way turns while the reply is live, the rest wait in dashed rings. */
+function PlanList({ items, live }: { items: PlanItem[]; live: boolean }) {
+  return <ol className="ai-plan" aria-label="执行计划">
+    {items.map(item => <li key={item.id} className={'ai-plan-item is-' + item.status.replace('_', '-')}>
+      <span className="ai-plan-mark" aria-hidden="true">
+        {item.status === 'done' ? <Check size={9} strokeWidth={3} /> : item.status === 'in_progress' && live ? <Spinner size="sm" /> : null}
+      </span>
+      <span className="ai-plan-title">{item.title}<span className="sr-only">{planStatus[item.status]}</span></span>
+    </li>)}
+  </ol>;
+}
+
 type Props =
   | { live: LiveTurn; record?: undefined; settleAt?: undefined }
   | { live?: undefined; record: ActivityRecord; settleAt?: number };
@@ -100,6 +119,7 @@ export function AssistantActivityTrace(props: Props) {
   const [open, setOpen] = useState(() => !!live || settleAt > Date.now());
   const thinking = live ? live.thinking : record.thinking ?? '';
   const steps: TraceStep[] = live ? live.steps : record.steps;
+  const plan: PlanItem[] = (live ? live.plan : record.plan) ?? [];
   const waiting = !!live && live.answerAt === null;
   const now = useTicker(waiting);
 
@@ -116,12 +136,14 @@ export function AssistantActivityTrace(props: Props) {
     if (live && el) el.scrollTop = el.scrollHeight;
   }, [live?.thinking]);
 
-  if (!live && !steps.length && !thinking) return null;
+  if (!live && !steps.length && !thinking && !plan.length) return null;
 
   const running = steps.find(step => step.status === 'running');
   const consulted = steps.filter(step => step.status === 'done').length;
   const elapsed = live ? (live.answerAt ?? now) - live.startedAt : record.thinkingMs;
-  const settled = `已思考 ${seconds(elapsed)}` + (consulted ? ` · 查阅了 ${consulted} 项来源` : '');
+  const planned = plan.filter(item => item.status === 'done').length;
+  const settled = `已思考 ${seconds(elapsed)}` + (consulted ? ` · 查阅了 ${consulted} 项来源` : '')
+    + (plan.length ? ` · 计划完成 ${planned}/${plan.length}` : '');
   // An older server sends only progress lines; they read the same way.
   const doing = !live ? '' : running ? '正在' + running.title : live.phase === 'compose' ? '正在整理'
     : (!steps.length && live.progress) || '正在思考';
@@ -139,6 +161,7 @@ export function AssistantActivityTrace(props: Props) {
     {live && <span className="sr-only" role="status">{waiting ? '小石' + doing : ''}</span>}
     <div className="ai-trace-body" id={panelId} inert={!open}>
       <div className="ai-trace-inner">
+        {plan.length > 0 && <PlanList items={plan} live={!!live} />}
         {thinking && <div className="ai-trace-thinking" ref={thinkingRef}>{thinking}</div>}
         {steps.length > 0 && <ol className="ai-trace-steps" aria-label="查阅过程">
           {steps.map(step => <li key={step.id} className={'ai-trace-step is-' + step.status}>

@@ -3,7 +3,7 @@ import type { AssistantMessageEvent, AssistantMessageEventStream } from '@earend
 import type { AppContext } from '../../context.js';
 import type { PiProvider } from '../personal-agent/pi-provider.js';
 import { RunAudit, type RunTrigger } from '../personal-agent/run-audit.js';
-import type { ActivityStep, AssistantActivity, ChatUpdate } from './chat-events.js';
+import type { ActivityStep, AssistantActivity, ChatUpdate, PlanItem } from './chat-events.js';
 import { chatStepTitle, isPreviewTool } from './chat-tools.js';
 import { protectedAssistantText } from './assistant-privacy.js';
 import { redactSecrets, safeStreamingPrefix } from './redact-secrets.js';
@@ -12,6 +12,29 @@ import { ThinkingGuard } from './thinking-guard.js';
 const MAX_STEPS = 24;
 const KEEP_THINKING = 2000;
 const STREAM_THINKING = 6000;
+const PLAN_UPDATES = 16;
+
+export type PlanDraft = { title: string; status: PlanItem['status'] };
+// Identifiers, links, paths, markup, quotation marks and the [REDACTED] marker a masked credential leaves behind:
+// a plan step names an action, it never carries a query, a quote or a value.
+const PLAN_NOT_ACTION = /[A-Za-z0-9]+_[A-Za-z0-9_]+|[a-z]+:\/\/|www\.|[\/\\@#{}<>=`"'“”‘’「」『』\[\]]|\d{5,}/i;
+
+/** Why a plan cannot be shown to the owner, or null. Titles are compared after the same redaction the trace applies. */
+function planProblem(items: readonly PlanDraft[], toolNames: ReadonlySet<string>, masked: (text: string) => string): string | null {
+  if (items.length < 3) return '简单的请求直接处理，不需要列计划；三步及以上的工作才列计划。';
+  if (items.filter(item => item.status === 'in_progress').length > 1) return '同一时间只能有一个步骤在进行中。';
+  const titles = new Set<string>();
+  for (const { title } of items) {
+    if (titles.has(title)) return '计划里有重复的步骤，请合并后重新提交。';
+    titles.add(title);
+    if (!/\p{Script=Han}/u.test(title)) return '计划步骤用简短的中文动作写，例如“核对本周课表”。';
+    const lower = title.toLowerCase();
+    if (PLAN_NOT_ACTION.test(title) || [...toolNames].some(name => lower.includes(name)))
+      return '计划步骤只写中文动作，不写工具名、参数、链接或引用原文。';
+    if (masked(title) !== title) return '计划步骤不要复述资料原文或凭据，改写成你要做的动作。';
+  }
+  return null;
+}
 
 type Open = {
   id: string; name: string; title: string; noun?: string; startedAt: number; endedAt?: number; settled: boolean;
@@ -41,6 +64,9 @@ export class TurnActivity {
   #blockSent = '';
   #streamed = 0;
   #stopped = false;
+  #plan: PlanItem[] = [];
+  #planUpdates = 0;
+  #planSeq = 0;
 
   constructor(start: number, now: () => number, send?: (event: ChatUpdate) => void, readable: () => boolean = () => true) {
     this.#start = start;
@@ -100,6 +126,21 @@ export class TurnActivity {
       this.#emit({ type: 'tool_end', stepId: open.id, title, status: 'done', durationMs: endedAt - startedAt, summary: open.summary! });
     }
     return value;
+  }
+
+  /**
+   * 小石 lays out or updates its plan. The whole list is replaced; an item keeps its id while its title stays the same.
+   * Returns why the plan was refused, for the model to correct, or null once it is shown.
+   */
+  plan(items: readonly PlanDraft[], toolNames: ReadonlySet<string>, isProtected: (text: string) => boolean): string | null {
+    if (++this.#planUpdates > PLAN_UPDATES) return '计划已更新多次，请直接推进并答复主人。';
+    const drafts = items.map(item => ({ title: item.title.trim().replace(/\s+/g, ' '), status: item.status }));
+    const problem = planProblem(drafts, toolNames, text => isProtected(text) ? '' : this.guard.mask(redactSecrets(text)));
+    if (problem) return problem;
+    const ids = new Map(this.#plan.map(item => [item.title, item.id]));
+    this.#plan = drafts.map(item => ({ id: ids.get(item.title) ?? 'p' + ++this.#planSeq, ...item }));
+    this.#emit({ type: 'plan', items: this.#plan.map(item => ({ ...item })) });
+    return null;
   }
 
   #closeRunning() {
@@ -200,7 +241,8 @@ export class TurnActivity {
     let thinking: string | null = this.#thinking.trim() || null;
     if (thinking && protectedAssistantText(ctx, owner, thinking)) thinking = null;
     if (thinking && thinking.length > KEEP_THINKING) thinking = thinking.slice(0, KEEP_THINKING - 1) + '…';
-    return { thinkingMs: Math.max(0, (this.#answerAt ?? end) - this.#start), thinking, steps };
+    return { thinkingMs: Math.max(0, (this.#answerAt ?? end) - this.#start), thinking, steps,
+      ...(this.#plan.length ? { plan: this.#plan.map(item => ({ ...item })) } : {}) };
   }
 }
 

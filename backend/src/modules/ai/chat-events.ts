@@ -14,6 +14,15 @@ export const ActivityStepSchema = z.strictObject({
   summary: StepSummary,
 });
 
+/** One step of the plan 小石 lays out for a complex request: a short Chinese action title, never a tool name,
+ * argument or source text. `in_progress` is the one step under way; the plan is replaced whole on every update. */
+export const PlanItemSchema = z.strictObject({
+  id: StepId,
+  title: StepTitle,
+  status: z.enum(['pending', 'in_progress', 'done']),
+});
+const Plan = z.array(PlanItemSchema).min(1).max(8);
+
 /** The redacted process kept with a reply so a reloaded conversation can fold it open again. */
 export const AssistantActivitySchema = z.strictObject({
   /** From the start of the turn to the first answer text, or to the end when no text streamed. */
@@ -21,9 +30,12 @@ export const AssistantActivitySchema = z.strictObject({
   /** Reasoning the model itself streamed, redacted and shortened. Never synthesized. */
   thinking: z.string().max(2000).nullable(),
   steps: z.array(ActivityStepSchema).max(24),
+  /** The last plan of the turn, as 小石 left it. Absent when the request was simple enough to answer directly. */
+  plan: Plan.optional(),
 });
 export type AssistantActivity = z.infer<typeof AssistantActivitySchema>;
 export type ActivityStep = z.infer<typeof ActivityStepSchema>;
+export type PlanItem = z.infer<typeof PlanItemSchema>;
 
 export const ChatUpdateSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('progress'), label: z.string() }),
@@ -40,6 +52,8 @@ export const ChatUpdateSchema = z.discriminatedUnion('type', [
     type: z.literal('tool_end'), stepId: StepId, title: StepTitle, status: z.enum(['done', 'error']),
     durationMs: z.number().int().nonnegative(), summary: StepSummary,
   }),
+  // The whole plan as it stands now. Each update replaces the previous one; an item keeps its id while its title stays.
+  z.strictObject({ type: z.literal('plan'), items: Plan }),
 ]);
 
 export type ChatUpdate = z.infer<typeof ChatUpdateSchema>;

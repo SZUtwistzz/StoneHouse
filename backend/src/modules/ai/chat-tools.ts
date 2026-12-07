@@ -138,7 +138,7 @@ const preview: Step = ['正在整理变更预览', '准备修改预览'];
 const fallback: Step = ['正在核对相关资料', '核对相关资料'];
 
 function chatStep(name: string, args: unknown): Step | null {
-  if (name === 'retain_conclusion') return null;
+  if (name === 'retain_conclusion' || name === 'update_plan') return null;
   if (Object.hasOwn(labels, name)) return labels[name]!;
   if (chatWrites.has(name) || name.endsWith('_assignment')) return preview;
   const domain = name === 'read_workspace' && args && typeof args === 'object' && 'domain' in args && typeof args.domain === 'string' ? args.domain : '';

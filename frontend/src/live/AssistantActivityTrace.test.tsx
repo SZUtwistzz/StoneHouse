@@ -121,3 +121,44 @@ it('copies a code block without leaving the reply', async () => {
   expect(writeText).toHaveBeenCalledWith('npm test');
   vi.unstubAllGlobals();
 });
+
+const plan = (...statuses: ('pending' | 'in_progress' | 'done')[]) =>
+  ['核对本周课表', '查看待办截止', '整理本周安排'].map((title, i) => ({ id: 'p' + (i + 1), title, status: statuses[i]! }));
+
+it('replaces the plan whole on every update', () => {
+  let turn = liveTurn(1000);
+  expect(turn.plan).toEqual([]);
+  turn = applyTurnUpdate(turn, { type: 'plan', items: plan('in_progress', 'pending', 'pending') }, 1100);
+  turn = applyTurnUpdate(turn, { type: 'plan', items: plan('done', 'in_progress', 'pending') }, 1200);
+  expect(turn.plan.map(item => item.status)).toEqual(['done', 'in_progress', 'pending']);
+});
+
+it('shows the plan as a checklist: done ticks, the step under way turns, the rest wait in dashed rings', () => {
+  const turn = applyTurnUpdate(liveTurn(Date.now()), { type: 'plan', items: plan('done', 'in_progress', 'pending') }, Date.now());
+  render(<AssistantActivityTrace live={turn} />);
+  const list = screen.getByRole('list', { name: '执行计划' });
+  const [done, doing, waiting] = [...list.querySelectorAll('li')];
+  expect(done).toHaveClass('is-done');
+  expect(done!.querySelector('.ai-plan-mark svg.lucide-check')).toBeTruthy();
+  expect(done!.textContent).toBe('核对本周课表，已完成');
+  expect(doing).toHaveClass('is-in-progress');
+  expect(doing!.querySelector('.ui-spinner')).toBeTruthy();
+  expect(doing!.textContent).toBe('查看待办截止，进行中');
+  expect(waiting).toHaveClass('is-pending');
+  expect(waiting!.querySelector('.ai-plan-mark')!.children).toHaveLength(0);
+  expect(waiting!.textContent).toBe('整理本周安排，待开始');
+});
+
+it('keeps a saved plan with the reply, without a spinner once the reply is in', () => {
+  render(<AssistantActivityTrace record={{ ...record, plan: plan('done', 'in_progress', 'pending') }} />);
+  const head = screen.getByRole('button', { name: /已思考 2\.4 秒 · 查阅了 2 项来源 · 计划完成 1\/3/ });
+  fireEvent.click(head);
+  const list = screen.getByRole('list', { name: '执行计划' });
+  expect(list.querySelector('.ui-spinner')).toBeNull();
+  expect(list.querySelector('.is-in-progress')).toBeTruthy();
+});
+
+it('opens for a saved plan even when nothing was looked up', () => {
+  render(<AssistantActivityTrace record={{ thinkingMs: 900, thinking: null, steps: [], plan: plan('done', 'done', 'done') }} />);
+  expect(screen.getByRole('button', { name: /已思考 0\.9 秒 · 计划完成 3\/3/ })).toBeTruthy();
+});

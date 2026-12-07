@@ -65607,6 +65607,12 @@ export interface paths {
                                     durationMs: number;
                                     summary: string | null;
                                 }[];
+                                plan?: {
+                                    id: string;
+                                    title: string;
+                                    /** @enum {string} */
+                                    status: "pending" | "in_progress" | "done";
+                                }[];
                             };
                         };
                     };
@@ -65918,6 +65924,15 @@ export interface paths {
                             summary: string | null;
                         } | {
                             /** @enum {string} */
+                            type: "plan";
+                            items: {
+                                id: string;
+                                title: string;
+                                /** @enum {string} */
+                                status: "pending" | "in_progress" | "done";
+                            }[];
+                        } | {
+                            /** @enum {string} */
                             type: "final";
                             response: {
                                 conversationId?: string;
@@ -66008,6 +66023,12 @@ export interface paths {
                                         status: "done" | "error";
                                         durationMs: number;
                                         summary: string | null;
+                                    }[];
+                                    plan?: {
+                                        id: string;
+                                        title: string;
+                                        /** @enum {string} */
+                                        status: "pending" | "in_progress" | "done";
                                     }[];
                                 };
                             };
@@ -66353,6 +66374,12 @@ export interface paths {
                                         status: "done" | "error";
                                         durationMs: number;
                                         summary: string | null;
+                                    }[];
+                                    plan?: {
+                                        id: string;
+                                        title: string;
+                                        /** @enum {string} */
+                                        status: "pending" | "in_progress" | "done";
                                     }[];
                                 };
                                 reviewNote?: {
@@ -67216,6 +67243,12 @@ export interface paths {
                                             status: "done" | "error";
                                             durationMs: number;
                                             summary: string | null;
+                                        }[];
+                                        plan?: {
+                                            id: string;
+                                            title: string;
+                                            /** @enum {string} */
+                                            status: "pending" | "in_progress" | "done";
                                         }[];
                                     };
                                 };
