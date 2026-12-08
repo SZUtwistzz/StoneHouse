@@ -1,0 +1,78 @@
+{"id":"c-db","type":"course","title":"数据库系统 CS2031","body":"王老师 · 周二 10:30 · L1-302 · 关系模型、SQL、事务与并发控制"}
+{"id":"a-db3","type":"assignment","title":"数据库实验三：事务与并发控制","body":"数据库系统 CS2031 · 提交 SQL 脚本与实验报告 PDF，截止 11 月 19 日 13:50"}
+{"id":"a-db2","type":"assignment","title":"数据库实验二：索引与查询优化","body":"数据库系统 CS2031 · 用 EXPLAIN 分析 B+ 树索引命中"}
+{"id":"c-net","type":"course","title":"计算机网络 CS2042","body":"李老师 · 周三 14:00 · N203 · 分层模型、TCP/IP"}
+{"id":"a-net2","type":"assignment","title":"计算机网络实验二：Wireshark 抓包分析","body":"计算机网络 CS2042 · 分析 TCP 三次握手与四次挥手报文"}
+{"id":"c-os","type":"course","title":"操作系统 CS2050","body":"陈老师 · 周四 08:30 · L4-101"}
+{"id":"a-os4","type":"assignment","title":"操作系统作业四：页面置换算法模拟","body":"操作系统 CS2050 · 实现 LRU、FIFO、OPT 并比较缺页率"}
+{"id":"c-ml","type":"course","title":"机器学习导论 CS3105","body":"周五 10:30 · 线性模型、神经网络、注意力机制"}
+{"id":"a-ml","type":"assignment","title":"机器学习大作业：基于 Transformer 的文本分类","body":"机器学习导论 CS3105 · 在中文新闻数据集上微调 BERT，提交代码与报告"}
+{"id":"c-eng","type":"course","title":"学术英语写作 EN2201","body":"外教 Emily · 周一 16:00"}
+{"id":"a-eng","type":"assignment","title":"学术英语写作：Argumentative Essay 第二稿","body":"学术英语写作 EN2201 · 1500 words，按 peer review 意见修改"}
+{"id":"c-prob","type":"course","title":"概率论与数理统计 MA2010","body":"周二 14:00 · 随机变量、大数定律"}
+{"id":"a-prob6","type":"assignment","title":"概率论习题六：中心极限定理","body":"概率论与数理统计 MA2010 · 课本第 5 章 3、7、12 题"}
+{"id":"c-pe","type":"course","title":"体育（羽毛球）","body":"周四 16:00 · 西南体育馆"}
+{"id":"t-resume","type":"task","title":"实习项目经历润色","body":"把 Stone House 后端项目的描述按 STAR 改写，补上可量化的结果，投递前请学长过目"}
+{"id":"t-fall","type":"task","title":"秋招项目复盘","body":"整理深圳几家公司后端岗位的面试题，复盘项目亮点与不足，准备下一轮"}
+{"id":"t-gym","type":"task","title":"周四晚上去健身房练腿","body":"深蹲 5 组，硬拉 3 组，拉伸 10 分钟"}
+{"id":"t-mom","type":"task","title":"给妈妈打电话问体检结果","body":""}
+{"id":"t-power","type":"task","title":"宿舍电费充值","body":"斋区宿舍余额不足 10 元"}
+{"id":"t-paper","type":"task","title":"读完 RAG 综述第 3 节","body":"dense retrieval 与 reranker 部分，做笔记"}
+{"id":"t-reserv","type":"task","title":"排查 unresolved reservation 告警","body":"记账服务里超时未结算的预占额度一直挂着，检查预占释放逻辑"}
+{"id":"t-bike","type":"task","title":"修自行车后刹车","body":"刹车片磨损，去南门车铺"}
+{"id":"t-library","type":"task","title":"图书馆还书：《深入理解计算机系统》","body":"借期到 11 月 25 日"}
+{"id":"t-flight","type":"task","title":"订寒假回家的机票","body":"深圳 → 成都，1 月 18 日前后，比价后再下单"}
+{"id":"t-group","type":"task","title":"组会准备：周五汇报检索实验进展","body":"做 4 页 slides，说明召回率对比"}
+{"id":"t-laundry","type":"task","title":"买洗衣液和纸巾","body":""}
+{"id":"t-desk","type":"task","title":"整理书桌和电脑桌面文件","body":""}
+{"id":"t-movie","type":"task","title":"周末和室友看《奥本海默》","body":""}
+{"id":"t-haircut","type":"task","title":"理发","body":"学校理发店，下午人少"}
+{"id":"t-scholar","type":"task","title":"填写奖学金申请表","body":"附成绩单与获奖证明，交到学院办公室"}
+{"id":"t-vpn","type":"task","title":"续费校园网套餐","body":""}
+{"id":"col-rag","type":"collection","title":"从零实现 RAG：embedding、向量数据库与重排序","body":"检索增强生成的完整链路：切块、dense embedding、ANN 索引（HNSW）、cross-encoder rerank"}
+{"id":"col-rust","type":"collection","title":"Rust 所有权与借用：内存安全是怎么做到的","body":"借用检查器、生命周期、零成本抽象"}
+{"id":"col-fts","type":"collection","title":"SQLite FTS5 trigram 分词器的中文全文检索实践","body":"倒排索引、BM25 打分、短词回退 LIKE"}
+{"id":"col-redis","type":"collection","title":"后端面试八股：Redis 缓存击穿与雪崩","body":"布隆过滤器、互斥锁、热点 key 永不过期"}
+{"id":"col-pourover","type":"collection","title":"手冲咖啡入门：研磨度与水温","body":"V60 滤杯、粉水比 1:15"}
+{"id":"col-rent","type":"collection","title":"深圳租房避坑指南：南山科技园附近","body":"押一付三、中介费、看房注意采光与噪音"}
+{"id":"col-film","type":"collection","title":"胶片摄影：富士 C200 的色彩","body":"过曝半档、扫描参数"}
+{"id":"col-llm","type":"collection","title":"大模型推理加速：KV Cache 与投机解码","body":"PagedAttention、continuous batching、speculative decoding 提升吞吐"}
+{"id":"col-react","type":"collection","title":"React 19 新特性：Actions 与 use()","body":"Server Components、useOptimistic、表单 Actions"}
+{"id":"col-neck","type":"collection","title":"久坐族保护颈椎的 5 个动作","body":"下巴回收、肩胛后缩、每小时起身活动"}
+{"id":"col-cook","type":"collection","title":"宿舍小锅也能做的 10 道快手菜","body":"番茄炒蛋、蒜蓉西兰花"}
+{"id":"col-travel","type":"collection","title":"川西自驾 7 日路线","body":"康定、新都桥、稻城亚丁"}
+{"id":"col-k8s","type":"collection","title":"Kubernetes 入门：Pod、Service 与 Ingress","body":"声明式部署与滚动更新"}
+{"id":"col-sleep","type":"collection","title":"睡眠卫生：如何改善入睡困难","body":"固定作息、睡前减少咖啡因与蓝光"}
+{"id":"col-git","type":"collection","title":"Git rebase 与 merge 的取舍","body":"交互式变基、保持线性历史"}
+{"id":"pf-sh","type":"portfolio","title":"Stone House 个人工作台","body":"Fastify + SQLite FTS5 全文检索、跨端同步、HouseBot 智能体"}
+{"id":"pf-market","type":"portfolio","title":"校园二手交易小程序","body":"微信小程序 + 云开发，支持发布与砍价"}
+{"id":"pf-senti","type":"portfolio","title":"课程项目：基于 BERT 的情感分析","body":"在酒店评论数据集上 F1 0.91"}
+{"id":"j-interview","type":"journal","title":"11 月 12 日 · 面试被问懵了","body":"二面问到向量检索和倒排索引有什么区别，我没答好，回来要把 ANN 和 HNSW 补一下"}
+{"id":"j-hike","type":"journal","title":"11 月 3 日 · 周末爬梧桐山","body":"和室友去爬山，天气很好，下山腿都软了"}
+{"id":"j-anxious","type":"journal","title":"10 月 28 日 · 有点焦虑","body":"简历投了二十份只有两个回复，是不是项目经历写得太空了"}
+{"id":"j-insomnia","type":"journal","title":"11 月 16 日 · 咖啡喝多了","body":"下午连喝两杯，凌晨两点还清醒"}
+{"id":"j-ok","type":"journal","title":"11 月 8 日 · 普通的一天","body":"上课、吃饭、写作业"}
+{"id":"tx-sbux","type":"transaction","title":"星巴克","body":"餐饮 · 大杯拿铁 · 招商银行信用卡 · 订单号 2026111809300042"}
+{"id":"tx-luckin","type":"transaction","title":"瑞幸","body":"餐饮 · 生椰拿铁 · 支付宝"}
+{"id":"tx-didi","type":"transaction","title":"滴滴出行","body":"交通 · 深大 → 科技园 · 微信支付"}
+{"id":"tx-meituan","type":"transaction","title":"美团外卖","body":"餐饮 · 麻辣香锅 · 微信支付"}
+{"id":"tx-canteen","type":"transaction","title":"荔天餐厅","body":"餐饮 · 校园卡"}
+{"id":"tx-rent","type":"transaction","title":"11 月房租","body":"住房 · 南山区 · 银行转账"}
+{"id":"tx-jd","type":"transaction","title":"京东","body":"购物 · Keychron 机械键盘 · 招商银行信用卡"}
+{"id":"tx-gymcard","type":"transaction","title":"乐刻运动","body":"运动健身 · 月卡 · 支付宝"}
+{"id":"tx-dangdang","type":"transaction","title":"当当网","body":"购物 · 教材《数据库系统概念》"}
+{"id":"tx-mobile","type":"transaction","title":"中国移动","body":"通讯 · 话费充值 · 支付宝"}
+{"id":"tx-power","type":"transaction","title":"深圳大学后勤","body":"生活缴费 · 宿舍电费 · 斋区"}
+{"id":"tx-metro","type":"transaction","title":"深圳通","body":"交通 · 地铁充值"}
+{"id":"tx-uniqlo","type":"transaction","title":"优衣库","body":"服饰 · 摇粒绒外套"}
+{"id":"tx-hema","type":"transaction","title":"盒马鲜生","body":"日用 · 水果 · 牛奶"}
+{"id":"tx-steam","type":"transaction","title":"Steam","body":"娱乐 · 游戏"}
+{"id":"tx-hospital","type":"transaction","title":"校医院","body":"医疗 · 挂号费"}
+{"id":"e-offer","type":"email","title":"【面试邀请】后端开发实习生（深圳）二面安排","body":"HR · 时间 11 月 21 日 15:00，腾讯会议，请准备项目讲解"}
+{"id":"e-lib","type":"email","title":"图书馆：您借阅的图书即将到期","body":"图书馆 · 《深入理解计算机系统》将于 11 月 25 日到期"}
+{"id":"e-bank","type":"email","title":"招商银行信用卡 11 月电子账单","body":"招商银行 · 本期应还 1,286.40 元"}
+{"id":"e-exam","type":"email","title":"【教务】2026-2027 学年第一学期期末考试安排","body":"教务部 · 请登录系统查看个人考表"}
+{"id":"e-github","type":"email","title":"[GitHub] Dependabot alert: undici in backend","body":"GitHub · upgrade to 8.12.3"}
+{"id":"e-weekly","type":"email","title":"Weekly: The state of vector databases in 2026","body":"Newsletter · pgvector, Qdrant, LanceDB benchmarks"}
+{"id":"e-club","type":"email","title":"摄影协会：周六外拍集合通知","body":"摄影协会 · 早上 8 点南门集合"}
+{"id":"e-ticket","type":"email","title":"您的火车票订单已出票","body":"铁路 12306 · 深圳北 → 广州南"}

@@ -51,6 +51,20 @@ export const SHOWCASE_OWNER = {
  */
 export const SHOWCASE_PROJECTS: readonly ShowcaseProject[] = [
   {
+    slug: 'stonehouse-benchmarks',
+    title: 'Stone House · 三大核心评测基准与 Trace 中心',
+    subtitle: 'HouseBot 25 场景 · Hybrid Retrieval 30 查询 + 50k · Memory V2 20 场景',
+    summary:
+      '公开 75 题隔离任务集、独立判定器与真实模型实测 Trace：涵盖 DeepSeek + Kimi 五维 LLM-as-a-Judge 回归、Qwen3 混合检索消融与 50k 写入压测、以及分层记忆抗投毒与 Context Rot 评测。',
+    category: 'personal',
+    date: '2026-12',
+    tags: ['HouseBot', 'LLM-as-a-Judge', 'Hybrid Search', 'Memory V2', 'Eval'],
+    href: '/projects/stonehouse-benchmarks/',
+    cover: '/projects/stonehouse-benchmarks/cover.svg',
+    repoUrl: 'https://github.com/SZUtwistzz/StoneHouse',
+    featured: true,
+  },
+  {
     slug: 'cs61a',
     title: 'CS61A · Ants 地下蚁巢',
     subtitle: 'UC Berkeley CS61A · The Structure and Interpretation of Computer Programs',

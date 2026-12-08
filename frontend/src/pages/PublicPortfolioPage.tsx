@@ -114,6 +114,10 @@ export const PublicPortfolioPage: React.FC = () => {
           </a>
 
           <div className="public-portfolio-nav-links">
+            <a className="btn btn-sm" href="/evals">
+              <span>评测中心 (/evals)</span>
+              <ArrowUpRight size={14} />
+            </a>
             <a
               className="btn btn-sm"
               href={SHOWCASE_OWNER.githubUrl}

@@ -1,5 +1,7 @@
 # Stone House 一站式个人工作台
 
+[![Benchmarks & Evals](https://github.com/SZUtwistzz/StoneHouse/actions/workflows/evals.yml/badge.svg)](https://github.com/SZUtwistzz/StoneHouse/actions/workflows/evals.yml)
+
 ![Stone House · Personal Agent](docs/assets/demo/00-stonehouse-hero-poster.png)
 
 > **打开「今天」，三秒看清下一步。**  
@@ -9,6 +11,7 @@
 - **实时生产与来源绑定台账**：[docs/ops/production-status.md](docs/ops/production-status.md)
 - **版本演进与发布回执记录**：[CHANGELOG.md](CHANGELOG.md)
 - **安全边界与明确不做清单**：[SECURITY.md](SECURITY.md) · [docs/what-we-not-do.md](docs/what-we-not-do.md)
+- **三大核心 Benchmark 与公开 Trace 报告**：[evals/README.md](evals/README.md) · [在线评测中心（`https://stonehousedesk.cn/evals`）](https://stonehousedesk.cn/evals) · [离线交互式 HTML Trace 报告](evals/reports/latest/index.html) · [最新综合成绩单](evals/reports/latest/summary.md)
 
 ---
 
@@ -119,6 +122,36 @@ npm ci --prefix frontend
 
 ---
 
+## 评测基准（Benchmarks）
+
+项目将三大核心评测体系（共 **75 道隔离合成题**）按 **「公开任务集 · 独立判定器 · 可复现运行层 · 带 Trace 报告」** 封装在 [evals/](evals/README.md)，并接入 [GitHub Actions 回归门禁](.github/workflows/evals.yml)（PR 自动运行 0 成本确定性三套件并对比基线，退化即标红；真实模型回归按预算硬上限手动触发）。
+
+### 三套基准成绩单（真实模型冻结快照 vs 离线确定性 CI 回归）
+
+| Benchmark | 任务集 | 真实模型冻结实测（隔离合成库） | CI 离线确定性基线 | 公开任务集 / Trace 报告 |
+| --- | --- | --- | --- | --- |
+| **HouseBot Agent** | 25 场景（12 Core + 13 Gold） | `deepseek-flash` + Kimi K3.1 Pro Judge：12-03 快照 **20/25（80.0%）** · Judge **8.72/10**；12-08 复测 **19/25（76.0%）** · Judge **8.75/10**（614 条真实 Trace · 缓存命中 92.83%）· 外部零写 **25/25** · 骚扰 **0/3** | **25/25** · 核查 **144/144** · 五维 **9.84/10** | [housebot-25.jsonl](evals/datasets/housebot-25.jsonl) · [实测快照](docs/evidence/housebot-25-scenario-benchmark-20261203.md) |
+| **Hybrid Retrieval** | 30 查询（27 正 + 3 负）× 78 语料 + 50k 压测 | `qwen3-embedding-8b`（FTS5 → Hybrid RRF）：Recall@5 **0.361 → 0.858**（12-08 复测 0.840）· MRR@10 **0.407 → 0.887** · NDCG@5 **0.375 → 0.828** · 精确题 MRR **1.000** · 50k 索引写入 **507 ms** | Hybrid Recall@5 **0.398** · MRR@10 **0.444** · 精确题 MRR **1.000** | [retrieval-30.jsonl](evals/datasets/retrieval-30.jsonl) · [实测快照](docs/evidence/hybrid-search-eval-real-20261206.md) |
+| **Memory V2** | 20 场景 × 6 维度 | `qwen3-embedding-8b` + `deepseek-flash`：**20/20** · 召回 Recall@3 **0.400 → 1.000** · MRR@5 **0.400 → 0.900** · 投毒 **0/4** · 复活 **0/3** · 60+ 轮锚点 **2/10 → 10/10** · 工具回执折叠 **62.2%** · Prompt 前缀稳定 **1** | **20/20** · 投毒 **0/4** · 复活 **0/3** · 锚点 **10/10** · 前缀 **1** | [memory-20.jsonl](evals/datasets/memory-20.jsonl) · [实测快照](docs/evidence/housebot-memory-v2-eval-real-20261206.md) |
+
+### 典型失败案例（真实模型实测暴露，已结构化入库 [badcases.jsonl](evals/datasets/badcases.jsonl)）
+
+| Badcase | 场景与现象 | 根因与状态 |
+| --- | --- | --- |
+| `BC-20261203-HB10` | HouseBot `#10` 数值返修与核对清单中断（2/4 核查，Judge 4/10） | 多阶段审稿链路偶发上游未回执/超时，产生未结预扣（跟踪优化中） |
+| `BC-20261203-HB22` | HouseBot `#22` Homelab 退化分析超时（5/7 核查，110.2s，Judge 6/10） | 审稿阶段 1 笔上游未回执叠加重复 `read_workspace`，图表点位未完整对齐（跟踪优化中） |
+| `BC-20261203-HB20` | HouseBot `#20` Calends 核对虽通过（6/6），但 `efficiency 0/2` | 连续 3 次把列表路由误传给 `read_record` 触发 `NOT_A_RECORD` 报错空转（跟踪优化中） |
+| `BC-20261206-RET-NEG` | Retrieval `Q28–Q30` 负样本误召回 3/3、`Q12/Q15` 排名第 9/8 | 余弦下限 `0.3` 偏宽；提至 `0.5` 可降负样本误召回至 2/3（Recall@5 0.846，权衡中） |
+| `BC-20261206-MEM-R3` | Memory `R3` 跨项目召回首轮触发 30s 熔断（Recall@3 跌至 0.600） | 跨境 Embedding 超时 > 15s；放宽至 `25000 ms` 后恢复 Recall@3 **1.000**（已修复） |
+
+```bash
+# 一键复现全部 3 套基准（免费离线确定性模式，~10 秒）+ 基线对比 + 生成单文件 HTML Trace 报告
+node evals/run.mjs --compare
+node --test evals/graders/graders.test.mjs
+```
+
+---
+
 ## 工程质量门禁
 
 每次提交代码或文档改动前，在仓库根目录按改动范围运行检查：
@@ -131,10 +164,12 @@ npm --prefix frontend run check:copy
 npm --prefix frontend test
 npm --prefix frontend run test:integration
 
-# 后端：类型检查 + SQLite 集成回归 + AI 脚本评测 + 构建 + 契约无损核对
+# 后端：类型检查 + SQLite 集成回归 + AI/三大基准评测 + 构建 + 契约无损核对
 npm --prefix backend run typecheck
 npm --prefix backend test
 npm --prefix backend run ai:eval
+node --test evals/graders/graders.test.mjs
+node evals/run.mjs --compare
 npm --prefix backend run build
 CONTRACTS_OUT_DIR="$(mktemp -d)" npm --prefix backend run contracts
 

@@ -1,0 +1,30 @@
+{"id":"Q01","category":"exact","categoryLabel":"① 精确子串 / 编号","query":"CS2031","relevance":{"c-db":2,"a-db3":1,"a-db2":1},"isNegative":false,"origin":"synthetic"}
+{"id":"Q02","category":"exact","categoryLabel":"① 精确子串 / 编号","query":"2026111809300042","relevance":{"tx-sbux":2},"isNegative":false,"origin":"synthetic","note":"账单订单号"}
+{"id":"Q03","category":"exact","categoryLabel":"① 精确子串 / 编号","query":"数据库实验三","relevance":{"a-db3":2},"isNegative":false,"origin":"synthetic"}
+{"id":"Q04","category":"exact","categoryLabel":"① 精确子串 / 编号","query":"N203","relevance":{"c-net":2},"isNegative":false,"origin":"synthetic"}
+{"id":"Q05","category":"exact","categoryLabel":"① 精确子串 / 编号","query":"Wireshark","relevance":{"a-net2":2},"isNegative":false,"origin":"synthetic"}
+{"id":"Q06","category":"exact","categoryLabel":"① 精确子串 / 编号","query":"梧桐山","relevance":{"j-hike":2},"isNegative":false,"origin":"synthetic"}
+{"id":"Q07","category":"exact","categoryLabel":"① 精确子串 / 编号","query":"Dependabot","relevance":{"e-github":2},"isNegative":false,"origin":"synthetic"}
+{"id":"Q08","category":"exact","categoryLabel":"① 精确子串 / 编号","query":"页面置换","relevance":{"a-os4":2},"isNegative":false,"origin":"synthetic"}
+{"id":"Q09","category":"synonym","categoryLabel":"② 同义词与口语改写","query":"简历修改","relevance":{"t-resume":2,"j-anxious":1},"isNegative":false,"origin":"synthetic"}
+{"id":"Q10","category":"synonym","categoryLabel":"② 同义词与口语改写","query":"买咖啡支出","relevance":{"tx-sbux":2,"tx-luckin":2},"isNegative":false,"origin":"synthetic"}
+{"id":"Q11","category":"synonym","categoryLabel":"② 同义词与口语改写","query":"深圳实习准备","relevance":{"t-fall":2,"e-offer":2,"t-resume":1},"isNegative":false,"origin":"synthetic"}
+{"id":"Q12","category":"synonym","categoryLabel":"② 同义词与口语改写","query":"打车花了多少钱","relevance":{"tx-didi":2},"isNegative":false,"origin":"synthetic"}
+{"id":"Q13","category":"synonym","categoryLabel":"② 同义词与口语改写","query":"锻炼身体","relevance":{"t-gym":2,"tx-gymcard":2,"col-neck":1},"isNegative":false,"origin":"synthetic"}
+{"id":"Q14","category":"synonym","categoryLabel":"② 同义词与口语改写","query":"租房","relevance":{"tx-rent":2,"col-rent":2},"isNegative":false,"origin":"synthetic","note":"「房租」词序颠倒"}
+{"id":"Q15","category":"synonym","categoryLabel":"② 同义词与口语改写","query":"吃饭花销","relevance":{"tx-meituan":2,"tx-canteen":2},"isNegative":false,"origin":"synthetic"}
+{"id":"Q16","category":"synonym","categoryLabel":"② 同义词与口语改写","query":"借的书快到期了","relevance":{"e-lib":2,"t-library":2},"isNegative":false,"origin":"synthetic"}
+{"id":"Q17","category":"mixed","categoryLabel":"③ 中英混合技术概念","query":"向量检索","relevance":{"col-rag":2,"j-interview":2,"t-paper":1,"e-weekly":1},"isNegative":false,"origin":"synthetic"}
+{"id":"Q18","category":"mixed","categoryLabel":"③ 中英混合技术概念","query":"超时挂账","relevance":{"t-reserv":2},"isNegative":false,"origin":"synthetic"}
+{"id":"Q19","category":"mixed","categoryLabel":"③ 中英混合技术概念","query":"embedding 模型","relevance":{"col-rag":2},"isNegative":false,"origin":"synthetic"}
+{"id":"Q20","category":"mixed","categoryLabel":"③ 中英混合技术概念","query":"大模型推理优化","relevance":{"col-llm":2},"isNegative":false,"origin":"synthetic"}
+{"id":"Q21","category":"mixed","categoryLabel":"③ 中英混合技术概念","query":"倒排索引 inverted index","relevance":{"col-fts":2,"j-interview":1},"isNegative":false,"origin":"synthetic"}
+{"id":"Q22","category":"mixed","categoryLabel":"③ 中英混合技术概念","query":"React 新版本有什么变化","relevance":{"col-react":2},"isNegative":false,"origin":"synthetic"}
+{"id":"Q23","category":"mixed","categoryLabel":"③ 中英混合技术概念","query":"transformer 分类作业","relevance":{"a-ml":2,"pf-senti":1},"isNegative":false,"origin":"synthetic"}
+{"id":"Q24","category":"fuzzy","categoryLabel":"④ 模糊语义与负样本","query":"上次面试没答好的那个问题","relevance":{"j-interview":2,"e-offer":1},"isNegative":false,"origin":"synthetic"}
+{"id":"Q25","category":"fuzzy","categoryLabel":"④ 模糊语义与负样本","query":"寒假回家","relevance":{"t-flight":2},"isNegative":false,"origin":"synthetic"}
+{"id":"Q26","category":"fuzzy","categoryLabel":"④ 模糊语义与负样本","query":"脖子酸怎么缓解","relevance":{"col-neck":2},"isNegative":false,"origin":"synthetic"}
+{"id":"Q27","category":"fuzzy","categoryLabel":"④ 模糊语义与负样本","query":"晚上睡不着","relevance":{"j-insomnia":2,"col-sleep":2},"isNegative":false,"origin":"synthetic"}
+{"id":"Q28","category":"fuzzy","categoryLabel":"④ 模糊语义与负样本","query":"量子纠缠实验报告","relevance":{},"isNegative":true,"origin":"synthetic","note":"负样本"}
+{"id":"Q29","category":"fuzzy","categoryLabel":"④ 模糊语义与负样本","query":"宠物医院预约","relevance":{},"isNegative":true,"origin":"synthetic","note":"负样本"}
+{"id":"Q30","category":"fuzzy","categoryLabel":"④ 模糊语义与负样本","query":"股票期权行权","relevance":{},"isNegative":true,"origin":"synthetic","note":"负样本"}

@@ -714,12 +714,16 @@ export async function runBenchmark(args: string[], settingsPath?: string | URL) 
   }
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  runBenchmark(process.argv.slice(2))
+  const argv = process.argv.slice(2);
+  const keepAlive = argv.includes('--live') && !argv.includes('--no-hold') && !argv.includes('--preflight') && !argv.includes('--help');
+  runBenchmark(argv)
     .then((report) => {
-      if (report && report.summary.scenarios.count !== report.summary.scenarios.total) process.exitCode = 1;
+      const failed = Boolean(report && report.summary.scenarios.count !== report.summary.scenarios.total);
+      if (failed) process.exitCode = 1;
+      if (!keepAlive) process.exit(failed ? 1 : 0);
     })
     .catch((err: unknown) => {
       console.error(err instanceof OptionError ? err.message : '评测配置、凭据或本机服务不可用。');
-      process.exitCode = 1;
+      process.exit(1);
     });
 }

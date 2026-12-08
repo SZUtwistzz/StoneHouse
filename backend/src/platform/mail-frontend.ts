@@ -201,10 +201,12 @@ export function serveMailFrontend(app: FastifyInstance, dist: string, assistantL
   app.get<{ Params: { slug: string; '*': string } }>('/projects/:slug/*', options, (req, reply) =>
     serveProjectFile(reply, req.params.slug, req.params['*'] ?? ''),
   );
+  app.get('/evals', options, (_req, reply) => serveProjectFile(reply, 'stonehouse-benchmarks', 'index.html'));
+  app.get('/evals/', options, (_req, reply) => serveProjectFile(reply, 'stonehouse-benchmarks', 'index.html'));
   app.get('/*', options, (req, reply) => {
     reply.header('cache-control', noStore);
     const pathname = req.url.split('?')[0] ?? '';
-    if (/^\/(v1|assets|icons|\.vite)(?:\/|$)/.test(pathname) || /^\/(projects|housebot)\/.+/.test(pathname)) {
+    if (/^\/(v1|assets|icons|\.vite)(?:\/|$)/.test(pathname) || /^\/(projects|housebot|evals)\/.+/.test(pathname)) {
       return reply.callNotFound();
     }
     return reply.header('content-security-policy', spaCsp).type('text/html; charset=utf-8').send(index);
