@@ -553,7 +553,7 @@ export const AiAssistant: React.FC = () => {
     : null;
   const contextChip = about ? `关于：${about}`
     : contextHidden ? null
-    : home?.focusTaskId ? '当前待办 · ' + (home.focusTitle || '正在查看的成品')
+    : home?.focusTaskId ? (home.focusRoutine ? '当前例行任务 · ' : '当前待办 · ') + (home.focusTitle || '正在查看的成品')
     : !home && shell.pageLabel ? `当前页面：${shell.pageLabel}` : null;
   const queueFull = queue.items.length >= QUEUE_MAX;
   const trayHold: QueueTrayHold = queue.held ?? (latestPending && !sending ? 'preview' : null);
@@ -738,7 +738,7 @@ export const AiAssistant: React.FC = () => {
             </div>}
             {contextChip ? <span className="ai-context-chip">
               <span>{contextChip}</span>
-              <button type="button" aria-label={focusTaskId ? '取消引用这条待办' : '不显示页面上下文'} onClick={() => { setContextHidden(true); setAbout(null); }}><X size={12} aria-hidden="true" /></button>
+              <button type="button" aria-label={focusTaskId ? (home?.focusRoutine ? '取消引用这项例行任务' : '取消引用这条待办') : '不显示页面上下文'} onClick={() => { setContextHidden(true); setAbout(null); }}><X size={12} aria-hidden="true" /></button>
             </span> : home ? null : <span />}
             <span className="ai-send-group">
               {sending && <button type="button" className="ai-send ai-send--stop" aria-label="停止回复" data-tooltip="停止回复" onClick={stopReply}>
