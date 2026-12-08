@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { canStroll, deliveredMore, DOZE_AFTER_MS, FLINCH_MS, HOP_MS, resolvePose, shouldYawn, type Face, type PebbleSignals } from './pebbleBehavior';
+import { canStroll, CONVERSATION_BODIES, deliveredMore, DOZE_AFTER_MS, FLINCH_MS, HANDOVER_MS, HOP_MS, propFor, resolvePose, RUN_IN_MS, settleLength, shouldYawn, SORRY_MS,
+  type Face, type PebbleSignals } from './pebbleBehavior';
 import { celebrateLift, frameAt } from './pebbleFrames';
 import { faceRects, plinthRects } from './pebblePixels';
 import { RIG } from './pebbleRig.generated';
@@ -92,13 +93,39 @@ describe('小石 behaviour', () => {
     expect(resolvePose({ ...calm, hour:4, deliveries:2, activity:'urgent' })).toMatchObject({body:'look',face:'surprised',folders:2});
   });
 
-  it('follows the conversation: ponders, rummages for sources, writes, then holds up a preview', () => {
-    expect(resolvePose({ ...calm, sending: true, phase: 'thinking' })).toMatchObject({ body: 'look', face: 'rest', smoke: true });
-    expect(resolvePose({ ...calm, sending: true, phase: 'tool' })).toMatchObject({ arms: 'rummage', face: 'typing' });
-    expect(resolvePose({ ...calm, sending: true, phase: 'tool', deliveries: 1 }).arms).toBe('hold');
+  it('follows the conversation: ponders, looks things up with a prop, writes, then holds up a preview', () => {
+    expect(resolvePose({ ...calm, sending: true, phase: 'thinking' })).toMatchObject({ body: 'think', smoke: true });
+    expect(resolvePose({ ...calm, sending: true, phase: 'tool' }).body).toBe('book');
+    expect(resolvePose({ ...calm, sending: true, phase: 'tool', prop: 'mail' }).body).toBe('mail');
+    expect(resolvePose({ ...calm, sending: true, phase: 'tool', prop: 'calc', deliveries: 1 })).toMatchObject({ body: 'calc', folders: 1 });
     expect(resolvePose({ ...calm, sending: true, phase: 'reply' })).toMatchObject({ body: 'breathe', face: 'typing' });
     expect(resolvePose({ ...calm, phase: 'preview' })).toMatchObject({ arms: 'hold', face: 'smile', smoke: false });
     expect(resolvePose({ ...calm, phase: 'preview', pokeAt: calm.now - 10 }).body).toBe('flinch');
+  });
+
+  it('picks the prop from the step title the owner sees', () => {
+    expect(['检索已授权邮件', '查看近期消息', '查看收件箱', '查找会话'].map(propFor)).toEqual(['mail', 'mail', 'mail', 'mail']);
+    expect(['读取近期账本', '核对订阅', '运行沙箱计算'].map(propFor)).toEqual(['calc', 'calc', 'calc']);
+    expect(['核对课表', '查找公开资料', '翻阅以往对话', null].map(propFor)).toEqual(['book', 'book', 'book', 'book']);
+  });
+
+  it('listens while the owner types, unless it is busy replying or holding finished work', () => {
+    expect(resolvePose({ ...calm, listening: true }).body).toBe('listen');
+    expect(resolvePose({ ...calm, listening: true, sending: true, phase: 'thinking' }).body).toBe('think');
+    expect(resolvePose({ ...calm, listening: true, deliveries: 1 }).body).toBe('breathe');
+  });
+
+  it('hands a reply over, apologises for a failed one, and runs in with a delivery before handing it over', () => {
+    const at = (kind: 'offer' | 'sorry' | 'run', ago: number) => resolvePose({ ...calm, deliveries: 1, settle: { kind, at: calm.now - ago } });
+    expect(at('offer', 100)).toMatchObject({ body: 'offer', smoke: false });
+    expect(at('offer', HANDOVER_MS + 1).body).toBe('breathe');
+    expect(at('sorry', SORRY_MS - 1).body).toBe('sorry');
+    expect(at('run', RUN_IN_MS - 1).body).toBe('run');
+    expect(at('run', RUN_IN_MS + 1).body).toBe('offer');
+    expect(at('run', settleLength('run') + 1).body).toBe('breathe');
+    // Being picked up still wins over any of it.
+    expect(resolvePose({ ...calm, lifted: true, settle: { kind: 'offer', at: calm.now } }).body).toBe('lift');
+    expect(CONVERSATION_BODIES.has('offer') && !CONVERSATION_BODIES.has('walk')).toBe(true);
   });
 
   it('lets a poke win briefly, then settles; a new delivery earns a hop', () => {

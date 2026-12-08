@@ -19,6 +19,8 @@ import { actionsFor, anchorFor, beijingDay, beijingNow, liveView, mergeTurns, PR
   STREAM_READ_PATH, streamHasReply, streamPagePath, turnView, unreadStartId, type CardState, type StreamPage, type StreamTurn } from './assistantStreamView';
 import { DateDivider, InlineConfirmGroup, JumpToLatestPill, QueueTray, ReplyQuoteBar, SegmentedTurn, UnreadDivider,
   type QueueTrayHold, type StreamAnchor, type TimelineEventItem } from './housebot/stream';
+import { propFor, settleLength, type SettleKind } from './housebot/pebbleBehavior';
+import { PROACTIVE_ORIGINS } from './housebot/stream/types';
 import './AiAssistant.css';
 
 type AssistantPrefs = Get<'/v1/ai/assistant/prefs'>;
@@ -139,6 +141,10 @@ export const AiAssistant: React.FC = () => {
     onTimetable: file => { handOffTimetableFile(file); navigate('/campus/import'); },
   });
   const [perchNode, setPerchNode] = useState<HTMLDivElement | null>(null);
+  // 小石 leaves the composer for the reply: it thinks beside it, hands it over, apologises when it fails, and runs to a
+  // delivery that arrives. One perch at a time; it goes back to the composer when the moment is over.
+  const [replyPerchNode, setReplyPerchNode] = useState<HTMLDivElement | null>(null);
+  const [pebbleMoment, setPebbleMoment] = useState<{ kind: SettleKind; turnId?: string; key: number } | null>(null);
 
   const stream = useResource<StreamPage>(visible ? STREAM_PATH : null);
   const page = stream.data;
@@ -166,8 +172,8 @@ export const AiAssistant: React.FC = () => {
 
   useEffect(() => { shell?.setAvailable(available); }, [shell?.setAvailable, available]);
   // Tell the HouseBot page whether 小石 stands on the stage (empty stream) or sits on the composer.
-  useEffect(() => { setHomeChat?.(home && available ? { empty: homeEmpty, perchNode } : null); },
-    [setHomeChat, home, available, homeEmpty, perchNode]);
+  useEffect(() => { setHomeChat?.(home && available ? { empty: homeEmpty, perchNode, replyPerchNode } : null); },
+    [setHomeChat, home, available, homeEmpty, perchNode, replyPerchNode]);
   useEffect(() => () => setHomeChat?.(null), [setHomeChat]);
   useEffect(() => () => shell?.setAvailable(false), [shell?.setAvailable]);
 
@@ -263,8 +269,36 @@ export const AiAssistant: React.FC = () => {
       : streaming.answerAt !== null ? 'reply'
       : streaming.steps.some(step => step.status === 'running') ? 'tool' : 'thinking';
     shell.homeSignals.current.phase = phase;
+    shell.homeSignals.current.prop = phase === 'tool' ? propFor(streaming?.steps.filter(step => step.status === 'running').at(-1)?.title) : null;
   }, [home, shell, streaming, latestPending]);
-  useEffect(() => () => { if (shell) shell.homeSignals.current.phase = null; }, [shell]);
+  const homeSignals = shell?.homeSignals;
+  useEffect(() => () => { if (homeSignals) Object.assign(homeSignals.current, { phase: null, prop: null, settle: null }); }, [homeSignals]);
+
+  /** Starts one of 小石's moments beside a reply (home only); it ends on its own. */
+  const perform = (kind: SettleKind, turnId?: string) => {
+    // Only where the owner can see it: reading back up, 小石 stays on the composer.
+    if (!home || !shell || !stickToLatest.current) return;
+    shell.homeSignals.current.settle = { kind, at: performance.now() };
+    setPebbleMoment({ kind, turnId, key: Date.now() });
+  };
+  useEffect(() => {
+    if (!pebbleMoment) return;
+    const timer = window.setTimeout(() => {
+      if (shell) shell.homeSignals.current.settle = null;
+      setPebbleMoment(null);
+    }, settleLength(pebbleMoment.kind) + 200);
+    return () => window.clearTimeout(timer);
+  }, [pebbleMoment?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A delivery or the daily brief that arrives while the owner is at the latest line: 小石 runs it in.
+  const seenLastId = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const previous = seenLastId.current;
+    seenLastId.current = lastServerId;
+    if (!previous || !lastServerId || previous === lastServerId || sending || !stickToLatest.current) return;
+    const turn = latest.at(-1);
+    if (turn?.role === 'assistant' && PROACTIVE_ORIGINS.has(turn.origin) && turn.origin !== 'urgent' && turn.origin !== 'reminder') perform('run', turn.id);
+  }, [lastServerId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The outer loop: once a reply ends, send the next queued message — unless the owner stopped, a reply failed,
   // or the reply that just ended holds a preview for 确定 (what comes next may depend on it).
@@ -361,10 +395,12 @@ export const AiAssistant: React.FC = () => {
       setSentQuote(null);
       setAnnounce('小石已回复');
       dispatchQueue({ type: 'recovered' });
+      perform('offer');
     } catch (err) {
       if (!active.current) return;
       if (!controller.signal.aborted) dispatchQueue({ type: 'hold', reason: 'failed' });
       setSendError(controller.signal.aborted ? '已停止回复。' : err instanceof Error ? err.message : '没有收到回复，请重试。');
+      perform('sorry');
     } finally {
       inFlight.current = null;
       if (active.current) {
@@ -570,7 +606,9 @@ export const AiAssistant: React.FC = () => {
     const directPillOnly = hasEventPill && proposals.length === 0;
     const visibleReceipts = directPillOnly ? receipts.filter(act => Boolean(act.undoneAt)) : receipts;
     const stored = !/^[ua]-/.test(turn.id);
+    const perch = assistant && pebbleMoment && pebbleMoment.kind !== 'sorry' && (pebbleMoment.turnId ?? lastId) === turn.id;
     return <div className={`ai-msg ai-msg--${turn.role}`}>
+      {perch && <div className="ai-perch is-reply" ref={setReplyPerchNode} />}
       {assistant && turn.activity && <AssistantActivityTrace record={turn.activity} settleAt={turn.id === lastId ? settleAt : undefined} />}
       <SegmentedTurn turn={turnView(turn, proposals)} onConfirm={confirm} onSkip={(_, id) => skip(id)}
         onSelectEvent={openEvent} onJumpToAnchor={jumpToTurn} onNavigate={followLink} />
@@ -674,10 +712,12 @@ export const AiAssistant: React.FC = () => {
           <SegmentedTurn turn={{ id: 'outgoing', origin: 'owner', at: beijingNow(), text: outgoing.body.message, ...(sentQuote && { replyTo: sentQuote }) }} />
         </div>}
         {outgoing && sendError && <div className="ai-receipt" role="alert">
+          {home && pebbleMoment?.kind === 'sorry' && <div className="ai-perch is-reply" ref={setReplyPerchNode} />}
           <span className="ai-card-error">{sendError}</span><Button size="sm" onClick={() => void postTurn(outgoing, sentQuote)}>重试</Button>
         </div>}
         {bills.view}
         {sending && streaming && <div className="ai-msg ai-msg--assistant is-streaming" aria-busy="true">
+          {home && !awayFromLatest && <div className="ai-perch is-reply" ref={setReplyPerchNode} />}
           <AssistantActivityTrace live={streaming} />
           {streaming.segments.length > 0 && <SegmentedTurn turn={liveView('live', streaming, beijingNow())} onSelectEvent={openEvent} onNavigate={followLink} />}
         </div>}

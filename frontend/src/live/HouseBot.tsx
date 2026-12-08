@@ -83,7 +83,8 @@ export function HouseBot() {
   const showInspector = !!selectedId && !phone;
   // 小石 stands on the stage for an empty thread and sits on the composer once there is a conversation.
   const perched = !!homeChat && (!homeChat.empty || (phone && composing)) && !!homeChat.perchNode;
-  const host = perched ? homeChat!.perchNode : stageNode;
+  // Beside a reply while it is being worked on or handed over, otherwise on the composer.
+  const host = perched ? homeChat!.replyPerchNode ?? homeChat!.perchNode : stageNode;
   // Decisions and confirmations live inline inside the conversation bubbles, never pinned above the chat.
   const stageSpotlight = spotlight?.kind === 'discovery' ? spotlight : null;
   const openSpotlight = () => stageSpotlight && openTask(stageSpotlight.taskId);

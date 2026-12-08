@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Link, MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
-import { AssistantProvider, AssistantTopbarButton, HouseBotChatSlot } from '../components/assistant';
+import type { ReactNode } from 'react';
+import { AssistantProvider, AssistantTopbarButton, HouseBotChatSlot, useAssistant } from '../components/assistant';
 import { peekTimetableFile, releaseTimetableFile } from './importHandoff';
 import { clearResourceCache, LiveContext } from './api';
 import { LazyAiAssistant } from './WorkbenchChrome';
@@ -27,7 +28,7 @@ const proposal = (id: string, summary: string, status = 'pending') => ({
   expiresAt: '2026-12-03T23:55:00+08:00', createdAt: '2026-12-03T13:30:00+08:00',
 });
 
-function workspace(onOpenTask = vi.fn(), path = '/housebot') {
+function workspace(onOpenTask = vi.fn(), path = '/housebot', extra?: ReactNode) {
   function Shell() {
     const { pathname } = useLocation();
     return <AssistantProvider pathname={pathname} pageLabel={pathname === '/housebot' ? 'HouseBot' : '账本'}>
@@ -36,6 +37,7 @@ function workspace(onOpenTask = vi.fn(), path = '/housebot') {
       <AssistantTopbarButton shortcut="⌘J" />
       {pathname === '/housebot' && <HouseBotChatSlot focusTaskId="task_original" focusTitle="实验成品" onOpenTask={onOpenTask} />}
       <LazyAiAssistant />
+      {extra}
     </AssistantProvider>;
   }
   return render(<LiveContext value={{ ownerId: 'own_housebot_test', localSimulation: true }}>
@@ -320,6 +322,66 @@ it('renders a text delta before the receipt and discards it on stop while preser
   expect(screen.queryByText('先核对了课表。')).toBeNull();
   expect(composer()).toHaveValue('下一句草稿');
   expect(JSON.stringify(sessionStorage)).not.toContain('先核对了课表。');
+});
+
+/** Reads the shell's live 小石 signals and the perch the HouseBot page would put 小石 on. */
+function pebbleProbe() {
+  const seen: { assistant: ReturnType<typeof useAssistant> } = { assistant: null };
+  function Probe() { seen.assistant = useAssistant(); return null; }
+  return { probe: <Probe />, signals: () => seen.assistant!.homeSignals.current, replyPerch: () => seen.assistant!.homeChat?.replyPerchNode ?? null };
+}
+
+it('takes 小石 to the reply: a prop while looking things up, the handover beside the answer, then back to the composer', async () => {
+  let release: (() => void) | null = null;
+  const server = serve((path, init) => {
+    if (path !== '/v1/ai/assistant/turn/stream') return json({});
+    const body = JSON.parse(String(init.body));
+    return sse(controller => {
+      controller.enqueue(frame({ type: 'tool_start', stepId: 's1', title: '读取近期账本', status: 'running' }));
+      release = () => { controller.enqueue(frame({ type: 'final', response: server.record(body, reply('本周支出 ¥142.00')) })); controller.close(); };
+    });
+  });
+  const { probe, signals, replyPerch } = pebbleProbe();
+  const { container } = workspace(vi.fn(), '/housebot', probe);
+  await screen.findByRole('region', { name: 'HouseBot 对话' });
+  expect(replyPerch()).toBeNull();
+  fireEvent.change(composer(), { target: { value: '这周花了多少' } });
+  fireEvent.click(screen.getByRole('button', { name: '发送' }));
+  await waitFor(() => expect(signals().prop).toBe('calc'));
+  expect(signals().phase).toBe('tool');
+  expect(replyPerch()?.closest('.ai-msg')).toHaveClass('is-streaming');
+
+  act(() => release!());
+  await screen.findByText('本周支出 ¥142.00');
+  await waitFor(() => expect(signals().settle?.kind).toBe('offer'));
+  const beside = replyPerch()?.closest('.ai-msg');
+  expect(beside).toHaveClass('ai-msg--assistant');
+  expect(beside).not.toHaveClass('is-streaming');
+  expect(beside).toHaveTextContent('本周支出 ¥142.00');
+  // The handover is a moment: 小石 returns to the composer by itself.
+  await waitFor(() => expect(replyPerch()).toBeNull(), { timeout: 3000 });
+  expect(signals().settle).toBeNull();
+  expect(container.querySelectorAll('.ai-perch.is-reply')).toHaveLength(0);
+});
+
+it('has 小石 apologise beside a stopped reply', async () => {
+  serve((path, init) => {
+    if (path !== '/v1/ai/assistant/turn/stream') return json({});
+    return sse(controller => {
+      controller.enqueue(frame({ type: 'delta', text: '先核对了课表。' }));
+      init.signal?.addEventListener('abort', () => controller.error(init.signal!.reason), { once: true });
+    });
+  });
+  const { probe, signals, replyPerch } = pebbleProbe();
+  workspace(vi.fn(), '/housebot', probe);
+  await screen.findByRole('region', { name: 'HouseBot 对话' });
+  fireEvent.change(composer(), { target: { value: '今天有什么课' } });
+  fireEvent.click(screen.getByRole('button', { name: '发送' }));
+  await screen.findByText('先核对了课表。');
+  fireEvent.click(screen.getByRole('button', { name: '停止回复' }));
+  await screen.findByText('已停止回复。');
+  await waitFor(() => expect(signals().settle?.kind).toBe('sorry'));
+  expect(replyPerch()?.closest('.ai-receipt')).toHaveTextContent('已停止回复。');
 });
 
 it('continues a bill preview on the other chat surface and releases it on panel close', async () => {
