@@ -30,7 +30,7 @@
 .ai-home-chat textarea { padding-inline: 4px; }
 .ai-home-tools { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
 .ai-home-chat .ai-input-foot { justify-content: flex-start; }
-.ai-home-chat .ai-send { margin-left: auto; }
+.ai-home-chat .ai-send-group { margin-left: auto; }
 .ai-home-chat .ai-context-chip { flex: 0 1 auto; }
 .ai-home-chat { position: relative; }
 .ai-home-chat .ai-input { position: relative; }
@@ -306,6 +306,7 @@ body.is-resizing .ai-panel--docked { transition: none; }
   transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 .ai-source-chip:hover { background: var(--bg-selected); color: var(--text-primary); }
+button.ai-source-chip { border: 0; font: inherit; font-size: var(--text-micro); cursor: pointer; font-variant-numeric: tabular-nums; }
 
 /* Under each reply: copy and time, surfacing on hover so reading stays quiet. Touch screens keep it lightly visible. */
 .ai-msg-actions { display: flex; align-items: center; gap: 6px; min-height: 28px; margin: -4px 0 0 -6px; opacity: 0; transition: opacity var(--dur-fast) var(--ease-out); }

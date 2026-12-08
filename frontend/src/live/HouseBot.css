@@ -8,26 +8,6 @@
   background: var(--bg-main);
 }
 
-/* 晨间简报: a single quiet line above the chat column; it opens into one row of figures. */
-.housebot-morning { flex: 0 0 auto; width: min(100% - 48px, 920px); margin: 0 auto; border-bottom: 1px solid var(--border-hairline); }
-.housebot-morning .ui-disclosure-trigger { display: flex; width: calc(100% + 4px); min-height: 36px; font-weight: 400; }
-.housebot-morning .ui-disclosure-trigger > span { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.housebot-morning-label { flex-shrink: 0; color: var(--text-primary); font-weight: 500; }
-.housebot-morning-summary { min-width: 0; overflow: hidden; color: var(--text-muted); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
-.housebot-morning-summary::before { content: '·'; margin-inline-end: 8px; }
-.housebot-morning .ui-disclosure-body { display: grid; justify-items: start; gap: 12px; padding: 6px 0 16px; }
-.housebot-morning-stats {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); width: 100%; margin: 0;
-  border: 1px solid var(--border-hairline); border-radius: var(--radius-md); background: var(--bg-raised);
-}
-.housebot-morning-stats > div { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 12px 14px; }
-.housebot-morning-stats > div + div { border-inline-start: 1px solid var(--border-hairline); }
-.housebot-morning-stats dt { color: var(--text-muted); font-size: var(--text-micro); letter-spacing: 0.02em; }
-.housebot-morning-stats dd { margin: 0; color: var(--text-primary); font-size: var(--text-body); font-weight: 500; line-height: 1.4; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.housebot-morning-stats dd small { margin-inline-start: 3px; color: var(--text-secondary); font-size: var(--text-micro); font-weight: 400; }
-.housebot-morning-notes { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; color: var(--text-muted); font-size: var(--text-small); }
-.housebot-morning .ui-disclosure-body > * { animation: housebot-morning-in var(--dur) var(--ease-out) both; }
-@keyframes housebot-morning-in { from { opacity: 0; transform: translateY(-3px); } }
 .housebot-urgent-mark { position: absolute; inset: 4% 8% auto auto; color: var(--text-primary); font-weight: 700; }
 
 /* ---------- Home column ---------- */
@@ -157,16 +137,6 @@ button.pebble-sprite:hover .housebot-figure { translate: 0 -2px; }
 @media (max-width: 899px) {
   .housebot-bar { height: 48px; padding: 0 8px 0 4px; }
   .housebot-bar-actions .btn { min-height: 44px; }
-  .housebot-morning .ui-disclosure-trigger, .housebot-morning .ui-segmented button { min-height: 44px; }
-  .housebot-morning-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .housebot-morning-stats > div:nth-child(odd) { border-inline-start: 0; }
-  .housebot-morning-stats > div:nth-child(n + 3) { border-top: 1px solid var(--border-hairline); }
-  .housebot-morning-stats > div { gap: 2px; padding: 8px 12px; }
-  .housebot-morning-stats dd { font-size: 14px; }
-  .housebot-morning .ui-disclosure-body { gap: 8px; padding-bottom: 12px; }
-  /* An open brief takes the top of a short screen; 小石 steps back so nothing below has to overlap. */
-  .housebot-home:has(.housebot-morning .ui-disclosure-trigger[data-panel-open]) { --pebble-stage-h: clamp(84px, 12dvh, 112px); }
-  .housebot-morning { width: calc(100% - 24px); }
   .housebot-room { width: calc(100% - 24px); padding-bottom: 12px; }
   .housebot-home.is-perched .housebot-room { width: 100%; }
   .housebot-home.is-perched .ai-home-chat .ai-messages { padding: 16px 12px 76px; }
