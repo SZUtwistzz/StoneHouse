@@ -54,6 +54,7 @@ import { IconButton, Kbd, Menu, MotionScope, PRESENCE, Presence, TooltipLayer, p
 import type { ToastTone } from '../store/AppStore';
 import { APPEARANCE_KEY } from './theme';
 import { useOwnerProfile } from '../live/ownerProfile';
+import { useEntryTransition } from '../live/sessionTransition';
 
 const SIDEBAR_KEY = 'stonehouse.ui.sidebar.collapsed';
 /** Homelab is a quiet, foldable group: folded unless the owner opened it, an alert is waiting, or one of its pages is open. */
@@ -318,6 +319,17 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
   });
   const [scrolled, setScrolled] = useState(false);
   const { displayName } = useOwnerProfile();
+  const entry = useEntryTransition();
+  const [enteringMode, setEnteringMode] = useState<'fresh' | 'restored' | null>(() =>
+    entry.mode === 'fresh-login' ? 'fresh' : entry.mode === 'restored' ? 'restored' : null
+  );
+  useEffect(() => {
+    if (entry.mode === 'none' || entry.id === 0) return;
+    const mode = entry.mode === 'fresh-login' ? 'fresh' : 'restored';
+    setEnteringMode(mode);
+    const timer = window.setTimeout(() => setEnteringMode(null), mode === 'fresh' ? 1120 : 280);
+    return () => window.clearTimeout(timer);
+  }, [entry.id, entry.mode]);
   const lastTriggerRef = useRef<HTMLElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const meta = resolveRouteMeta(location.pathname);
@@ -491,7 +503,7 @@ export const AppShell: React.FC<{ children: React.ReactNode; assistant?: React.R
   // Hide mobile tab bar only inside full-screen thread composer on very small screens? No — in 07-thread-iphone.png the tab bar stays clean at bottom, while composer stays visible above keyboard.
   return (
     <AssistantProvider pathname={location.pathname} pageLabel={meta.crumb[meta.crumb.length - 1]}>
-    <div className="app-shell">
+    <div className={`app-shell${enteringMode === 'fresh' ? ' is-entering-fresh' : enteringMode === 'restored' ? ' is-entering-restored' : ''}`}>
       {/* DESKTOP LEFT SIDEBAR */}
       <aside className={`sidebar${collapsed ? ' is-collapsed' : ''}`} aria-label="主导航">
         <div className="sidebar-brand">

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { m } from 'motion/react';
 import {
@@ -16,6 +16,7 @@ import { buildTodaySchedule } from '../utils/schedule';
 import { useLive, useResource, type Get } from '../live/api';
 import { useSettlingRows, useTaskCompletion } from '../live/taskCompletion';
 import { useOwnerProfile } from '../live/ownerProfile';
+import { useEntryTransition } from '../live/sessionTransition';
 import { Badge, CheckboxBox, ListGroup, ListRow, Page, PRESENCE, Presence, Section, Skeleton, rowShift, usePointerLight } from '../components/ui';
 import { greeting, hourFromLabel } from '../utils/greeting';
 import './Today.css';
@@ -90,6 +91,8 @@ export function LiveTodayPage() {
 
 export const TodayPage = () => useLive() ? <LiveTodayPage /> : <DemoToday />;
 
+let consumedTodayEntryId = 0;
+
 function TodayLayout({ scheduleItems, heroItem, dateLabel, timeLabel, replyTargets, activeTodayTasks, completedTodayTasks, toggleTaskComplete, emptyHint, ownerName }: {
   scheduleItems: TimelineItem[]; heroItem?: TimelineItem; dateLabel: string; timeLabel: string; replyTargets: Reply[];
   activeTodayTasks: TaskRow[]; completedTodayTasks: TaskRow[]; toggleTaskComplete: (id: string) => void; emptyHint?: string | null;
@@ -105,6 +108,16 @@ function TodayLayout({ scheduleItems, heroItem, dateLabel, timeLabel, replyTarge
     (task.completed ? completedRows : activeRows).hold(task.id);
     toggleTaskComplete(task.id);
   };
+  const entry = useEntryTransition();
+  const [entering, setEntering] = useState(() => entry.mode === 'fresh-login' && entry.id > consumedTodayEntryId);
+  useEffect(() => {
+    if (entry.mode === 'fresh-login' && entry.id > consumedTodayEntryId) {
+      consumedTodayEntryId = entry.id;
+      setEntering(true);
+      const timer = window.setTimeout(() => setEntering(false), 1280);
+      return () => window.clearTimeout(timer);
+    }
+  }, [entry.id, entry.mode]);
   const subsequentItems = scheduleItems.filter(item => item.key !== heroItem?.key);
   const hello = greeting(ownerName, hourFromLabel(timeLabel));
   const goFromToday = (path: string) => {
@@ -118,7 +131,7 @@ function TodayLayout({ scheduleItems, heroItem, dateLabel, timeLabel, replyTarge
   const sourceName = (label: string) => label === '深圳大学畅课' ? '畅课作业' : label;
 
   return (
-    <div className="today">
+    <div className={`today${entering ? ' today--entering' : ''}`}>
       {/* DESKTOP (01-today-desktop.png) */}
       <div className="desktop-only">
         <Page width="wide">

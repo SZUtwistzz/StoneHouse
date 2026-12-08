@@ -204,3 +204,34 @@
   .today-greeting { font-size: 30px; }
   .today-reply-main { padding: 10px 0; }
 }
+
+/* Act 4 · One-shot calm editorial staggered landing right after crossing the login threshold */
+.today--entering .today-head {
+  animation: today-arrive 620ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+}
+.today--entering .today-slot.is-next,
+.today--entering .today-hero {
+  animation: today-arrive-hero 680ms cubic-bezier(0.22, 1, 0.36, 1) 280ms both;
+}
+.today--entering .today-slot:not(.is-next) {
+  animation: today-arrive 620ms cubic-bezier(0.22, 1, 0.36, 1) 370ms both;
+}
+.today--entering .today-side {
+  animation: today-arrive 640ms cubic-bezier(0.22, 1, 0.36, 1) 430ms both;
+}
+@keyframes today-arrive {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes today-arrive-hero {
+  from { opacity: 0; transform: translateY(18px) scale(0.988); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .today--entering .today-head,
+  .today--entering .today-slot,
+  .today--entering .today-hero,
+  .today--entering .today-side {
+    animation: none !important;
+  }
+}
