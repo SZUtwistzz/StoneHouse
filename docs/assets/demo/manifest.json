@@ -1,0 +1,103 @@
+{
+  "generatedAt": "2026-12-08T05:25:46.804Z",
+  "environment": "isolated-production-parity",
+  "ownerPersona": "林屿",
+  "aiModel": "DeepSeek V4.1 Flash (deepseek-flash)",
+  "viewport": "1280x720 @ 2x DPR (sidebar collapsed)",
+  "clips": [
+    {
+      "id": "01",
+      "clipName": "01-plan-and-multidomain-stream",
+      "rawDurationSec": 30.82,
+      "outputDurationSec": 17.37,
+      "compressedThinkingSec": 20.05,
+      "gifPath": "/Users/russellyoung/.gemini/antigravity/worktrees/Stone House一站式助手/record_demo_assets/docs/assets/demo/01-plan-and-multidomain-stream.gif",
+      "gifMB": 1.24,
+      "gifWidth": 960,
+      "gifQuality": 82,
+      "gifFps": 15,
+      "mp4Path": "/Users/russellyoung/.gemini/antigravity/worktrees/Stone House一站式助手/record_demo_assets/docs/assets/demo/01-plan-and-multidomain-stream.mp4",
+      "mp4MB": 0.62,
+      "posterPath": "/Users/russellyoung/.gemini/antigravity/worktrees/Stone House一站式助手/record_demo_assets/docs/assets/demo/01-plan-and-multidomain-stream-poster.png",
+      "latencyMs": 27389
+    },
+    {
+      "id": "02",
+      "clipName": "02-l0-l3-taint-governance",
+      "rawDurationSec": 40.73,
+      "outputDurationSec": 21.88,
+      "compressedThinkingSec": 28.21,
+      "gifPath": "/Users/russellyoung/.gemini/antigravity/worktrees/Stone House一站式助手/record_demo_assets/docs/assets/demo/02-l0-l3-taint-governance.gif",
+      "gifMB": 1.51,
+      "gifWidth": 960,
+      "gifQuality": 82,
+      "gifFps": 15,
+      "mp4Path": "/Users/russellyoung/.gemini/antigravity/worktrees/Stone House一站式助手/record_demo_assets/docs/assets/demo/02-l0-l3-taint-governance.mp4",
+      "mp4MB": 0.71,
+      "posterPath": "/Users/russellyoung/.gemini/antigravity/worktrees/Stone House一站式助手/record_demo_assets/docs/assets/demo/02-l0-l3-taint-governance-poster.png"
+    },
+    {
+      "id": "03",
+      "clipName": "03-memory-and-wasm-skills",
+      "rawDurationSec": 18.31,
+      "outputDurationSec": 14.06,
+      "compressedThinkingSec": 6.05,
+      "gifPath": "/Users/russellyoung/.gemini/antigravity/worktrees/Stone House一站式助手/record_demo_assets/docs/assets/demo/03-memory-and-wasm-skills.gif",
+      "gifMB": 1.06,
+      "gifWidth": 960,
+      "gifQuality": 82,
+      "gifFps": 15,
+      "mp4Path": "/Users/russellyoung/.gemini/antigravity/worktrees/Stone House一站式助手/record_demo_assets/docs/assets/demo/03-memory-and-wasm-skills.mp4",
+      "mp4MB": 0.55,
+      "posterPath": "/Users/russellyoung/.gemini/antigravity/worktrees/Stone House一站式助手/record_demo_assets/docs/assets/demo/03-memory-and-wasm-skills-poster.png"
+    },
+    {
+      "id": "04",
+      "clipName": "04-live-sse-reschedule-and-docked-agent",
+      "rawDurationSec": 37.75,
+      "outputDurationSec": 21.06,
+      "compressedThinkingSec": 24.86,
+      "gifPath": "/Users/russellyoung/.gemini/antigravity/worktrees/Stone House一站式助手/record_demo_assets/docs/assets/demo/04-live-sse-reschedule-and-docked-agent.gif",
+      "gifMB": 1.39,
+      "gifWidth": 960,
+      "gifQuality": 82,
+      "gifFps": 15,
+      "mp4Path": "/Users/russellyoung/.gemini/antigravity/worktrees/Stone House一站式助手/record_demo_assets/docs/assets/demo/04-live-sse-reschedule-and-docked-agent.mp4",
+      "mp4MB": 0.97,
+      "posterPath": "/Users/russellyoung/.gemini/antigravity/worktrees/Stone House一站式助手/record_demo_assets/docs/assets/demo/04-live-sse-reschedule-and-docked-agent-poster.png",
+      "rescheduleSync": {
+        "ok": true,
+        "deadlineAt": "2026-11-19T13:50:00+08:00",
+        "sync": {
+          "syncRunId": "sync_01m9a0h929a3bzpd44hd8wamgg",
+          "status": "partial",
+          "scopesTotal": 6,
+          "scopesOk": 5,
+          "changes": 1,
+          "deadlineChanges": 1,
+          "errorCode": "AUTH_EXPIRED"
+        }
+      }
+    },
+    {
+      "id": "05",
+      "clipName": "05-workbench-7-domains-tour",
+      "rawDurationSec": 18.63,
+      "outputDurationSec": 18.53,
+      "compressedThinkingSec": 0,
+      "gifPath": "/Users/russellyoung/.gemini/antigravity/worktrees/Stone House一站式助手/record_demo_assets/docs/assets/demo/05-workbench-7-domains-tour.gif",
+      "gifMB": 1.19,
+      "gifWidth": 960,
+      "gifQuality": 82,
+      "gifFps": 15,
+      "mp4Path": "/Users/russellyoung/.gemini/antigravity/worktrees/Stone House一站式助手/record_demo_assets/docs/assets/demo/05-workbench-7-domains-tour.mp4",
+      "mp4MB": 0.49,
+      "posterPath": "/Users/russellyoung/.gemini/antigravity/worktrees/Stone House一站式助手/record_demo_assets/docs/assets/demo/05-workbench-7-domains-tour-poster.png"
+    }
+  ],
+  "hero": {
+    "path": "/Users/russellyoung/.gemini/antigravity/worktrees/Stone House一站式助手/record_demo_assets/docs/assets/demo/00-stonehouse-hero-demo.mp4",
+    "poster": "/Users/russellyoung/.gemini/antigravity/worktrees/Stone House一站式助手/record_demo_assets/docs/assets/demo/00-stonehouse-hero-poster.png",
+    "mb": 3.58
+  }
+}

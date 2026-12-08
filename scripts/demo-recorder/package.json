@@ -1,0 +1,9 @@
+{
+  "name": "stone-house-demo-recorder",
+  "private": true,
+  "type": "module",
+  "description": "Isolated production-parity Showcase Harness, Playwright capture, ffmpeg/gifski encoding, and zero-PII audit pipeline for Stone House demo assets.",
+  "dependencies": {
+    "playwright-core": "^1.52.0"
+  }
+}

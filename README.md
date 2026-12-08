@@ -1,11 +1,45 @@
 # Stone House 一站式个人工作台
 
+![Stone House · Personal Agent](docs/assets/demo/00-stonehouse-hero-poster.png)
+
 > **打开「今天」，三秒看清下一步。**  
 > 面向 **Web / iPhone PWA** 与 **macOS / Windows 原生桌面端演进**的单所有者个人工作台——整合深圳大学校园课表与作业、多渠道消息与邮箱、个人收藏与公开作品集、生活记录与 0 分误差账本、订阅日历、Homelab 可观测性，以及具备 L0–L3 代码级权限治理的停靠式 AI 助手。
 
+- **完整五章节实机演示视频（103s · 1280×720 MP4）**：[docs/assets/demo/00-stonehouse-hero-demo.mp4](docs/assets/demo/00-stonehouse-hero-demo.mp4) · [零隐私与溯源审计报告](docs/assets/demo/AUDIT_REPORT.md) · [一键复现录制脚本](scripts/demo-recorder/README.md)
 - **实时生产与来源绑定台账**：[docs/ops/production-status.md](docs/ops/production-status.md)
 - **版本演进与发布回执记录**：[CHANGELOG.md](CHANGELOG.md)
 - **安全边界与明确不做清单**：[SECURITY.md](SECURITY.md) · [docs/what-we-not-do.md](docs/what-we-not-do.md)
+
+---
+
+## HouseBot 与工作台实机运行演示
+
+> 以下演示均在**生产同构隔离环境**（编译后 `backend/dist` + `frontend/dist` + 脱敏合成库 + 真实 DeepSeek V4.1 Flash）中实机录制，每段附带同次运行的原始工具与计费轨迹（`trace.json`）。
+
+### 1. 跨 7 域查证与实时步骤勾选
+单条永续对话流先通过 `update_plan` 拆解步骤并实时勾选，经 SQLite/FTS5 跨课表、畅课、邮箱与账本核对事实，输出带可点击编号出处的行动清单（[高清 MP4](docs/assets/demo/01-plan-and-multidomain-stream.mp4) · [真实执行 Trace](docs/assets/demo/01-plan-and-multidomain-stream.trace.json)）。
+
+![跨 7 域查证与实时步骤勾选](docs/assets/demo/01-plan-and-multidomain-stream.gif)
+
+### 2. L0–L3 分级权限与污点追踪防御
+同一对话流对比三层安全边界：主人亲口 L1 记账/提醒零摩擦直落并写入可撤销审计；读取含提示词注入的第三方邮件后自动识别并拒绝越权删除与记忆污染；L3 外部发送由后端代码级硬阻断，零绕过入口（[高清 MP4](docs/assets/demo/02-l0-l3-taint-governance.mp4) · [真实执行 Trace](docs/assets/demo/02-l0-l3-taint-governance.trace.json)）。
+
+![L0-L3 分级权限与污点防御](docs/assets/demo/02-l0-l3-taint-governance.gif)
+
+### 3. 分层长期记忆 `/memories`、QuickJS Wasm 技能与只读 Routine
+展示主加密卷 SQLite 内的 Tier-1/Tier-2 虚拟记忆文件树（含永久遗忘机制）、离线 QuickJS Wasm 确定性技能、L0–L3 权限与月度费用上限，以及一句话建立只读例行任务（[高清 MP4](docs/assets/demo/03-memory-and-wasm-skills.mp4) · [真实执行 Trace](docs/assets/demo/03-memory-and-wasm-skills.trace.json)）。
+
+![分层长期记忆与 Wasm 技能](docs/assets/demo/03-memory-and-wasm-skills.gif)
+
+### 4. 13:50 临近改期 SSE 实时重排 × 非模态 `⌘J` 停靠助手
+畅课外部截止从 `23:59` 临时改至 `13:50` 时，经真实同步与 `/v1/stream` SSE 实时重排至 `14:00 计算机网络 · N203` 之前；右侧非模态 `⌘J` 停靠助手即时读取最新源事实给出 10 分钟应急方案（[高清 MP4](docs/assets/demo/04-live-sse-reschedule-and-docked-agent.mp4) · [真实执行 Trace](docs/assets/demo/04-live-sse-reschedule-and-docked-agent.trace.json)）。
+
+![13:50 临近改期 SSE 实时重排](docs/assets/demo/04-live-sse-reschedule-and-docked-agent.gif)
+
+### 5. 七大业务域工作台全览（日程 · 收藏星图 · 账本 · 订阅 · 消息与 Homelab）
+完整呈现 HouseBot 所依托的同源工作台底座：周/日课表与日程表、带 3D 知识星图的收藏库、整数分 0 误差账本与财务概览、12 色订阅续费日历、多渠道统一消息与 Homelab 设备观测（[高清 MP4](docs/assets/demo/05-workbench-7-domains-tour.mp4) · [实机域快照 Trace](docs/assets/demo/05-workbench-7-domains-tour.trace.json)）。
+
+![七大业务域工作台全览](docs/assets/demo/05-workbench-7-domains-tour.gif)
 
 ---
 
