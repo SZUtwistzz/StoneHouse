@@ -218,6 +218,23 @@ function sharedRead<T>(key: string, path: string) {
 /** Callers asking for the same path while a read is in flight share that one request. */
 export const readShared = <T,>(path: string) => sharedRead<T>(`\u0000${path}`, path);
 
+/**
+ * Best-effort silent cache primer used during the brief login unlock beat so the first workspace frame
+ * renders real data with zero skeleton flash. Never dispatches `stonehouse-session-expired` on non-200.
+ */
+export async function prefetchResource(ownerId: string, path: string): Promise<void> {
+  if (!ownerId || !path.startsWith('/v1/') || typeof fetch !== 'function') return;
+  const cacheKey = JSON.stringify([ownerId, path]);
+  if (cacheGet(cacheKey)) return;
+  const epoch = epochFor(domainsForPath(path), false);
+  try {
+    const response = await fetch(path, { credentials: 'same-origin', cache: 'no-store' });
+    if (!response.ok) return;
+    const data = await response.json();
+    cacheSet(cacheKey, { data, epoch });
+  } catch { /* silent best-effort prefetch */ }
+}
+
 export function useResource<T>(path: string | null, options: { freshOnly?: boolean; viewKey?: string; skipQqRead?: boolean } = {}) {
   const owner = useOwnerId();
   const domains = path ? domainsForPath(path) : [];

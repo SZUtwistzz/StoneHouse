@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { MotionGlobalConfig } from 'motion/react';
 import {
   ApiError,
   clearResourceCache,
@@ -7,14 +8,20 @@ import {
   LiveContext,
   RecentChatImages,
   localSimulation,
+  prefetchResource,
   readShared,
   write,
   type Get,
   type ResourceDomain,
 } from './api';
 import { PrivateDrafts, purgeStoredDraftContent, type DraftSession } from './MessagingDraft';
-import { ConnectingScreen, LoginScreen, OfflineScreen, SetupScreen } from './SessionScreens';
+import { ConnectingScreen, LoginExitCurtain, LoginScreen, OfflineScreen, SetupScreen } from './SessionScreens';
 import { OwnerProfile } from './ownerProfile';
+import {
+  EntryTransitionContext,
+  prefersReducedMotion,
+  type EntryTransitionState,
+} from './sessionTransition';
 
 type Session = Get<'/v1/auth/session'>;
 
@@ -128,27 +135,43 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
   const [otp, setOtp] = useState('');
   const [requireCode, setRequireCode] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [returnedFromSignOut, setReturnedFromSignOut] = useState(false);
+  const [entry, setEntry] = useState<EntryTransitionState>({ mode: 'none', id: 0 });
   const counter = useRef(0);
+  const entryCounter = useRef(0);
+  const hadSessionRef = useRef(false);
+  const curtainTimer = useRef<number | undefined>(undefined);
   const simulation = localSimulation;
-  const check = useCallback(async () => {
+
+  const check = useCallback(async (fromFreshLogin = false) => {
     const generation = ++counter.current;
     try {
       const current = await readShared<Session>('/v1/auth/session');
-      if (generation !== counter.current) return;
-      setSession(current); setNeedsLogin(false); setNeedsSetup(false); setFailure('');
+      if (generation !== counter.current) return null;
+      if (!fromFreshLogin && !hadSessionRef.current) {
+        setEntry({ mode: 'restored', id: ++entryCounter.current });
+      }
+      hadSessionRef.current = true;
+      setSession(current); setNeedsLogin(false); setNeedsSetup(false); setFailure(''); setReturnedFromSignOut(false);
+      return current;
     } catch (error) {
-      if (generation !== counter.current) return;
+      if (generation !== counter.current) return null;
       const firstUse = error instanceof ApiError && error.code === 'MAIL_OWNER_SETUP_REQUIRED';
       setNeedsSetup(firstUse);
       if (firstUse) {
         clearResourceCache();
+        hadSessionRef.current = false;
         setSession(null); setNeedsLogin(false); setFailure('');
       } else if (error instanceof ApiError && error.status === 401) {
         clearResourceCache();
+        hadSessionRef.current = false;
         setSession(null); setNeedsLogin(true); setFailure('');
       } else {
         setFailure(error instanceof Error ? error.message : '无法连接到工作台');
       }
+      return null;
     } finally {
       if (generation === counter.current) setChecking(false);
     }
@@ -157,11 +180,20 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
     void check();
     function expired() {
       ++counter.current;
+      if (curtainTimer.current !== undefined) window.clearTimeout(curtainTimer.current);
+      setLeaving(false);
+      setUnlocking(false);
       clearResourceCache();
-      setSession(null); setNeedsLogin(true); setFailure(''); setPassword(''); invalidate();
+      hadSessionRef.current = false;
+      setReturnedFromSignOut(true);
+      setSession(null); setNeedsLogin(true); setFailure(''); setPassword(''); setOtp(''); setRequireCode(false); invalidate();
     }
     window.addEventListener('stonehouse-session-expired', expired);
-    return () => { ++counter.current; window.removeEventListener('stonehouse-session-expired', expired); };
+    return () => {
+      ++counter.current;
+      if (curtainTimer.current !== undefined) window.clearTimeout(curtainTimer.current);
+      window.removeEventListener('stonehouse-session-expired', expired);
+    };
   }, [check]);
   const ownerId = session?.owner.id;
   useEffect(() => {
@@ -255,12 +287,50 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
   }, [ownerId, check]);
 
   async function login(chosen: string) {
-    if (busy) return;
+    if (busy || unlocking) return;
     setBusy(true); setFailure('');
     try {
       await write('POST', '/v1/auth/login', { password: chosen, otp: requireCode ? otp : undefined, deviceName: 'Stone House 浏览器', mode: 'cookie' });
-      setPassword(''); setOtp(''); setRequireCode(false); await check();
+      const skipMotion = Boolean(MotionGlobalConfig.skipAnimations) || prefersReducedMotion();
+      if (skipMotion) {
+        setPassword(''); setOtp(''); setRequireCode(false);
+        setEntry({ mode: 'fresh-login', id: ++entryCounter.current });
+        await check(true);
+        return;
+      }
+
+      // Act 1 + Act 2 (0–620ms): terracotta confirmation + louver swing while silently warming Today cache.
+      setUnlocking(true);
+      const generation = ++counter.current;
+      const minBeat = new Promise<void>(resolve => window.setTimeout(resolve, 620));
+      const nextSession = await readShared<Session>('/v1/auth/session');
+      if (generation !== counter.current) return;
+
+      const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
+      const warmList = [prefetchResource(nextSession.owner.id, '/v1/workbench/chrome')];
+      if (pathname === '/' || pathname === '/today') warmList.push(prefetchResource(nextSession.owner.id, '/v1/today'));
+      const warmCapped = Promise.race([
+        Promise.allSettled(warmList),
+        new Promise<void>(resolve => window.setTimeout(resolve, 420)),
+      ]);
+      await Promise.all([minBeat, warmCapped]);
+      if (generation !== counter.current) return;
+
+      // Act 3 + Act 4 (620–1340ms): mount primed workspace underneath while diagonal daylight veil dissolves.
+      setPassword(''); setOtp(''); setRequireCode(false);
+      setEntry({ mode: 'fresh-login', id: ++entryCounter.current });
+      setLeaving(true);
+      hadSessionRef.current = true;
+      setSession(nextSession); setNeedsLogin(false); setNeedsSetup(false); setFailure(''); setReturnedFromSignOut(false);
+      setUnlocking(false);
+
+      if (curtainTimer.current !== undefined) window.clearTimeout(curtainTimer.current);
+      curtainTimer.current = window.setTimeout(() => {
+        curtainTimer.current = undefined;
+        setLeaving(false);
+      }, 760);
     } catch (error) {
+      setUnlocking(false);
       if (error instanceof ApiError && error.code === 'SECOND_FACTOR_REQUIRED') {
         setRequireCode(true); setOtp('');
         if (requireCode) setFailure('验证码已过期或已使用，请输入手机上最新的验证码。');
@@ -268,12 +338,21 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
     }
     finally { setBusy(false); }
   }
-  if (session) return <SignedInWorkspace key={session.owner.id} ownerId={session.owner.id} simulation={simulation}>
-    <OwnerProfile value={{ displayName: session.owner.displayName ?? null }}>{children}</OwnerProfile>
-  </SignedInWorkspace>;
+  if (session) return (
+    <EntryTransitionContext value={entry}>
+      <SignedInWorkspace key={session.owner.id} ownerId={session.owner.id} simulation={simulation}>
+        <OwnerProfile value={{ displayName: session.owner.displayName ?? null }}>{children}</OwnerProfile>
+      </SignedInWorkspace>
+      {leaving && <LoginExitCurtain />}
+    </EntryTransitionContext>
+  );
   if (needsSetup) return <SetupScreen onContinue={() => void check()} />;
   if (checking) return <ConnectingScreen />;
-  if (needsLogin) return <LoginScreen simulation={simulation} password={password} onPassword={setPassword}
+  if (needsLogin) return <LoginScreen
+    simulation={simulation}
+    unlocking={unlocking}
+    returnedFromSignOut={returnedFromSignOut}
+    password={password} onPassword={setPassword}
     otp={otp} onOtp={setOtp} requireCode={requireCode} busy={busy} failure={failure}
     onSubmit={chosen => void login(chosen)}
     onBack={() => { setRequireCode(false); setOtp(''); setFailure(''); }} />;

@@ -84,3 +84,45 @@ it('remembers the appearance so the login screen keeps the theme after signing o
   act(() => view.unmount());
   expect(document.documentElement.dataset.theme).toBe('dark');
 });
+
+it('toggles light/dark appearance before signing in and persists it', async () => {
+  vi.stubGlobal('fetch', async () => unauthenticated());
+  render(<SessionGate><p>个人待办</p></SessionGate>);
+  await screen.findByLabelText('账户密码');
+
+  fireEvent.click(screen.getByRole('button', { name: '切换到深色外观' }));
+  expect(document.documentElement.dataset.theme).toBe('dark');
+  expect(localStorage.getItem(APPEARANCE_KEY)).toBe('dark');
+
+  fireEvent.click(screen.getByRole('button', { name: '切换到浅色外观' }));
+  expect(document.documentElement.dataset.theme).toBe('light');
+  expect(localStorage.getItem(APPEARANCE_KEY)).toBe('light');
+});
+
+it('lets local simulation preview the password error shake and 6-cell code flow', async () => {
+  let authenticated = false;
+  vi.stubGlobal('fetch', async (path: string) => {
+    if (path === '/v1/auth/session') {
+      return authenticated
+        ? Response.json({ owner: { id: 'sim-1' } }, { headers: { 'x-stonehouse-mode': 'local-simulation' } })
+        : Response.json({ error: { code: 'UNAUTHENTICATED', message: '登录' } }, { status: 401, headers: { 'x-stonehouse-mode': 'local-simulation' } });
+    }
+    if (path === '/v1/auth/login') {
+      authenticated = true;
+      return Response.json({});
+    }
+    return unauthenticated();
+  });
+  render(<SessionGate><p>个人待办</p></SessionGate>);
+  fireEvent.click(await screen.findByRole('button', { name: '密码登录' }));
+  const pw = await screen.findByLabelText('账户密码');
+  fireEvent.change(pw, { target: { value: 'wrong' } });
+  fireEvent.click(screen.getByRole('button', { name: '登录' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('密码不正确');
+
+  fireEvent.change(pw, { target: { value: 'open-sesame' } });
+  fireEvent.click(screen.getByRole('button', { name: '登录' }));
+  const otp = await screen.findByLabelText('手机验证器的 6 位验证码');
+  fireEvent.change(otp, { target: { value: '246810' } });
+  expect(await screen.findByText('个人待办')).toBeInTheDocument();
+});

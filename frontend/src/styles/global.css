@@ -7,6 +7,47 @@
   background: var(--bg-main);
 }
 
+/* Workspace entry convergence: applied briefly after login/restore, then cleared so fixed overlays stay pure. */
+.app-shell.is-entering-restored .main-area {
+  animation: shell-restored-in 230ms var(--ease-spring) both;
+}
+@keyframes shell-restored-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Act 3: unrushed sunlit room opening & calm spatial convergence */
+.app-shell.is-entering-fresh .sidebar {
+  animation: shell-sanctuary-side 700ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
+}
+.app-shell.is-entering-fresh .main-area {
+  animation: shell-sanctuary-main 780ms cubic-bezier(0.22, 1, 0.36, 1) 110ms both;
+}
+.app-shell.is-entering-fresh .mobile-tabbar {
+  animation: shell-tabbar-in 660ms cubic-bezier(0.22, 1, 0.36, 1) 160ms both;
+}
+@keyframes shell-sanctuary-side {
+  from { opacity: 0; transform: translateX(-20px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes shell-sanctuary-main {
+  from { opacity: 0; transform: scale(0.974) translateY(16px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes shell-tabbar-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell.is-entering-fresh .sidebar,
+  .app-shell.is-entering-fresh .main-area,
+  .app-shell.is-entering-fresh .mobile-tabbar,
+  .app-shell.is-entering-restored .main-area {
+    animation: none !important;
+  }
+}
+
 /* Desktop Sidebar */
 .sidebar {
   width: var(--sidebar-width);
