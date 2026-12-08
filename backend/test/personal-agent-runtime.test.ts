@@ -442,14 +442,8 @@ describe('跨进程恢复与授权', () => {
       ids.push(consent.body.action.entityId);
     }
     await worker.tick();
-    const skips = [];
-    for (const id of ids) {
-      const draft = (await app.get('/v1/assistant/tasks/'+id)).body.assignment.candidate;
-      if (draft) skips.push({id,draft});
-    }
-    expect(skips.map(row => row.draft.kind)).toEqual(['skip']);
-    const {id,draft} = skips[0]!;
-    expect((await app.send('POST','/v1/assistant/tasks/'+id+'/candidates/'+draft.id,{action:'confirm',version:draft.version})).status).toBe(200);
+    // A routine period settles on its own: neither the delivery nor the skip waits for a confirmation.
+    for (const id of ids) expect((await app.get('/v1/assistant/tasks/'+id)).body.assignment.candidate).toBeNull();
     const children = (await app.get('/v1/assistant/tasks/' + parent)).body.assignment.children;
     expect(children.map((c: { state: string }) => c.state)).toEqual(['done', 'skipped']);
     expect((await app.get('/v1/assistant/tasks/' + children[1].id)).body.assignment.reason).toBe('课已结束');

@@ -9,7 +9,7 @@ import { redactSecrets, redactValues } from '../ai/redact-secrets.js';
 import type { SourceRef } from '../ai/source-access.js';
 import { retentionStatus } from '../ai/source-retention.js';
 import { RunAudit, runFailure, type RunTrigger } from './run-audit.js';
-import { nextCandidateReview, reconcileCandidateOutcomes, stageCandidate } from './candidates.js';
+import { nextCandidateReview, reconcileCandidateOutcomes, settleStalePeriods, stageCandidate } from './candidates.js';
 import { linkedReplyWatch } from './pi-source-watch.js';
 import { armWatchdog, readWatchWake, wakeWatchdogs } from './watchdog.js';
 import { mergeMaterialRefs } from './materials-access.js';
@@ -499,6 +499,7 @@ export class PersonalAgentRuntime {
         count++;
       }
       reconcileEffects(ctx, owner);
+      settleStalePeriods(ctx, owner);
       count += reconcileCandidateOutcomes(ctx, owner, wall);
       const reviewCandidate = nextCandidateReview(ctx, owner, wall);
       if (reviewCandidate) {
