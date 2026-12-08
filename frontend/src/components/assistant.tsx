@@ -25,6 +25,8 @@ const MESSAGES_MIN_MAIN = 720;
 type HouseBotChatProps = {
   focusTaskId?: string | null;
   focusTitle?: string | null;
+  /** The record in focus is a routine or one of its periods, not one of the owner's 待办. */
+  focusRoutine?: boolean;
   onOpenTask?: (taskId: string) => void;
 };
 
@@ -84,7 +86,7 @@ const Ctx = createContext<AssistantState | null>(null);
 export const useAssistant = () => useContext(Ctx);
 
 /** The shell-owned chat moves here on the HouseBot page, retaining its draft and outstanding requests. */
-export function HouseBotChatSlot({ focusTaskId, focusTitle, onOpenTask }: HouseBotChatProps) {
+export function HouseBotChatSlot({ focusTaskId, focusTitle, focusRoutine = false, onOpenTask }: HouseBotChatProps) {
   const setHomeSlot = useAssistant()?.setHomeSlot;
   const openTask = useRef(onOpenTask);
   openTask.current = onOpenTask;
@@ -92,11 +94,11 @@ export function HouseBotChatSlot({ focusTaskId, focusTitle, onOpenTask }: HouseB
   const register = useCallback((node: HTMLDivElement | null) => {
     if (!node || !setHomeSlot) return;
     setHomeSlot({
-      node, focusTaskId, focusTitle,
+      node, focusTaskId, focusTitle, focusRoutine,
       onOpenTask: hasTaskOpener ? id => openTask.current?.(id) : undefined,
     });
     return () => setHomeSlot(null);
-  }, [setHomeSlot, focusTaskId, focusTitle, hasTaskOpener]);
+  }, [setHomeSlot, focusTaskId, focusTitle, focusRoutine, hasTaskOpener]);
   return <div className="ai-home-slot" ref={register} />;
 }
 

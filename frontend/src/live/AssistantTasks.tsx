@@ -8,6 +8,7 @@ import { beijingDateTimeLabel } from '../utils/dateTime';
 import { ApiError, type Get, invalidate, useResource, write } from './api';
 import { AssistantMarkdown } from './assistantMarkdown';
 import { DeliverableBlocks } from './DeliverableBlocks';
+import { SourceChips } from './SourceChips';
 import { AssistantNotificationOpened } from './assistantNotification';
 import { useServerNow } from './clock';
 import { LoadNotice, type Task, useWorkbenchAction } from './WorkbenchShared';
@@ -63,7 +64,7 @@ export function DelegateForm({ existing, onCancel }: { existing?: Task; onCancel
         <input className="input" type="number" min="1" max="365" step="1" required value={every} onChange={e => setEvery(e.target.value)} /></label>}
       <div className="field"><span className="field-label">{unit ? '首次处理时间' : '开始时间'}</span>
         <DateTimePicker label={unit ? '首次处理时间' : '开始时间'} value={firstAt} onChange={setFirstAt} clearable now={now} placeholder="立即开始" /></div>
-      <p className="wb-meta">{unit ? '每期会生成一条待办，保留各期成果。' : '成果会写回这条待办。'}</p>
+      <p className="wb-meta">{unit ? '每期成果会送到 HouseBot 对话里，各期都留在这里。' : '成果会写回这条待办。'}</p>
       {action.error && <InlineAlert>{action.error}</InlineAlert>}
       <div className="wb-actions"><Button type="submit" variant="primary" busy={action.busy}>开始委托</Button>
         {onCancel && <Button onClick={onCancel}>取消委托</Button>}</div>
@@ -158,9 +159,7 @@ function RevisionHistory({ revisions, base, received, checkedItemIds }: {
         options={[{ value: '', label: `最新 · 第 ${latest.number} 版` }, ...revisions.filter(r => r.id !== latest.id).map(r => ({ value: r.id, label: `第 ${r.number} 版` }))]} />}
     </header>
     <div ref={receipt} className="ai-markdown assistant-revision-body"><AssistantMarkdown text={revision.body} /></div>
-    {revision.citations.length > 0 && <div className="ai-sources"><span className="ai-sources-label">来源</span>{revision.citations.map((citation, index) =>
-      citation.href.startsWith('/') ? <Link className="ai-source-chip" key={index} to={citation.href}>{citation.label}</Link>
-        : <a className="ai-source-chip" key={index} href={citation.href} target="_blank" rel="noreferrer noopener">{citation.label}</a>)}</div>}
+    {revision.citations.length > 0 && <SourceChips citations={revision.citations} />}
     <DeliverableBlocks blocks={revision.blocks} checklist={{ base, revisionId: revision.id, checked }} />
     {revision.runIds.length > 0 && <div className="assistant-attachments"><h4>附件</h4>{revision.runIds.map(id => <MaterialRun key={id} id={id} />)}</div>}
   </div>;
@@ -178,8 +177,7 @@ function CandidateDraft({ draft, base, onDecision }: {draft: NonNullable<Assignm
     <div className="ai-proposal-head"><h3>草稿</h3><Badge>{labels[draft.status]}</Badge></div>
     {draft.previousBody && <Disclosure summary="当前成果"><AssistantMarkdown text={draft.previousBody} /></Disclosure>}
     <div className="ai-markdown"><AssistantMarkdown text={draft.body} /></div>
-    {draft.citations.length > 0 && <div className="ai-sources">{draft.citations.map((item,i) => item.href.startsWith('/')
-      ? <Link key={i} to={item.href}>{item.label}</Link> : <a key={i} href={item.href} target="_blank" rel="noreferrer">{item.label}</a>)}</div>}
+    {draft.citations.length > 0 && <SourceChips citations={draft.citations} />}
     <DeliverableBlocks blocks={draft.blocks} />
     {draft.runIds.map(id => <MaterialRun key={id} id={id} />)}
     {draft.issues.length > 0 && <div className="deliverable-callout deliverable-callout--warning assistant-issues">
