@@ -34,6 +34,7 @@ type Status =
 type Row = {
   review_claim: string | null;
   review_retry_at: number;
+  outcome_handled: number;
   closed_from: Status | null;
   id: string;
   owner_id: string;
@@ -333,9 +334,10 @@ function pendingWorkspaceChange(ctx: AppContext, owner: string, taskId: string) 
 }
 
 // Called within the same transaction that chooses automatic or explicitly confirmed delivery.
-function saveCandidate(ctx: AppContext, a: Assignment, row: Row) {
+function saveCandidate(ctx: AppContext, a: Assignment, row: Row, unverified: string[] = []) {
   const out = candidateResult(row);
-  if (out.kind === 'deliver') publish(ctx, a, { ...out, sourceRefs: JSON.parse(row.source_refs), evidence: JSON.parse(row.evidence) });
+  if (out.kind === 'deliver')
+    publish(ctx, a, { ...out, sourceRefs: JSON.parse(row.source_refs), evidence: JSON.parse(row.evidence) }, false, unverified);
   else {
     const task = getTaskRow(ctx, row.owner_id, row.task_id);
     if (!task.completed) patchTask(ctx, row.owner_id, row.task_id, { completed: true }, task.version, 'personal_agent');
@@ -366,7 +368,11 @@ export function reconcileCandidateOutcomes(ctx: AppContext, owner: string, wall:
     for (const row of rows) {
       const source = availability(ctx, row);
       const ready = row.kind === 'deliver' && row.status === 'ready';
-      if (ready && source === 'unavailable') {
+      // A routine period is read-only output the owner already asked for on a schedule: it goes out with what the
+      // review could not settle folded under it, instead of waiting on a confirmation nobody is looking for.
+      const assignment = findAssignment(ctx, owner, row.task_id);
+      const period = assignment?.kind === 'period' ? assignment : null;
+      if ((ready || period) && source === 'unavailable') {
         ctx.db.run('UPDATE personal_agent_candidates SET review_retry_at=? WHERE id=?', [wall + 30_000, row.id]);
         continue;
       }
@@ -374,6 +380,10 @@ export function reconcileCandidateOutcomes(ctx: AppContext, owner: string, wall:
       if (!taskId) notifyChange(ctx, owner, row.task_id);
       if (source === 'revoked') {
         purgeCandidate(ctx, owner, row.id);
+        continue;
+      }
+      if (period && routineDeliversItself(ctx, row)) {
+        saveCandidate(ctx, period, row, (JSON.parse(row.issues) as Issue[]).map(textOfIssue));
         continue;
       }
       if (ready) {
@@ -394,7 +404,6 @@ export function reconcileCandidateOutcomes(ctx: AppContext, owner: string, wall:
         ]);
       }
       enqueueNotice(ctx, owner, row.task_id, 'candidate:' + row.id + ':' + row.version, '待办里有一项操作等你确认。');
-      const assignment = findAssignment(ctx, owner, row.task_id);
       if (assignment) {
         const taskRow = getTaskRow(ctx, owner, row.task_id);
         const instRefs = JSON.parse(assignment.instruction_source_refs ?? '[]') as SourceRef[];
@@ -429,6 +438,66 @@ export function reconcileCandidateOutcomes(ctx: AppContext, owner: string, wall:
       ctx.db.run('UPDATE personal_agent_candidates SET outcome_handled=1 WHERE id=?', [row.id]);
     }
     return rows.length;
+  });
+}
+
+/**
+ * Whether a routine period's draft may go out without the owner. It may unless a workspace change is still waiting on
+ * them, or its tables and figures were never reviewed (the same line a manual confirmation cannot cross).
+ * Called only for drafts whose sources are readable.
+ */
+function routineDeliversItself(ctx: AppContext, row: Row) {
+  if (pendingWorkspaceChange(ctx, row.owner_id, row.task_id)) return false;
+  return !(row.kind === 'deliver' && row.status === 'unreviewed' && hasDataBlocks(readBlocks(row.blocks)));
+}
+
+const STALE_PERIOD = '已有更新的一期，这期不再单独送。';
+
+/**
+ * Unsticks routine periods that are waiting on the owner. A period with a newer sibling is closed as skipped, so only
+ * the latest period of a routine is ever delivered late; the latest one is handed back to reconcile, which now lets it
+ * through on its own. Idempotent: runs on every worker pass.
+ */
+export function settleStalePeriods(ctx: AppContext, owner: string): number {
+  return ctx.db.tx(() => {
+    const rows = ctx.db.all<Row & { parent_id: string | null; period_at: number | null }>(
+      `SELECT c.*, a.parent_id, a.period_at FROM personal_agent_candidates c
+      JOIN personal_agent_tasks a ON a.task_id=c.task_id AND a.owner_id=c.owner_id
+      WHERE c.owner_id=? AND a.kind='period' AND a.state='waiting' AND a.next_at IS NULL
+      AND c.status IN ('ready','unreviewed','needs_repair') ORDER BY c.rowid LIMIT 64`,
+      [owner],
+    );
+    let settled = 0;
+    for (const row of rows) {
+      const newer =
+        row.parent_id !== null &&
+        row.period_at !== null &&
+        ctx.db.get(
+          `SELECT 1 FROM personal_agent_tasks WHERE owner_id=? AND parent_id=? AND kind='period' AND period_at>?
+          AND state NOT IN ('suggested','dismissed') LIMIT 1`,
+          [owner, row.parent_id, row.period_at],
+        );
+      if (newer) {
+        ctx.db.run(
+          `UPDATE personal_agent_candidates SET closed_from=status,status='cancelled',outcome_handled=1,version=version+1,
+          lease_until=NULL,review_claim=NULL WHERE id=?`,
+          [row.id],
+        );
+        ctx.db.run(
+          `UPDATE personal_agent_tasks SET state='skipped',next_at=NULL,reason=?,question=NULL,lease_id=NULL,lease_until=NULL
+          WHERE owner_id=? AND task_id=?`,
+          [STALE_PERIOD, owner, row.task_id],
+        );
+        const task = getTaskRow(ctx, owner, row.task_id);
+        if (!task.completed) patchTask(ctx, owner, row.task_id, { completed: true }, task.version, 'personal_agent');
+        notifyChange(ctx, owner, row.task_id);
+        settled++;
+      } else if (row.outcome_handled && routineDeliversItself(ctx, row)) {
+        ctx.db.run('UPDATE personal_agent_candidates SET outcome_handled=0 WHERE id=?', [row.id]);
+        settled++;
+      }
+    }
+    return settled;
   });
 }
 

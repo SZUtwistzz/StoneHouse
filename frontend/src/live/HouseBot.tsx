@@ -71,7 +71,11 @@ export function HouseBot() {
 
   const waiting = deliveries.length;
   const countLabel = waiting + ' 份成品';
-  const selectedTitle = tasks.find(task => task.taskId === selectedId)?.title;
+  const selected = tasks.find(task => task.taskId === selectedId);
+  const selectedTitle = selected?.title;
+  // A routine and its periods are not the owner's 待办 any more; the panel and the composer say what they are.
+  const selectedRoutine = selected?.kind === 'standing' || selected?.kind === 'period';
+  const inspectorLabel = selectedRoutine ? '例行任务' : '原待办';
   const running = tasks.some(task => task.state === 'running');
   const assignments = tasks.filter(task => task.kind !== 'period');
   const showInspector = !!selectedId && !phone;
@@ -126,16 +130,17 @@ export function HouseBot() {
           </button>
         </div>}
         {board.error && <LoadNotice {...board} />}
-        <HouseBotChatSlot focusTaskId={showInspector ? selectedId : null} focusTitle={showInspector ? selectedTitle : null} onOpenTask={openTask} />
+        <HouseBotChatSlot focusTaskId={showInspector ? selectedId : null} focusTitle={showInspector ? selectedTitle : null}
+          focusRoutine={showInspector && selectedRoutine} onOpenTask={openTask} />
       </div>
       <Pebble host={host} mode={perched ? 'perch' : 'stage'} look={look} activity={morning.data?.activity} deliveries={waiting} working={sending || running}
         sending={sending} running={running} hour={clock.hour} dateKey={clock.dateKey} ready={!!board.data} signals={assistant?.homeSignals}
         onReceive={openDeliveries} />
     </div>
-    {showInspector && <aside className="housebot-inspector" aria-label="原待办">
-      <header><span>原待办</span><span className="housebot-inspector-actions">
-        <Link className="btn btn-ghost btn-sm" to={taskPath(selectedId)} state={{ returnTo: '/housebot?task=' + encodeURIComponent(selectedId) }}>打开待办<ArrowUpRight size={14} aria-hidden="true" /></Link>
-        <IconButton size="sm" icon={X} label="关闭待办详情" onClick={() => setParams({})} /></span></header>
+    {showInspector && <aside className="housebot-inspector" aria-label={inspectorLabel}>
+      <header><span>{inspectorLabel}</span><span className="housebot-inspector-actions">
+        <Link className="btn btn-ghost btn-sm" to={taskPath(selectedId)} state={{ returnTo: '/housebot?task=' + encodeURIComponent(selectedId) }}>{selectedRoutine ? '打开详情' : '打开待办'}<ArrowUpRight size={14} aria-hidden="true" /></Link>
+        <IconButton size="sm" icon={X} label={selectedRoutine ? '关闭例行任务详情' : '关闭待办详情'} onClick={() => setParams({})} /></span></header>
       <OriginalAssignment key={selectedId} id={selectedId} />
     </aside>}
     <Presence>

@@ -572,7 +572,11 @@ export function amendAssignment(ctx: AppContext, ownerId: string, id: string, in
 }
 
 export const enqueueNotice = enqueueTaskNotice;
-export function publish(ctx: AppContext, a: Assignment, output: Extract<ExecutionDecision, { kind: 'deliver' }>, watchApproved = false): void {
+/**
+ * Writes a deliverable back as a new revision and announces it in the conversation. `unverified` lists what the review
+ * could not settle; a routine period still delivers, and these fold under the message instead of holding it back.
+ */
+export function publish(ctx: AppContext, a: Assignment, output: Extract<ExecutionDecision, { kind: 'deliver' }>, watchApproved = false, unverified: string[] = []): void {
   const id = a.task_id;
   const blocks = output.blocks && DeliverableBlocks.parse(redactValues(output.blocks));
   const hash = createHash('sha256')
@@ -610,7 +614,7 @@ export function publish(ctx: AppContext, a: Assignment, output: Extract<Executio
         a.owner_id,
         id,
         'revision:' + revision,
-        prev ? '原待办的成果已修订。' : '助手已把成果放回你的待办。',
+        prev ? '原待办的成果已修订。' : a.kind === 'period' ? '例行任务有新一期成果。' : '助手已把成果放回你的待办。',
       );
       const taskRow = getTaskRow(ctx, a.owner_id, id);
       const instRefs = JSON.parse(a.instruction_source_refs ?? '[]') as SourceRef[];
@@ -622,9 +626,11 @@ export function publish(ctx: AppContext, a: Assignment, output: Extract<Executio
         headline: (prev ? '修订交付 · ' : '交付 · ') + displayTitle,
         text: output.body,
         citations: output.citations,
-        reviewNote: output.citations.length
-          ? { summary: `已核对 ${output.citations.length} 处来源`, items: output.citations.map(c => c.label) }
-          : undefined,
+        reviewNote: unverified.length
+          ? { summary: `有 ${unverified.length} 处没核实`, items: unverified.slice(0, 12) }
+          : output.citations.length
+            ? { summary: `已核对 ${output.citations.length} 处来源`, items: output.citations.map(c => c.label) }
+            : undefined,
         sourceRefs: output.sourceRefs,
         retentionConclusion: output.retentionConclusion,
         anchor: { taskId: id, revisionId: revision },

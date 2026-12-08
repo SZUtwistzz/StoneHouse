@@ -27,14 +27,14 @@ const proposal = (id: string, summary: string, status = 'pending') => ({
   expiresAt: '2026-12-03T23:55:00+08:00', createdAt: '2026-12-03T13:30:00+08:00',
 });
 
-function workspace(onOpenTask = vi.fn(), path = '/housebot') {
+function workspace(onOpenTask = vi.fn(), path = '/housebot', focusRoutine = false) {
   function Shell() {
     const { pathname } = useLocation();
     return <AssistantProvider pathname={pathname} pageLabel={pathname === '/housebot' ? 'HouseBot' : '账本'}>
       <Link to="/housebot">HouseBot 首页</Link><Link to="/ledger">账本页</Link>
       <output aria-label="当前路径">{pathname}</output>
       <AssistantTopbarButton shortcut="⌘J" />
-      {pathname === '/housebot' && <HouseBotChatSlot focusTaskId="task_original" focusTitle="实验成品" onOpenTask={onOpenTask} />}
+      {pathname === '/housebot' && <HouseBotChatSlot focusTaskId="task_original" focusTitle="实验成品" focusRoutine={focusRoutine} onOpenTask={onOpenTask} />}
       <LazyAiAssistant />
     </AssistantProvider>;
   }
@@ -62,6 +62,23 @@ afterEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   vi.unstubAllGlobals();
+});
+
+it('calls a routine in focus a routine, not a 待办, and still sends it as the focus', async () => {
+  const requests: Array<{ focusTaskId?: string }> = [];
+  const server = serve(async (path, init) => {
+    if (path !== '/v1/ai/assistant/turn/stream') return json({});
+    const body = JSON.parse(String(init.body)); requests.push(body);
+    return final(server.record(body, reply('好的')));
+  });
+  workspace(vi.fn(), '/housebot', true);
+  expect(await screen.findByText('当前例行任务 · 实验成品')).toBeTruthy();
+  expect(screen.queryByText(/当前待办/)).toBeNull();
+  expect(screen.getByRole('button', { name: '取消引用这项例行任务' })).toBeTruthy();
+  fireEvent.change(composer(), { target: { value: '明天多推荐一篇' } });
+  fireEvent.keyDown(composer(), { key: 'Enter' });
+  await waitFor(() => expect(requests).toHaveLength(1));
+  expect(requests[0]).toMatchObject({ focusTaskId: 'task_original' });
 });
 
 it('keeps one stream on home and in the panel, carries the pending reply and the next draft, and never offers a second conversation', async () => {

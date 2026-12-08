@@ -64,7 +64,7 @@ export function DelegateForm({ existing, onCancel }: { existing?: Task; onCancel
         <input className="input" type="number" min="1" max="365" step="1" required value={every} onChange={e => setEvery(e.target.value)} /></label>}
       <div className="field"><span className="field-label">{unit ? '首次处理时间' : '开始时间'}</span>
         <DateTimePicker label={unit ? '首次处理时间' : '开始时间'} value={firstAt} onChange={setFirstAt} clearable now={now} placeholder="立即开始" /></div>
-      <p className="wb-meta">{unit ? '每期会生成一条待办，保留各期成果。' : '成果会写回这条待办。'}</p>
+      <p className="wb-meta">{unit ? '每期成果会送到 HouseBot 对话里，各期都留在这里。' : '成果会写回这条待办。'}</p>
       {action.error && <InlineAlert>{action.error}</InlineAlert>}
       <div className="wb-actions"><Button type="submit" variant="primary" busy={action.busy}>开始委托</Button>
         {onCancel && <Button onClick={onCancel}>取消委托</Button>}</div>
