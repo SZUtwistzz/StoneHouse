@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { PebbleSprite } from './PebbleActor';
 import type { PebbleSceneProps } from './Pebble';
-import { canStroll, deliveredMore, IDLE_ACT_MS, OFFER_MS, resolvePose, shouldYawn, type Body, type Face, type PebblePose } from './pebbleBehavior';
+import { canStroll, CONVERSATION_BODIES, deliveredMore, IDLE_ACT_MS, OFFER_MS, resolvePose, RUN_IN_MS, shouldYawn, type Body, type Face, type PebblePose } from './pebbleBehavior';
 import { celebrateLift, frameAt, type FrameStripSpec } from './pebbleFrames';
 import { faceRects, plinthRects } from './pebblePixels';
 import { RIG, type RigLayer } from './pebbleRig.generated';
@@ -77,16 +77,22 @@ function recolor(source: CanvasImageSource & { width: number; height: number }, 
   return out;
 }
 
-type FrameAction = 'walk' | 'yawn' | 'stretch' | 'doze' | 'celebrate';
-const ACTION_OF: Partial<Record<Body, FrameAction>> = { walk: 'walk', yawn: 'yawn', stretch: 'stretch', doze: 'doze', hop: 'celebrate' };
+type FrameAction = 'walk' | 'yawn' | 'stretch' | 'doze' | 'celebrate' | 'think' | 'offer' | 'listen' | 'sorry' | 'run'
+  | 'read-book' | 'read-mail' | 'calc';
+const ACTION_OF: Partial<Record<Body, FrameAction>> = { walk: 'walk', yawn: 'yawn', stretch: 'stretch', doze: 'doze', hop: 'celebrate',
+  think: 'think', offer: 'offer', listen: 'listen', sorry: 'sorry', run: 'run', book: 'read-book', mail: 'read-mail', calc: 'calc' };
+/** Listening while the owner types; reading, posting or adding up while a lookup runs. */
+const TYPING_MS = 1500;
 interface FrameStrip extends FrameStripSpec { image: HTMLImageElement; tinted: Record<string, HTMLCanvasElement> }
 interface Particle { born: number; life: number; x: number; y: number; vx: number; vy: number; size: number; kind: 'smoke' | 'z' | 'star' }
 
 /**
  * 小石 in 2D. Idle, holding work, being lifted and the small habits are a puppet: the art cut into layers
  * (scripts/build-pebble-rig.mjs) and moved, with the face drawn on the screen frame by frame. Walking, yawning,
- * stretching, dozing and celebrating play hand-drawn frame strips (public/housebot/frames, see
- * docs/architecture/housebot-pebble-frames.md); the page adds only the stroll, the jump height and the particles.
+ * stretching, dozing, celebrating and the conversation (thinking, looking things up with a prop, listening, handing a
+ * reply over, apologising, running in with a delivery) play hand-drawn frame strips (public/housebot/frames, see
+ * docs/architecture/housebot-pebble-frames.md); the page adds only the stroll, the jump height, the hop between the
+ * composer and a reply, and the particles.
  * One render loop, throttled by what 小石 is doing and paused when hidden; under reduced motion each change draws one
  * still frame.
  */
@@ -148,7 +154,7 @@ export default function Pebble2D(props: Pebble2DProps) {
     fetch(FRAMES_URL).then(r => (r.ok ? r.json() : null)).then((manifest: { actions?: Record<string, FrameStripSpec & { src: string }> } | null) => {
       if (disposed || !manifest?.actions) return;
       specs = manifest.actions as typeof specs;
-      window.setTimeout(() => { loadStrip('walk'); loadStrip('celebrate'); }, 2500);
+      window.setTimeout(() => { for (const action of ['think', 'offer', 'listen', 'walk', 'celebrate'] as const) loadStrip(action); }, 2500);
     }).catch(() => { /* no frames: the puppet does everything */ });
     /** A strip with the owner's roof colour, recoloured once per colour and only above each frame's roof line. */
     const stripArt = (strip: FrameStrip, color: string) => {
@@ -190,10 +196,14 @@ export default function Pebble2D(props: Pebble2DProps) {
       resize();
       const after = canvas.getBoundingClientRect();
       if (before && before.width && after.width && !live.current.reduced && typeof canvas.animate === 'function') {
-        canvas.animate([
-          { transformOrigin: 'top left', transform: `translate(${before.left - after.left}px, ${before.top - after.top}px) scale(${before.width / after.width}, ${before.height / after.height})` },
-          { transformOrigin: 'top left', transform: 'none' },
-        ], { duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)' });
+        // Between the composer and a reply 小石 hops in a small arc; to a delivery that just arrived it runs.
+        const running = live.current.signals?.current.settle?.kind === 'run';
+        const dx = before.left - after.left, dy = before.top - after.top, sx = before.width / after.width, sy = before.height / after.height;
+        const at = (k: number, lift: number) => ({ transformOrigin: 'top left', offset: k,
+          transform: `translate(${dx * (1 - k)}px, ${dy * (1 - k) - lift}px) scale(${sx + (1 - sx) * k}, ${sy + (1 - sy) * k})` });
+        const far = Math.hypot(dx, dy) > 40;
+        canvas.animate(running ? [at(0, 0), at(1, 0)] : far ? [at(0, 0), at(0.5, 28), at(1, 0)] : [at(0, 0), at(1, 0)],
+          running ? { duration: RUN_IN_MS, easing: 'linear' } : { duration: 460, easing: 'cubic-bezier(.3,.7,.3,1)' });
       }
     };
     const view = () => {
@@ -254,11 +264,15 @@ export default function Pebble2D(props: Pebble2DProps) {
       refresh: () => request(true),
     };
     let grabOffset = { x: 0, y: 0 };
-    // Development only (stripped from builds): window.__pebble.play('walk' | 'yawn' | 'stretch' | 'doze' | 'celebrate').
+    // Development only (stripped from builds): window.__pebble.play('walk' | 'yawn' | 'stretch' | 'doze' | 'celebrate') and
+    // render(action, ms). The conversation strips ('think', 'offer', …) are pinned for render() only; in use the chat drives them.
     let debugHour: number | null = null;
+    let debugBody: { body: Body; since: number } | null = null;
+    const BODY_OF = Object.fromEntries(Object.entries(ACTION_OF).map(([body, action]) => [action, body])) as Record<FrameAction, Body>;
     if (import.meta.env.DEV) (window as Window & { __pebble?: unknown }).__pebble = {
       play(action: FrameAction) {
         const now = performance.now();
+        debugBody = null;
         debugHour = action === 'doze' ? 1 : null;
         if (action === 'walk') { const to = state.x > 0 ? -STROLL : STROLL; walk = { from: state.x, to, start: now, duration: Math.abs(to - state.x) / 40 * 1000 }; }
         if (action === 'yawn') events.current.yawnAt = now;
@@ -272,6 +286,7 @@ export default function Pebble2D(props: Pebble2DProps) {
       render(action: FrameAction, ms: number) {
         const now = performance.now(), from = now - ms;
         debugHour = action === 'doze' ? 1 : null;
+        debugBody = CONVERSATION_BODIES.has(BODY_OF[action]) || action === 'listen' ? { body: BODY_OF[action], since: from } : null;
         walk = action === 'walk' ? { from: -STROLL, to: STROLL, start: from, duration: 4000 } : null;
         if (action === 'yawn') events.current.yawnAt = from;
         if (action === 'celebrate') events.current.completedAt = from;
@@ -315,9 +330,12 @@ export default function Pebble2D(props: Pebble2DProps) {
       const ev = events.current;
       watch();
       const lifting = state.lifted || state.y < -0.5;
+      const signals = p.signals?.current;
       const pose = resolvePose({ now: t, sending: p.sending, running: p.running, activity: p.activity, deliveries: p.deliveries, hour: debugHour ?? p.hour,
         lastInteraction: ev.lastInteraction, pokeAt: ev.pokeAt, completedAt: ev.completedAt, yawnAt: ev.yawnAt, handoverAt: ev.handoverAt,
-        lifted: lifting, walking: !!walk, phase: p.signals?.current.phase });
+        lifted: lifting, walking: !!walk, phase: signals?.phase, prop: signals?.prop,
+        listening: mode !== 'preview' && !!signals && Date.now() - signals.typingAt < TYPING_MS, settle: signals?.settle });
+      if (debugBody) pose.body = debugBody.body;
       if (pose.body !== body) { body = pose.body; bodySince = t; }
       const busy = pose.body !== 'breathe' || pose.smoke || particles.length > 0 || t - pointer.at < 1200 || Math.abs(state.squash) > 0.002;
       const fps = reduced ? 0 : pose.body === 'doze' ? 12 : busy ? (phone ? 30 : 60) : mode === 'perch' ? 15 : phone ? 15 : 24;
@@ -392,13 +410,18 @@ export default function Pebble2D(props: Pebble2DProps) {
     /** The frame strip for this pose, if it has one and 小石's hands are free. Holding work or being held stays a puppet. */
     function stripFor(pose: PebblePose, reduced: boolean): FrameStrip | undefined {
       const action = ACTION_OF[pose.body];
-      if (!action || reduced || pose.folders || state.lifted || state.y < -0.5 || mode === 'preview') return undefined;
+      if (!action || reduced || state.lifted || state.y < -0.5 || mode === 'preview') return undefined;
+      if (pose.folders && !CONVERSATION_BODIES.has(pose.body)) return undefined;
       if (!strips[action]) loadStrip(action);
       return strips[action];
     }
     /** When the current action began, so its frames play from the first one. */
     const stripStart = (pose: PebblePose, t: number) => {
       const ev = events.current;
+      if (debugBody) return debugBody.since;
+      const settle = live.current.signals?.current.settle;
+      if (settle && (pose.body === 'sorry' || pose.body === 'run')) return settle.at;
+      if (settle && pose.body === 'offer') return settle.at + (settle.kind === 'run' ? RUN_IN_MS : 0);
       if (pose.body === 'hop') return ev.completedAt;
       if (pose.body === 'walk' && walk) return walk.start;
       if (pose.body === 'yawn') return ev.yawnAt;

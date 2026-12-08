@@ -3,6 +3,7 @@ import { Sparkles } from 'lucide-react';
 import { SHORTCUT_PRIORITY, useShortcut } from './shortcuts';
 import { Kbd } from './ui';
 import { purgeAssistantConversations } from '../live/assistantChatState';
+import type { Prop, Settle } from '../live/housebot/pebbleBehavior';
 
 // Sign-out can happen before the chat UI finishes lazy loading.
 if (typeof window !== 'undefined') window.addEventListener('stonehouse-session-expired', purgeAssistantConversations);
@@ -37,6 +38,8 @@ interface ChatSlot extends HouseBotChatProps {
 export interface HomeChatState {
   empty: boolean;
   perchNode: HTMLDivElement | null;
+  /** Beside the reply 小石 is working on or handing over; while set, 小石 sits here instead of on the composer. */
+  replyPerchNode?: HTMLDivElement | null;
 }
 
 /** Live composer signals read by 小石's render loop; writing them never re-renders React. */
@@ -45,6 +48,10 @@ export interface HomeSignals {
   typingAt: number;
   /** Where the open reply is: thinking, looking things up, writing, or waiting on a preview to confirm. */
   phase?: ConversationPhase;
+  /** What the running lookup is about (book, envelope or calculator in 小石's hands). */
+  prop?: Prop | null;
+  /** The reply just ended: handed over, apologised for, or a delivery run in (performance.now time). */
+  settle?: Settle | null;
 }
 export type ConversationPhase = 'thinking' | 'tool' | 'reply' | 'preview' | null;
 
@@ -127,7 +134,8 @@ export function AssistantProvider({ children, pathname, pageLabel }: { children:
   const [homeChat, setHomeChatState] = useState<HomeChatState | null>(null);
   const homeSignals = useRef<HomeSignals>({ focused: false, typingAt: 0 });
   const setHomeChat = useCallback((next: HomeChatState | null) => setHomeChatState(previous =>
-    previous && next && previous.empty === next.empty && previous.perchNode === next.perchNode ? previous : next), []);
+    previous && next && previous.empty === next.empty && previous.perchNode === next.perchNode && previous.replyPerchNode === next.replyPerchNode
+      ? previous : next), []);
   const [sending, setSending] = useState(false);
   const [open, setOpenState] = useState(() => readFlag(ASSISTANT_OPEN_KEY));
   const [width, setWidthState] = useState(() => Math.min(PANEL_MAX, Math.max(PANEL_MIN, readNumber(ASSISTANT_WIDTH_KEY, PANEL_DEFAULT))));

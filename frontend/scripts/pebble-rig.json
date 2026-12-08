@@ -114,7 +114,15 @@
     "yawn": { "count": 5, "durations": [260, 320, 700, 380, 540], "loop": false },
     "stretch": { "count": 5, "durations": [320, 380, 900, 420, 580], "loop": false },
     "doze": { "count": 3, "durations": [800, 900, 800], "loop": true },
-    "celebrate": { "count": 5, "durations": [130, 120, 170, 140, 240], "loop": false, "airborne": [1, 4] }
+    "celebrate": { "count": 5, "durations": [130, 120, 170, 140, 240], "loop": false, "airborne": [1, 4] },
+    "think": { "count": 4, "durations": [420, 460, 520, 900], "loop": true, "headFollowsBody": true },
+    "offer": { "count": 4, "durations": [160, 200, 420, 760], "loop": false, "headFollowsBody": true },
+    "listen": { "count": 3, "durations": [700, 640, 900], "loop": true, "headFollowsBody": true },
+    "sorry": { "count": 4, "durations": [260, 360, 560, 640], "loop": false, "headFollowsBody": true },
+    "run": { "count": 4, "durations": [110, 110, 110, 110], "loop": true, "headFollowsBody": true },
+    "read-book": { "count": 2, "durations": [620, 620], "loop": true, "headFollowsBody": true },
+    "read-mail": { "count": 2, "durations": [620, 620], "loop": true, "headFollowsBody": true },
+    "calc": { "count": 2, "durations": [240, 240], "loop": true, "headFollowsBody": true }
   },
   "shift": {
     "$comment": "Per-frame nudges in source px [x, y]. stretch-3 lands its feet back on the baseline; celebrate-1 is centred on the body line. Celebrate 2 and 3 keep their drawn offsets (toes 29 px lower, tucked feet 17 px higher).",

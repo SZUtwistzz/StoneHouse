@@ -37,6 +37,16 @@
 /* 小石 sits here, on the composer's top-left edge, once a conversation is under way. */
 .ai-perch { position: absolute; left: 14px; bottom: calc(100% - 10px); width: 60px; height: 80px; pointer-events: none; }
 .ai-perch > * { pointer-events: auto; }
+/* While it works on a reply, hands it over or apologises, 小石 sits on that reply's top-left edge instead. */
+.ai-home-chat .ai-msg, .ai-home-chat .ai-receipt { position: relative; }
+.ai-perch.is-reply { left: 10px; z-index: 1; }
+/* A failure notice has no card padding to stand in: 小石 stands on top of it, clear of the text. */
+.ai-receipt > .ai-perch.is-reply { bottom: calc(100% + 2px); }
+@media (max-width: 899px) {
+  /* On a phone it shrinks to an avatar just outside the reply's top-left corner. */
+  .ai-perch.is-reply { left: -6px; bottom: calc(100% - 4px); width: 34px; height: 46px; }
+  .ai-receipt > .ai-perch.is-reply { bottom: calc(100% + 2px); }
+}
 .ai-home-prompts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
 .ai-home-prompts .ai-suggestion {
   width: auto; min-height: 36px; padding: 0 14px; border: 1px solid var(--border-hairline); border-radius: var(--radius-pill);
