@@ -93,14 +93,16 @@ export function getTaskRow(ctx: AppContext, ownerId: string, id: string): TaskRo
 }
 
 /**
- * The owner's 待办. A routine's periods are not among them: each period's result arrives as a HouseBot message and its
- * history lives under 例行任务, so the record behind a period is reachable only by id.
+ * The owner's 待办. Routines are not among them: a routine set up in conversation and each of its periods live under
+ * 例行任务, and every period's result arrives as a HouseBot message; their records open only by id. A standing
+ * delegation attached to one of the owner's own 待办 has no schedule of its own, so that 待办 stays.
  */
 export function listTasks(ctx: AppContext, ownerId: string): TaskView[] {
   return ctx.db
     .all<TaskRow>(
       `SELECT t.* FROM tasks t WHERE t.owner_id = ? AND NOT EXISTS
-      (SELECT 1 FROM personal_agent_tasks a WHERE a.task_id = t.id AND a.owner_id = t.owner_id AND a.kind = 'period')
+      (SELECT 1 FROM personal_agent_tasks a WHERE a.task_id = t.id AND a.owner_id = t.owner_id
+        AND (a.kind = 'period' OR a.routine_schedule IS NOT NULL))
       ORDER BY t.completed, t.due_at IS NULL, t.due_at, t.created_at`,
       [ownerId],
     )

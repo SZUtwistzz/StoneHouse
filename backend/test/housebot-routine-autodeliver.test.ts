@@ -47,12 +47,14 @@ it('delivers a routine period into the conversation with what the review could n
   const [delivery] = await deliveries();
   expect(delivery?.reviewNote?.summary).toMatch(/^有 \d+ 处没核实$/);
   expect(delivery?.reviewNote?.items.length).toBeGreaterThan(0);
-  // The period is no 待办 of the owner's, but its record still opens by id.
+  // Neither the routine nor its period is a 待办 of the owner's, but both records still open by id.
+  const own = (await app.send('POST', '/v1/tasks', { title: '买牛奶' })).body.id;
   const lists = (await app.get('/v1/tasks')).body as Record<string, Array<{ id: string }>>;
   const listed = Object.values(lists).flat().map(task => task.id);
-  expect(listed.length).toBeGreaterThan(0);
+  expect(listed).toContain(own);
+  expect(listed).not.toContain(parent);
   expect(listed).not.toContain(period!.task_id);
-  expect((await app.get('/v1/tasks/' + period!.task_id)).status).toBe(200);
+  for (const id of [parent, period!.task_id]) expect((await app.get('/v1/tasks/' + id)).status).toBe(200);
   expect(app.ctx.db.all("SELECT 1 FROM personal_agent_outbox WHERE message='待办里有一项操作等你确认。'")).toEqual([]);
 });
 
@@ -83,4 +85,13 @@ it('closes older stuck periods once a newer one exists and lets the latest stuck
   expect(periods(parent)[1]).toMatchObject({ state: 'done' });
   const [delivery] = await deliveries();
   expect(delivery?.reviewNote).toEqual({ summary: '有 1 处没核实', items: ['缺原文链接'] });
+});
+
+it('keeps an own 待办 in the list when the owner hands it to HouseBot as a standing delegation', async () => {
+  const own = (await app.send('POST', '/v1/tasks', { title: '每周整理笔记' })).body.id;
+  expect((await app.send('POST', '/v1/assistant/tasks', {
+    taskId: own, title: '每周整理笔记', instruction: '每周整理笔记要点', cadence: { unit: 'week', every: 1 }, firstAt: start + day,
+  })).status).toBe(201);
+  const lists = (await app.get('/v1/tasks')).body as Record<string, Array<{ id: string }>>;
+  expect(Object.values(lists).flat().map(task => task.id)).toContain(own);
 });
