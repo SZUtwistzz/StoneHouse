@@ -1,5 +1,5 @@
-import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from '../App';
 import { clearResourceCache } from './api';
 
@@ -55,24 +55,14 @@ function openWorkbench(phone = false, showSignals = false, urgent = false, archi
   return acknowledgements;
 }
 let savedLook = () => ({}) as unknown;
-it('opens the compact night report and preserves the folder action during an urgent reminder', async () => {
-  const timers = vi.spyOn(window, 'setInterval');
-  onTestFinished(() => timers.mockRestore());
+it('keeps the morning brief out of the page (it arrives as a message) and preserves the folder action during an urgent reminder', async () => {
   openWorkbench(false,false,true);
   const sidebar = await screen.findByRole('complementary',{name:'主导航'});
   fireEvent.click(within(sidebar).getByRole('button',{name:'HouseBot'}));
-  const summary = await screen.findByRole('button',{name:/晨间简报.*交付 2 份/},{timeout:5000});
-  expect(summary).toHaveAttribute('aria-expanded','false');
-  fireEvent.click(summary);
-  expect(await screen.findByText('8 小时 15 分钟（97.06%）')).toBeVisible();
-  expect(screen.getByText('3 分')).toBeVisible();
-  fireEvent.click(screen.getByRole('button',{name:'过去 24 小时'}));
-  expect(await screen.findByText('8 分')).toBeVisible();
-  // One minute later a charge falls out of the rolling window without a new SSE event.
-  act(() => { for (const [callback, ms] of timers.mock.calls) if (ms === 60_000 && typeof callback === 'function') callback(); });
-  expect(await screen.findByText('7 分')).toBeVisible();
-  expect(screen.getByRole('button',{name:'接过小石手里的成品，2 份成品'})).toBeVisible();
+  expect(await screen.findByRole('button',{name:'接过小石手里的成品，2 份成品'},{timeout:5000})).toBeVisible();
   expect(screen.getByRole('img',{name:/紧急提醒/})).toBeVisible();
+  expect(screen.queryByRole('button',{name:/晨间简报/})).toBeNull();
+  expect(screen.queryByRole('button',{name:'过去 24 小时'})).toBeNull();
 });
 afterEach(() => { cleanup(); clearResourceCache(); vi.unstubAllGlobals(); sessionStorage.clear(); localStorage.clear(); });
 

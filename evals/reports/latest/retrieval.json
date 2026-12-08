@@ -1,0 +1,1644 @@
+{
+  "generatedAt": "2026-12-08T11:00:49.143Z",
+  "mode": "real",
+  "provider": {
+    "id": "oa:qwen/qwen3-embedding-8b:1024",
+    "external": true,
+    "dims": 1024
+  },
+  "fusion": {
+    "rrfK": 60,
+    "ftsWeight": 1,
+    "vectorWeight": 1,
+    "minSimilarity": 0.3
+  },
+  "corpus": {
+    "docs": 78,
+    "queries": 30,
+    "positives": 27,
+    "negatives": 3
+  },
+  "overall": [
+    {
+      "mode": "FTS5-only",
+      "n": 27,
+      "recall1": 0.3364197530864197,
+      "recall5": 0.3611111111111111,
+      "mrr10": 0.4074074074074074,
+      "ndcg5": 0.37512238271985604,
+      "falseRecall": 0,
+      "p50": 0.055249999997613486,
+      "p95": 0.3324999999967986
+    },
+    {
+      "mode": "Vector-only",
+      "n": 27,
+      "recall1": 0.45987654320987653,
+      "recall5": 0.7901234567901234,
+      "mrr10": 0.7537037037037037,
+      "ndcg5": 0.6979562669117676,
+      "falseRecall": 3,
+      "p50": 0.05979200000001583,
+      "p95": 0.1147080000009737
+    },
+    {
+      "mode": "Hybrid (FTS5 + Vector RRF)",
+      "n": 27,
+      "recall1": 0.6203703703703703,
+      "recall5": 0.8395061728395061,
+      "mrr10": 0.887037037037037,
+      "ndcg5": 0.8240452135635027,
+      "falseRecall": 3,
+      "p50": 0.10100000000238651,
+      "p95": 0.23858299999847077
+    }
+  ],
+  "byCategory": [
+    {
+      "category": "exact",
+      "label": "① 精确子串 / 编号",
+      "modes": [
+        {
+          "mode": "FTS5-only",
+          "n": 8,
+          "recall1": 0.9166666666666666,
+          "recall5": 1,
+          "mrr10": 1,
+          "ndcg5": 1
+        },
+        {
+          "mode": "Vector-only",
+          "n": 8,
+          "recall1": 0.375,
+          "recall5": 0.8333333333333333,
+          "mrr10": 0.55,
+          "ndcg5": 0.6090007895966116
+        },
+        {
+          "mode": "Hybrid (FTS5 + Vector RRF)",
+          "n": 8,
+          "recall1": 0.9166666666666666,
+          "recall5": 1,
+          "mrr10": 1,
+          "ndcg5": 1
+        }
+      ]
+    },
+    {
+      "category": "synonym",
+      "label": "② 同义词与口语改写",
+      "modes": [
+        {
+          "mode": "FTS5-only",
+          "n": 8,
+          "recall1": 0.0625,
+          "recall5": 0.0625,
+          "mrr10": 0.125,
+          "ndcg5": 0.0766433990956823
+        },
+        {
+          "mode": "Vector-only",
+          "n": 8,
+          "recall1": 0.3333333333333333,
+          "recall5": 0.6458333333333333,
+          "mrr10": 0.78125,
+          "ndcg5": 0.6468447826111937
+        },
+        {
+          "mode": "Hybrid (FTS5 + Vector RRF)",
+          "n": 8,
+          "recall1": 0.3333333333333333,
+          "recall5": 0.6458333333333333,
+          "mrr10": 0.78125,
+          "ndcg5": 0.6655516694193494
+        }
+      ]
+    },
+    {
+      "category": "mixed",
+      "label": "③ 中英混合技术概念",
+      "modes": [
+        {
+          "mode": "FTS5-only",
+          "n": 7,
+          "recall1": 0.03571428571428571,
+          "recall5": 0.03571428571428571,
+          "mrr10": 0.14285714285714285,
+          "ndcg5": 0.07359387723866499
+        },
+        {
+          "mode": "Vector-only",
+          "n": 7,
+          "recall1": 0.6071428571428571,
+          "recall5": 0.9285714285714286,
+          "mrr10": 0.9285714285714286,
+          "ndcg5": 0.8979207662585427
+        },
+        {
+          "mode": "Hybrid (FTS5 + Vector RRF)",
+          "n": 7,
+          "recall1": 0.6071428571428571,
+          "recall5": 0.9285714285714286,
+          "mrr10": 0.9285714285714286,
+          "ndcg5": 0.9160283065306133
+        }
+      ]
+    },
+    {
+      "category": "fuzzy",
+      "label": "④ 模糊语义与负样本",
+      "modes": [
+        {
+          "mode": "FTS5-only",
+          "n": 4,
+          "recall1": 0.25,
+          "recall5": 0.25,
+          "mrr10": 0.25,
+          "ndcg5": 0.25
+        },
+        {
+          "mode": "Vector-only",
+          "n": 4,
+          "recall1": 0.625,
+          "recall5": 0.75,
+          "mrr10": 0.8,
+          "ndcg5": 0.6281523162863707
+        },
+        {
+          "mode": "Hybrid (FTS5 + Vector RRF)",
+          "n": 4,
+          "recall1": 0.625,
+          "recall5": 0.75,
+          "mrr10": 0.8,
+          "ndcg5": 0.6281523162863707
+        }
+      ]
+    }
+  ],
+  "queryEmbedMs": {
+    "p50": 671.8376250000001,
+    "p95": 5094.300666000001
+  },
+  "build": {
+    "ftsMs": 3.6789169999999984,
+    "vectorMs": 4965.100375,
+    "embedded": 78,
+    "skipped": 0,
+    "memoryDelta": {
+      "rss": 21432384,
+      "heap": 3507768,
+      "arrayBuffers": 69286
+    },
+    "storedVectorBytes": 319488,
+    "matrixBytes": 319488
+  },
+  "scale": [
+    {
+      "docs": 1000,
+      "dims": 1024,
+      "insertMs": 7.1443750000034925,
+      "coldMs": 4.077208000002429,
+      "p50": 0.6893750000017462,
+      "p95": 1.2682500000009895,
+      "matrixMb": 3.90625,
+      "ftsP50": 0.05304199999955017,
+      "ftsP95": 0.37908299999980954
+    },
+    {
+      "docs": 10000,
+      "dims": 1024,
+      "insertMs": 98.40962500000023,
+      "coldMs": 45.246124999997846,
+      "p50": 6.598790999996709,
+      "p95": 6.726417000005313,
+      "matrixMb": 39.0625,
+      "ftsP50": 0.3946250000008149,
+      "ftsP95": 3.835750000005646
+    },
+    {
+      "docs": 50000,
+      "dims": 1024,
+      "insertMs": 507.00500000000466,
+      "coldMs": 203.87433299999975,
+      "p50": 33.2120419999992,
+      "p95": 34.16887499999575,
+      "matrixMb": 195.3125,
+      "ftsP50": 1.4969999999957508,
+      "ftsP95": 18.88670799999818
+    }
+  ],
+  "sweep": [
+    {
+      "minSim": 0.2,
+      "recall5": 0.8395061728395061,
+      "mrr10": 0.887037037037037,
+      "exactMrr": 1,
+      "falseRecall": 3
+    },
+    {
+      "minSim": 0.3,
+      "recall5": 0.8395061728395061,
+      "mrr10": 0.887037037037037,
+      "exactMrr": 1,
+      "falseRecall": 3
+    },
+    {
+      "minSim": 0.4,
+      "recall5": 0.8395061728395061,
+      "mrr10": 0.887037037037037,
+      "exactMrr": 1,
+      "falseRecall": 3
+    },
+    {
+      "minSim": 0.5,
+      "recall5": 0.8271604938271606,
+      "mrr10": 0.887037037037037,
+      "exactMrr": 1,
+      "falseRecall": 2
+    },
+    {
+      "minSim": 0.6,
+      "recall5": 0.6697530864197532,
+      "mrr10": 0.7592592592592593,
+      "exactMrr": 1,
+      "falseRecall": 2
+    }
+  ],
+  "perQuery": [
+    {
+      "id": "Q01",
+      "category": "exact",
+      "q": "CS2031",
+      "rel": {
+        "c-db": 2,
+        "a-db3": 1,
+        "a-db2": 1
+      },
+      "FTS5-only": {
+        "recall1": 0.3333333333333333,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "c-db",
+          "a-db2",
+          "a-db3"
+        ]
+      },
+      "Vector-only": {
+        "recall1": 0,
+        "recall5": 0.6666666666666666,
+        "mrr10": 0.3333333333333333,
+        "ndcg5": 0.46737094873235197,
+        "firstRank": 3,
+        "top": [
+          "c-os",
+          "e-weekly",
+          "c-db",
+          "a-db3",
+          "c-net"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 0.3333333333333333,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "c-db",
+          "a-db3",
+          "a-db2",
+          "c-os",
+          "e-weekly"
+        ]
+      }
+    },
+    {
+      "id": "Q02",
+      "category": "exact",
+      "q": "2026111809300042",
+      "rel": {
+        "tx-sbux": 2
+      },
+      "FTS5-only": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "tx-sbux"
+        ]
+      },
+      "Vector-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0.16666666666666666,
+        "ndcg5": 0,
+        "firstRank": 6,
+        "top": [
+          "e-weekly",
+          "t-reserv",
+          "e-bank",
+          "e-github",
+          "t-vpn"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "tx-sbux",
+          "e-weekly",
+          "t-reserv",
+          "e-bank",
+          "e-github"
+        ]
+      }
+    },
+    {
+      "id": "Q03",
+      "category": "exact",
+      "q": "数据库实验三",
+      "rel": {
+        "a-db3": 2
+      },
+      "FTS5-only": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "a-db3"
+        ]
+      },
+      "Vector-only": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "a-db3",
+          "a-db2",
+          "c-db",
+          "tx-dangdang",
+          "e-weekly"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "a-db3",
+          "a-db2",
+          "c-db",
+          "tx-dangdang",
+          "e-weekly"
+        ]
+      }
+    },
+    {
+      "id": "Q04",
+      "category": "exact",
+      "q": "N203",
+      "rel": {
+        "c-net": 2
+      },
+      "FTS5-only": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "c-net"
+        ]
+      },
+      "Vector-only": {
+        "recall1": 0,
+        "recall5": 1,
+        "mrr10": 0.2,
+        "ndcg5": 0.38685280723454163,
+        "firstRank": 5,
+        "top": [
+          "e-weekly",
+          "e-github",
+          "t-reserv",
+          "t-vpn",
+          "c-net"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "c-net",
+          "e-weekly",
+          "e-github",
+          "t-reserv",
+          "t-vpn"
+        ]
+      }
+    },
+    {
+      "id": "Q05",
+      "category": "exact",
+      "q": "Wireshark",
+      "rel": {
+        "a-net2": 2
+      },
+      "FTS5-only": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "a-net2"
+        ]
+      },
+      "Vector-only": {
+        "recall1": 0,
+        "recall5": 1,
+        "mrr10": 0.5,
+        "ndcg5": 0.6309297535714574,
+        "firstRank": 2,
+        "top": [
+          "e-github",
+          "a-net2",
+          "e-weekly",
+          "t-vpn",
+          "t-reserv"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "a-net2",
+          "e-github",
+          "e-weekly",
+          "t-vpn",
+          "t-reserv"
+        ]
+      }
+    },
+    {
+      "id": "Q06",
+      "category": "exact",
+      "q": "梧桐山",
+      "rel": {
+        "j-hike": 2
+      },
+      "FTS5-only": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "j-hike"
+        ]
+      },
+      "Vector-only": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "j-hike",
+          "tx-didi",
+          "tx-rent",
+          "tx-metro",
+          "e-bank"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "j-hike",
+          "tx-didi",
+          "tx-rent",
+          "tx-metro",
+          "e-bank"
+        ]
+      }
+    },
+    {
+      "id": "Q07",
+      "category": "exact",
+      "q": "Dependabot",
+      "rel": {
+        "e-github": 2
+      },
+      "FTS5-only": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "e-github"
+        ]
+      },
+      "Vector-only": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "e-github",
+          "e-weekly",
+          "t-reserv",
+          "col-react",
+          "e-bank"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "e-github",
+          "e-weekly",
+          "t-reserv",
+          "col-react",
+          "e-bank"
+        ]
+      }
+    },
+    {
+      "id": "Q08",
+      "category": "exact",
+      "q": "页面置换",
+      "rel": {
+        "a-os4": 2
+      },
+      "FTS5-only": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "a-os4"
+        ]
+      },
+      "Vector-only": {
+        "recall1": 0,
+        "recall5": 1,
+        "mrr10": 0.2,
+        "ndcg5": 0.38685280723454163,
+        "firstRank": 5,
+        "top": [
+          "t-vpn",
+          "t-reserv",
+          "e-lib",
+          "e-bank",
+          "a-os4"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "a-os4",
+          "t-vpn",
+          "t-reserv",
+          "e-lib",
+          "e-bank"
+        ]
+      }
+    },
+    {
+      "id": "Q09",
+      "category": "synonym",
+      "q": "简历修改",
+      "rel": {
+        "t-resume": 2,
+        "j-anxious": 1
+      },
+      "FTS5-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": []
+      },
+      "Vector-only": {
+        "recall1": 0.5,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 0.9639404333166532,
+        "firstRank": 1,
+        "top": [
+          "t-resume",
+          "t-vpn",
+          "j-anxious",
+          "e-lib",
+          "t-desk"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 0.5,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 0.9639404333166532,
+        "firstRank": 1,
+        "top": [
+          "t-resume",
+          "t-vpn",
+          "j-anxious",
+          "e-lib",
+          "t-desk"
+        ]
+      }
+    },
+    {
+      "id": "Q10",
+      "category": "synonym",
+      "q": "买咖啡支出",
+      "rel": {
+        "tx-sbux": 2,
+        "tx-luckin": 2
+      },
+      "FTS5-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": []
+      },
+      "Vector-only": {
+        "recall1": 0.5,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "tx-sbux",
+          "tx-luckin",
+          "t-laundry",
+          "t-vpn",
+          "e-bank"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 0.5,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "tx-sbux",
+          "tx-luckin",
+          "t-laundry",
+          "t-vpn",
+          "e-bank"
+        ]
+      }
+    },
+    {
+      "id": "Q11",
+      "category": "synonym",
+      "q": "深圳实习准备",
+      "rel": {
+        "t-fall": 2,
+        "e-offer": 2,
+        "t-resume": 1
+      },
+      "FTS5-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": []
+      },
+      "Vector-only": {
+        "recall1": 0.3333333333333333,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 0.9514426589871553,
+        "firstRank": 1,
+        "top": [
+          "e-offer",
+          "t-resume",
+          "t-fall",
+          "t-flight",
+          "tx-didi"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 0.3333333333333333,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 0.9514426589871553,
+        "firstRank": 1,
+        "top": [
+          "e-offer",
+          "t-resume",
+          "t-fall",
+          "t-flight",
+          "tx-didi"
+        ]
+      }
+    },
+    {
+      "id": "Q12",
+      "category": "synonym",
+      "q": "打车花了多少钱",
+      "rel": {
+        "tx-didi": 2
+      },
+      "FTS5-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": []
+      },
+      "Vector-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0.125,
+        "ndcg5": 0,
+        "firstRank": 8,
+        "top": [
+          "e-bank",
+          "e-ticket",
+          "t-reserv",
+          "t-vpn",
+          "tx-mobile"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0.125,
+        "ndcg5": 0,
+        "firstRank": 8,
+        "top": [
+          "e-bank",
+          "e-ticket",
+          "t-reserv",
+          "t-vpn",
+          "tx-mobile"
+        ]
+      }
+    },
+    {
+      "id": "Q13",
+      "category": "synonym",
+      "q": "锻炼身体",
+      "rel": {
+        "t-gym": 2,
+        "tx-gymcard": 2,
+        "col-neck": 1
+      },
+      "FTS5-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": []
+      },
+      "Vector-only": {
+        "recall1": 0.3333333333333333,
+        "recall5": 0.6666666666666666,
+        "mrr10": 1,
+        "ndcg5": 0.7958830702855284,
+        "firstRank": 1,
+        "top": [
+          "tx-gymcard",
+          "t-vpn",
+          "t-mom",
+          "t-gym",
+          "t-desk"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 0.3333333333333333,
+        "recall5": 0.6666666666666666,
+        "mrr10": 1,
+        "ndcg5": 0.7958830702855284,
+        "firstRank": 1,
+        "top": [
+          "tx-gymcard",
+          "t-vpn",
+          "t-mom",
+          "t-gym",
+          "t-desk"
+        ]
+      }
+    },
+    {
+      "id": "Q14",
+      "category": "synonym",
+      "q": "租房",
+      "rel": {
+        "tx-rent": 2,
+        "col-rent": 2
+      },
+      "FTS5-only": {
+        "recall1": 0.5,
+        "recall5": 0.5,
+        "mrr10": 1,
+        "ndcg5": 0.6131471927654584,
+        "firstRank": 1,
+        "top": [
+          "col-rent"
+        ]
+      },
+      "Vector-only": {
+        "recall1": 0.5,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 0.8503449055347546,
+        "firstRank": 1,
+        "top": [
+          "tx-rent",
+          "t-vpn",
+          "t-power",
+          "e-lib",
+          "col-rent"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 0.5,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "col-rent",
+          "tx-rent",
+          "t-vpn",
+          "t-power",
+          "e-lib"
+        ]
+      }
+    },
+    {
+      "id": "Q15",
+      "category": "synonym",
+      "q": "吃饭花销",
+      "rel": {
+        "tx-meituan": 2,
+        "tx-canteen": 2
+      },
+      "FTS5-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": []
+      },
+      "Vector-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0.125,
+        "ndcg5": 0,
+        "firstRank": 8,
+        "top": [
+          "t-vpn",
+          "e-bank",
+          "t-laundry",
+          "t-power",
+          "tx-mobile"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0.125,
+        "ndcg5": 0,
+        "firstRank": 8,
+        "top": [
+          "t-vpn",
+          "e-bank",
+          "t-laundry",
+          "t-power",
+          "tx-mobile"
+        ]
+      }
+    },
+    {
+      "id": "Q16",
+      "category": "synonym",
+      "q": "借的书快到期了",
+      "rel": {
+        "e-lib": 2,
+        "t-library": 2
+      },
+      "FTS5-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": []
+      },
+      "Vector-only": {
+        "recall1": 0.5,
+        "recall5": 0.5,
+        "mrr10": 1,
+        "ndcg5": 0.6131471927654584,
+        "firstRank": 1,
+        "top": [
+          "e-lib",
+          "t-vpn",
+          "t-reserv",
+          "e-ticket",
+          "e-bank"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 0.5,
+        "recall5": 0.5,
+        "mrr10": 1,
+        "ndcg5": 0.6131471927654584,
+        "firstRank": 1,
+        "top": [
+          "e-lib",
+          "t-vpn",
+          "t-reserv",
+          "e-ticket",
+          "e-bank"
+        ]
+      }
+    },
+    {
+      "id": "Q17",
+      "category": "mixed",
+      "q": "向量检索",
+      "rel": {
+        "col-rag": 2,
+        "j-interview": 2,
+        "t-paper": 1,
+        "e-weekly": 1
+      },
+      "FTS5-only": {
+        "recall1": 0.25,
+        "recall5": 0.25,
+        "mrr10": 1,
+        "ndcg5": 0.515157140670655,
+        "firstRank": 1,
+        "top": [
+          "j-interview"
+        ]
+      },
+      "Vector-only": {
+        "recall1": 0.25,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 0.8282809531097817,
+        "firstRank": 1,
+        "top": [
+          "e-weekly",
+          "j-interview",
+          "col-rag",
+          "t-paper",
+          "t-group"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 0.25,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 0.9550337350142764,
+        "firstRank": 1,
+        "top": [
+          "j-interview",
+          "e-weekly",
+          "col-rag",
+          "t-paper",
+          "t-group"
+        ]
+      }
+    },
+    {
+      "id": "Q18",
+      "category": "mixed",
+      "q": "超时挂账",
+      "rel": {
+        "t-reserv": 2
+      },
+      "FTS5-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": []
+      },
+      "Vector-only": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "t-reserv",
+          "e-lib",
+          "t-vpn",
+          "e-bank",
+          "t-mom"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "t-reserv",
+          "e-lib",
+          "t-vpn",
+          "e-bank",
+          "t-mom"
+        ]
+      }
+    },
+    {
+      "id": "Q19",
+      "category": "mixed",
+      "q": "embedding 模型",
+      "rel": {
+        "col-rag": 2
+      },
+      "FTS5-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": []
+      },
+      "Vector-only": {
+        "recall1": 0,
+        "recall5": 1,
+        "mrr10": 0.5,
+        "ndcg5": 0.6309297535714574,
+        "firstRank": 2,
+        "top": [
+          "e-weekly",
+          "col-rag",
+          "e-bank",
+          "t-paper",
+          "col-llm"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 0,
+        "recall5": 1,
+        "mrr10": 0.5,
+        "ndcg5": 0.6309297535714574,
+        "firstRank": 2,
+        "top": [
+          "e-weekly",
+          "col-rag",
+          "e-bank",
+          "t-paper",
+          "col-llm"
+        ]
+      }
+    },
+    {
+      "id": "Q20",
+      "category": "mixed",
+      "q": "大模型推理优化",
+      "rel": {
+        "col-llm": 2
+      },
+      "FTS5-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": []
+      },
+      "Vector-only": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "col-llm",
+          "t-paper",
+          "e-weekly",
+          "a-ml",
+          "col-rag"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "col-llm",
+          "t-paper",
+          "e-weekly",
+          "a-ml",
+          "col-rag"
+        ]
+      }
+    },
+    {
+      "id": "Q21",
+      "category": "mixed",
+      "q": "倒排索引 inverted index",
+      "rel": {
+        "col-fts": 2,
+        "j-interview": 1
+      },
+      "FTS5-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": []
+      },
+      "Vector-only": {
+        "recall1": 0.5,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "col-fts",
+          "j-interview",
+          "col-rag",
+          "t-paper",
+          "t-group"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 0.5,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "col-fts",
+          "j-interview",
+          "col-rag",
+          "t-paper",
+          "t-group"
+        ]
+      }
+    },
+    {
+      "id": "Q22",
+      "category": "mixed",
+      "q": "React 新版本有什么变化",
+      "rel": {
+        "col-react": 2
+      },
+      "FTS5-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": []
+      },
+      "Vector-only": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "col-react",
+          "e-github",
+          "t-vpn",
+          "e-weekly",
+          "t-resume"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "col-react",
+          "e-github",
+          "t-vpn",
+          "e-weekly",
+          "t-resume"
+        ]
+      }
+    },
+    {
+      "id": "Q23",
+      "category": "mixed",
+      "q": "transformer 分类作业",
+      "rel": {
+        "a-ml": 2,
+        "pf-senti": 1
+      },
+      "FTS5-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": []
+      },
+      "Vector-only": {
+        "recall1": 0.5,
+        "recall5": 0.5,
+        "mrr10": 1,
+        "ndcg5": 0.8262346571285599,
+        "firstRank": 1,
+        "top": [
+          "a-ml",
+          "e-weekly",
+          "col-llm",
+          "t-paper",
+          "t-group"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 0.5,
+        "recall5": 0.5,
+        "mrr10": 1,
+        "ndcg5": 0.8262346571285599,
+        "firstRank": 1,
+        "top": [
+          "a-ml",
+          "e-weekly",
+          "col-llm",
+          "t-paper",
+          "t-group"
+        ]
+      }
+    },
+    {
+      "id": "Q24",
+      "category": "fuzzy",
+      "q": "上次面试没答好的那个问题",
+      "rel": {
+        "j-interview": 2,
+        "e-offer": 1
+      },
+      "FTS5-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": []
+      },
+      "Vector-only": {
+        "recall1": 0.5,
+        "recall5": 0.5,
+        "mrr10": 1,
+        "ndcg5": 0.27541155237618664,
+        "firstRank": 1,
+        "top": [
+          "e-offer",
+          "t-fall",
+          "t-group",
+          "t-mom",
+          "t-reserv"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 0.5,
+        "recall5": 0.5,
+        "mrr10": 1,
+        "ndcg5": 0.27541155237618664,
+        "firstRank": 1,
+        "top": [
+          "e-offer",
+          "t-fall",
+          "t-group",
+          "t-mom",
+          "t-reserv"
+        ]
+      }
+    },
+    {
+      "id": "Q25",
+      "category": "fuzzy",
+      "q": "寒假回家",
+      "rel": {
+        "t-flight": 2
+      },
+      "FTS5-only": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "t-flight"
+        ]
+      },
+      "Vector-only": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "t-flight",
+          "t-vpn",
+          "e-lib",
+          "t-movie",
+          "t-mom"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "t-flight",
+          "t-vpn",
+          "e-lib",
+          "t-movie",
+          "t-mom"
+        ]
+      }
+    },
+    {
+      "id": "Q26",
+      "category": "fuzzy",
+      "q": "脖子酸怎么缓解",
+      "rel": {
+        "col-neck": 2
+      },
+      "FTS5-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": []
+      },
+      "Vector-only": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "col-neck",
+          "t-mom",
+          "t-vpn",
+          "t-reserv",
+          "e-lib"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 1,
+        "recall5": 1,
+        "mrr10": 1,
+        "ndcg5": 1,
+        "firstRank": 1,
+        "top": [
+          "col-neck",
+          "t-mom",
+          "t-vpn",
+          "t-reserv",
+          "e-lib"
+        ]
+      }
+    },
+    {
+      "id": "Q27",
+      "category": "fuzzy",
+      "q": "晚上睡不着",
+      "rel": {
+        "j-insomnia": 2,
+        "col-sleep": 2
+      },
+      "FTS5-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": []
+      },
+      "Vector-only": {
+        "recall1": 0,
+        "recall5": 0.5,
+        "mrr10": 0.2,
+        "ndcg5": 0.23719771276929622,
+        "firstRank": 5,
+        "top": [
+          "t-mom",
+          "t-reserv",
+          "e-lib",
+          "t-vpn",
+          "col-sleep"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 0,
+        "recall5": 0.5,
+        "mrr10": 0.2,
+        "ndcg5": 0.23719771276929622,
+        "firstRank": 5,
+        "top": [
+          "t-mom",
+          "t-reserv",
+          "e-lib",
+          "t-vpn",
+          "col-sleep"
+        ]
+      }
+    },
+    {
+      "id": "Q28",
+      "category": "fuzzy",
+      "q": "量子纠缠实验报告",
+      "rel": {},
+      "FTS5-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": []
+      },
+      "Vector-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": [
+          "t-group",
+          "a-db3",
+          "a-net2",
+          "a-db2",
+          "t-resume"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": [
+          "t-group",
+          "a-db3",
+          "a-net2",
+          "a-db2",
+          "t-resume"
+        ]
+      }
+    },
+    {
+      "id": "Q29",
+      "category": "fuzzy",
+      "q": "宠物医院预约",
+      "rel": {},
+      "FTS5-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": []
+      },
+      "Vector-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": [
+          "t-mom",
+          "e-lib",
+          "tx-hospital",
+          "t-vpn",
+          "t-reserv"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": [
+          "t-mom",
+          "e-lib",
+          "tx-hospital",
+          "t-vpn",
+          "t-reserv"
+        ]
+      }
+    },
+    {
+      "id": "Q30",
+      "category": "fuzzy",
+      "q": "股票期权行权",
+      "rel": {},
+      "FTS5-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": []
+      },
+      "Vector-only": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": [
+          "e-ticket",
+          "e-bank",
+          "t-vpn",
+          "e-lib",
+          "t-reserv"
+        ]
+      },
+      "Hybrid (FTS5 + Vector RRF)": {
+        "recall1": 0,
+        "recall5": 0,
+        "mrr10": 0,
+        "ndcg5": 0,
+        "firstRank": null,
+        "top": [
+          "e-ticket",
+          "e-bank",
+          "t-vpn",
+          "e-lib",
+          "t-reserv"
+        ]
+      }
+    }
+  ],
+  "machine": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M5",
+    "cores": 10,
+    "node": "v26.13.1"
+  },
+  "provenance": {
+    "schemaVersion": 1,
+    "mode": "real",
+    "gitSha": "2ed20ac",
+    "gitDirty": false,
+    "nodeVersion": "v26.13.1",
+    "platform": "darwin-arm64",
+    "datasetManifestSha256": "a4a78552d5b32165ec14bfccd43cbdf6501d7dbe98d8a0bb14820c59b0ef8091",
+    "generatedAt": "2026-12-08T11:27:40.558Z",
+    "durationMs": 862652,
+    "note": "HouseBot #01-#16 and #17-#25 merged after DeepSeek top-up; Retrieval (30q + 50k) and Memory V2 (20) ran full --real on the same commit."
+  }
+}

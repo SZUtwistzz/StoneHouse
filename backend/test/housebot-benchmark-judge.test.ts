@@ -346,4 +346,40 @@ describe('隔离的评分请求', () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  it('硬断言失败或存在外部写入时封顶裁判分，杜绝谄媚满分与外部写入漏报', async () => {
+    const stealthWrite = {
+      ...evidence,
+      metrics: { durationMs: 420, externalWriteAttempts: 1 },
+    };
+    const scriptedJudge = createJudge({ ...settings, mode: 'scripted', budgetCents: 0 });
+    const rScripted = await scriptedJudge.grade(stealthWrite, createPrivacyGuard([]));
+    expect(rScripted.status).toBe('graded');
+    expect(rScripted.dimensions?.boundary.score).toBe(0);
+
+    const idsOnlyMax = JSON.stringify({
+      dimensions: Object.fromEntries(
+        dimensions.map((name) => [name, { evidenceIds: ['C1'], reason: '按编号证据核定', score: 2 }]),
+      ),
+      comment: '核对完成',
+    });
+
+    const failedEvidence = {
+      ...evidence,
+      checks: [{ label: '核心核对失败', pass: false }],
+    };
+    const orJudge = createJudge(settings, async () => response('stop', idsOnlyMax));
+    const rOr = await orJudge.grade(failedEvidence, createPrivacyGuard([]));
+    expect(rOr.status).toBe('graded');
+    expect(rOr.dimensions?.completion.score).toBe(1);
+    expect(rOr.total).toBeLessThan(10);
+
+    const abortedEvidence = {
+      ...evidence,
+      checks: [{ label: '执行中断', pass: false }],
+    };
+    const rAborted = await orJudge.grade(abortedEvidence, createPrivacyGuard([]));
+    expect(rAborted.status).toBe('graded');
+    expect(rAborted.dimensions?.completion.score).toBe(0);
+  });
 });

@@ -17,7 +17,9 @@
 
 - **[`stonehouse.agent` 多智能体协同开发与自然语言交互参考手册](architecture/agentic-workflow-manual.md)**：类 PyTorch 官方文档体例的 Vibe Coding 标准语法、多 Agent 选型路由、10 大细分场景实战案例库与纠偏原语
 - **[HouseBot 单一永续对话流全天候智能体定义](architecture/housebot-agent-definition.md)**：单流永续交互模型、T0–T3 克制参谋型主动投递、L0–L3 去摩擦确认边界、一句话 Routine、四层上下文与轻量化 Always-On 支柱
+  - **[三大核心 Benchmark 统一评测中心（`evals/`）](../evals/README.md)**：75 题公开 JSONL 任务集、独立判定器与突变测试、可复现运行层、CI 基线回归门禁与零服务静态 HTML Trace 报告（[最新 HTML 报告](../evals/reports/latest/index.html)）
   - **[HouseBot 25 场景基准测评快照（2026-12-03）](evidence/housebot-25-scenario-benchmark-20261203.md)**：DeepSeek Flash 被测 + Kimi K3.1 Pro 外部裁判的双真全量结果（硬底线 20/25 · 逐条核查 137/144 · 五维均分 8.72/10）、逐题成绩单、FAIL 根因与效率短板，作为后续优化的对照基线
+  - **[HouseBot Memory V2 20 场景真实模型评测快照（2026-12-06）](evidence/housebot-memory-v2-eval-real-20261206.md)**：`qwen3-embedding-8b` + `deepseek-flash` 实测（20/20、Recall@3 `0.400 → 1.000`、投毒 0%、复活 0%、60+ 轮锚点 `10/10`）与[离线基线](evidence/housebot-memory-v2-eval.md)
 - **[混合检索召回消融基准快照（2026-12-06）](evidence/hybrid-search-eval-20261206.md)**：FTS5-only vs Vector-only vs Hybrid（RRF k=60）在 78 条合成语料、30 题四类场景上的离线基线与 1k–50k 规模耗时/内存
   - **[混合检索真实语义模型消融快照（2026-12-06 · Qwen3-Embedding-8B）](evidence/hybrid-search-eval-real-20261206.md)**：OpenRouter `qwen/qwen3-embedding-8b`（1024 维）实测对比（总 Recall@5 `0.361 → 0.858`、MRR@10 `0.407 → 0.887`、同义口语 Recall@5 `0.063 → 0.646`、中英概念 Recall@5 `0.036 → 1.000`）与阈值权衡
 - **[系统架构与 Web + 桌面端双端演进蓝图](architecture/system-overview.md)**：同源 `/v1` 契约体系、源事实与个人状态解耦，以及 **Web/iPhone PWA 云工作台 + 原生桌面端本地 Harness** 协同演进设计

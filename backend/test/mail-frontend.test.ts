@@ -373,3 +373,28 @@ it('applies the first-paint theme from a same-origin script so the workbench pol
     rmSync(dist, { recursive: true, force: true });
   }
 });
+
+it('serves /evals and /evals/ directly from the public stonehouse-benchmarks report and rejects unknown /evals subpaths', async () => {
+  const dist = mkdtempSync(join(tmpdir(), 'stone-house-evals-'));
+  const app = Fastify();
+  try {
+    writeFileSync(join(dist, 'index.html'), '<html>SPA</html>');
+    mkdirSync(join(dist, 'projects', 'stonehouse-benchmarks'), { recursive: true });
+    const evalHtml = '<!doctype html><html><title>Stone House Benchmark</title></html>';
+    writeFileSync(join(dist, 'projects', 'stonehouse-benchmarks', 'index.html'), evalHtml);
+    serveMailFrontend(app, dist);
+
+    for (const path of ['/evals', '/evals/']) {
+      const res = await app.inject(path);
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toBe(evalHtml);
+      expect(res.headers['content-type']).toContain('text/html');
+      expect(res.headers['content-security-policy']).toContain("'unsafe-inline'");
+    }
+    const unknown = await app.inject('/evals/secret.json');
+    expect(unknown.statusCode).toBe(404);
+  } finally {
+    await app.close();
+    rmSync(dist, { recursive: true, force: true });
+  }
+});

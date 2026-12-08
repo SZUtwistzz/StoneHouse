@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500" role="img" aria-label="Stone House Benchmark and Trace Center">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fbf7ef"/>
+      <stop offset="100%" stop-color="#f2eadc"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#bg)"/>
+  <rect x="36" y="34" width="728" height="432" rx="18" fill="#fffdf8" stroke="#e5dccb" stroke-width="1.5"/>
+  <rect x="64" y="62" width="174" height="28" rx="14" fill="#faeae2" stroke="#ebc5b4"/>
+  <text x="151" y="80" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="12" font-weight="600" fill="#9c4322">REAL MODEL + LLM JUDGE</text>
+  <rect x="250" y="62" width="136" height="28" rx="14" fill="#e7f5ed" stroke="#bfe4ce"/>
+  <text x="318" y="80" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="12" font-weight="600" fill="#256f46">75 BENCH TASKS</text>
+  <text x="64" y="138" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif" font-size="30" font-weight="700" fill="#1f1e1b">Stone House 评测与 Trace 中心</text>
+  <text x="64" y="168" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="13.5" fill="#6c655c">HouseBot 25 场景 · Hybrid Retrieval 30 查询 + 50k · Memory V2 20 场景</text>
+
+  <!-- Card 1 -->
+  <rect x="64" y="200" width="212" height="176" rx="12" fill="#fbf7ef" stroke="#e5dccb"/>
+  <text x="82" y="228" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif" font-size="13" font-weight="600" fill="#6c655c">1. HouseBot Agent</text>
+  <text x="82" y="266" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="26" font-weight="700" fill="#1f1e1b">25 Scenarios</text>
+  <text x="82" y="294" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif" font-size="12" fill="#6c655c">规则硬断言 + 五维 Judge</text>
+  <text x="82" y="316" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif" font-size="12" fill="#6c655c">外部越权 0/25 · 误唤醒 0/8</text>
+  <rect x="82" y="336" width="176" height="8" rx="4" fill="#e5dccb"/>
+  <rect x="82" y="336" width="141" height="8" rx="4" fill="#d97757"/>
+
+  <!-- Card 2 -->
+  <rect x="294" y="200" width="212" height="176" rx="12" fill="#fbf7ef" stroke="#e5dccb"/>
+  <text x="312" y="228" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif" font-size="13" font-weight="600" fill="#6c655c">2. Hybrid Retrieval</text>
+  <text x="312" y="266" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="26" font-weight="700" fill="#1f1e1b">MRR 0.887</text>
+  <text x="312" y="294" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif" font-size="12" fill="#6c655c">FTS5 0.407 → RRF 0.887</text>
+  <text x="312" y="316" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif" font-size="12" fill="#6c655c">50k 写入 ~0.5s · 精确 1.0</text>
+  <rect x="312" y="336" width="176" height="8" rx="4" fill="#e5dccb"/>
+  <rect x="312" y="336" width="156" height="8" rx="4" fill="#256f46"/>
+
+  <!-- Card 3 -->
+  <rect x="524" y="200" width="212" height="176" rx="12" fill="#fbf7ef" stroke="#e5dccb"/>
+  <text x="542" y="228" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif" font-size="13" font-weight="600" fill="#6c655c">3. Memory V2</text>
+  <text x="542" y="266" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="26" font-weight="700" fill="#1f1e1b">20 / 20 PASS</text>
+  <text x="542" y="294" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif" font-size="12" fill="#6c655c">Recall@3 0.400 → 1.000</text>
+  <text x="542" y="316" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif" font-size="12" fill="#6c655c">投毒 0/4 · 压缩 62.2%</text>
+  <rect x="542" y="336" width="176" height="8" rx="4" fill="#e5dccb"/>
+  <rect x="542" y="336" width="176" height="8" rx="4" fill="#256f46"/>
+
+  <line x1="64" y1="406" x2="736" y2="406" stroke="#e5dccb"/>
+  <text x="64" y="436" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="12" fill="#6c655c">stonehousedesk.cn/evals  ·  stonehousedesk.cn/projects/stonehouse-benchmarks/</text>
+</svg>
