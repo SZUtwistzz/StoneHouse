@@ -1,0 +1,191 @@
+{
+  "clip": "03-memory-and-wasm-skills",
+  "routineLatencyMs": 10100,
+  "phaseLog": [
+    {
+      "name": "L0+ · 一句话建立只读例行任务:typing",
+      "speed": 1,
+      "tMs": 6119
+    },
+    {
+      "name": "L0+ · 一句话建立只读例行任务:thinking_fast",
+      "speed": 3,
+      "tMs": 8732
+    },
+    {
+      "name": "L0+ · 一句话建立只读例行任务:streaming",
+      "speed": 1,
+      "tMs": 14797
+    },
+    {
+      "name": "L0+ · 一句话建立只读例行任务:settled",
+      "speed": 1,
+      "tMs": 15709
+    }
+  ],
+  "trace": {
+    "capturedAt": "2026-12-08T05:05:24.933Z",
+    "demoClock": "2026-11-19T05:40:00.000Z",
+    "aiProvider": "deepseek",
+    "aiModel": "deepseek-flash",
+    "turns": [
+      {
+        "id": "att_01m9a0nht92bhpdz22d0cwvkwf",
+        "role": "user",
+        "text": "帮我建一个只读例行任务：每天晚上 22:00 检查次日课表和未提交作业，有变化再提醒我。",
+        "origin": "owner",
+        "headline": null,
+        "segments": null,
+        "response": null,
+        "answeredAt": 1795066800000
+      },
+      {
+        "id": "att_01m9a0nht92bhpdz22d0cwvkwg",
+        "role": "assistant",
+        "text": "例行任务已建好。\n\n- **名称**：每晚 22:00 次日课表与未提交作业巡检\n- **频率**：每天 22:00（北京时间），首次运行就在今晚 22:00\n- **性质**：纯只读，不写任何数据\n- **静默机制**：只在有变化时提醒，包括新增或取消课程、上课时间或地点变更、新增作业、24 小时内临近截止、作业提交状态变化；没有变化就不打扰\n\n每次提醒会包含明天的课程时间和地点、未来 7 天内未提交的作业（按截止时间排队，标注已逾期项），并附上工作台中的对应记录链接和明晚的时间安排建议。\n\n如果你希望它把“仅剩 48 小时的作业”也纳入提醒阈值，或者早上再多播一次提醒，我随时可以调整。",
+        "origin": "reply",
+        "headline": null,
+        "segments": [
+          {
+            "id": "seg_ev_1",
+            "type": "event",
+            "event": {
+              "id": "tev_01m9a0nfdbz7118q4jc323bqk6",
+              "kind": "routine_created",
+              "title": "已建立例行任务",
+              "detail": "每晚 22:00 次日课表与未提交作业巡检",
+              "at": "2026-11-19T13:40:00+08:00",
+              "targetId": "tsk_01m9a0nfdashgk81hw59f89gba"
+            }
+          },
+          {
+            "id": "seg_2",
+            "type": "text",
+            "text": "例行任务已建好。\n\n- **名称**：每晚 22:00 次日课表与未提交作业巡检\n- **频率**：每天 22:00（北京时间），首次运行就在今晚 22:00\n- **性质**：纯只读，不写任何数据\n- **静默机制**：只在有变化时提醒，包括新增或取消课程、上课时间或地点变更、新增作业、24 小时内临近截止、作业提交状态变化；没有变化就不打扰\n\n每次提醒会包含明天的课程时间和地点、未来 7 天内未提交的作业（按截止时间排队，标注已逾期项），并附上工作台中的对应记录链接和明晚的时间安排建议。\n\n如果你希望它把“仅剩 48 小时的作业”也纳入提醒阈值，或者早上再多播一次提醒，我随时可以调整。"
+          }
+        ],
+        "response": {
+          "reply": "例行任务已建好。\n\n- **名称**：每晚 22:00 次日课表与未提交作业巡检\n- **频率**：每天 22:00（北京时间），首次运行就在今晚 22:00\n- **性质**：纯只读，不写任何数据\n- **静默机制**：只在有变化时提醒，包括新增或取消课程、上课时间或地点变更、新增作业、24 小时内临近截止、作业提交状态变化；没有变化就不打扰\n\n每次提醒会包含明天的课程时间和地点、未来 7 天内未提交的作业（按截止时间排队，标注已逾期项），并附上工作台中的对应记录链接和明晚的时间安排建议。\n\n如果你希望它把“仅剩 48 小时的作业”也纳入提醒阈值，或者早上再多播一次提醒，我随时可以调整。",
+          "engine": "deepseek",
+          "model": "deepseek-flash",
+          "tierUsed": "L0",
+          "citations": [
+            {
+              "href": "/tasks/tsk_01m9a0nfdashgk81hw59f89gba/edit",
+              "label": "每晚 22:00 次日课表与未提交作业巡检"
+            }
+          ],
+          "proposals": [],
+          "executedActions": [],
+          "blocked": null,
+          "usage": {
+            "inputTokens": 35845,
+            "outputTokens": 761,
+            "latencyMs": 8417
+          },
+          "segments": [
+            {
+              "id": "seg_ev_1",
+              "type": "event",
+              "event": {
+                "id": "tev_01m9a0nfdbz7118q4jc323bqk6",
+                "kind": "routine_created",
+                "title": "已建立例行任务",
+                "detail": "每晚 22:00 次日课表与未提交作业巡检",
+                "at": "2026-11-19T13:40:00+08:00",
+                "targetId": "tsk_01m9a0nfdashgk81hw59f89gba"
+              }
+            },
+            {
+              "id": "seg_2",
+              "type": "text",
+              "text": "例行任务已建好。\n\n- **名称**：每晚 22:00 次日课表与未提交作业巡检\n- **频率**：每天 22:00（北京时间），首次运行就在今晚 22:00\n- **性质**：纯只读，不写任何数据\n- **静默机制**：只在有变化时提醒，包括新增或取消课程、上课时间或地点变更、新增作业、24 小时内临近截止、作业提交状态变化；没有变化就不打扰\n\n每次提醒会包含明天的课程时间和地点、未来 7 天内未提交的作业（按截止时间排队，标注已逾期项），并附上工作台中的对应记录链接和明晚的时间安排建议。\n\n如果你希望它把“仅剩 48 小时的作业”也纳入提醒阈值，或者早上再多播一次提醒，我随时可以调整。"
+            }
+          ],
+          "activity": {
+            "thinkingMs": 7486,
+            "thinking": "The user wants a routine task: every day at 22:00, check next day's timetable and unsubmitted assignments, remind only if there are changes. This is create_routine. Should I first verify data? Not strictly needed. It's a single action. Let me just create it.\n\nClause must quote verbatim the user's [REDACTED]\n\nI'll create with quietIfUnchanged true, startNow maybe true (runs now). Let's set startNow true? That would run at 22:00... \"startNow\" means run immediately. Maybe false to avoid immediate noise. But it's fine either way. I'll set startNow false since it's evening schedule. Actually startNow might run immediately which produces an immediate check — could be useful but user said 每天晚上22:00. Set startNow false.\n\nMaybe quick check today's overview to be useful? Not necessary. But high agency: create routine, then briefly report. I could do a quick sanity check of the timetable domain to confirm data exists. Let me just create.",
+            "steps": [
+              {
+                "id": "s1",
+                "title": "召回长期记忆",
+                "status": "done",
+                "durationMs": 1,
+                "summary": "已召回 1 条经验"
+              },
+              {
+                "id": "s2",
+                "title": "建立例行任务",
+                "status": "done",
+                "durationMs": 4,
+                "summary": null
+              }
+            ]
+          },
+          "conversationId": "ach_01m9a0n82d23gvpvk0pespep4e",
+          "turnId": "att_01m9a0nht92bhpdz22d0cwvkwg"
+        },
+        "answeredAt": 1795066800000
+      }
+    ],
+    "audits": [],
+    "proposals": [],
+    "charges": [
+      {
+        "task": "pi.chat",
+        "model": "deepseek-flash",
+        "input_tokens": 17599,
+        "output_tokens": 579,
+        "reserved_microcents": 22413456,
+        "charged_microcents": 345959,
+        "created_at": 1795066800000
+      },
+      {
+        "task": "pi.chat",
+        "model": "deepseek-flash",
+        "input_tokens": 18246,
+        "output_tokens": 182,
+        "reserved_microcents": 23072256,
+        "charged_microcents": 231060,
+        "created_at": 1795066800000
+      }
+    ],
+    "memories": [
+      {
+        "path": "/memories/global.md",
+        "tier": 1,
+        "title": "个人工作台常驻总览",
+        "confidence": 0.94,
+        "recall_hits": 12,
+        "updated_at": 1795066800000
+      },
+      {
+        "path": "/memories/projects/stonehouse-agent.md",
+        "tier": 2,
+        "title": "Stone House Agent 工程记录",
+        "confidence": 0.92,
+        "recall_hits": 8,
+        "updated_at": 1795066800000
+      }
+    ],
+    "agentRuns": [
+      {
+        "id": "par_01m9a0n9k8fs1bn0tekvnqmsy5",
+        "mode": "chat",
+        "trigger_reason": "chat",
+        "decision_kind": null,
+        "status": "succeeded",
+        "rounds": 2,
+        "tool_names": "[]",
+        "created_at": 1795066800000
+      }
+    ],
+    "agentTasks": [
+      {
+        "task_id": "tsk_01m9a0nfdashgk81hw59f89gba",
+        "kind": "standing",
+        "logical_key": "user:req_01m9a0nfd9ysvf8fc47318ycvb"
+      }
+    ]
+  }
+}

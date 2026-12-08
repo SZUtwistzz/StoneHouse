@@ -1,0 +1,27 @@
+{
+  "clip": "05-workbench-7-domains-tour",
+  "kind": "workbench-tour",
+  "phaseLog": [],
+  "domainSnapshots": {
+    "/v1/today": {
+      "status": 200,
+      "itemCount": 13
+    },
+    "/v1/collections?limit=5": {
+      "status": 200,
+      "itemCount": 64
+    },
+    "/v1/ledger/transactions?limit=5": {
+      "status": 200,
+      "itemCount": 6
+    },
+    "/v1/subscriptions": {
+      "status": 200,
+      "itemCount": 12
+    },
+    "/v1/homelab/devices": {
+      "status": 200,
+      "itemCount": 4
+    }
+  }
+}
