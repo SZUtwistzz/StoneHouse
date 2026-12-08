@@ -9,10 +9,20 @@ import { footprintMapFrame } from './scripts/footprint-map-frame';
 const PUBLIC_PROJECTS_DIR = fileURLToPath(new URL('./public/projects', import.meta.url));
 const PROJECT_BARE_PATH = /^\/projects\/([a-z0-9][a-z0-9-]{0,63})(\?.*)?$/;
 const PROJECT_INDEX_PATH = /^\/projects\/([a-z0-9][a-z0-9-]{0,63})\/(?:index\.html)?(\?.*)?$/;
+const EVALS_INDEX_PATH = /^\/evals\/?(?:index\.html)?(\?.*)?$/;
 
 function serveStaticProjects(server: ViteDevServer | PreviewServer) {
   server.middlewares.use((req, res, next) => {
     const url = req.url ?? '';
+    if (EVALS_INDEX_PATH.test(url)) {
+      const evalsIndex = join(PUBLIC_PROJECTS_DIR, 'stonehouse-benchmarks', 'index.html');
+      if (existsSync(evalsIndex)) {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.end(readFileSync(evalsIndex));
+        return;
+      }
+    }
     const bare = PROJECT_BARE_PATH.exec(url);
     if (bare && existsSync(join(PUBLIC_PROJECTS_DIR, bare[1], 'index.html'))) {
       res.statusCode = 301;

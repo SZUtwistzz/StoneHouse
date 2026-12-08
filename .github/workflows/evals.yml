@@ -1,0 +1,166 @@
+name: Benchmarks & Evals
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - 'evals/**'
+      - 'scripts/check-docs.mjs'
+      - '.github/workflows/evals.yml'
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'evals/**'
+      - 'scripts/check-docs.mjs'
+      - '.github/workflows/evals.yml'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Execution mode (offline = free deterministic CI, real = paid model evaluation)'
+        required: true
+        default: 'offline'
+        type: choice
+        options:
+          - offline
+          - real
+      suite:
+        description: 'Benchmark suite to execute'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - housebot
+          - retrieval
+          - memory
+      housebot_budget_cents:
+        description: 'HouseBot real-model budget ceiling in RMB cents (1-150)'
+        required: false
+        default: '150'
+        type: string
+      judge_budget_cents:
+        description: 'OpenRouter Judge budget ceiling in RMB cents (1-300)'
+        required: false
+        default: '300'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deterministic-evals:
+    name: Deterministic Evals (75 Tasks + Baseline Diff)
+    if: github.event_name != 'workflow_dispatch' || inputs.mode == 'offline'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci --prefix backend
+
+      - name: Run standalone grader, parity & mutant unit tests
+        run: node --test evals/graders/graders.test.mjs
+
+      - name: Run HouseBot benchmark unit tests (budget / isolation / judge / privacy)
+        run: |
+          npm --prefix backend test -- \
+            test/housebot-benchmark-budget.test.ts \
+            test/housebot-benchmark-cli.test.ts \
+            test/housebot-benchmark-isolation.test.ts \
+            test/housebot-benchmark-judge.test.ts \
+            test/housebot-benchmark-privacy.test.ts \
+            test/housebot-bench-privacy.test.ts
+
+      - name: Run all 3 deterministic benchmarks & compare against baseline
+        run: node evals/run.mjs --suite ${{ inputs.suite || 'all' }} --compare --ci --out evals/reports/ci-offline
+
+      - name: Verify repository documentation links & static spec invariants
+        run: node scripts/check-docs.mjs
+
+      - name: Upload sanitized Trace & Scorecard report artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stonehouse-eval-report-offline-${{ github.run_number }}
+          path: evals/reports/ci-offline/
+          retention-days: 30
+
+  real-model-evals:
+    name: Real-Model Evals (Manual Dispatch, Budget-Capped)
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'real'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci --prefix backend
+
+      - name: Enforce hard budget ceilings before any outbound call
+        run: |
+          HB="${{ inputs.housebot_budget_cents }}"
+          JG="${{ inputs.judge_budget_cents }}"
+          if ! [[ "$HB" =~ ^[1-9][0-9]*$ ]] || [ "$HB" -gt 150 ]; then
+            echo "housebot_budget_cents must be 1..150 RMB cents"; exit 1
+          fi
+          if ! [[ "$JG" =~ ^[1-9][0-9]*$ ]] || [ "$JG" -gt 300 ]; then
+            echo "judge_budget_cents must be 1..300 RMB cents"; exit 1
+          fi
+
+      - name: Preflight real-model credentials & budget trigger (zero outbound calls)
+        env:
+          AI_PROVIDER: deepseek
+          AI_MODEL: deepseek-flash
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          node evals/run.mjs --suite housebot --real --preflight \
+            --budget-cents "${{ inputs.housebot_budget_cents }}" \
+            --judge openrouter --judge-budget-cents "${{ inputs.judge_budget_cents }}"
+
+      - name: Run budget-capped real-model evaluation
+        env:
+          AI_PROVIDER: deepseek
+          AI_MODEL: deepseek-flash
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          EMBEDDING_BASE_URL: ${{ secrets.EMBEDDING_BASE_URL }}
+          EMBEDDING_MODEL: ${{ secrets.EMBEDDING_MODEL }}
+          EMBEDDING_API_KEY: ${{ secrets.EMBEDDING_API_KEY }}
+        run: |
+          node evals/run.mjs --suite "${{ inputs.suite }}" --real --ci \
+            --budget-cents "${{ inputs.housebot_budget_cents }}" \
+            --judge openrouter --judge-budget-cents "${{ inputs.judge_budget_cents }}" \
+            --out evals/reports/real-ci
+
+      - name: Upload sanitized real-model Trace report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stonehouse-eval-report-real-${{ github.run_number }}
+          path: evals/reports/real-ci/
+          retention-days: 90

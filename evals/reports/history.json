@@ -1,0 +1,47 @@
+[
+  {
+    "label": "2026-12-01 PR #84 早期基线 (real)",
+    "generatedAt": "2026-12-01T12:00:00.000Z",
+    "mode": "real",
+    "gitSha": "ea79b49",
+    "housebot": "16/25 (64.0%) · DeepSeek Flash",
+    "retrieval": "—",
+    "memory": "—"
+  },
+  {
+    "label": "2026-12-03 PR #85 双真快照 (real)",
+    "generatedAt": "2026-12-03T16:00:00.000Z",
+    "mode": "real",
+    "gitSha": "bdd35a8",
+    "housebot": "20/25 (80.0%) · 137/144 · Judge 8.72/10 (Kimi K3.1 Pro)",
+    "retrieval": "—",
+    "memory": "—"
+  },
+  {
+    "label": "2026-12-06 PR #106 检索消融 (real)",
+    "generatedAt": "2026-12-06T06:56:03.370Z",
+    "mode": "real",
+    "gitSha": "5734bc9",
+    "housebot": "—",
+    "retrieval": "R@5 0.361 → 0.858 · MRR 0.407 → 0.887 (qwen3-embedding-8b)",
+    "memory": "—"
+  },
+  {
+    "label": "2026-12-06 PR #109 Memory V2 (real)",
+    "generatedAt": "2026-12-06T16:41:22.000Z",
+    "mode": "real",
+    "gitSha": "cad5c56",
+    "housebot": "—",
+    "retrieval": "—",
+    "memory": "20/20 · R@3 0.400 → 1.000 · MRR 0.900 · 投毒 0/4 · 压缩 62.2%"
+  },
+  {
+    "label": "2026-12-08 全三套联合复测 (real)",
+    "generatedAt": "2026-12-08T11:27:40.558Z",
+    "mode": "real",
+    "gitSha": "2ed20ac",
+    "housebot": "19/25 (76%) · 135/144 · Judge 8.75/10 · 外部写 0",
+    "retrieval": "R@5 0.361 → 0.840 · MRR 0.887 · 50k 507ms",
+    "memory": "20/20 · R@3 1.000 · MRR 0.900 · 投毒 0/4"
+  }
+]

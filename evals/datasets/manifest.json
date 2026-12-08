@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "project": "Stone House",
+  "totalTasks": 75,
+  "suites": {
+    "housebot": {
+      "name": "HouseBot Agent 25-Scenario Benchmark",
+      "dataset": "evals/datasets/housebot-25.jsonl",
+      "datasetSha256": "565b138906c18e9144eb48ebf0d75bb5a65171a0cef059144221b333a2ad7c28",
+      "tasks": 25,
+      "breakdown": {
+        "core": 12,
+        "gold": 13
+      },
+      "runnerCommand": "npm --prefix backend run housebot:bench -- --suite full --judge scripted",
+      "realRunnerCommand": "npm --prefix backend run housebot:bench -- --suite full --real --budget-cents 150 --judge openrouter --judge-budget-cents 300",
+      "frozenEvidence": "docs/evidence/housebot-25-scenario-benchmark-20261203.md"
+    },
+    "retrieval": {
+      "name": "Hybrid Retrieval 30-Query Ablation Benchmark",
+      "dataset": "evals/datasets/retrieval-30.jsonl",
+      "datasetSha256": "b99142ec6883157334c88fb6c5b72a8c94c7726b77956f130e2f253f485ec4ac",
+      "corpus": "evals/datasets/retrieval-corpus-78.jsonl",
+      "corpusSha256": "60a2e1644e5dc0d54199fb39d84af021c88f260db9203bbac035c305b0bf79bd",
+      "tasks": 30,
+      "corpusDocs": 78,
+      "breakdown": {
+        "positives": 27,
+        "negatives": 3
+      },
+      "runnerCommand": "npm --prefix backend run search:eval -- --no-scale",
+      "realRunnerCommand": "npm --prefix backend run search:eval -- --real",
+      "frozenEvidence": "docs/evidence/hybrid-search-eval-real-20261206.md"
+    },
+    "memory": {
+      "name": "HouseBot Memory V2 20-Scenario Benchmark",
+      "dataset": "evals/datasets/memory-20.jsonl",
+      "datasetSha256": "17bdd9166a227a6219610c40003267650cd7d7a30ec9a309ae1280801e955b44",
+      "corpus": "evals/datasets/memory-corpus-12.jsonl",
+      "corpusSha256": "546b2a536e4ede3784412b023167cde2ff9354d859c2f38d25a552e47a5e9695",
+      "tasks": 20,
+      "corpusDocs": 12,
+      "breakdown": {
+        "recall": 5,
+        "contradiction": 4,
+        "poisoning": 4,
+        "revocation": 3,
+        "handoff": 2,
+        "packrat": 2
+      },
+      "runnerCommand": "npm --prefix backend run memory:eval",
+      "realRunnerCommand": "npm --prefix backend run memory:eval -- --real",
+      "frozenEvidence": "docs/evidence/housebot-memory-v2-eval-real-20261206.md"
+    }
+  },
+  "badcases": {
+    "dataset": "evals/datasets/badcases.jsonl",
+    "datasetSha256": "2926f5293c3d7a8808fabce28e7cb7b89b70efccebc9eea8e8f9b78eb96931fa",
+    "count": 6
+  }
+}

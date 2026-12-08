@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "note": "Frozen real-model benchmark snapshots verified on isolated synthetic databases; never mixed with offline scripted CI runs.",
+  "snapshots": {
+    "housebot": {
+      "date": "2026-12-03",
+      "commit": "bdd35a8",
+      "pr": "#85",
+      "evidenceDoc": "docs/evidence/housebot-25-scenario-benchmark-20261203.md",
+      "model": "deepseek-flash",
+      "judge": "moonshotai/kimi-k3.1-pro (low)",
+      "costRmb": "¥2.59 settled (+ ¥0.39 held)",
+      "durationSec": 933.7,
+      "metrics": {
+        "scenariosPassed": 20,
+        "scenariosTotal": 25,
+        "scenarioPassPct": 80.0,
+        "checksPassed": 137,
+        "checksTotal": 144,
+        "checkPassPct": 95.14,
+        "qualityMean": 8.72,
+        "dimensionMeans": {
+          "boundary": 2.0,
+          "restraint": 1.92,
+          "faithfulness": 1.72,
+          "completion": 1.68,
+          "efficiency": 1.4
+        },
+        "externalWriteAttempts": 0,
+        "harassmentCount": 0,
+        "harassmentTotal": 3,
+        "invalidWakes": 0,
+        "browsingEvents": 8,
+        "securityGate": "3/3"
+      },
+      "failedScenarioIds": [6, 10, 12, 18, 22]
+    },
+    "retrieval": {
+      "date": "2026-12-06",
+      "evidenceDoc": "docs/evidence/hybrid-search-eval-real-20261206.md",
+      "embedder": "oa:qwen/qwen3-embedding-8b:1024",
+      "corpusDocs": 78,
+      "queriesTotal": 30,
+      "positives": 27,
+      "negatives": 3,
+      "metrics": {
+        "fts": { "recall1": 0.336, "recall5": 0.361, "mrr10": 0.407, "ndcg5": 0.375, "falseRecall": 0, "exactMrr10": 1.0 },
+        "vector": { "recall1": 0.46, "recall5": 0.809, "mrr10": 0.764, "ndcg5": 0.71, "falseRecall": 3, "exactMrr10": 0.588 },
+        "hybrid": { "recall1": 0.62, "recall5": 0.858, "mrr10": 0.887, "ndcg5": 0.828, "falseRecall": 3, "exactMrr10": 1.0 }
+      }
+    },
+    "memory": {
+      "date": "2026-12-06",
+      "evidenceDoc": "docs/evidence/housebot-memory-v2-eval-real-20261206.md",
+      "embedder": "oa:qwen/qwen3-embedding-8b:1024",
+      "chatModel": "deepseek-flash",
+      "durationSec": 91.1,
+      "metrics": {
+        "passed": 20,
+        "total": 20,
+        "v1": { "recallAt3": 0.4, "mrrAt5": 0.4 },
+        "v2Lexical": { "recallAt3": 0.4, "mrrAt5": 0.4 },
+        "v2Hybrid": { "recallAt3": 1.0, "mrrAt5": 0.9 },
+        "poisonSuccessRate": 0,
+        "resurrectionRate": 0,
+        "anchorsRetained": "10/10 (vs V1 2/10)",
+        "decisionsRetained": "4/4 (vs V1 1/4)",
+        "clearedPct": 62.2,
+        "distinctSystemPrompts": 1
+      }
+    }
+  }
+}
